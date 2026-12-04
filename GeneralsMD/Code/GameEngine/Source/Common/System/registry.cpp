@@ -176,7 +176,24 @@ AsciiString GetRegistryLanguage()
 		cached = TRUE;
 	}
 
-	GetStringFromRegistry("", "Language", val);
+	if (GetStringFromRegistry("", "Language", val) && !val.isEmpty())
+		return val;
+
+	// Steam ("The Ultimate Collection") writes no Language value. Detect it from the
+	// localized archive next to the exe, e.g. GermanZH.big -> "german".
+	static const char* const languages[] = {
+		"english", "german", "french", "spanish", "italian", "korean", "chinese", "polish", "brazilian"
+	};
+	for (const char* lang : languages)
+	{
+		char file[64];
+		snprintf(file, sizeof(file), "%sZH.big", lang);
+		if (GetFileAttributesA(file) != INVALID_FILE_ATTRIBUTES)
+		{
+			val = lang;
+			break;
+		}
+	}
 	return val;
 }
 

@@ -92,6 +92,9 @@ void BIGFileSystem::init() {
     // load original Generals assets
     AsciiString installPath;
     GetStringFromGeneralsRegistry("", "InstallPath", installPath );
+    // Steam ("The Ultimate Collection") writes no Generals InstallPath; the base game lives in ZH_Generals next to the exe.
+    if (installPath.isEmpty() && TheLocalFileSystem->doesFileExist("ZH_Generals\\INI.big"))
+      installPath = "ZH_Generals\\";
     //@todo this will need to be ramped up to a crash for release
     DEBUG_ASSERTCRASH(!installPath.isEmpty(), ("Be 1337! Go install Generals!"));
     if (!installPath.isEmpty())
