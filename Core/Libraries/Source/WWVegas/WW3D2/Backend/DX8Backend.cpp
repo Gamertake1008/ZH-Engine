@@ -24,6 +24,7 @@
 
 #include "WW3D2/dx8wrapper.h"
 #include "WW3D2/formconv.h"
+#include "WW3D2/surfaceclass.h"
 #include "WWMath/vector3.h"
 #include "WW3D2/lightenvironment.h"
 #include "WWDebug/wwdebug.h"
@@ -315,6 +316,51 @@ void Renderer::Draw_Triangles(unsigned int start_index, unsigned int polygon_cou
 {
     DX8Wrapper::Draw_Triangles(check_cast<unsigned short>(start_index), check_cast<unsigned short>(polygon_count),
                                check_cast<unsigned short>(min_vertex_index), check_cast<unsigned short>(vertex_count));
+}
+
+void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive_count,
+                                    unsigned int fvf, const void * vertices, unsigned int stride)
+{
+    static const D3DPRIMITIVETYPE D3DTypes[] =
+    {
+        D3DPT_POINTLIST, D3DPT_LINELIST, D3DPT_LINESTRIP, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DPT_TRIANGLEFAN,
+    };
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (device == nullptr)
+    {
+        return;
+    }
+    device->SetVertexShader(fvf);
+    device->DrawPrimitiveUP(D3DTypes[type], primitive_count, vertices, stride);
+}
+
+bool Renderer::Show_Device_Cursor(bool show)
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (device == nullptr)
+    {
+        return false;
+    }
+    device->ShowCursor(show ? TRUE : FALSE);
+    return true;
+}
+
+void Renderer::Set_Device_Cursor_Image(int hot_spot_x, int hot_spot_y, SurfaceClass * image)
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (device != nullptr && image != nullptr)
+    {
+        device->SetCursorProperties(hot_spot_x, hot_spot_y, image->Peek_D3D_Surface());
+    }
+}
+
+void Renderer::Set_Device_Cursor_Position(int x, int y)
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (device != nullptr)
+    {
+        device->SetCursorPosition(x, y, D3DCURSOR_IMMEDIATE_UPDATE);
+    }
 }
 
 void Renderer::Draw_Strip(unsigned int start_index, unsigned int polygon_count,

@@ -40,6 +40,7 @@
 
 #include <d3d8.h>
 #include <d3dx8core.h>
+#include <d3dx8tex.h>
 #include "dx8wrapper.h"
 #include "Renderer.h"
 #include "WWLib/TARGA.h"
@@ -983,6 +984,18 @@ SurfaceClass *TextureClass::Get_Surface_Level(unsigned int level) const
 	d3d_surface->Release();
 
 	return surface;
+}
+
+void TextureClass::Generate_Mip_Levels_From_Top()
+{
+	if (Peek_D3D_Texture())
+		DX8_ErrorCode(D3DXFilterTexture(Peek_D3D_Texture(), nullptr, 0, D3DX_FILTER_BOX));
+}
+
+void TextureClass::Set_Texture_LOD(unsigned int lod) const
+{
+	if (Peek_D3D_Texture())
+		Peek_D3D_Texture()->SetLOD(lod);
 }
 
 //**********************************************************************************************

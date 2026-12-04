@@ -36,6 +36,7 @@ class LightEnvironmentClass;
 class Matrix3D;
 class Matrix4x4;
 class ShaderClass;
+class SurfaceClass;
 class TextureBaseClass;
 class TextureClass;
 class Vector3;
@@ -62,6 +63,17 @@ enum RenderDeviceState
     RenderDevice_Ready,
     RenderDevice_Lost,       // not available, wait
     RenderDevice_NeedsReset, // available again, Reset_Device before rendering
+};
+
+// Primitive types for drawing vertices straight from memory.
+enum RenderPrimitive
+{
+    RenderPrimitive_PointList,
+    RenderPrimitive_LineList,
+    RenderPrimitive_LineStrip,
+    RenderPrimitive_TriangleList,
+    RenderPrimitive_TriangleStrip,
+    RenderPrimitive_TriangleFan,
 };
 
 enum RenderTransform
@@ -145,6 +157,19 @@ public:
                                unsigned int min_vertex_index, unsigned int vertex_count);
     static void Draw_Strip(unsigned int start_index, unsigned int polygon_count,
                            unsigned int min_vertex_index, unsigned int vertex_count);
+
+    // Draws vertices from memory in any vertex format (a D3DFVF code), with the
+    // render states that are set now. For the few places that draw a handful of
+    // vertices without a vertex buffer (screen quads, debug lines).
+    static void Draw_User_Primitives(RenderPrimitive type, unsigned int primitive_count,
+                                     unsigned int fvf, const void * vertices, unsigned int stride);
+
+    // The cursor image the display draws over the frame (mouse cursor mode "DX8").
+    // Show_Device_Cursor returns false when there is no device.
+    static bool Show_Device_Cursor(bool show);
+    static void Set_Device_Cursor_Image(int hot_spot_x, int hot_spot_y, SurfaceClass * image);
+    // Moves the image at once (full screen; in a window it follows the system cursor).
+    static void Set_Device_Cursor_Position(int x, int y);
 
     static void Set_Transform(RenderTransform transform, const Matrix4x4 & m);
     static void Set_Transform(RenderTransform transform, const Matrix3D & m);

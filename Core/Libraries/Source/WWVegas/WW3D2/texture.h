@@ -325,6 +325,14 @@ public:
 	IDirect3DSurface8 *Get_D3D_Surface_Level(unsigned int level = 0);
 	void Get_Level_Description( SurfaceClass::SurfaceDescription & desc, unsigned int level = 0 );
 
+	// Recomputes all smaller mip levels from level 0 with a box filter (after the
+	// engine wrote level 0 itself, e.g. terrain and tree texture atlases).
+	void Generate_Mip_Levels_From_Top();
+	// Leaves out the lod most detailed mip levels when the texture is used (texture reduction).
+	void Set_Texture_LOD(unsigned int lod) const;
+	// Makes this texture use the image of another one (no copy).
+	void Share_Image_Of(const TextureBaseClass & other) { Set_D3D_Base_Texture(other.Peek_D3D_Base_Texture()); }
+
 	TextureFilterClass& Get_Filter() { return Filter; }
 	const TextureFilterClass& Get_Filter() const { return Filter; }
 

@@ -433,6 +433,14 @@ void DX8Wrapper::Set_Default_Global_Render_States()
 	// Set dither mode here?
 }
 
+unsigned DX8Wrapper::Get_Current_DX8_Render_State(D3DRENDERSTATETYPE state)
+{
+	DWORD value = 0;
+	if (_Get_D3D_Device8())
+		_Get_D3D_Device8()->GetRenderState(state, &value);
+	return value;
+}
+
 void DX8Wrapper::Invalidate_Cached_Render_States()
 {
 	render_state_changed=0;
