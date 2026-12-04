@@ -10,6 +10,8 @@ add_library(core_render STATIC
     Source/TexCoords.cpp
     Include/Render/VertexFormat.h
     Source/VertexFormat.cpp
+    Include/Render/TextureFormat.h
+    Source/TextureFormat.cpp
     Shaders/Material.hlsl
 )
 set_source_files_properties(Shaders/Material.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)

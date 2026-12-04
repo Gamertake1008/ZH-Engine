@@ -26,11 +26,12 @@
 //  --api d3d11  with the new renderer.
 // Both write a screenshot; imagediff compares them.
 //
-// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord|vertexformat] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord|vertexformat|textureformat] --screenshot file.bmp [--list]
 
 #include "Render/Lighting.h"
 #include "Render/ShaderBits.h"
 #include "Render/TexCoords.h"
+#include "Render/TextureFormat.h"
 #include "Render/VertexFormat.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -326,8 +327,33 @@ void packScene(std::vector<DrawItem>& items)
 		}
 }
 
+/// One test texture in a Direct3D 8 format, single mip level, rows tightly packed.
+struct TestTexture
+{
+	uint32_t format = render::d3dfmt::A8R8G8B8;
+	uint32_t width = TexSize, height = TexSize;
+	std::vector<uint8_t> data;
+	std::vector<uint32_t> palette;      // P8 / A8P8: 256 D3DCOLOR entries
+	bool forceExpand = false;           // D3D11: decode to B8G8R8A8 even if a native format exists
+	std::vector<uint8_t> d3d8Reference; // D3D8 cannot create this format: draw this data instead
+	uint32_t d3d8ReferenceFormat = render::d3dfmt::A8R8G8B8;
+};
+
+/// The textures of the material, lighting, texcoord and vertex format scenes.
+std::vector<TestTexture> standardTextures()
+{
+	std::vector<TestTexture> t(TextureCount);
+	for (int i = 0; i < TextureCount; ++i)
+	{
+		t[i].format = i == BumpTexture ? render::d3dfmt::V8U8 : render::d3dfmt::A8R8G8B8;
+		t[i].data = i == BumpTexture ? makeBumpTexture() : makeTexture(i);
+	}
+	return t;
+}
+
 struct Scene
 {
+	std::vector<TestTexture> textures = standardTextures();
 	std::vector<DrawItem> items;
 	float view[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	bool centered = false; // projection origin in the middle of the screen
@@ -997,6 +1023,218 @@ Scene buildVertexFormatScene(bool list)
 	return scene;
 }
 
+//-----------------------------------------------------------------------------
+// Texture format scene: every Direct3D 8 texture format the engine knows
+//-----------------------------------------------------------------------------
+
+/// Whether this machine's Direct3D 8 driver can create a texture of the format.
+bool d3d8TextureSupported(uint32_t format)
+{
+	static IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
+	return d3d && SUCCEEDED(d3d->CheckDeviceFormat(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, 0, D3DRTYPE_TEXTURE, D3DFORMAT(format)));
+}
+
+struct Lcg
+{
+	uint32_t state = 12345;
+	uint32_t next() { state = state * 1664525u + 1013904223u; return state >> 8; }
+};
+
+uint32_t quantize(float v, uint32_t bits)
+{
+	return uint32_t(std::lround(std::clamp(v, 0.0f, 1.0f) * float((1u << bits) - 1)));
+}
+
+/// Signed n-bit two's complement value of v in [-1, 1].
+uint32_t quantizeSigned(float v, uint32_t bits)
+{
+	const float maxValue = float((1u << (bits - 1)) - 1);
+	return uint32_t(int32_t(std::lround(std::clamp(v, -1.0f, 1.0f) * maxValue))) & ((1u << bits) - 1);
+}
+
+uint16_t encode565(float r, float g, float b)
+{
+	return uint16_t((quantize(r, 5) << 11) | (quantize(g, 6) << 5) | quantize(b, 5));
+}
+
+/// A test pattern in the given format: colour ramps, a blue checker, a diagonal alpha
+/// ramp; unused (X) bits carry garbage so a renderer that reads them shows it.
+TestTexture makeFormatTexture(uint32_t format)
+{
+	using namespace render::d3dfmt;
+	TestTexture t;
+	t.format = format;
+	t.width = t.height = 32;
+	const render::TextureFormatInfo* info = render::textureFormatInfo(format);
+	const uint32_t pitch = render::sourceRowPitch(format, t.width);
+	t.data.assign(size_t(pitch) * render::sourceRowCount(format, t.height), 0);
+	Lcg rng;
+
+	if (info->paletted)
+	{
+		t.palette.resize(256);
+		for (uint32_t i = 0; i < 256; ++i)
+		{
+			const float h = float(i) / 256.0f;
+			const uint32_t r = quantize(0.5f + 0.5f * std::sin(h * 6.2831853f), 8);
+			const uint32_t g = quantize(0.5f + 0.5f * std::sin(h * 6.2831853f + 2.1f), 8);
+			const uint32_t b = quantize(0.5f + 0.5f * std::sin(h * 6.2831853f + 4.2f), 8);
+			t.palette[i] = ((255 - i) << 24) | (r << 16) | (g << 8) | b;
+		}
+	}
+
+	if (info->compressed)
+	{
+		const uint32_t blocks = t.width / 4;
+		for (uint32_t by = 0; by < blocks; ++by)
+			for (uint32_t bx = 0; bx < blocks; ++bx)
+			{
+				uint8_t* block = &t.data[size_t(by) * pitch + size_t(bx) * info->bytes];
+				const float u = float(bx) / (blocks - 1), v = float(by) / (blocks - 1);
+				uint16_t c0 = encode565(u, v, 0.8f), c1 = encode565(1.0f - u, 0.3f, v);
+				uint8_t* color = block;
+				if (format == DXT1)
+				{
+					// Half of the blocks use the three-colour mode (c0 <= c1) with transparent texels.
+					if (((bx + by) & 1) == (c0 > c1 ? 1u : 0u))
+						std::swap(c0, c1);
+				}
+				else
+				{
+					color = block + 8;
+					if (c0 < c1)
+						std::swap(c0, c1); // DXT2..5 always decode four colours
+					if (format == DXT2 || format == DXT3)
+						for (int i = 0; i < 8; ++i)
+							block[i] = uint8_t(rng.next());
+					else
+					{
+						uint8_t a0 = uint8_t(40 + 200 * u), a1 = uint8_t(230 - 180 * v);
+						if (((bx + by) & 1) == (a0 > a1 ? 1u : 0u))
+							std::swap(a0, a1); // both alpha modes (8 and 6 interpolated values)
+						block[0] = a0;
+						block[1] = a1;
+						for (int i = 2; i < 8; ++i)
+							block[i] = uint8_t(rng.next());
+					}
+				}
+				std::memcpy(color, &c0, 2);
+				std::memcpy(color + 2, &c1, 2);
+				const uint32_t indices = rng.next() ^ (rng.next() << 16);
+				std::memcpy(color + 4, &indices, 4);
+			}
+		return t;
+	}
+
+	for (uint32_t y = 0; y < t.height; ++y)
+		for (uint32_t x = 0; x < t.width; ++x)
+		{
+			uint8_t* p = &t.data[size_t(y) * pitch + size_t(x) * info->bytes];
+			const float r = float(x) / (t.width - 1), g = float(y) / (t.height - 1);
+			const float b = (((x / 8) + (y / 8)) & 1) ? 0.85f : 0.2f;
+			const float a = float(x + y) / float(t.width + t.height - 2);
+			const float l = 0.5f * (r + g);
+			const float du = std::sin(float(x) * 6.2831853f / 16.0f), dv = std::cos(float(y) * 6.2831853f / 21.0f);
+			const uint32_t garbage = rng.next();
+			uint32_t v32 = 0;
+			switch (format)
+			{
+			case R8G8B8: p[0] = uint8_t(quantize(b, 8)); p[1] = uint8_t(quantize(g, 8)); p[2] = uint8_t(quantize(r, 8)); break;
+			case A8R8G8B8: v32 = (quantize(a, 8) << 24) | (quantize(r, 8) << 16) | (quantize(g, 8) << 8) | quantize(b, 8); break;
+			case X8R8G8B8: v32 = (garbage << 24) | (quantize(r, 8) << 16) | (quantize(g, 8) << 8) | quantize(b, 8); break;
+			case R5G6B5: v32 = encode565(r, g, b); break;
+			case X1R5G5B5: v32 = ((garbage & 1) << 15) | (quantize(r, 5) << 10) | (quantize(g, 5) << 5) | quantize(b, 5); break;
+			case A1R5G5B5: v32 = ((a >= 0.5f ? 1u : 0u) << 15) | (quantize(r, 5) << 10) | (quantize(g, 5) << 5) | quantize(b, 5); break;
+			case A4R4G4B4: v32 = (quantize(a, 4) << 12) | (quantize(r, 4) << 8) | (quantize(g, 4) << 4) | quantize(b, 4); break;
+			case X4R4G4B4: v32 = ((garbage & 15) << 12) | (quantize(r, 4) << 8) | (quantize(g, 4) << 4) | quantize(b, 4); break;
+			case R3G3B2: v32 = (quantize(r, 3) << 5) | (quantize(g, 3) << 2) | quantize(b, 2); break;
+			case A8R3G3B2: v32 = (quantize(a, 8) << 8) | (quantize(r, 3) << 5) | (quantize(g, 3) << 2) | quantize(b, 2); break;
+			case A8: v32 = quantize(a, 8); break;
+			case P8: v32 = (x / 2 + (y / 2) * 16) & 255; break;
+			case A8P8: v32 = (quantize(a, 8) << 8) | ((x / 2 + (y / 2) * 16) & 255); break;
+			case L8: v32 = quantize(l, 8); break;
+			case A8L8: v32 = (quantize(a, 8) << 8) | quantize(l, 8); break;
+			case A4L4: v32 = (quantize(a, 4) << 4) | quantize(l, 4); break;
+			case V8U8: v32 = (quantizeSigned(dv, 8) << 8) | quantizeSigned(du, 8); break;
+			case L6V5U5: v32 = (quantize(l, 6) << 10) | (quantizeSigned(dv, 5) << 5) | quantizeSigned(du, 5); break;
+			case X8L8V8U8: v32 = (garbage << 24) | (quantize(l, 8) << 16) | (quantizeSigned(dv, 8) << 8) | quantizeSigned(du, 8); break;
+			}
+			if (format != R8G8B8)
+				std::memcpy(p, &v32, info->bytes);
+		}
+	return t;
+}
+
+Scene buildTextureFormatScene(bool list)
+{
+	Scene scene;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	struct Entry { uint32_t format; bool forceExpand; };
+	std::vector<Entry> entries;
+	uint32_t count = 0;
+	const render::TextureFormatInfo* formats = render::textureFormats(count);
+	for (uint32_t i = 0; i < count; ++i)
+		entries.push_back({ formats[i].code, false });
+	// The fallbacks: 16-bit formats on drivers without DXGI 1.2 support, DXT levels
+	// that are not a multiple of 4 (decoded on the CPU).
+	using namespace render::d3dfmt;
+	for (uint32_t f : { R5G6B5, X1R5G5B5, A1R5G5B5, A4R4G4B4, X4R4G4B4, DXT1, DXT3, DXT5 })
+		entries.push_back({ f, true });
+
+	// Left square: colour only (opaque). Right square: blended with the texture's alpha.
+	const uint32_t Opaque = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	const uint32_t Blended = bitsWith(SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_DISABLE, 1, 0, 0, FOG_DISABLE, 0, 0, PASS_LEQUAL, 0);
+	const int columns = 8;
+	const float cellW = float(Width) / columns, cellH = float(Height) / 4;
+	for (size_t i = 0; i < entries.size(); ++i)
+	{
+		TestTexture t = makeFormatTexture(entries[i].format);
+		t.forceExpand = entries[i].forceExpand;
+		const bool supported = d3d8TextureSupported(t.format);
+		if (!supported && t.format == L6V5U5 && d3d8TextureSupported(X8L8V8U8))
+		{
+			// Signed data must be filtered before it is clamped: the reference is the same
+			// bump map widened to X8L8V8U8 (du, dv from 5 to 8 bits, error below 1/255).
+			t.d3d8ReferenceFormat = X8L8V8U8;
+			t.d3d8Reference.resize(size_t(t.width) * t.height * 4);
+			for (size_t p = 0; p < size_t(t.width) * t.height; ++p)
+			{
+				const uint32_t c = uint32_t(t.data[p * 2]) | (uint32_t(t.data[p * 2 + 1]) << 8);
+				auto widen = [](uint32_t v5) { return uint8_t(int8_t(std::lround(float(int32_t(v5 << 27) >> 27) * 127.0f / 15.0f))); };
+				t.d3d8Reference[p * 4 + 0] = widen(c & 31);
+				t.d3d8Reference[p * 4 + 1] = widen((c >> 5) & 31);
+				t.d3d8Reference[p * 4 + 2] = uint8_t(quantize(float(c >> 10) / 63.0f, 8));
+				t.d3d8Reference[p * 4 + 3] = 0;
+			}
+		}
+		else if (!supported)
+		{
+			// No Direct3D 8 texture to compare with: Direct3D 8 draws the decoded colours.
+			render::TextureStorage expand = { rhi::Format::B8G8R8A8_UNorm, render::TextureConversion::ToBGRA8 };
+			t.d3d8Reference.resize(size_t(t.width) * t.height * 4);
+			render::convertTextureLevel(t.format, expand, t.data.data(), render::sourceRowPitch(t.format, t.width),
+				t.d3d8Reference.data(), t.width * 4, t.width, t.height, t.palette.empty() ? nullptr : t.palette.data());
+		}
+		const int texture = int(scene.textures.size());
+		scene.textures.push_back(std::move(t));
+
+		const float x = std::floor((i % columns) * cellW), y = std::floor((i / columns) * cellH);
+		const float size = std::floor(cellW * 0.45f);
+		const float top = y + std::floor((cellH - size) / 2);
+		makeQuad(quad, x + 6, top, x + 6 + size, top + size, 50.0f, 50.0f, false, false);
+		scene.items.push_back(quadItem(Opaque, false, quad, texture, -1));
+		makeQuad(quad, x + 10 + size, top, x + 10 + 2 * size, top + size, 50.0f, 50.0f, false, false);
+		scene.items.push_back(quadItem(Blended, false, quad, texture, -1));
+		if (list)
+			std::printf("%2zu  %s%s%s\n", i, render::textureFormatInfo(entries[i].format)->name,
+				entries[i].forceExpand ? " (Ersatzweg B8G8R8A8)" : "", supported ? "" : "  [D3D8: nicht unterstuetzt, Referenz]");
+	}
+	return scene;
+}
+
 /// Orthographic projection from pixel coordinates; row-vector convention.
 /// (The half-pixel difference between D3D8 and D3D11 is handled by the renderer:
 /// MaterialTransform::d3d8PixelCenters.)
@@ -1330,20 +1568,35 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	if (FAILED(hr))
 		return fail("CreateDevice (D3D8)", std::to_string(hr));
 
-	IDirect3DTexture8* textures[TextureCount] = {};
-	for (int i = 0; i < TextureCount; ++i)
+	std::vector<IDirect3DTexture8*> textures(scene.textures.size(), nullptr);
+	bool usesPalette = false;
+	for (size_t i = 0; i < scene.textures.size(); ++i)
 	{
-		const bool bump = i == BumpTexture;
-		if (FAILED(dev->CreateTexture(TexSize, TexSize, 1, 0, bump ? D3DFMT_V8U8 : D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &textures[i])))
-			return fail("CreateTexture (D3D8)");
-		const std::vector<uint8_t> data = bump ? makeBumpTexture() : makeTexture(i);
-		const uint32_t rowBytes = TexSize * (bump ? 2 : 4);
+		const TestTexture& t = scene.textures[i];
+		const bool reference = !t.d3d8Reference.empty();
+		const uint32_t format = reference ? t.d3d8ReferenceFormat : t.format;
+		const std::vector<uint8_t>& data = reference ? t.d3d8Reference : t.data;
+		if (FAILED(dev->CreateTexture(t.width, t.height, 1, 0, D3DFORMAT(format), D3DPOOL_MANAGED, &textures[i])))
+			return fail("CreateTexture (D3D8)", std::to_string(format));
+		const uint32_t rowBytes = render::sourceRowPitch(format, t.width);
 		D3DLOCKED_RECT lr;
-		textures[i]->LockRect(0, &lr, nullptr, 0);
-		for (uint32_t y = 0; y < TexSize; ++y)
-			std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &data[y * rowBytes], rowBytes);
+		if (FAILED(textures[i]->LockRect(0, &lr, nullptr, 0)))
+			return fail("LockRect (D3D8)", std::to_string(format));
+		for (uint32_t y = 0; y < render::sourceRowCount(format, t.height); ++y)
+			std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &data[size_t(y) * rowBytes], rowBytes);
 		textures[i]->UnlockRect(0);
+		if (!reference && !t.palette.empty())
+		{
+			// One palette serves all paletted test textures (D3D8 has a current palette, not one per texture).
+			PALETTEENTRY entries[256];
+			for (int e = 0; e < 256; ++e)
+				entries[e] = { BYTE(t.palette[e] >> 16), BYTE(t.palette[e] >> 8), BYTE(t.palette[e]), BYTE(t.palette[e] >> 24) };
+			dev->SetPaletteEntries(0, entries);
+			dev->SetCurrentTexturePalette(0);
+			usesPalette = true;
+		}
 	}
+	(void)usesPalette;
 
 	D3DMATRIX proj;
 	orthoProjection(reinterpret_cast<float(*)[4]>(&proj), scene.centered, scene.zRange);
@@ -1432,17 +1685,28 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	const render::VertexDefaults defaults;
 	auto defaultsVB = device->createBuffer({ sizeof(defaults), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "VertexDefaults" }, &defaults);
 
-	std::unique_ptr<rhi::Texture> textures[TextureCount];
-	for (int i = 0; i < TextureCount; ++i)
+	// Textures go through the format translation of the renderer (Render/TextureFormat).
+	const render::TextureFormatSupport formatSupport = render::queryTextureFormatSupport(*device);
+	std::vector<std::unique_ptr<rhi::Texture>> textures(scene.textures.size());
+	for (size_t i = 0; i < scene.textures.size(); ++i)
 	{
-		const bool bump = i == BumpTexture;
-		const std::vector<uint8_t> data = bump ? makeBumpTexture() : makeTexture(i);
+		const TestTexture& t = scene.textures[i];
+		render::TextureStorage storage = render::chooseTextureStorage(t.format, t.width, t.height, formatSupport);
+		if (t.forceExpand)
+			storage = { rhi::Format::B8G8R8A8_UNorm, render::TextureConversion::ToBGRA8 };
+		if (storage.format == rhi::Format::Unknown)
+			return fail("Texturformat (D3D11)", std::to_string(t.format));
+		const uint32_t dstPitch = rhi::rowPitch(storage.format, t.width);
+		std::vector<uint8_t> converted(size_t(dstPitch) * rhi::rowCount(storage.format, t.height));
+		render::convertTextureLevel(t.format, storage, t.data.data(), render::sourceRowPitch(t.format, t.width),
+			converted.data(), dstPitch, t.width, t.height, t.palette.empty() ? nullptr : t.palette.data());
 		rhi::TextureDesc td;
-		td.width = td.height = TexSize;
-		td.format = bump ? rhi::Format::R8G8_SNorm : rhi::Format::B8G8R8A8_UNorm;
+		td.width = t.width;
+		td.height = t.height;
+		td.format = storage.format;
 		td.usage = rhi::ResourceUsage::Immutable;
 		td.debugName = "MaterialTestTexture";
-		const rhi::SubresourceData init = { data.data(), TexSize * (bump ? 2u : 4u) };
+		const rhi::SubresourceData init = { converted.data(), dstPitch };
 		textures[i] = device->createTexture(td, { &init, 1 });
 		if (!textures[i])
 			return fail("Textur", device->lastError());
@@ -1595,6 +1859,8 @@ int main(int argc, char** argv)
 		scene = buildTexCoordScene(list);
 	else if (sceneName == "vertexformat")
 		scene = buildVertexFormatScene(list);
+	else if (sceneName == "textureformat")
+		scene = buildTextureFormatScene(list);
 	else
 		return fail("unbekannte Szene", sceneName);
 	if (list)
