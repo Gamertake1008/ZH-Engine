@@ -992,6 +992,11 @@ void TextureClass::Generate_Mip_Levels_From_Top()
 		DX8_ErrorCode(D3DXFilterTexture(Peek_D3D_Texture(), nullptr, 0, D3DX_FILTER_BOX));
 }
 
+unsigned int TextureClass::Get_Level_Count() const
+{
+	return Peek_D3D_Texture() ? Peek_D3D_Texture()->GetLevelCount() : 0;
+}
+
 void TextureClass::Set_Texture_LOD(unsigned int lod) const
 {
 	if (Peek_D3D_Texture())

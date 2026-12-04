@@ -114,7 +114,7 @@ void TextureAtlasClass::Evict_Oldest_Page()
 TextureAtlasClass::TextureLocation TextureAtlasClass::Pack_Texture(const TextureClass& source, const bool premultiplyAlpha)
 {
 	// A texture can be initialized without a D3D texture, e.g. with texturing disabled.
-	if (source.Peek_D3D_Texture() == nullptr)
+	if (!source.Has_Image())
 	{
 		return TextureLocation::Create_Invalid();
 	}
@@ -215,7 +215,7 @@ bool TextureAtlasClass::Create_Page()
 	page.usedHeight = 0;
 
 	// The device may give a different format, size or mip count than asked for. In that case a page cannot be created.
-	if (page.texture->Peek_D3D_Texture() == nullptr || page.texture->Peek_D3D_Texture()->GetLevelCount() != TextureAtlas::MIP_LEVEL_COUNT)
+	if (!page.texture->Has_Image() || page.texture->Get_Level_Count() != TextureAtlas::MIP_LEVEL_COUNT)
 	{
 		DEBUG_CRASH(("TextureAtlas: page not allocated or wrong mip count. Atlas disabled."));
 		AtlasDisabled = true;
@@ -246,7 +246,7 @@ bool TextureAtlasClass::Create_Page()
 
 bool TextureAtlasClass::Copy_To_Cell(const TextureClass& source, const TextureClass* page, const bool premultiplyAlpha, const int left, const int top)
 {
-	const int sourceLevels = (int)source.Peek_D3D_Texture()->GetLevelCount();
+	const int sourceLevels = (int)source.Get_Level_Count();
 
 	// WW3D stores the address mode on the texture and applies it whenever the texture is drawn.
 	// Padding follows the source texture's wrap/clamp addressing modes.

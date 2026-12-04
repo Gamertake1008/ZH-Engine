@@ -169,7 +169,7 @@ Bool W3D_SaveBackBufferBMP(const char* path)
 		return FALSE;
 	}
 	SurfaceClass* copy = NEW_REF(SurfaceClass, (desc.Width, desc.Height, desc.Format));
-	DX8Wrapper::_Copy_DX8_Rects(surface->Peek_D3D_Surface(), nullptr, 0, copy->Peek_D3D_Surface(), nullptr);
+	copy->Copy_Whole(surface);
 	surface->Release_Ref();
 
 	int pitch = 0;
@@ -241,7 +241,7 @@ void W3D_TakeCompressedScreenshot(ScreenshotFormat format, Int jpegQuality)
 	}
 
 	SurfaceClass* surfaceCopy = NEW_REF(SurfaceClass, (surfaceDesc.Width, surfaceDesc.Height, surfaceDesc.Format));
-	DX8Wrapper::_Copy_DX8_Rects(surface->Peek_D3D_Surface(), nullptr, 0, surfaceCopy->Peek_D3D_Surface(), nullptr);
+	surfaceCopy->Copy_Whole(surface);
 
 	surface->Release_Ref();
 	surface = nullptr;

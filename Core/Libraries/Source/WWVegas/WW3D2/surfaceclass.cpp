@@ -253,6 +253,12 @@ void SurfaceClass::Clear()
 }
 
 
+void SurfaceClass::Copy_Whole(const SurfaceClass *other)
+{
+	WWASSERT(other);
+	DX8Wrapper::_Copy_DX8_Rects(other->D3DSurface, nullptr, 0, D3DSurface, nullptr);
+}
+
 void SurfaceClass::Copy(const unsigned char *other)
 {
 	SurfaceDescription sd;

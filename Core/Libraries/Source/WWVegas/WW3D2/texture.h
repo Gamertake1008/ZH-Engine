@@ -331,6 +331,10 @@ public:
 	// Leaves out the lod most detailed mip levels when the texture is used (texture reduction).
 	void Set_Texture_LOD(unsigned int lod) const;
 	// Makes this texture use the image of another one (no copy).
+	// True once the texture has a device image (false e.g. with texturing disabled).
+	bool Has_Image() const { return Peek_D3D_Base_Texture() != nullptr; }
+	// The mip levels the device texture really has (0 without an image).
+	unsigned int Get_Level_Count() const;
 	void Share_Image_Of(const TextureBaseClass & other) { Set_D3D_Base_Texture(other.Peek_D3D_Base_Texture()); }
 
 	TextureFilterClass& Get_Filter() { return Filter; }

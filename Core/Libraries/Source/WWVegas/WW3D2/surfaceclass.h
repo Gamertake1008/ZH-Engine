@@ -97,6 +97,8 @@ class SurfaceClass : public RefCountClass
 			const SurfaceClass *other);
 
 		// support for copying from a byte array
+		// Copies all of other (same size and format) into this surface.
+		void Copy_Whole(const SurfaceClass *other);
 		void Copy(const unsigned char *other);
 
 		// support for copying from a byte array

@@ -241,7 +241,7 @@ static void Log_Textures(bool inited,unsigned& total_count, unsigned& total_mem)
 		TextureClass * tex=ite.Peek_Value();
 		if (tex->Is_Initialized()!=inited) continue;
 
-		if (!tex->Peek_D3D_Base_Texture()) continue;
+		if (!tex->Has_Image()) continue;
 		SurfaceClass::SurfaceDescription desc;
 		tex->Get_Level_Description(desc, 0);
 
