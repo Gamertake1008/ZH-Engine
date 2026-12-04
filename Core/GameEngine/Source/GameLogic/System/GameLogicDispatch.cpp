@@ -32,6 +32,8 @@
 
 #include "Common/CRCDebug.h"
 #include "Common/FramePacer.h"
+#include "Common/FrameCapture.h"
+#include "Common/GameUtility.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
@@ -2317,6 +2319,12 @@ bool GameLogic::onSelfDestruct(MAYBE_UNUSED GameMessage *msg)
 bool GameLogic::onSetReplayCamera(MAYBE_UNUSED GameMessage *msg)
 {
 	Player *msgPlayer = getMessagePlayer(msg);
+
+	// -captureFrames: follow the camera of the player who recorded the replay, as if the
+	// viewer had picked that player in the observer bar. Without it the picture stays at
+	// the start position and most of the map (water, snow, aircraft) is never drawn.
+	if (TheFrameCapture.isActive() && TheRecorder->isPlaybackMode() && TheControlBar->getObserverLookAtPlayer() == nullptr)
+		rts::changeObservedPlayer(msgPlayer);
 
 	if (TheRecorder->isPlaybackMode() && TheGlobalData->m_useCameraInReplay && TheControlBar->getObserverLookAtPlayer() == msgPlayer)
 	{

@@ -463,10 +463,11 @@ Int parseCaptureFrames(char *args[], int num)
 		}
 		std::sort(TheFrameCapture.frames.begin(), TheFrameCapture.frames.end());
 
-		// The same replay must give the same picture on every run: no replay camera
-		// (it follows the recorded camera with real-time movement) and no wall clock,
-		// frame rate or latency text. Parsed after the user preferences, so this wins.
-		TheWritableGlobalData->m_useCameraInReplay = FALSE;
+		// The same replay must give the same picture on every run: the recorded camera
+		// (deterministic, since the frame pacer runs on a fixed clock while capturing)
+		// and no wall clock, frame rate or latency text. Parsed after the user
+		// preferences, so this wins.
+		TheWritableGlobalData->m_useCameraInReplay = TRUE;
 		TheWritableGlobalData->m_renderFpsFontSize = 0;
 		TheWritableGlobalData->m_systemTimeFontSize = 0;
 		TheWritableGlobalData->m_networkLatencyFontSize = 0;

@@ -18,6 +18,7 @@
 #include "PreRTS.h"
 
 #include "Common/FramePacer.h"
+#include "Common/FrameCapture.h"
 
 #include "GameClient/View.h"
 
@@ -56,6 +57,12 @@ void FramePacer::update()
 	// Uses a high resolution counter to cap the frame rate more accurately to the desired limit than retail did.
 	const UnsignedInt maxFps = getActualFramesPerSecondLimit();
 	m_updateTime = m_frameRateLimit.wait(maxFps);
+
+	// -captureFrames: a fixed clock instead of the wall clock. Every update counts as one
+	// logic frame (1/30 s), so the logic advances exactly one frame per drawn picture and
+	// everything animated by the update time (camera, effects) is the same on every run.
+	if (TheFrameCapture.isActive())
+		m_updateTime = SECONDS_PER_LOGICFRAME_REAL;
 
 	if (TheGameLogic != nullptr)
 	{
