@@ -242,6 +242,9 @@ uint32_t sourceRowCount(uint32_t code, uint32_t height)
 TextureFormatSupport queryTextureFormatSupport(const rhi::Device& device)
 {
 	TextureFormatSupport s;
+	s.blockCompression = device.isFormatSupported(rhi::Format::BC1_UNorm, rhi::BindFlags::ShaderResource)
+		&& device.isFormatSupported(rhi::Format::BC2_UNorm, rhi::BindFlags::ShaderResource)
+		&& device.isFormatSupported(rhi::Format::BC3_UNorm, rhi::BindFlags::ShaderResource);
 	s.b5g6r5 = device.isFormatSupported(rhi::Format::B5G6R5_UNorm, rhi::BindFlags::ShaderResource);
 	s.b5g5r5a1 = device.isFormatSupported(rhi::Format::B5G5R5A1_UNorm, rhi::BindFlags::ShaderResource);
 	s.b4g4r4a4 = device.isFormatSupported(rhi::Format::B4G4R4A4_UNorm, rhi::BindFlags::ShaderResource);
@@ -252,7 +255,7 @@ TextureStorage chooseTextureStorage(uint32_t code, uint32_t width, uint32_t heig
 {
 	using rhi::Format;
 	const TextureStorage expanded = { Format::B8G8R8A8_UNorm, TextureConversion::ToBGRA8 };
-	const bool blockAligned = width % 4 == 0 && height % 4 == 0;
+	const bool blockAligned = support.blockCompression && width % 4 == 0 && height % 4 == 0;
 	switch (code)
 	{
 	case d3dfmt::A8R8G8B8: return { Format::B8G8R8A8_UNorm, TextureConversion::None };

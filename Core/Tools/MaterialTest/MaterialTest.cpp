@@ -26,12 +26,14 @@
 //  --api d3d11  with the new renderer.
 // Both write a screenshot; imagediff compares them.
 //
-// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord|vertexformat|textureformat] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord|vertexformat|textureformat|resources] --screenshot file.bmp [--list]
 
 #include "Render/Lighting.h"
 #include "Render/ShaderBits.h"
+#include "Render/BufferResource.h"
 #include "Render/TexCoords.h"
 #include "Render/TextureFormat.h"
+#include "Render/TextureResource.h"
 #include "Render/VertexFormat.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -332,7 +334,15 @@ struct TestTexture
 {
 	uint32_t format = render::d3dfmt::A8R8G8B8;
 	uint32_t width = TexSize, height = TexSize;
-	std::vector<uint8_t> data;
+	std::vector<uint8_t> data;                     // level 0
+	std::vector<std::vector<uint8_t>> moreLevels; // levels 1..n (mip chain)
+	struct Patch
+	{
+		uint32_t level;
+		RECT rect;                     // locked rectangle
+		std::vector<uint8_t> bytes;    // its texels, rows tightly packed
+	};
+	std::vector<Patch> patches;        // written through partial locks after the full upload
 	std::vector<uint32_t> palette;      // P8 / A8P8: 256 D3DCOLOR entries
 	bool forceExpand = false;           // D3D11: decode to B8G8R8A8 even if a native format exists
 	std::vector<uint8_t> d3d8Reference; // D3D8 cannot create this format: draw this data instead
@@ -355,6 +365,8 @@ struct Scene
 {
 	std::vector<TestTexture> textures = standardTextures();
 	std::vector<DrawItem> items;
+	bool mipFilter = false;      // point mip filter instead of none
+	bool staticBuffers = false;  // one static vertex + index buffer filled through range locks
 	float view[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	bool centered = false; // projection origin in the middle of the screen
 	float zRange = 100.0f;
@@ -1235,6 +1247,230 @@ Scene buildTextureFormatScene(bool list)
 	return scene;
 }
 
+//-----------------------------------------------------------------------------
+// Resource scene: mip chains, partial locks, static vertex / index buffers
+//-----------------------------------------------------------------------------
+
+/// Texels of one level of a resource-test texture; every level has its own tint so
+/// the picture shows which level the GPU sampled.
+std::vector<uint8_t> makeResourceLevel(uint32_t format, uint32_t width, uint32_t height, uint32_t level, Lcg& rng)
+{
+	using namespace render::d3dfmt;
+	const uint32_t pitch = render::sourceRowPitch(format, width);
+	std::vector<uint8_t> out(size_t(pitch) * render::sourceRowCount(format, height));
+	static const float tints[8][3] = { { 1.0f, 0.9f, 0.8f }, { 0.3f, 0.9f, 0.4f }, { 0.3f, 0.5f, 1.0f }, { 1.0f, 0.4f, 0.3f },
+		{ 1.0f, 0.9f, 0.2f }, { 0.8f, 0.3f, 1.0f }, { 0.2f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
+	const float* tint = tints[level & 7];
+	if (format == DXT1)
+	{
+		for (size_t b = 0; b < out.size(); b += 8)
+		{
+			const uint16_t c0 = encode565(tint[0], tint[1], tint[2]);
+			const uint16_t c1 = encode565(tint[0] * 0.3f, tint[1] * 0.3f, tint[2] * 0.3f);
+			const uint32_t indices = rng.next() ^ (rng.next() << 16);
+			std::memcpy(&out[b], &c0, 2);
+			std::memcpy(&out[b + 2], &c1, 2);
+			std::memcpy(&out[b + 4], &indices, 4);
+		}
+		return out;
+	}
+	for (uint32_t y = 0; y < height; ++y)
+		for (uint32_t x = 0; x < width; ++x)
+		{
+			const float shade = ((x / 4 + y / 4) & 1) ? 1.0f : 0.55f;
+			const float edge = (x == 0 || y == 0) ? 0.2f : 1.0f;
+			const float r = tint[0] * shade * edge, g = tint[1] * shade * edge, b = tint[2] * shade * edge;
+			uint8_t* p = &out[size_t(y) * pitch + size_t(x) * render::textureFormatInfo(format)->bytes];
+			uint32_t v = 0;
+			switch (format)
+			{
+			case A8R8G8B8: v = 0xFF000000u | (quantize(r, 8) << 16) | (quantize(g, 8) << 8) | quantize(b, 8); std::memcpy(p, &v, 4); break;
+			case R5G6B5: v = encode565(r, g, b); std::memcpy(p, &v, 2); break;
+			case L8: p[0] = uint8_t(quantize((r + g + b) / 3.0f, 8)); break;
+			}
+		}
+	return out;
+}
+
+TestTexture makeResourceTexture(uint32_t format, uint32_t size, Lcg& rng)
+{
+	TestTexture t;
+	t.format = format;
+	t.width = t.height = size;
+	t.data = makeResourceLevel(format, size, size, 0, rng);
+	for (uint32_t level = 1; (size >> level) >= 1; ++level)
+		t.moreLevels.push_back(makeResourceLevel(format, size >> level, size >> level, level, rng));
+	// Partial locks: on the top level and on two smaller levels (DXT on block boundaries).
+	auto patch = [&](uint32_t level, LONG l, LONG tp, LONG r, LONG b) {
+		TestTexture::Patch p;
+		p.level = level;
+		p.rect = { l, tp, r, b };
+		p.bytes = makeResourceLevel(format, uint32_t(r - l), uint32_t(b - tp), 7 - level, rng);
+		t.patches.push_back(std::move(p));
+	};
+	patch(0, 8, 8, 24, 20);
+	patch(1, 4, 12, 16, 16);
+	patch(2, 4, 0, 8, 4);
+	return t;
+}
+
+Scene buildResourceScene(bool list)
+{
+	using namespace render::d3dfmt;
+	Scene scene;
+	scene.mipFilter = true;
+	scene.staticBuffers = true;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	Lcg rng;
+	const uint32_t formats[] = { A8R8G8B8, DXT1, R5G6B5, L8 };
+	const uint32_t Opaque = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	float y = 20.0f;
+	for (uint32_t f : formats)
+	{
+		const int texture = int(scene.textures.size());
+		scene.textures.push_back(makeResourceTexture(f, 64, rng));
+		// Drawn at 128, 64, 32, 16, 8, 4 pixels: magnified, then mip levels 0..4.
+		float x = 20.0f;
+		for (float size = 128.0f; size >= 4.0f; size /= 2)
+		{
+			makeQuad(quad, x, y, x + size, y + size, 50.0f, 50.0f, false, false);
+			scene.items.push_back(quadItem(Opaque, false, quad, texture, -1));
+			x += size + 24.0f;
+		}
+		if (list)
+			std::printf("Zeile %d: %s, 7 Mip-Stufen, 3 Teil-Locks\n", texture - TextureCount, render::textureFormatInfo(f)->name);
+		y += 160.0f;
+	}
+	return scene;
+}
+
+/// Direct3D 11 only: what the picture cannot show (reading locked texels, render
+/// target read-back, GPU content after partial locks). Returns the number of failures.
+int checkResourcesD3D11(rhi::Device& device)
+{
+	using namespace render::d3dfmt;
+	int failures = 0;
+	auto check = [&](bool ok, const char* what) {
+		std::printf("  %s %s\n", ok ? "OK    " : "FEHLER", what);
+		if (!ok)
+			++failures;
+	};
+	const render::TextureFormatSupport support = render::queryTextureFormatSupport(device);
+
+	// 1. Read-after-write through the lock, and the GPU holds the same texels.
+	{
+		render::TextureCreateInfo info;
+		info.format = A8R8G8B8;
+		info.width = info.height = 32;
+		info.mipLevels = 0;
+		auto t = render::TextureResource::create(device, info, support);
+		std::vector<uint32_t> pattern(16 * 16);
+		for (size_t i = 0; i < pattern.size(); ++i)
+			pattern[i] = 0x80000000u | uint32_t(i * 2654435761u >> 8);
+		render::LockedRect lr = t->lock(1);
+		for (uint32_t row = 0; row < 16; ++row)
+			std::memcpy(static_cast<uint8_t*>(lr.bits) + row * lr.pitch, &pattern[row * 16], 64);
+		t->unlock(1);
+		lr = t->lock(1, nullptr, render::lock::ReadOnly);
+		bool same = true;
+		for (uint32_t row = 0; row < 16; ++row)
+			same = same && !std::memcmp(static_cast<uint8_t*>(lr.bits) + row * lr.pitch, &pattern[row * 16], 64);
+		t->unlock(1);
+		check(t->levelCount() == 6, "volle Mip-Kette 32x32 = 6 Stufen");
+		check(same, "Lock zum Lesen liefert das Geschriebene (A8R8G8B8, Stufe 1)");
+		std::vector<uint8_t> gpu;
+		check(device.readTexture(t->gpuTexture(), 1, gpu) && !std::memcmp(gpu.data(), pattern.data(), 16 * 16 * 4), "GPU-Inhalt Stufe 1 = Geschriebenes");
+		check(t->lock(1).bits && !t->lock(1).bits, "zweiter Lock derselben Stufe wird abgelehnt");
+		t->unlock(1);
+	}
+	// 2. Partial lock of a DXT1 texture: only the locked blocks change on the GPU.
+	{
+		render::TextureCreateInfo info;
+		info.format = DXT1;
+		info.width = info.height = 16;
+		auto t = render::TextureResource::create(device, info, support);
+		const rhi::Rect bad = { 2, 0, 8, 4 };
+		check(!t->lock(0, &bad).bits, "DXT-Lock ausserhalb der 4er-Bloecke wird abgelehnt");
+		const rhi::Rect r = { 4, 8, 12, 12 };
+		render::LockedRect lr = t->lock(0, &r);
+		std::memset(lr.bits, 0xAB, 16); // two blocks
+		t->unlock(0);
+		std::vector<uint8_t> gpu;
+		device.readTexture(t->gpuTexture(), 0, gpu);
+		bool ok = gpu.size() == 4 * 32;
+		for (uint32_t block = 0; ok && block < 16; ++block)
+		{
+			const bool inRect = block / 4 == 2 && (block % 4 == 1 || block % 4 == 2);
+			for (int k = 0; k < 8; ++k)
+				ok = ok && gpu[block * 8 + k] == (inRect ? 0xAB : 0);
+		}
+		check(ok, "DXT1 Teil-Lock: genau die gesperrten Bloecke auf der GPU geaendert");
+	}
+	// 3. Converted format: L8 arrives as (L, L, L, 1).
+	{
+		render::TextureCreateInfo info;
+		info.format = L8;
+		info.width = info.height = 8;
+		auto t = render::TextureResource::create(device, info, support);
+		const rhi::Rect r = { 2, 3, 5, 4 };
+		render::LockedRect lr = t->lock(0, &r);
+		static_cast<uint8_t*>(lr.bits)[0] = 10;
+		static_cast<uint8_t*>(lr.bits)[1] = 128;
+		static_cast<uint8_t*>(lr.bits)[2] = 250;
+		t->unlock(0);
+		std::vector<uint8_t> gpu;
+		device.readTexture(t->gpuTexture(), 0, gpu);
+		uint32_t texels[3];
+		std::memcpy(texels, &gpu[(3 * 8 + 2) * 4], 12);
+		check(texels[0] == 0xFF0A0A0Au && texels[1] == 0xFF808080u && texels[2] == 0xFFFAFAFAu, "L8 Teil-Lock kommt als (L,L,L,1) an");
+	}
+	// 4. Render target: lock reads what the GPU drew, writes go back.
+	{
+		render::TextureCreateInfo info;
+		info.format = X8R8G8B8;
+		info.width = info.height = 64;
+		info.renderTarget = true;
+		std::string error;
+		auto t = render::TextureResource::create(device, info, support, &error);
+		check(t != nullptr, "Render-Target X8R8G8B8 anlegen");
+		if (t)
+		{
+			const float color[4] = { 0.2f, 0.6f, 1.0f, 1.0f };
+			device.context().clearColor(t->gpuTexture(), color);
+			render::LockedRect lr = t->lock(0, nullptr, render::lock::ReadOnly);
+			bool ok = lr.bits != nullptr;
+			for (uint32_t y = 0; ok && y < 64; ++y)
+				for (uint32_t x = 0; ok && x < 64; ++x)
+				{
+					uint32_t v;
+					std::memcpy(&v, static_cast<uint8_t*>(lr.bits) + y * lr.pitch + x * 4, 4);
+					ok = (v & 0xFFFFFF) == 0x3399FF;
+				}
+			t->unlock(0);
+			check(ok, "Lock eines Render-Targets liest das Gezeichnete");
+			const rhi::Rect r = { 8, 8, 16, 16 };
+			lr = t->lock(0, &r);
+			for (uint32_t y = 0; y < 8; ++y)
+				for (uint32_t x = 0; x < 8; ++x)
+				{
+					const uint32_t v = 0xFF102030u;
+					std::memcpy(static_cast<uint8_t*>(lr.bits) + y * lr.pitch + x * 4, &v, 4);
+				}
+			t->unlock(0);
+			std::vector<uint8_t> gpu;
+			device.readTexture(t->gpuTexture(), 0, gpu);
+			uint32_t inside, outside;
+			std::memcpy(&inside, &gpu[(10 * 64 + 10) * 4], 4);
+			std::memcpy(&outside, &gpu[(20 * 64 + 20) * 4], 4);
+			check((inside & 0xFFFFFF) == 0x102030 && (outside & 0xFFFFFF) == 0x3399FF, "Schreib-Lock eines Render-Targets aendert nur das Rechteck");
+		}
+	}
+	return failures;
+}
+
 /// Orthographic projection from pixel coordinates; row-vector convention.
 /// (The half-pixel difference between D3D8 and D3D11 is handled by the renderer:
 /// MaterialTransform::d3d8PixelCenters.)
@@ -1576,15 +1812,31 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		const bool reference = !t.d3d8Reference.empty();
 		const uint32_t format = reference ? t.d3d8ReferenceFormat : t.format;
 		const std::vector<uint8_t>& data = reference ? t.d3d8Reference : t.data;
-		if (FAILED(dev->CreateTexture(t.width, t.height, 1, 0, D3DFORMAT(format), D3DPOOL_MANAGED, &textures[i])))
+		const UINT levels = reference ? 1 : UINT(1 + t.moreLevels.size());
+		if (FAILED(dev->CreateTexture(t.width, t.height, levels, 0, D3DFORMAT(format), D3DPOOL_MANAGED, &textures[i])))
 			return fail("CreateTexture (D3D8)", std::to_string(format));
-		const uint32_t rowBytes = render::sourceRowPitch(format, t.width);
-		D3DLOCKED_RECT lr;
-		if (FAILED(textures[i]->LockRect(0, &lr, nullptr, 0)))
-			return fail("LockRect (D3D8)", std::to_string(format));
-		for (uint32_t y = 0; y < render::sourceRowCount(format, t.height); ++y)
-			std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &data[size_t(y) * rowBytes], rowBytes);
-		textures[i]->UnlockRect(0);
+		for (UINT level = 0; level < levels; ++level)
+		{
+			const uint32_t w = std::max(1u, t.width >> level), h = std::max(1u, t.height >> level);
+			const std::vector<uint8_t>& bytes = level == 0 ? data : t.moreLevels[level - 1];
+			const uint32_t rowBytes = render::sourceRowPitch(format, w);
+			D3DLOCKED_RECT lr;
+			if (FAILED(textures[i]->LockRect(level, &lr, nullptr, 0)))
+				return fail("LockRect (D3D8)", std::to_string(format));
+			for (uint32_t y = 0; y < render::sourceRowCount(format, h); ++y)
+				std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &bytes[size_t(y) * rowBytes], rowBytes);
+			textures[i]->UnlockRect(level);
+		}
+		for (const TestTexture::Patch& patch : t.patches)
+		{
+			D3DLOCKED_RECT lr;
+			if (FAILED(textures[i]->LockRect(patch.level, &lr, &patch.rect, 0)))
+				return fail("LockRect Teilbereich (D3D8)", std::to_string(format));
+			const uint32_t rowBytes = render::sourceRowPitch(format, uint32_t(patch.rect.right - patch.rect.left));
+			for (uint32_t y = 0; y < render::sourceRowCount(format, uint32_t(patch.rect.bottom - patch.rect.top)); ++y)
+				std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &patch.bytes[size_t(y) * rowBytes], rowBytes);
+			textures[i]->UnlockRect(patch.level);
+		}
 		if (!reference && !t.palette.empty())
 		{
 			// One palette serves all paletted test textures (D3D8 has a current palette, not one per texture).
@@ -1614,7 +1866,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	{
 		dev->SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		dev->SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-		dev->SetTextureStageState(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+		dev->SetTextureStageState(stage, D3DTSS_MIPFILTER, scene.mipFilter ? D3DTEXF_POINT : D3DTEXF_NONE);
 		dev->SetTextureStageState(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 		dev->SetTextureStageState(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 	}
@@ -1625,8 +1877,48 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	if (!(caps.RasterCaps & D3DPRASTERCAPS_FOGRANGE))
 		std::fprintf(stderr, "Hinweis: Treiber meldet kein D3DPRASTERCAPS_FOGRANGE\n");
 
+	// Static buffers: every item's vertices and (identity) indices at its own range,
+	// written through one range lock per item like VertexBufferClass::AppendLockClass.
+	IDirect3DVertexBuffer8* staticVB = nullptr;
+	IDirect3DIndexBuffer8* staticIB = nullptr;
+	std::vector<uint32_t> firstVertex, firstIndex;
+	if (scene.staticBuffers)
+	{
+		uint32_t vertexBytes = 0, indexCount = 0;
+		for (const DrawItem& item : scene.items)
+		{
+			render::VertexFormat f;
+			render::decodeVertexFormat(item.fvf, f);
+			vertexBytes += uint32_t(item.raw.size());
+			indexCount += uint32_t(item.raw.size() / f.stride);
+		}
+		if (FAILED(dev->CreateVertexBuffer(vertexBytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &staticVB))
+			|| FAILED(dev->CreateIndexBuffer(indexCount * 2, D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &staticIB)))
+			return fail("Puffer (D3D8)");
+		uint32_t vbOffset = 0, ibFirst = 0;
+		for (const DrawItem& item : scene.items)
+		{
+			render::VertexFormat f;
+			render::decodeVertexFormat(item.fvf, f);
+			const uint32_t count = uint32_t(item.raw.size() / f.stride);
+			BYTE* p = nullptr;
+			staticVB->Lock(vbOffset, UINT(item.raw.size()), &p, 0);
+			std::memcpy(p, item.raw.data(), item.raw.size());
+			staticVB->Unlock();
+			staticIB->Lock(ibFirst * 2, count * 2, &p, 0);
+			for (uint32_t k = 0; k < count; ++k)
+				reinterpret_cast<uint16_t*>(p)[k] = uint16_t(k);
+			staticIB->Unlock();
+			firstVertex.push_back(vbOffset / f.stride);
+			firstIndex.push_back(ibFirst);
+			vbOffset += uint32_t(item.raw.size());
+			ibFirst += count;
+		}
+	}
+
 	dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF000000, 1.0f, 0);
 	dev->BeginScene();
+	size_t itemIndex = 0;
 	for (const DrawItem& item : scene.items)
 	{
 		dev->SetTransform(D3DTS_WORLD, reinterpret_cast<const D3DMATRIX*>(item.world));
@@ -1639,7 +1931,16 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		render::VertexFormat format;
 		render::decodeVertexFormat(item.fvf, format);
 		dev->SetVertexShader(item.fvf);
-		dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, UINT(item.raw.size() / format.stride / 3), item.raw.data(), format.stride);
+		const UINT vertexCount = UINT(item.raw.size() / format.stride);
+		if (scene.staticBuffers)
+		{
+			dev->SetStreamSource(0, staticVB, format.stride);
+			dev->SetIndices(staticIB, firstVertex[itemIndex]);
+			dev->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, vertexCount, firstIndex[itemIndex], vertexCount / 3);
+		}
+		else
+			dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, vertexCount / 3, item.raw.data(), format.stride);
+		++itemIndex;
 	}
 	dev->EndScene();
 
@@ -1657,6 +1958,10 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 
 	for (IDirect3DTexture8* t : textures)
 		t->Release();
+	if (staticVB)
+		staticVB->Release();
+	if (staticIB)
+		staticIB->Release();
 	dev->Release();
 	d3d->Release();
 	return 0;
@@ -1685,35 +1990,51 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	const render::VertexDefaults defaults;
 	auto defaultsVB = device->createBuffer({ sizeof(defaults), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "VertexDefaults" }, &defaults);
 
-	// Textures go through the format translation of the renderer (Render/TextureFormat).
+	// Textures are created and filled like the engine does it: TextureResource with
+	// lock / write / unlock per level, then partial locks (format translation inside).
 	const render::TextureFormatSupport formatSupport = render::queryTextureFormatSupport(*device);
-	std::vector<std::unique_ptr<rhi::Texture>> textures(scene.textures.size());
+	std::vector<std::unique_ptr<render::TextureResource>> textures(scene.textures.size());
 	for (size_t i = 0; i < scene.textures.size(); ++i)
 	{
 		const TestTexture& t = scene.textures[i];
-		render::TextureStorage storage = render::chooseTextureStorage(t.format, t.width, t.height, formatSupport);
+		render::TextureFormatSupport support = formatSupport;
 		if (t.forceExpand)
-			storage = { rhi::Format::B8G8R8A8_UNorm, render::TextureConversion::ToBGRA8 };
-		if (storage.format == rhi::Format::Unknown)
-			return fail("Texturformat (D3D11)", std::to_string(t.format));
-		const uint32_t dstPitch = rhi::rowPitch(storage.format, t.width);
-		std::vector<uint8_t> converted(size_t(dstPitch) * rhi::rowCount(storage.format, t.height));
-		render::convertTextureLevel(t.format, storage, t.data.data(), render::sourceRowPitch(t.format, t.width),
-			converted.data(), dstPitch, t.width, t.height, t.palette.empty() ? nullptr : t.palette.data());
-		rhi::TextureDesc td;
-		td.width = t.width;
-		td.height = t.height;
-		td.format = storage.format;
-		td.usage = rhi::ResourceUsage::Immutable;
-		td.debugName = "MaterialTestTexture";
-		const rhi::SubresourceData init = { converted.data(), dstPitch };
-		textures[i] = device->createTexture(td, { &init, 1 });
+			support = {};
+		render::TextureCreateInfo info;
+		info.format = t.format;
+		info.width = t.width;
+		info.height = t.height;
+		info.mipLevels = uint32_t(1 + t.moreLevels.size());
+		info.palette = t.palette.empty() ? nullptr : t.palette.data();
+		info.debugName = "MaterialTestTexture";
+		std::string error;
+		textures[i] = render::TextureResource::create(*device, info, support, &error);
 		if (!textures[i])
-			return fail("Textur", device->lastError());
+			return fail("Textur", error);
+		for (uint32_t level = 0; level < info.mipLevels; ++level)
+		{
+			const std::vector<uint8_t>& bytes = level == 0 ? t.data : t.moreLevels[level - 1];
+			const render::LockedRect lr = textures[i]->lock(level);
+			const uint32_t rowBytes = render::sourceRowPitch(t.format, textures[i]->width(level));
+			for (uint32_t y = 0; y < render::sourceRowCount(t.format, textures[i]->height(level)); ++y)
+				std::memcpy(static_cast<uint8_t*>(lr.bits) + size_t(y) * lr.pitch, &bytes[size_t(y) * rowBytes], rowBytes);
+			textures[i]->unlock(level);
+		}
+		for (const TestTexture::Patch& patch : t.patches)
+		{
+			const rhi::Rect rect = { patch.rect.left, patch.rect.top, patch.rect.right, patch.rect.bottom };
+			const render::LockedRect lr = textures[i]->lock(patch.level, &rect);
+			if (!lr.bits)
+				return fail("Teil-Lock (D3D11)");
+			const uint32_t rowBytes = render::sourceRowPitch(t.format, uint32_t(rect.right - rect.left));
+			for (uint32_t y = 0; y < render::sourceRowCount(t.format, uint32_t(rect.bottom - rect.top)); ++y)
+				std::memcpy(static_cast<uint8_t*>(lr.bits) + size_t(y) * lr.pitch, &patch.bytes[size_t(y) * rowBytes], rowBytes);
+			textures[i]->unlock(patch.level);
+		}
 	}
 	rhi::SamplerDesc sd;
 	sd.filter = rhi::Filter::Linear;
-	sd.mipFilter = rhi::MipFilter::None;
+	sd.mipFilter = scene.mipFilter ? rhi::MipFilter::Point : rhi::MipFilter::None;
 	auto sampler = device->createSampler(sd);
 
 	rhi::TextureDesc dsd;
@@ -1723,15 +2044,59 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	dsd.bind = rhi::BindFlags::DepthStencil;
 	auto depth = device->createTexture(dsd);
 
-	size_t maxBytes = 0;
+	// Vertices: either one static vertex + index buffer filled through range locks (like
+	// VertexBufferClass::AppendLockClass), or a dynamic ring used like DynamicVBAccessClass:
+	// DISCARD when it starts over, NOOVERWRITE for every following range. The ring is
+	// kept small so the test wraps around many times.
+	size_t maxBytes = 0, totalBytes = 0, totalVertices = 0;
 	for (const DrawItem& item : scene.items)
+	{
+		render::VertexFormat f;
+		render::decodeVertexFormat(item.fvf, f);
 		maxBytes = std::max(maxBytes, item.raw.size());
-	auto vb = device->createBuffer({ uint32_t(maxBytes), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "VB" });
+		totalBytes += item.raw.size();
+		totalVertices += item.raw.size() / f.stride;
+	}
+	std::string bufferError;
+	std::unique_ptr<render::BufferResource> vb, ib;
+	std::vector<uint32_t> firstVertex, firstIndex;
+	if (scene.staticBuffers)
+	{
+		vb = render::BufferResource::create(*device, { render::BufferKind::Vertex, uint32_t(totalBytes), false, "StaticVB" }, &bufferError);
+		ib = render::BufferResource::create(*device, { render::BufferKind::Index16, uint32_t(totalVertices * 2), false, "StaticIB" }, &bufferError);
+		if (!vb || !ib)
+			return fail("Puffer (D3D11)", bufferError);
+		uint32_t vbOffset = 0, ibFirst = 0;
+		for (const DrawItem& item : scene.items)
+		{
+			render::VertexFormat f;
+			render::decodeVertexFormat(item.fvf, f);
+			const uint32_t count = uint32_t(item.raw.size() / f.stride);
+			std::memcpy(vb->lock(vbOffset, uint32_t(item.raw.size())), item.raw.data(), item.raw.size());
+			vb->unlock();
+			uint16_t* indices = static_cast<uint16_t*>(ib->lock(ibFirst * 2, count * 2));
+			for (uint32_t k = 0; k < count; ++k)
+				indices[k] = uint16_t(k);
+			ib->unlock();
+			firstVertex.push_back(vbOffset / f.stride);
+			firstIndex.push_back(ibFirst);
+			vbOffset += uint32_t(item.raw.size());
+			ibFirst += count;
+		}
+	}
+	else
+	{
+		vb = render::BufferResource::create(*device, { render::BufferKind::Vertex, uint32_t(std::max<size_t>(maxBytes, 4096) * 3 / 2), true, "RingVB" }, &bufferError);
+		if (!vb)
+			return fail("Puffer (D3D11)", bufferError);
+	}
+	uint32_t ringOffset = 0;
+	uint32_t ringWraps = 0;
 	auto transformCB = device->createBuffer({ sizeof(render::MaterialTransform), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Transform" });
 	auto materialCB = device->createBuffer({ sizeof(render::MaterialConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Material" });
 	auto lightingCB = device->createBuffer({ sizeof(render::LightingConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Lighting" });
 	auto texCoordCB = device->createBuffer({ sizeof(render::TexCoordConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "TexCoords" });
-	if (!defaultsVB || !sampler || !depth || !vb || !transformCB || !materialCB || !lightingCB || !texCoordCB)
+	if (!defaultsVB || !sampler || !depth || !transformCB || !materialCB || !lightingCB || !texCoordCB)
 		return fail("Ressourcen", device->lastError());
 
 	std::map<std::pair<uint32_t, uint32_t>, std::unique_ptr<rhi::Pipeline>> pipelines;
@@ -1775,6 +2140,7 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	ctx.setSampler(rhi::ShaderStage::Pixel, 0, sampler.get());
 	ctx.setSampler(rhi::ShaderStage::Pixel, 1, sampler.get());
 
+	size_t itemIndex = 0;
 	for (const DrawItem& item : scene.items)
 	{
 		render::VertexFormat format;
@@ -1810,13 +2176,44 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		std::memcpy(ctx.map(texCoordCB.get(), rhi::MapMode::WriteDiscard), &texCoords, sizeof(texCoords));
 		ctx.unmap(texCoordCB.get());
 
-		std::memcpy(ctx.map(vb.get(), rhi::MapMode::WriteDiscard), item.raw.data(), item.raw.size());
-		ctx.unmap(vb.get());
-		ctx.setVertexBuffer(0, vb.get(), format.stride, 0);
-		ctx.setTexture(rhi::ShaderStage::Pixel, 0, item.texture0 >= 0 ? textures[item.texture0].get() : nullptr);
-		ctx.setTexture(rhi::ShaderStage::Pixel, 1, item.texture1 >= 0 ? textures[item.texture1].get() : nullptr);
+		ctx.setTexture(rhi::ShaderStage::Pixel, 0, item.texture0 >= 0 ? textures[item.texture0]->gpuTexture() : nullptr);
+		ctx.setTexture(rhi::ShaderStage::Pixel, 1, item.texture1 >= 0 ? textures[item.texture1]->gpuTexture() : nullptr);
 		ctx.setPipeline(pipeline);
-		ctx.draw(uint32_t(item.raw.size() / format.stride), 0);
+		const uint32_t vertexCount = uint32_t(item.raw.size() / format.stride);
+		if (scene.staticBuffers)
+		{
+			ctx.setVertexBuffer(0, vb->gpuBuffer(), format.stride, 0);
+			ctx.setIndexBuffer(ib->gpuBuffer(), ib->indexFormat(), 0);
+			ctx.drawIndexed(vertexCount, firstIndex[itemIndex], int32_t(firstVertex[itemIndex]));
+		}
+		else
+		{
+			// Ring offsets are whole vertices of this format, as DynamicVBAccessClass keeps them.
+			uint32_t offset = (ringOffset + format.stride - 1) / format.stride * format.stride;
+			uint32_t flags = render::bufferLock::NoOverwrite;
+			if (offset + item.raw.size() > vb->sizeBytes())
+			{
+				offset = 0;
+				++ringWraps;
+			}
+			if (offset == 0)
+				flags = render::bufferLock::Discard;
+			std::memcpy(vb->lock(offset, uint32_t(item.raw.size()), flags), item.raw.data(), item.raw.size());
+			vb->unlock();
+			ringOffset = offset + uint32_t(item.raw.size());
+			ctx.setVertexBuffer(0, vb->gpuBuffer(), format.stride, 0);
+			ctx.draw(vertexCount, offset / format.stride);
+		}
+		++itemIndex;
+	}
+	if (!scene.staticBuffers)
+		std::printf("Ringpuffer: %u Neuanfaenge\n", ringWraps);
+
+	if (scene.staticBuffers) // the resource scene: also check what the picture cannot show
+	{
+		std::printf("Selbstpruefung Texturen/Render-Targets:\n");
+		if (const int failures = checkResourcesD3D11(*device))
+			return fail("Selbstpruefung", std::to_string(failures) + " Fehler");
 	}
 
 	rhi::Image image;
@@ -1861,6 +2258,8 @@ int main(int argc, char** argv)
 		scene = buildVertexFormatScene(list);
 	else if (sceneName == "textureformat")
 		scene = buildTextureFormatScene(list);
+	else if (sceneName == "resources")
+		scene = buildResourceScene(list);
 	else
 		return fail("unbekannte Szene", sceneName);
 	if (list)

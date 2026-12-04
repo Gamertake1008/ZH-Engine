@@ -401,6 +401,11 @@ public:
 	/// Reads back the current back buffer. Slow; for screenshots and tests only.
 	virtual bool captureBackBuffer(Image& out) = 0;
 
+	/// Reads one mip level of a (non-multisampled) texture in its own format, rows
+	/// tightly packed (rowPitch(format, width) bytes). Waits for the GPU; for
+	/// lock-for-read of render targets, screenshots and tests.
+	virtual bool readTexture(const Texture* texture, uint32_t mipLevel, std::vector<uint8_t>& data) = 0;
+
 	/// Last error from a failed create* call, for logging.
 	virtual const std::string& lastError() const = 0;
 };

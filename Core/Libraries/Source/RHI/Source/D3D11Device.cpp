@@ -360,6 +360,7 @@ public:
 	bool isFullscreen() const override { return m_fullscreen; }
 	void present() override;
 	bool captureBackBuffer(Image& out) override;
+	bool readTexture(const Texture* texture, uint32_t mipLevel, std::vector<uint8_t>& data) override;
 	const std::string& lastError() const override { return m_lastError; }
 
 	// CommandContext
@@ -898,6 +899,52 @@ bool D3D11Device::captureBackBuffer(Image& out)
 			dst[x * 4 + 3] = 255;
 		}
 	}
+	m_context->Unmap(staging.get(), 0);
+	return true;
+}
+
+bool D3D11Device::readTexture(const Texture* texture, uint32_t mipLevel, std::vector<uint8_t>& data)
+{
+	const auto* t = static_cast<const D3D11Texture*>(texture);
+	if (!t || t->desc().sampleCount > 1 || mipLevel >= t->desc().mipLevels)
+	{
+		fail("readTexture: invalid texture or mip level");
+		return false;
+	}
+	const TextureDesc& desc = t->desc();
+	const uint32_t width = std::max(1u, desc.width >> mipLevel);
+	const uint32_t height = std::max(1u, desc.height >> mipLevel);
+
+	D3D11_TEXTURE2D_DESC td = {};
+	td.Width = width;
+	td.Height = height;
+	td.MipLevels = 1;
+	td.ArraySize = 1;
+	td.Format = toDxgi(desc.format);
+	td.SampleDesc.Count = 1;
+	td.Usage = D3D11_USAGE_STAGING;
+	td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ComPtr<ID3D11Texture2D> staging;
+	HRESULT hr = m_device->CreateTexture2D(&td, nullptr, staging.put());
+	if (FAILED(hr))
+	{
+		fail(hresultText("readTexture: CreateTexture2D", hr));
+		return false;
+	}
+	m_context->CopySubresourceRegion(staging.get(), 0, 0, 0, 0, t->texture(), D3D11CalcSubresource(mipLevel, 0, desc.mipLevels), nullptr);
+
+	D3D11_MAPPED_SUBRESOURCE mapped = {};
+	hr = m_context->Map(staging.get(), 0, D3D11_MAP_READ, 0, &mapped);
+	if (FAILED(hr))
+	{
+		fail(hresultText("readTexture: Map", hr));
+		return false;
+	}
+	const uint32_t pitch = rowPitch(desc.format, width);
+	const uint32_t rows = rowCount(desc.format, height);
+	data.resize(size_t(pitch) * rows);
+	for (uint32_t y = 0; y < rows; ++y)
+		std::memcpy(data.data() + size_t(y) * pitch, static_cast<const uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch, pitch);
 	m_context->Unmap(staging.get(), 0);
 	return true;
 }

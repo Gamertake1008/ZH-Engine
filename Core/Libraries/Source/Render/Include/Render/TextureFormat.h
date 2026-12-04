@@ -116,9 +116,11 @@ struct TextureStorage
 	TextureConversion conversion = TextureConversion::None;
 };
 
-/// Which optional DXGI formats the device supports (DXGI 1.2 16-bit formats).
+/// Which optional DXGI formats the device supports (DXGI 1.2 16-bit formats; block
+/// compression is part of every Direct3D 11 device, the flag exists for the fallback test).
 struct TextureFormatSupport
 {
+	bool blockCompression = false;
 	bool b5g6r5 = false;
 	bool b5g5r5a1 = false;
 	bool b4g4r4a4 = false;
