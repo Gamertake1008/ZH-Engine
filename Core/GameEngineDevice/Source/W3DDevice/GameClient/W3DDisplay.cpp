@@ -2212,6 +2212,18 @@ AGAIN:
 						TheFrameCapture.directory.isEmpty() ? "" : "\\", TheFrameCapture.frames.front());
 					if (!W3D_SaveBackBufferBMP(path.str()))
 						DEBUG_LOG(("FrameCapture: could not write %s", path.str()));
+					// Next to the pictures: the settings that decide what is drawn, so a
+					// comparison can tell which effects it covered.
+					AsciiString infoPath;
+					infoPath.format("%s%scapture_info.txt", TheFrameCapture.directory.str(),
+						TheFrameCapture.directory.isEmpty() ? "" : "\\");
+					if (FILE* info = fopen(infoPath.str(), "w"))
+					{
+						fprintf(info, "stencil=%d\nshadowVolumes=%d\nshadowDecals=%d\nstaticLOD=%d\n",
+							Renderer::Has_Stencil() ? 1 : 0, TheGlobalData->m_useShadowVolumes ? 1 : 0,
+							TheGlobalData->m_useShadowDecals ? 1 : 0, (int)TheGameLODManager->getStaticLODLevel());
+						fclose(info);
+					}
 					TheFrameCapture.frames.erase(TheFrameCapture.frames.begin());
 					if (!TheFrameCapture.isActive())
 						TheGameEngine->setQuitting(TRUE);

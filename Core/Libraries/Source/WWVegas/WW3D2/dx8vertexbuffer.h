@@ -214,6 +214,12 @@ public:
 
 	IDirect3DVertexBuffer8* Get_DX8_Vertex_Buffer() { return VertexBuffer; }
 
+	// Locks count vertices from start_index with D3DLOCK_* flags (DISCARD / NOOVERWRITE
+	// for buffers filled as a ring every frame). Returns nullptr if the lock fails.
+	// Unlike the lock classes this may lock a buffer that is set for drawing.
+	void* Lock_Vertices(unsigned start_index, unsigned count, unsigned flags);
+	void Unlock_Vertices();
+
 	void Copy(const Vector3* loc, unsigned first_vertex, unsigned count);
 	void Copy(const Vector3* loc, const Vector2* uv, unsigned first_vertex, unsigned count);
 	void Copy(const Vector3* loc, const Vector3* norm, unsigned first_vertex, unsigned count);

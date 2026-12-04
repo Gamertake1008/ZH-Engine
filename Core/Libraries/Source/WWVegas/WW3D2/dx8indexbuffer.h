@@ -173,6 +173,11 @@ public:
 
 	IDirect3DIndexBuffer8* Get_DX8_Index_Buffer()	{ return index_buffer; }
 
+	// Locks count indices from start_index with D3DLOCK_* flags, see
+	// DX8VertexBufferClass::Lock_Vertices. Returns nullptr if the lock fails.
+	unsigned short* Lock_Indices(unsigned start_index, unsigned count, unsigned flags);
+	void Unlock_Indices();
+
 private:
 	IDirect3DIndexBuffer8*	index_buffer;		// actual dx8 index buffer
 };

@@ -34,6 +34,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/GameLOD.h"
+#include "Common/FrameCapture.h"
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/GameClient.h"
 #include "Common/OptionPreferences.h"
@@ -338,6 +339,11 @@ void GameLODManager::init()
 	OptionPreferences optionPref;
 
 	StaticGameLODLevel userSetDetail=(StaticGameLODLevel)optionPref.getStaticGameDetail();
+
+	// -captureFrames: pictures for comparisons are taken with every effect on (shadows,
+	// heat haze, soft water ...), whatever this machine's options say.
+	if (TheFrameCapture.isActive())
+		userSetDetail = STATIC_GAME_LOD_VERY_HIGH;
 
 	m_idealDetailLevel=(StaticGameLODLevel)optionPref.getIdealStaticGameDetail();
 

@@ -395,6 +395,22 @@ DX8VertexBufferClass::DX8VertexBufferClass(
 
 // ----------------------------------------------------------------------------
 
+void* DX8VertexBufferClass::Lock_Vertices(unsigned start_index, unsigned count, unsigned flags)
+{
+	WWASSERT(start_index+count<=Get_Vertex_Count());
+	unsigned char* data=nullptr;
+	const unsigned size=FVF_Info().Get_FVF_Size();
+	if (VertexBuffer->Lock(start_index*size, count*size, &data, flags)!=D3D_OK) {
+		return nullptr;
+	}
+	return data;
+}
+
+void DX8VertexBufferClass::Unlock_Vertices()
+{
+	VertexBuffer->Unlock();
+}
+
 DX8VertexBufferClass::~DX8VertexBufferClass()
 {
 #ifdef VERTEX_BUFFER_LOG

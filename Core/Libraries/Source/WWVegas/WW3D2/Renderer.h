@@ -117,6 +117,8 @@ public:
     static int Get_Max_Textures_Per_Pass();
 
     static RenderDeviceState Get_Device_State();
+    // True while a device exists (it may be lost); cheap, for per-draw checks.
+    static bool Has_Device();
     static bool Is_Device_Ready() { return Get_Device_State() == RenderDevice_Ready; }
     // A device exists but cannot render now (lost, or waiting for its reset).
     static bool Is_Device_Unavailable()

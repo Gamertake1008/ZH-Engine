@@ -334,6 +334,21 @@ DX8IndexBufferClass::DX8IndexBufferClass(unsigned short index_count_,UsageType u
 
 // ----------------------------------------------------------------------------
 
+unsigned short* DX8IndexBufferClass::Lock_Indices(unsigned start_index, unsigned count, unsigned flags)
+{
+	WWASSERT(start_index+count<=Get_Index_Count());
+	unsigned char* data=nullptr;
+	if (index_buffer->Lock(start_index*sizeof(unsigned short), count*sizeof(unsigned short), &data, flags)!=D3D_OK) {
+		return nullptr;
+	}
+	return (unsigned short*)data;
+}
+
+void DX8IndexBufferClass::Unlock_Indices()
+{
+	index_buffer->Unlock();
+}
+
 DX8IndexBufferClass::~DX8IndexBufferClass()
 {
 	index_buffer->Release();

@@ -331,7 +331,7 @@ void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive
     {
         return;
     }
-    device->SetVertexShader(fvf);
+    DX8Wrapper::Set_Vertex_Shader(fvf);
     device->DrawPrimitiveUP(D3DTypes[type], primitive_count, vertices, stride);
 }
 
@@ -372,6 +372,11 @@ int Renderer::Read_Render_Target_Rect(int x, int y, int width, int height, void 
         temp_surface->Release();
     }
     return result;
+}
+
+bool Renderer::Has_Device()
+{
+    return DX8Wrapper::_Get_D3D_Device8() != nullptr;
 }
 
 bool Renderer::Show_Device_Cursor(bool show)
