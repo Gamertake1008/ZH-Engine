@@ -17,3 +17,6 @@ add_subdirectory(Source/Compression)
 
 # Render Hardware Interface (Direct3D 11)
 add_subdirectory(Source/RHI)
+
+# Renderer on top of the RHI (material system)
+add_subdirectory(Source/Render)

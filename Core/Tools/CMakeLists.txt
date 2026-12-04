@@ -3,6 +3,7 @@
 # RHI / Direct3D 11 test program and image comparison, always built.
 add_subdirectory(ImageDiff)
 add_subdirectory(RHITest)
+add_subdirectory(MaterialTest)
 
 # Build useful tool binaries.
 if(RTS_BUILD_CORE_TOOLS)

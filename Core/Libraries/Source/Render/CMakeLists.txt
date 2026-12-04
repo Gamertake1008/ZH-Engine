@@ -1,0 +1,15 @@
+# Renderer on top of the RHI: translation of the W3D material system
+# (ShaderClass bits, texture stages, fog, alpha test) into Direct3D 11.
+
+add_library(core_render STATIC
+    Include/Render/ShaderBits.h
+    Source/ShaderBits.cpp
+    Shaders/Material.hlsl
+)
+set_source_files_properties(Shaders/Material.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+
+target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
+target_link_libraries(core_render PUBLIC core_rhi)
+
+rhi_add_shader(core_render Shaders/Material.hlsl vsMain vs_5_0 g_Material_VS)
+rhi_add_shader(core_render Shaders/Material.hlsl psMain ps_5_0 g_Material_PS)
