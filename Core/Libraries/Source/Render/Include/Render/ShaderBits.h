@@ -145,6 +145,7 @@ struct MaterialTransform
 {
 	float worldView[4][4];
 	float projection[4][4];
+	float normalMatrix[4][4]; ///< inverse transpose of worldView (upper 3x3 used)
 	float fogStart;
 	float fogEnd;
 	float pad[2];

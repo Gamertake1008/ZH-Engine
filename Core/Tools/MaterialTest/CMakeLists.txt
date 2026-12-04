@@ -7,11 +7,14 @@ target_link_libraries(core_materialtest PRIVATE core_render d3d8lib)
 set_target_properties(core_materialtest PROPERTIES OUTPUT_NAME materialtest)
 
 if(RTS_BUILD_OPTION_TESTS)
-    add_test(NAME material_d3d8_vs_d3d11
-        COMMAND ${CMAKE_COMMAND}
-            -DMATERIALTEST=$<TARGET_FILE:core_materialtest>
-            -DIMAGEDIFF=$<TARGET_FILE:core_imagediff>
-            -DOUTDIR=${CMAKE_CURRENT_BINARY_DIR}/test-output
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/RunCompare.cmake)
-    set_tests_properties(material_d3d8_vs_d3d11 PROPERTIES LABELS "rhi;gpu" TIMEOUT 120)
+    foreach(scene material lighting)
+        add_test(NAME ${scene}_d3d8_vs_d3d11
+            COMMAND ${CMAKE_COMMAND}
+                -DMATERIALTEST=$<TARGET_FILE:core_materialtest>
+                -DIMAGEDIFF=$<TARGET_FILE:core_imagediff>
+                -DOUTDIR=${CMAKE_CURRENT_BINARY_DIR}/test-output
+                -DSCENE=${scene}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/RunCompare.cmake)
+        set_tests_properties(${scene}_d3d8_vs_d3d11 PROPERTIES LABELS "rhi;gpu" TIMEOUT 120)
+    endforeach()
 endif()

@@ -26,8 +26,9 @@
 //  --api d3d11  with the new renderer.
 // Both write a screenshot; imagediff compares them.
 //
-// Usage: materialtest --api d3d8|d3d11 --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting] --screenshot file.bmp [--list]
 
+#include "Render/Lighting.h"
 #include "Render/ShaderBits.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -37,6 +38,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -60,6 +62,7 @@ constexpr uint32_t FogColor = 0x4080C0;
 struct Vertex
 {
 	float position[3];
+	float normal[3];
 	uint32_t diffuse;  // D3DCOLOR (0xAARRGGBB)
 	uint32_t specular;
 	float uv0[2];
@@ -197,10 +200,10 @@ std::vector<uint8_t> makeTexture(int which)
 /// Geometry of one draw: a quad in pixel coordinates, z from zLeft to zRight.
 void makeQuad(Vertex out[6], float x0, float y0, float x1, float y1, float zLeft, float zRight, bool reversed, bool background)
 {
-	Vertex tl = { { x0, y0, zLeft }, 0xFFFFFFFF, 0x00000000, { 0, 0 }, { 0, 0 } };
-	Vertex tr = { { x1, y0, zRight }, 0xC8FF4040, 0x00502800, { 1, 0 }, { 2, 0 } };
-	Vertex bl = { { x0, y1, zLeft }, 0x8040FF40, 0x00003C5A, { 0, 1 }, { 0, 2 } };
-	Vertex br = { { x1, y1, zRight }, 0x284040FF, 0x005A5A5A, { 1, 1 }, { 2, 2 } };
+	Vertex tl = { { x0, y0, zLeft }, { 0, 0, -1 }, 0xFFFFFFFF, 0x00000000, { 0, 0 }, { 0, 0 } };
+	Vertex tr = { { x1, y0, zRight }, { 0, 0, -1 }, 0xC8FF4040, 0x00502800, { 1, 0 }, { 2, 0 } };
+	Vertex bl = { { x0, y1, zLeft }, { 0, 0, -1 }, 0x8040FF40, 0x00003C5A, { 0, 1 }, { 0, 2 } };
+	Vertex br = { { x1, y1, zRight }, { 0, 0, -1 }, 0x284040FF, 0x005A5A5A, { 1, 1 }, { 2, 2 } };
 	if (background)
 	{
 		tr.diffuse = bl.diffuse = br.diffuse = 0xFFFFFFFF;
@@ -229,18 +232,40 @@ void makeBlock(Vertex out[6], float x0, float y0, float x1, float y1)
 
 struct DrawItem
 {
-	uint32_t bits;
-	bool fog;
-	Vertex vertices[6];
-	int texture0, texture1; // index into the three test textures, -1 = none
+	uint32_t bits = 0;
+	bool fog = false;
+	std::vector<Vertex> vertices;
+	int texture0 = -1, texture1 = -1; // index into the three test textures, -1 = none
+	float world[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
+	render::VertexMaterial material;  // lighting off by default
+	render::LightingState lighting;
 };
 
-std::vector<DrawItem> buildScene(bool list)
+struct Scene
 {
 	std::vector<DrawItem> items;
-	DrawItem bg = { BackgroundBits, false, {}, 2, -1 };
-	makeQuad(bg.vertices, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
-	items.push_back(bg);
+	float view[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
+	bool centered = false; // projection origin in the middle of the screen
+	float zRange = 100.0f;
+};
+
+DrawItem quadItem(uint32_t bits, bool fog, const Vertex quad[6], int t0, int t1)
+{
+	DrawItem item;
+	item.bits = bits;
+	item.fog = fog;
+	item.vertices.assign(quad, quad + 6);
+	item.texture0 = t0;
+	item.texture1 = t1;
+	return item;
+}
+
+Scene buildMaterialScene(bool list)
+{
+	Scene scene;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
 
 	const std::vector<Tile> tiles = buildTiles();
 	const float cellW = float(Width) / Columns;
@@ -255,28 +280,313 @@ std::vector<DrawItem> buildScene(bool list)
 			std::printf("%2zu  %-40s 0x%08X\n", i, tiles[i].name, tiles[i].bits);
 		if (tiles[i].depthBlock)
 		{
-			DrawItem block = { BlockBits, false, {}, -1, -1 };
-			makeBlock(block.vertices, x0 - 3.0f, y0 + (y1 - y0) * 0.33f, x1 + 3.0f, y0 + (y1 - y0) * 0.66f);
-			items.push_back(block);
+			makeBlock(quad, x0 - 3.0f, y0 + (y1 - y0) * 0.33f, x1 + 3.0f, y0 + (y1 - y0) * 0.66f);
+			scene.items.push_back(quadItem(BlockBits, false, quad, -1, -1));
 		}
-		DrawItem item = { tiles[i].bits, tiles[i].fog, {}, 0, 1 };
-		makeQuad(item.vertices, x0, y0, x1, y1, 10.0f, 80.0f, tiles[i].reversed, false);
-		items.push_back(item);
+		makeQuad(quad, x0, y0, x1, y1, 10.0f, 80.0f, tiles[i].reversed, false);
+		scene.items.push_back(quadItem(tiles[i].bits, tiles[i].fog, quad, 0, 1));
 	}
-	return items;
+	return scene;
+}
+
+//-----------------------------------------------------------------------------
+// Lighting scene: one lit sphere per tile
+//-----------------------------------------------------------------------------
+
+constexpr float SphereRadius = 40.0f;
+constexpr float SphereDepth = 300.0f;
+
+/// Sphere around the origin, counter-clockwise on screen; colours vary over the surface
+/// so the COLOR1/COLOR2 material sources are visible.
+std::vector<Vertex> makeSphere(float radius)
+{
+	const int rings = 16, segments = 24;
+	auto vertex = [&](int ring, int seg) {
+		const float theta = 3.14159265f * ring / rings;        // 0 = top (screen y down: -y)
+		const float phi = 2.0f * 3.14159265f * seg / segments;
+		const float nx = std::sin(theta) * std::cos(phi);
+		const float ny = -std::cos(theta);
+		const float nz = std::sin(theta) * std::sin(phi);
+		Vertex v = {};
+		v.position[0] = nx * radius;
+		v.position[1] = ny * radius;
+		v.position[2] = nz * radius;
+		v.normal[0] = nx;
+		v.normal[1] = ny;
+		v.normal[2] = nz;
+		const uint32_t r = uint32_t(127.5f + 127.5f * nx), g = uint32_t(127.5f + 127.5f * ny), b = uint32_t(127.5f - 127.5f * nz);
+		v.diffuse = 0xC0000000u | r << 16 | g << 8 | b;
+		v.specular = 0xFF000000u | (255 - r) << 16 | b << 8 | g;
+		v.uv0[0] = float(seg) / segments * 2.0f;
+		v.uv0[1] = float(ring) / rings;
+		v.uv1[0] = v.uv0[0];
+		v.uv1[1] = v.uv0[1];
+		return v;
+	};
+	std::vector<Vertex> out;
+	for (int ring = 0; ring < rings; ++ring)
+		for (int seg = 0; seg < segments; ++seg)
+		{
+			const Vertex a = vertex(ring, seg), b = vertex(ring, seg + 1), c = vertex(ring + 1, seg), d = vertex(ring + 1, seg + 1);
+			out.insert(out.end(), { a, c, d, a, d, b });
+		}
+	return out;
+}
+
+render::Light directional(float dx, float dy, float dz, float r, float g, float b)
+{
+	render::Light l;
+	l.type = render::LightType::Directional;
+	l.direction[0] = dx;
+	l.direction[1] = dy;
+	l.direction[2] = dz;
+	l.diffuse[0] = r;
+	l.diffuse[1] = g;
+	l.diffuse[2] = b;
+	l.diffuse[3] = 1.0f;
+	return l;
+}
+
+render::Light pointLight(float x, float y, float z, float r, float g, float b, float range, float a0, float a1, float a2)
+{
+	render::Light l;
+	l.type = render::LightType::Point;
+	l.position[0] = x;
+	l.position[1] = y;
+	l.position[2] = z;
+	l.diffuse[0] = r;
+	l.diffuse[1] = g;
+	l.diffuse[2] = b;
+	l.diffuse[3] = 1.0f;
+	l.range = range;
+	l.attenuation0 = a0;
+	l.attenuation1 = a1;
+	l.attenuation2 = a2;
+	return l;
+}
+
+void setColor(float c[4], float r, float g, float b, float a = 1.0f)
+{
+	c[0] = r;
+	c[1] = g;
+	c[2] = b;
+	c[3] = a;
+}
+
+const uint32_t LitBits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 0);
+const uint32_t LitSpecularBits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 0, 0, 0, FOG_DISABLE, 0, 1);
+
+Scene buildLightingScene(bool list)
+{
+	Scene scene;
+	scene.centered = true;
+	scene.zRange = 1000.0f;
+	// Camera in the middle of the screen, looking along +z (pixel coordinates, y down).
+	scene.view[3][0] = -float(Width) / 2;
+	scene.view[3][1] = -float(Height) / 2;
+
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 900.0f, 900.0f, false, true);
+	DrawItem bg = quadItem(BackgroundBits, false, quad, 2, -1);
+	scene.items.push_back(bg);
+
+	const std::vector<Vertex> sphere = makeSphere(SphereRadius);
+	const int columns = 8, rows = 4;
+	const float cellW = float(Width) / columns, cellH = float(Height) / rows;
+	int index = 0;
+	auto add = [&](const char* name, auto setup) {
+		DrawItem item;
+		item.bits = LitBits;
+		item.vertices = sphere;
+		const float cx = (index % columns + 0.5f) * cellW, cy = (index / columns + 0.5f) * cellH;
+		item.world[3][0] = cx;
+		item.world[3][1] = cy;
+		item.world[3][2] = SphereDepth;
+		item.material.lighting = true;
+		setColor(item.material.diffuse, 1, 1, 1);
+		setColor(item.material.ambient, 1, 1, 1);
+		item.lighting.lightCount = 1;
+		item.lighting.lights[0] = directional(0.5f, 0.6f, 0.6f, 1, 1, 1);
+		setup(item, cx, cy);
+		if (list)
+			std::printf("%2d  %s\n", index, name);
+		scene.items.push_back(item);
+		++index;
+	};
+
+	add("directional white", [](DrawItem&, float, float) {});
+	add("directional coloured + global ambient", [](DrawItem& it, float, float) {
+		it.lighting.lights[0] = directional(-0.6f, 0.3f, 0.7f, 1.0f, 0.6f, 0.2f);
+		it.lighting.globalAmbient = 0xFF203050;
+	});
+	add("two directional, ambient material colour", [](DrawItem& it, float, float) {
+		it.lighting.lightCount = 2;
+		it.lighting.lights[1] = directional(-0.7f, -0.2f, 0.5f, 0.2f, 0.4f, 1.0f);
+		it.lighting.globalAmbient = 0xFF404040;
+		setColor(it.material.ambient, 0.2f, 1.0f, 0.3f);
+	});
+	add("point light near", [](DrawItem& it, float cx, float cy) {
+		it.lighting.lights[0] = pointLight(cx - 50, cy - 40, SphereDepth - 60, 1, 0.9f, 0.6f, 1000, 1, 0, 0);
+	});
+	add("point light range cut-off", [](DrawItem& it, float cx, float cy) {
+		it.lighting.lights[0] = pointLight(cx + 50, cy, SphereDepth - 30, 1, 1, 1, 75, 1, 0, 0);
+	});
+	add("point light engine attenuation", [](DrawItem& it, float cx, float cy) {
+		// LightEnvironment point light: a0 = 1, a1 = 0.1 / inner, a2 = 8 / outer^2
+		const float inner = 30.0f, outer = 120.0f;
+		it.lighting.lights[0] = pointLight(cx - 30, cy + 30, SphereDepth - 50, 1, 1, 1, outer, 1, 0.1f / inner, 8.0f / (outer * outer));
+		setColor(it.lighting.lights[0].ambient, 0.3f, 0.1f, 0.1f);
+	});
+	// Spot lights only in the falloff band between the cones. Inside the inner cone the AMD
+	// D3D8/9 driver does not clamp the spot factor to 1 (the Direct3D specification does);
+	// the game never sends spot lights to Direct3D, so we follow the specification.
+	// See Plan/Materialsystem.md in the vault.
+	add("spot light, falloff band", [](DrawItem& it, float cx, float cy) {
+		render::Light l = pointLight(cx - 20, cy - 20, SphereDepth - 150, 0.3f, 1, 0.4f, 1000, 1, 0, 0);
+		l.type = render::LightType::Spot;
+		l.direction[0] = 0.1f;
+		l.direction[1] = 0.1f;
+		l.direction[2] = 1.0f;
+		l.theta = 0.02f;
+		l.phi = 0.6f;
+		l.falloff = 2.0f;
+		it.lighting.lights[0] = l;
+	});
+	add("spot light, falloff 1, wide", [](DrawItem& it, float cx, float cy) {
+		render::Light l = pointLight(cx + 10, cy, SphereDepth - 120, 1, 0.8f, 0.6f, 1000, 1, 0, 0);
+		l.type = render::LightType::Spot;
+		l.theta = 0.01f;
+		l.phi = 0.9f;
+		l.falloff = 1.0f;
+		it.lighting.lights[0] = l;
+		it.lighting.globalAmbient = 0xFF202020;
+	});
+	add("specular power 10", [](DrawItem& it, float, float) {
+		it.bits = LitSpecularBits;
+		setColor(it.lighting.lights[0].specular, 1, 1, 1);
+		setColor(it.material.specular, 1, 1, 1);
+		it.material.power = 10.0f;
+		setColor(it.material.diffuse, 0.5f, 0.1f, 0.1f);
+	});
+	add("specular power 50 coloured", [](DrawItem& it, float, float) {
+		it.bits = LitSpecularBits;
+		setColor(it.lighting.lights[0].specular, 1, 1, 1);
+		setColor(it.material.specular, 0.4f, 0.8f, 1.0f);
+		it.material.power = 50.0f;
+		setColor(it.material.diffuse, 0.2f, 0.2f, 0.3f);
+	});
+	add("specular, local viewer off", [](DrawItem& it, float, float) {
+		it.bits = LitSpecularBits;
+		it.lighting.localViewer = false;
+		setColor(it.lighting.lights[0].specular, 1, 1, 1);
+		setColor(it.material.specular, 1, 1, 1);
+		it.material.power = 10.0f;
+		setColor(it.material.diffuse, 0.1f, 0.3f, 0.1f);
+	});
+	add("specular from point light", [](DrawItem& it, float cx, float cy) {
+		it.bits = LitSpecularBits;
+		it.lighting.lights[0] = pointLight(cx + 40, cy - 40, SphereDepth - 80, 0.6f, 0.6f, 0.6f, 1000, 1, 0, 0);
+		setColor(it.lighting.lights[0].specular, 1, 0.8f, 0.5f);
+		setColor(it.material.specular, 1, 1, 1);
+		it.material.power = 20.0f;
+	});
+	add("diffuse source COLOR1", [](DrawItem& it, float, float) {
+		it.material.diffuseSource = render::ColorSource::Color1;
+	});
+	add("ambient source COLOR1", [](DrawItem& it, float, float) {
+		it.material.ambientSource = render::ColorSource::Color1;
+		it.lighting.globalAmbient = 0xFF808080;
+		setColor(it.material.diffuse, 0.2f, 0.2f, 0.2f);
+	});
+	add("emissive source COLOR1", [](DrawItem& it, float, float) {
+		it.material.emissiveSource = render::ColorSource::Color1;
+		setColor(it.material.diffuse, 0.3f, 0.3f, 0.3f);
+	});
+	add("emissive source COLOR2", [](DrawItem& it, float, float) {
+		it.material.emissiveSource = render::ColorSource::Color2;
+		setColor(it.material.diffuse, 0.3f, 0.3f, 0.3f);
+	});
+	add("specular source COLOR2", [](DrawItem& it, float, float) {
+		it.bits = LitSpecularBits;
+		it.material.specularSource = render::ColorSource::Color2;
+		setColor(it.lighting.lights[0].specular, 1, 1, 1);
+		it.material.power = 8.0f;
+		setColor(it.material.diffuse, 0.2f, 0.2f, 0.2f);
+	});
+	add("emissive material", [](DrawItem& it, float, float) {
+		setColor(it.material.emissive, 0.3f, 0.0f, 0.4f);
+		setColor(it.material.diffuse, 0.5f, 0.5f, 0.5f);
+	});
+	add("non-uniform scale, normals not normalised", [](DrawItem& it, float, float) {
+		it.world[0][0] = 1.4f;
+		it.world[1][1] = 0.7f;
+	});
+	add("non-uniform scale, NORMALIZENORMALS", [](DrawItem& it, float, float) {
+		it.world[0][0] = 1.4f;
+		it.world[1][1] = 0.7f;
+		it.lighting.normalizeNormals = true;
+	});
+	add("uniform scale 0.6, not normalised", [](DrawItem& it, float, float) {
+		it.world[0][0] = it.world[1][1] = it.world[2][2] = 0.6f;
+	});
+	add("lighting off", [](DrawItem& it, float, float) {
+		it.material.lighting = false;
+	});
+	add("lit + texture", [](DrawItem& it, float, float) {
+		it.bits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1);
+		it.texture0 = 0;
+		it.lighting.globalAmbient = 0xFF303030;
+	});
+	add("lit + texture + detail + specular", [](DrawItem& it, float, float) {
+		it.bits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_SCALE2X, 0, FOG_DISABLE, 0, 1);
+		it.texture0 = 0;
+		it.texture1 = 1;
+		setColor(it.lighting.lights[0].specular, 1, 1, 1);
+		setColor(it.material.specular, 0.5f, 0.5f, 0.5f);
+		it.material.power = 15.0f;
+	});
+	add("material alpha 0.5, alpha blend", [](DrawItem& it, float, float) {
+		it.bits = bitsWith(SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_MODULATE, 0, 0, 0, FOG_DISABLE, 0, 0, PASS_LEQUAL, 0);
+		setColor(it.material.diffuse, 1.0f, 0.8f, 0.2f, 0.5f);
+	});
+	add("vertex alpha via COLOR1, alpha blend", [](DrawItem& it, float, float) {
+		it.bits = bitsWith(SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_MODULATE, 0, 0, 0, FOG_DISABLE, 0, 0, PASS_LEQUAL, 0);
+		it.material.diffuseSource = render::ColorSource::Color1;
+	});
+	add("global ambient only, no lights", [](DrawItem& it, float, float) {
+		it.lighting.lightCount = 0;
+		it.lighting.globalAmbient = 0xFF6080A0;
+	});
+	add("engine light environment (4 lights)", [](DrawItem& it, float cx, float cy) {
+		it.bits = LitSpecularBits;
+		it.lighting.lightCount = 4;
+		it.lighting.lights[0] = directional(0.4f, 0.5f, 0.75f, 0.9f, 0.85f, 0.7f);
+		setColor(it.lighting.lights[0].specular, 1, 1, 1); // Set_Light_Environment: light 0 gets white specular
+		it.lighting.lights[1] = directional(-0.8f, 0.2f, 0.5f, 0.2f, 0.25f, 0.4f);
+		it.lighting.lights[2] = directional(0.0f, -0.9f, 0.3f, 0.15f, 0.1f, 0.1f);
+		it.lighting.lights[3] = pointLight(cx + 30, cy + 40, SphereDepth - 60, 1.0f, 0.4f, 0.1f, 150, 1, 0.1f / 20, 8.0f / (150 * 150));
+		it.lighting.globalAmbient = 0xFF303438;
+		setColor(it.material.specular, 0.3f, 0.3f, 0.3f);
+		it.material.power = 12.0f;
+	});
+	add("fog on lit sphere", [](DrawItem& it, float, float) {
+		it.bits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 0, 0, 0, FOG_ENABLE);
+		it.fog = true;
+	});
+	return scene;
 }
 
 /// Orthographic projection from pixel coordinates; row-vector convention.
 /// pixelOffset: Direct3D 8/9 put pixel centres on integer coordinates, Direct3D 10+
 /// on half-integers. Shifting by half a pixel makes both rasterise identically.
-void orthoProjection(float m[4][4], float pixelOffset)
+void orthoProjection(float m[4][4], float pixelOffset, bool centered, float zRange)
 {
 	std::memset(m, 0, sizeof(float) * 16);
 	m[0][0] = 2.0f / Width;
 	m[1][1] = -2.0f / Height;
-	m[2][2] = 1.0f / 100.0f;
-	m[3][0] = -1.0f - 2.0f * pixelOffset / Width;
-	m[3][1] = 1.0f + 2.0f * pixelOffset / Height;
+	m[2][2] = 1.0f / zRange;
+	m[3][0] = (centered ? 0.0f : -1.0f) - 2.0f * pixelOffset / Width;
+	m[3][1] = (centered ? 0.0f : 1.0f) + 2.0f * pixelOffset / Height;
 	m[3][3] = 1.0f;
 }
 
@@ -505,8 +815,62 @@ void applyShaderClassD3D8(IDirect3DDevice8* dev, uint32_t bits, bool fogEnabled,
 	dev->SetRenderState(D3DRS_CULLMODE, get(MASK_CULLMODE, SHIFT_CULLMODE) ? D3DCULL_CW : D3DCULL_NONE);
 	dev->SetRenderState(D3DRS_ALPHATESTENABLE, BOOL(get(MASK_ALPHATEST, SHIFT_ALPHATEST)));
 }
+D3DCOLORVALUE colorValue(const float c[4])
+{
+	return { c[0], c[1], c[2], c[3] };
+}
 
-int renderD3D8(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8_t>& pixels)
+D3DLIGHT8 toD3D8(const render::Light& l)
+{
+	D3DLIGHT8 d = {};
+	d.Type = D3DLIGHTTYPE(int32_t(l.type));
+	d.Diffuse = colorValue(l.diffuse);
+	d.Specular = colorValue(l.specular);
+	d.Ambient = colorValue(l.ambient);
+	d.Position = { l.position[0], l.position[1], l.position[2] };
+	d.Direction = { l.direction[0], l.direction[1], l.direction[2] };
+	d.Range = l.range;
+	d.Falloff = l.falloff;
+	d.Attenuation0 = l.attenuation0;
+	d.Attenuation1 = l.attenuation1;
+	d.Attenuation2 = l.attenuation2;
+	d.Theta = l.theta;
+	d.Phi = l.phi;
+	return d;
+}
+
+/// What VertexMaterialClass::Apply and DX8Wrapper::Set_Light_Environment set on the device.
+void applyLightingD3D8(IDirect3DDevice8* dev, const render::VertexMaterial& m, const render::LightingState& s)
+{
+	D3DMATERIAL8 mat = {};
+	mat.Diffuse = colorValue(m.diffuse);
+	mat.Ambient = colorValue(m.ambient);
+	mat.Specular = colorValue(m.specular);
+	mat.Emissive = colorValue(m.emissive);
+	mat.Power = m.power;
+	dev->SetMaterial(&mat);
+	dev->SetRenderState(D3DRS_LIGHTING, m.lighting);
+	dev->SetRenderState(D3DRS_AMBIENTMATERIALSOURCE, DWORD(m.ambientSource));
+	dev->SetRenderState(D3DRS_DIFFUSEMATERIALSOURCE, DWORD(m.diffuseSource));
+	dev->SetRenderState(D3DRS_EMISSIVEMATERIALSOURCE, DWORD(m.emissiveSource));
+	dev->SetRenderState(D3DRS_SPECULARMATERIALSOURCE, DWORD(m.specularSource));
+	dev->SetRenderState(D3DRS_AMBIENT, s.globalAmbient);
+	dev->SetRenderState(D3DRS_NORMALIZENORMALS, s.normalizeNormals);
+	dev->SetRenderState(D3DRS_LOCALVIEWER, s.localViewer);
+	for (DWORD i = 0; i < 4; ++i)
+	{
+		if (i < s.lightCount)
+		{
+			const D3DLIGHT8 light = toD3D8(s.lights[i]);
+			dev->SetLight(i, &light);
+			dev->LightEnable(i, TRUE);
+		}
+		else
+			dev->LightEnable(i, FALSE);
+	}
+}
+
+int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 {
 	IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
 	if (!d3d)
@@ -540,21 +904,18 @@ int renderD3D8(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8_
 		textures[i]->UnlockRect(0);
 	}
 
-	D3DMATRIX identity = {};
-	identity._11 = identity._22 = identity._33 = identity._44 = 1.0f;
 	D3DMATRIX proj;
-	orthoProjection(reinterpret_cast<float(*)[4]>(&proj), 0.5f);
-	dev->SetTransform(D3DTS_WORLD, &identity);
-	dev->SetTransform(D3DTS_VIEW, &identity);
+	orthoProjection(reinterpret_cast<float(*)[4]>(&proj), 0.5f, scene.centered, scene.zRange);
+	dev->SetTransform(D3DTS_VIEW, reinterpret_cast<const D3DMATRIX*>(scene.view));
 	dev->SetTransform(D3DTS_PROJECTION, &proj);
-	dev->SetRenderState(D3DRS_LIGHTING, FALSE);
 	dev->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
 	dev->SetRenderState(D3DRS_DITHERENABLE, FALSE);
+	dev->SetRenderState(D3DRS_COLORVERTEX, TRUE);
 	dev->SetRenderState(D3DRS_FOGTABLEMODE, D3DFOG_NONE);
 	dev->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_LINEAR);
 	dev->SetRenderState(D3DRS_RANGEFOGENABLE, FALSE);
 	dev->SetRenderState(D3DRS_FOGSTART, std::bit_cast<DWORD>(FogStart));
-	dev->SetRenderState(D3DRS_FOGEND, std::bit_cast<DWORD>(FogEnd));
+	dev->SetRenderState(D3DRS_FOGEND, std::bit_cast<DWORD>(scene.centered ? scene.zRange * 0.4f : FogEnd));
 	for (DWORD stage = 0; stage < 2; ++stage)
 	{
 		dev->SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
@@ -566,16 +927,18 @@ int renderD3D8(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8_
 	}
 	dev->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
 	dev->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
-	dev->SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX2);
+	dev->SetVertexShader(D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX2);
 
 	dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF000000, 1.0f, 0);
 	dev->BeginScene();
-	for (const DrawItem& item : items)
+	for (const DrawItem& item : scene.items)
 	{
+		dev->SetTransform(D3DTS_WORLD, reinterpret_cast<const D3DMATRIX*>(item.world));
+		applyLightingD3D8(dev, item.material, item.lighting);
 		applyShaderClassD3D8(dev, item.bits, item.fog, FogColor);
 		dev->SetTexture(0, item.texture0 >= 0 ? textures[item.texture0] : nullptr);
 		dev->SetTexture(1, item.texture1 >= 0 ? textures[item.texture1] : nullptr);
-		dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, item.vertices, sizeof(Vertex));
+		dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, UINT(item.vertices.size() / 3), item.vertices.data(), sizeof(Vertex));
 	}
 	dev->EndScene();
 
@@ -602,7 +965,7 @@ int renderD3D8(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8_
 // Direct3D 11: the new material system
 //-----------------------------------------------------------------------------
 
-int renderD3D11(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8_t>& pixels)
+int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 {
 	rhi::DeviceDesc dd;
 	dd.windowHandle = hwnd;
@@ -619,6 +982,7 @@ int renderD3D11(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8
 
 	const rhi::VertexElement layout[] = {
 		{ "POSITION", 0, rhi::Format::R32G32B32_Float, 0, offsetof(Vertex, position) },
+		{ "NORMAL", 0, rhi::Format::R32G32B32_Float, 0, offsetof(Vertex, normal) },
 		{ "COLOR", 0, rhi::Format::B8G8R8A8_UNorm_Vertex, 0, offsetof(Vertex, diffuse) },
 		{ "COLOR", 1, rhi::Format::B8G8R8A8_UNorm_Vertex, 0, offsetof(Vertex, specular) },
 		{ "TEXCOORD", 0, rhi::Format::R32G32_Float, 0, offsetof(Vertex, uv0) },
@@ -651,10 +1015,14 @@ int renderD3D11(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8
 	dsd.bind = rhi::BindFlags::DepthStencil;
 	auto depth = device->createTexture(dsd);
 
-	auto vb = device->createBuffer({ sizeof(Vertex) * 6, rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "TileVB" });
+	size_t maxVertices = 0;
+	for (const DrawItem& item : scene.items)
+		maxVertices = std::max(maxVertices, item.vertices.size());
+	auto vb = device->createBuffer({ uint32_t(sizeof(Vertex) * maxVertices), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "VB" });
 	auto transformCB = device->createBuffer({ sizeof(render::MaterialTransform), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Transform" });
 	auto materialCB = device->createBuffer({ sizeof(render::MaterialConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Material" });
-	if (!sampler || !depth || !vb || !transformCB || !materialCB)
+	auto lightingCB = device->createBuffer({ sizeof(render::LightingConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Lighting" });
+	if (!sampler || !depth || !vb || !transformCB || !materialCB || !lightingCB)
 		return fail("Ressourcen", device->lastError());
 
 	std::map<uint32_t, std::unique_ptr<rhi::Pipeline>> pipelines;
@@ -684,37 +1052,46 @@ int renderD3D11(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8
 	ctx.clearDepthStencil(depth.get(), rhi::ClearFlags::DepthStencil, 1.0f, 0);
 	ctx.setViewport({ 0, 0, float(Width), float(Height), 0, 1 });
 
-	auto* transform = static_cast<render::MaterialTransform*>(ctx.map(transformCB.get(), rhi::MapMode::WriteDiscard));
-	std::memset(transform, 0, sizeof(*transform));
-	transform->worldView[0][0] = transform->worldView[1][1] = transform->worldView[2][2] = transform->worldView[3][3] = 1.0f;
-	orthoProjection(transform->projection, 0.0f);
-	transform->fogStart = FogStart;
-	transform->fogEnd = FogEnd;
-	ctx.unmap(transformCB.get());
+	float proj[4][4];
+	orthoProjection(proj, 0.0f, scene.centered, scene.zRange);
+	const float fogEnd = scene.centered ? scene.zRange * 0.4f : FogEnd;
 
 	ctx.setVertexBuffer(0, vb.get(), sizeof(Vertex), 0);
 	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 0, transformCB.get());
+	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 2, lightingCB.get());
 	ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 1, materialCB.get());
 	ctx.setSampler(rhi::ShaderStage::Pixel, 0, sampler.get());
 	ctx.setSampler(rhi::ShaderStage::Pixel, 1, sampler.get());
 
-	for (const DrawItem& item : items)
+	for (const DrawItem& item : scene.items)
 	{
 		const rhi::Pipeline* pipeline = pipelineFor(item.bits);
 		if (!pipeline)
 			return fail("Pipeline", device->lastError());
+
+		render::MaterialTransform transform;
+		render::computeTransform(transform, item.world, scene.view, proj, FogStart, fogEnd);
+		std::memcpy(ctx.map(transformCB.get(), rhi::MapMode::WriteDiscard), &transform, sizeof(transform));
+		ctx.unmap(transformCB.get());
+
+		const bool specularEnable = (item.bits & MASK_SECGRADIENT) != 0;
+		const render::LightingConstants lighting = render::lightingConstants(item.material, item.lighting, specularEnable, scene.view);
+		std::memcpy(ctx.map(lightingCB.get(), rhi::MapMode::WriteDiscard), &lighting, sizeof(lighting));
+		ctx.unmap(lightingCB.get());
+
 		render::MaterialGlobals globals;
 		globals.fogEnabled = item.fog;
 		globals.fogColor = FogColor;
 		const render::MaterialConstants constants = render::materialConstantsFromShaderBits(item.bits, globals);
 		std::memcpy(ctx.map(materialCB.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
 		ctx.unmap(materialCB.get());
-		std::memcpy(ctx.map(vb.get(), rhi::MapMode::WriteDiscard), item.vertices, sizeof(item.vertices));
+
+		std::memcpy(ctx.map(vb.get(), rhi::MapMode::WriteDiscard), item.vertices.data(), item.vertices.size() * sizeof(Vertex));
 		ctx.unmap(vb.get());
 		ctx.setTexture(rhi::ShaderStage::Pixel, 0, item.texture0 >= 0 ? textures[item.texture0].get() : nullptr);
 		ctx.setTexture(rhi::ShaderStage::Pixel, 1, item.texture1 >= 0 ? textures[item.texture1].get() : nullptr);
 		ctx.setPipeline(pipeline);
-		ctx.draw(6, 0);
+		ctx.draw(uint32_t(item.vertices.size()), 0);
 	}
 
 	rhi::Image image;
@@ -737,16 +1114,24 @@ int renderD3D11(HWND hwnd, const std::vector<DrawItem>& items, std::vector<uint8
 int main(int argc, char** argv)
 {
 	std::string api = "d3d11";
+	std::string sceneName = "material";
 	const char* screenshot = nullptr;
 	bool list = false;
 	for (int i = 1; i < argc; ++i)
 	{
 		if (!std::strcmp(argv[i], "--api") && i + 1 < argc) api = argv[++i];
+		else if (!std::strcmp(argv[i], "--scene") && i + 1 < argc) sceneName = argv[++i];
 		else if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
 		else if (!std::strcmp(argv[i], "--list")) list = true;
 	}
 
-	const std::vector<DrawItem> items = buildScene(list);
+	Scene scene;
+	if (sceneName == "material")
+		scene = buildMaterialScene(list);
+	else if (sceneName == "lighting")
+		scene = buildLightingScene(list);
+	else
+		return fail("unbekannte Szene", sceneName);
 	if (list)
 		return 0;
 
@@ -757,7 +1142,7 @@ int main(int argc, char** argv)
 	RegisterClassA(&wc);
 	RECT rect = { 0, 0, LONG(Width), LONG(Height) };
 	AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
-	const std::string title = "Material Test (" + api + ")";
+	const std::string title = "Material Test (" + api + ", " + sceneName + ")";
 	HWND hwnd = CreateWindowA("MaterialTest", title.c_str(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
 		rect.right - rect.left, rect.bottom - rect.top, nullptr, nullptr, wc.hInstance, nullptr);
 	if (!hwnd)
@@ -766,9 +1151,9 @@ int main(int argc, char** argv)
 	std::vector<uint8_t> pixels;
 	int result;
 	if (api == "d3d8")
-		result = renderD3D8(hwnd, items, pixels);
+		result = renderD3D8(hwnd, scene, pixels);
 	else if (api == "d3d11")
-		result = renderD3D11(hwnd, items, pixels);
+		result = renderD3D11(hwnd, scene, pixels);
 	else
 		return fail("unbekannte API", api);
 	if (result != 0)
@@ -780,7 +1165,7 @@ int main(int argc, char** argv)
 			return fail("Screenshot", screenshot);
 		std::printf("Screenshot: %s\n", screenshot);
 	}
-	std::printf("OK: %zu Zeichenaufrufe (%s)\n", items.size(), api.c_str());
+	std::printf("OK: %zu Zeichenaufrufe (%s, %s)\n", scene.items.size(), api.c_str(), sceneName.c_str());
 	DestroyWindow(hwnd);
 	return 0;
 }

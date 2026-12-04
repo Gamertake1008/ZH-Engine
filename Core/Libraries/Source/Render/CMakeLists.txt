@@ -4,6 +4,8 @@
 add_library(core_render STATIC
     Include/Render/ShaderBits.h
     Source/ShaderBits.cpp
+    Include/Render/Lighting.h
+    Source/Lighting.cpp
     Shaders/Material.hlsl
 )
 set_source_files_properties(Shaders/Material.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)

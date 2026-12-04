@@ -33,8 +33,43 @@ cbuffer Transform : register(b0)
 {
 	float4x4 worldView;
 	float4x4 projection;
+	float4x4 normalMatrix;
 	float fogStart;
 	float fogEnd;
+};
+
+// Lighting (Lighting.h). Light types are D3DLIGHTTYPE values.
+#define LIGHT_POINT       1
+#define LIGHT_SPOT        2
+#define LIGHT_DIRECTIONAL 3
+// Colour sources are D3DMATERIALCOLORSOURCE values.
+#define SOURCE_MATERIAL 0
+#define SOURCE_COLOR1   1
+#define SOURCE_COLOR2   2
+
+struct LightData
+{
+	float4 typeSpot;    // type, cos(theta/2), cos(phi/2), falloff
+	float4 diffuse;
+	float4 specular;
+	float4 ambient;
+	float4 position;    // camera space xyz, range
+	float4 direction;   // camera space, direction the light travels
+	float4 attenuation; // a0, a1, a2
+};
+
+cbuffer Lighting : register(b2)
+{
+	int4 lightFlags;    // lighting, lightCount, normalizeNormals, specularEnable
+	int4 colorSources;  // ambient, diffuse, emissive, specular
+	int4 vertexFlags;   // hasDiffuse, hasSpecular, localViewer
+	float4 globalAmbient;
+	float4 materialDiffuse;
+	float4 materialAmbient;
+	float4 materialSpecular;
+	float4 materialEmissive;
+	float4 materialPower;
+	LightData lights[4];
 };
 
 cbuffer Material : register(b1)
@@ -57,6 +92,7 @@ SamplerState sampler1 : register(s1);
 struct VSIn
 {
 	float3 position : POSITION;
+	float3 normal   : NORMAL;
 	float4 diffuse  : COLOR0;
 	float4 specular : COLOR1;
 	float2 uv0      : TEXCOORD0;
@@ -73,13 +109,91 @@ struct VSOut
 	float  fog      : FOG;
 };
 
+float4 materialColor(int source, float4 material, float4 color1, float4 color2)
+{
+	if (source == SOURCE_COLOR1)
+		return color1;
+	if (source == SOURCE_COLOR2)
+		return color2;
+	return material;
+}
+
+/// Direct3D fixed-function vertex lighting ("Mathematics of Lighting"), in camera space.
+void lightVertex(float3 P, float3 N, float4 color1, float4 color2, out float4 diffuseOut, out float4 specularOut)
+{
+	const float4 Ca = materialColor(colorSources.x, materialAmbient, color1, color2);
+	const float4 Cd = materialColor(colorSources.y, materialDiffuse, color1, color2);
+	const float4 Ce = materialColor(colorSources.z, materialEmissive, color1, color2);
+	const float4 Cs = materialColor(colorSources.w, materialSpecular, color1, color2);
+	const float3 V = vertexFlags.z != 0 ? normalize(-P) : float3(0, 0, -1);
+
+	float3 ambient = 0, diffuse = 0, specular = 0;
+	for (int i = 0; i < lightFlags.y; ++i)
+	{
+		const LightData light = lights[i];
+		const int type = (int)light.typeSpot.x;
+		float3 L;
+		float atten = 1.0f;
+		if (type == LIGHT_DIRECTIONAL)
+		{
+			L = -light.direction.xyz;
+		}
+		else
+		{
+			const float3 toLight = light.position.xyz - P;
+			const float d = length(toLight);
+			if (d > light.position.w)
+				continue; // outside range: no contribution, ambient included
+			L = toLight / d;
+			atten = 1.0f / (light.attenuation.x + light.attenuation.y * d + light.attenuation.z * d * d);
+			if (type == LIGHT_SPOT)
+			{
+				const float rho = dot(-light.direction.xyz, L);
+				if (rho <= light.typeSpot.z)
+					atten = 0.0f;
+				else if (rho <= light.typeSpot.y)
+					atten *= pow(saturate((rho - light.typeSpot.z) / (light.typeSpot.y - light.typeSpot.z)), light.typeSpot.w);
+			}
+		}
+		ambient += light.ambient.rgb * atten;
+		const float NdotL = dot(N, L);
+		if (NdotL > 0.0f)
+		{
+			diffuse += light.diffuse.rgb * (NdotL * atten);
+			if (lightFlags.w != 0)
+			{
+				const float3 H = normalize(V + L);
+				const float NdotH = dot(N, H);
+				if (NdotH > 0.0f)
+					specular += light.specular.rgb * (pow(abs(NdotH), materialPower.x) * atten);
+			}
+		}
+	}
+	diffuseOut = float4(saturate(Ce.rgb + Ca.rgb * (globalAmbient.rgb + ambient) + Cd.rgb * diffuse), Cd.a);
+	specularOut = float4(saturate(Cs.rgb * specular), Cs.a);
+}
+
 VSOut vsMain(VSIn input)
 {
 	VSOut output;
 	float4 viewPos = mul(float4(input.position, 1.0f), worldView);
 	output.position = mul(viewPos, projection);
-	output.diffuse = input.diffuse;
-	output.specular = input.specular;
+
+	// Vertex formats without colours: Direct3D uses white diffuse and black specular.
+	const float4 color1 = vertexFlags.x != 0 ? input.diffuse : float4(1, 1, 1, 1);
+	const float4 color2 = vertexFlags.y != 0 ? input.specular : float4(0, 0, 0, 0);
+	if (lightFlags.x != 0)
+	{
+		float3 N = mul(input.normal, (float3x3)normalMatrix);
+		if (lightFlags.z != 0)
+			N = normalize(N);
+		lightVertex(viewPos.xyz, N, color1, color2, output.diffuse, output.specular);
+	}
+	else
+	{
+		output.diffuse = color1;
+		output.specular = color2;
+	}
 	output.uv0 = input.uv0;
 	output.uv1 = input.uv1;
 	// D3D8 linear vertex fog (D3DRS_FOGVERTEXMODE = LINEAR, no range fog): uses camera-space z.
