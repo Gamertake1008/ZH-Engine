@@ -479,6 +479,12 @@ void Renderer::Set_Vertex_Shader_Constant(unsigned reg, const float * values, un
     DX8Wrapper::_Get_D3D_Device8()->SetVertexShaderConstant(reg, values, count);
 }
 
+void Renderer::Draw_Points(unsigned int start_vertex, unsigned int count)
+{
+    DX8Wrapper::Apply_Render_State_Changes();
+    DX8Wrapper::_Get_D3D_Device8()->DrawPrimitive(D3DPT_POINTLIST, start_vertex, count);
+}
+
 void Renderer::Draw_Strip(unsigned int start_index, unsigned int polygon_count,
                           unsigned int min_vertex_index, unsigned int vertex_count)
 {

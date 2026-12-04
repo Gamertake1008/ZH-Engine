@@ -21,6 +21,7 @@
 #pragma once
 
 #include "GameClient/Snow.h"
+#include "WW3D2/dx8vertexbuffer.h"
 
 class DX8IndexBufferClass;
 class RenderInfoClass;
@@ -48,7 +49,7 @@ class W3DSnowManager : public SnowManager
  private:
 	DX8IndexBufferClass	*m_indexBuffer;
 	TextureClass *m_snowTexture;
-	IDirect3DVertexBuffer8*  m_VertexBufferD3D;
+	DX8VertexBufferClass*  m_VertexBufferD3D;	///<point sprite vertices
 	Int m_dwBase;	///<index to beginning of unused vertex buffer space.
     Int m_dwFlush;	///<maximum amount of vertices to sumbit before rendering.
 	Int m_dwDiscard;	///<maximum index allowed before needing to discard the buffer.

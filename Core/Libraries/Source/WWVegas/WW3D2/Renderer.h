@@ -162,6 +162,9 @@ public:
                                unsigned int min_vertex_index, unsigned int vertex_count);
     static void Draw_Triangles(unsigned int start_index, unsigned int polygon_count,
                                unsigned int min_vertex_index, unsigned int vertex_count);
+    // Draws count points of the vertex buffer set now, from start_vertex on, without an
+    // index buffer (point sprites: the render states D3DRS_POINT* give their size).
+    static void Draw_Points(unsigned int start_vertex, unsigned int count);
     static void Draw_Strip(unsigned int start_index, unsigned int polygon_count,
                            unsigned int min_vertex_index, unsigned int vertex_count);
 

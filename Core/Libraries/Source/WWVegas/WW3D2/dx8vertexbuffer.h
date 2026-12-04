@@ -203,7 +203,8 @@ public:
 		USAGE_DEFAULT=0,
 		USAGE_DYNAMIC=1,
 		USAGE_SOFTWAREPROCESSING=2,
-		USAGE_NPATCHES=4
+		USAGE_NPATCHES=4,
+		USAGE_POINTS=8	// point sprites (drawn with Renderer::Draw_Points)
 	};
 
 	DX8VertexBufferClass(unsigned FVF, unsigned short VertexCount, UsageType usage=USAGE_DEFAULT);
