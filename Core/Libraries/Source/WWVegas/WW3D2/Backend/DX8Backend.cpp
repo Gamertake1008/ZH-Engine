@@ -453,6 +453,19 @@ void Renderer::Bind_Texture(unsigned stage, TextureBaseClass * texture)
     DX8Wrapper::Set_DX8_Texture(stage, texture ? texture->Peek_D3D_Base_Texture() : nullptr);
 }
 
+RenderVertexShader Renderer::Create_Vertex_Shader(const char * name, const unsigned long * declaration,
+                                                  const unsigned long * d3d8_code, unsigned long usage)
+{
+    (void)name; // the Direct3D 11 renderer picks its HLSL shader by this name
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    DWORD shader = 0;
+    if (device == nullptr || FAILED(device->CreateVertexShader(declaration, d3d8_code, &shader, usage)))
+    {
+        return 0;
+    }
+    return shader;
+}
+
 void Renderer::Release_Vertex_Shader(RenderVertexShader shader)
 {
     IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();

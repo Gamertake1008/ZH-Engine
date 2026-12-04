@@ -203,6 +203,10 @@ public:
     // the next Set_Vertex_Shader or Set_Vertex_Buffer, so call it after Set_Vertex_Buffer
     // and Apply_Render_State_Changes. 0 = the fixed pipeline: the next Set_Vertex_Buffer
     // brings back the vertex format of its buffer.
+    // name as in Create_Pixel_Shader; declaration and d3d8_code are the Direct3D 8
+    // vertex declaration and vs.1.x token code, usage its D3DUSAGE flags. 0 on failure.
+    static RenderVertexShader Create_Vertex_Shader(const char * name, const unsigned long * declaration,
+                                                   const unsigned long * d3d8_code, unsigned long usage);
     static void Release_Vertex_Shader(RenderVertexShader shader);
     static void Set_Vertex_Shader(RenderVertexShader shader);
     static void Set_Vertex_Shader_Constant(unsigned reg, const float * values, unsigned count);

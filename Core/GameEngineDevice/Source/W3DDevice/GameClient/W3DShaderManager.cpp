@@ -3039,7 +3039,6 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 	try
 	{
 		File *file = nullptr;
-		HRESULT hr;
 
 		file = TheFileSystem->openFile(strFilePath, File::READ | File::BINARY);
 		if (file == nullptr)
@@ -3064,18 +3063,19 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 		file->close();
 		file = nullptr;
 
+		// The file name names the shader: the Direct3D 11 renderer uses its HLSL counterpart.
 		if (ShaderType) // SHADERTYPE_VERTEX
 		{
-			hr = DX8Wrapper::_Get_D3D_Device8()->CreateVertexShader(pDeclaration, pShader, pHandle, Usage);
+			*pHandle = Renderer::Create_Vertex_Shader(strFilePath, pDeclaration, pShader, Usage);
 		}
 		else // SHADERTYPE_PIXEL
 		{
-			hr = DX8Wrapper::_Get_D3D_Device8()->CreatePixelShader(pShader, pHandle);
+			*pHandle = Renderer::Create_Pixel_Shader(strFilePath, pShader);
 		}
 
 		HeapFree(GetProcessHeap(), 0, (void*)pShader);
 
-		if (FAILED(hr))
+		if (*pHandle == 0)
 		{
 			OutputDebugString( "Failed to create shader\n ");
 			return E_FAIL;
