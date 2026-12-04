@@ -25,6 +25,7 @@
 #include "WW3D2/dx8wrapper.h"
 #include "WW3D2/formconv.h"
 #include "WW3D2/surfaceclass.h"
+#include <cstring>
 #include "WWMath/vector3.h"
 #include "WW3D2/lightenvironment.h"
 #include "WWDebug/wwdebug.h"
@@ -332,6 +333,45 @@ void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive
     }
     device->SetVertexShader(fvf);
     device->DrawPrimitiveUP(D3DTypes[type], primitive_count, vertices, stride);
+}
+
+int Renderer::Read_Render_Target_Rect(int x, int y, int width, int height, void * buf, int buf_size)
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (device == nullptr)
+    {
+        return 0;
+    }
+    IDirect3DSurface8 * surface = nullptr;
+    IDirect3DSurface8 * temp_surface = nullptr;
+    int result = 0;
+    device->GetRenderTarget(&surface);
+    if (surface != nullptr)
+    {
+        D3DSURFACE_DESC desc;
+        surface->GetDesc(&desc);
+        RECT src_rect = { x, y, x + width, y + height };
+        POINT dst_point = { 0, 0 };
+        D3DLOCKED_RECT locked;
+        if (device->CreateImageSurface(width, height, desc.Format, &temp_surface) == S_OK
+            && device->CopyRects(surface, &src_rect, 1, temp_surface, &dst_point) == S_OK
+            && temp_surface->LockRect(&locked, nullptr, D3DLOCK_READONLY) == S_OK)
+        {
+            temp_surface->GetDesc(&desc);
+            result = (int)desc.Size < buf_size ? (int)desc.Size : buf_size;
+            memcpy(buf, locked.pBits, result);
+            temp_surface->UnlockRect();
+        }
+    }
+    if (surface != nullptr)
+    {
+        surface->Release();
+    }
+    if (temp_surface != nullptr)
+    {
+        temp_surface->Release();
+    }
+    return result;
 }
 
 bool Renderer::Show_Device_Cursor(bool show)

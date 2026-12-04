@@ -164,6 +164,11 @@ public:
     static void Draw_User_Primitives(RenderPrimitive type, unsigned int primitive_count,
                                      unsigned int fvf, const void * vertices, unsigned int stride);
 
+    // Copies a rectangle of the current render target into buf (its own format, rows
+    // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.
+    // Slow (waits for the GPU): for one-time hardware tests only.
+    static int Read_Render_Target_Rect(int x, int y, int width, int height, void * buf, int buf_size);
+
     // The cursor image the display draws over the frame (mouse cursor mode "DX8").
     // Show_Device_Cursor returns false when there is no device.
     static bool Show_Device_Cursor(bool show);
