@@ -53,6 +53,17 @@ struct RenderViewport
     float max_z;
 };
 
+// Whether the device can render now. Direct3D 8 loses its device when another
+// application takes the screen (Alt+Tab in exclusive fullscreen); it must then be
+// reset before rendering continues.
+enum RenderDeviceState
+{
+    RenderDevice_None,       // no device created (yet)
+    RenderDevice_Ready,
+    RenderDevice_Lost,       // not available, wait
+    RenderDevice_NeedsReset, // available again, Reset_Device before rendering
+};
+
 enum RenderTransform
 {
     RenderTransform_World,
@@ -92,6 +103,15 @@ public:
     static bool Supports_Bump_Envmap_Luminance();
     static bool Supports_ZBias();
     static int Get_Max_Textures_Per_Pass();
+
+    static RenderDeviceState Get_Device_State();
+    static bool Is_Device_Ready() { return Get_Device_State() == RenderDevice_Ready; }
+    // A device exists but cannot render now (lost, or waiting for its reset).
+    static bool Is_Device_Unavailable()
+    {
+        const RenderDeviceState state = Get_Device_State();
+        return state == RenderDevice_Lost || state == RenderDevice_NeedsReset;
+    }
 
     static void Set_Gamma(float gamma, float bright, float contrast, bool calibrate = true, bool uselimit = true);
 

@@ -22,6 +22,10 @@
 
 void W3D_TakeCompressedScreenshot(ScreenshotFormat format, Int jpegQuality);
 
+// Writes the current back buffer to a 24-bit BMP file, synchronously (no thread, no
+// compression), so the file is complete when the call returns. For -captureFrames.
+Bool W3D_SaveBackBufferBMP(const char* path);
+
 // Called once per frame on the main thread to show messages for screenshots
 // that the screenshot thread has finished writing.
 void W3D_UpdateScreenshotMessages();

@@ -28,6 +28,7 @@
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CommandLine.h"
 #include "Common/CRCDebug.h"
+#include "Common/FrameCapture.h"
 #include "Common/LocalFileSystem.h"
 #include "Common/version.h"
 #include "Common/WorkingDirectory.h"
@@ -35,6 +36,8 @@
 #include "GameClient/TerrainVisual.h" // for TERRAIN_LOD_MIN definition
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
+
+#include <algorithm>
 
 
 
@@ -438,6 +441,46 @@ Int parseReplay(char *args[], int num)
 		rts::ClientInstance::setMultiInstance(TRUE);
 		rts::ClientInstance::skipPrimaryInstance();
 
+		return 2;
+	}
+	return 1;
+}
+
+// -captureFrames 300,900,1800 : save the picture at these logic frames, quit after the last
+Int parseCaptureFrames(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheFrameCapture.frames.clear();
+		for (const char* p = args[1]; *p; )
+		{
+			char* end = nullptr;
+			const unsigned long frame = strtoul(p, &end, 10);
+			if (end == p)
+				break;
+			TheFrameCapture.frames.push_back(static_cast<UnsignedInt>(frame));
+			p = (*end == ',') ? end + 1 : end;
+		}
+		std::sort(TheFrameCapture.frames.begin(), TheFrameCapture.frames.end());
+
+		// The same replay must give the same picture on every run: no replay camera
+		// (it follows the recorded camera with real-time movement) and no wall clock,
+		// frame rate or latency text. Parsed after the user preferences, so this wins.
+		TheWritableGlobalData->m_useCameraInReplay = FALSE;
+		TheWritableGlobalData->m_renderFpsFontSize = 0;
+		TheWritableGlobalData->m_systemTimeFontSize = 0;
+		TheWritableGlobalData->m_networkLatencyFontSize = 0;
+		return 2;
+	}
+	return 1;
+}
+
+// -captureDir C:\shots : folder for the pictures of -captureFrames
+Int parseCaptureDir(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheFrameCapture.directory = args[1];
 		return 2;
 	}
 	return 1;
@@ -1200,6 +1243,8 @@ static CommandLineParam paramsForStartup[] =
 // These Params are parsed during Engine Init before INI data is loaded
 static CommandLineParam paramsForEngineInit[] =
 {
+	{ "-captureFrames", parseCaptureFrames },
+	{ "-captureDir", parseCaptureDir },
 	{ "-nologo", parseNoLogo }, // TheSuperHackers @tweak Is now available in Release builds.
 	{ "-noshellmap", parseNoShellMap },
 	{ "-noShellAnim", parseNoWindowAnimation }, // TheSuperHackers @tweak Is now available in Release builds.

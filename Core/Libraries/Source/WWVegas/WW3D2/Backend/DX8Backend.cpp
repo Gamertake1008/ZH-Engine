@@ -67,6 +67,24 @@ bool Renderer::Init(void * window, bool lite)
     return true;
 }
 
+RenderDeviceState Renderer::Get_Device_State()
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (device == nullptr)
+    {
+        return RenderDevice_None;
+    }
+    switch (device->TestCooperativeLevel())
+    {
+    case D3D_OK:
+        return RenderDevice_Ready;
+    case D3DERR_DEVICENOTRESET:
+        return RenderDevice_NeedsReset;
+    default:
+        return RenderDevice_Lost;
+    }
+}
+
 void Renderer::Shutdown()
 {
     if (Initialized && !Lite)

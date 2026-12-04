@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/Debug.h"
+#include "Common/FrameCapture.h"
 #include "Common/MessageStream.h"
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
@@ -182,6 +183,11 @@ void Mouse::updateMouseData()
 	if( index > 0 )
 		m_eventsThisFrame = index - 1;
 	else
+		m_eventsThisFrame = 0;
+
+	// -captureFrames: the picture must not depend on where the real mouse is
+	// (hover health bars, cursor), so mouse input is read but ignored.
+	if( TheFrameCapture.isActive() )
 		m_eventsThisFrame = 0;
 
 }

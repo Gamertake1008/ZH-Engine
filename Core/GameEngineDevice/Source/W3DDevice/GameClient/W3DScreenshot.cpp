@@ -154,6 +154,59 @@ void W3D_UpdateScreenshotMessages()
 	}
 }
 
+Bool W3D_SaveBackBufferBMP(const char* path)
+{
+	SurfaceClass* surface = DX8Wrapper::_Get_DX8_Back_Buffer();
+	if (surface == nullptr)
+		return FALSE;
+	SurfaceClass::SurfaceDescription desc;
+	surface->Get_Description(desc);
+	const bool is32Bit = desc.Format == WW3D_FORMAT_A8R8G8B8 || desc.Format == WW3D_FORMAT_X8R8G8B8;
+	const bool is16Bit = desc.Format == WW3D_FORMAT_R5G6B5;
+	if (!is32Bit && !is16Bit)
+	{
+		surface->Release_Ref();
+		return FALSE;
+	}
+	SurfaceClass* copy = NEW_REF(SurfaceClass, (desc.Width, desc.Height, desc.Format));
+	DX8Wrapper::_Copy_DX8_Rects(surface->Peek_D3D_Surface(), nullptr, 0, copy->Peek_D3D_Surface(), nullptr);
+	surface->Release_Ref();
+
+	int pitch = 0;
+	const unsigned char* bits = static_cast<const unsigned char*>(copy->Lock(&pitch));
+	Bool written = FALSE;
+	if (bits != nullptr)
+	{
+		unsigned char* image = new unsigned char[3 * desc.Width * desc.Height];
+		for (unsigned int y = 0; y < desc.Height; ++y)
+			for (unsigned int x = 0; x < desc.Width; ++x)
+			{
+				unsigned char* out = image + 3 * (x + y * desc.Width);
+				if (is32Bit)
+				{
+					unsigned int argb;
+					memcpy(&argb, bits + y * pitch + x * 4, 4);
+					out[0] = (unsigned char)(argb >> 16);
+					out[1] = (unsigned char)(argb >> 8);
+					out[2] = (unsigned char)argb;
+				}
+				else
+				{
+					unsigned short rgb;
+					memcpy(&rgb, bits + y * pitch + x * 2, 2);
+					out[0] = (unsigned char)((rgb & 0xF800) >> 8);
+					out[1] = (unsigned char)((rgb & 0x07E0) >> 3);
+					out[2] = (unsigned char)((rgb & 0x001F) << 3);
+				}
+			}
+		copy->Unlock();
+		written = stbi_write_bmp(path, desc.Width, desc.Height, 3, image) != 0;
+		delete[] image;
+	}
+	copy->Release_Ref();
+	return written;
+}
+
 void W3D_TakeCompressedScreenshot(ScreenshotFormat format, Int jpegQuality)
 {
 	static constexpr const char* const ScreenshotFormatExtensions[] = { "jpg", "png" };

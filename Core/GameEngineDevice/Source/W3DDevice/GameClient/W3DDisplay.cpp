@@ -84,6 +84,8 @@ static void drawFramerateBar();
 #include "W3DDevice/GameClient/W3DDebugDisplay.h"
 #include "W3DDevice/GameClient/W3DProjectedShadow.h"
 #include "W3DDevice/GameClient/W3DScreenshot.h"
+#include "Common/FrameCapture.h"
+#include "Common/GameEngine.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "WWMath/wwmath.h"
 #include "WWLib/registry.h"
@@ -1910,7 +1912,7 @@ void W3DDisplay::update()
 	WW3D::Sync(TheGameLogic->hasUpdated());
 
 	// update all views of the world - recomputes data which will affect drawing
-	if (DX8Wrapper::_Get_D3D_Device8() && (DX8Wrapper::_Get_D3D_Device8()->TestCooperativeLevel()) == D3D_OK)
+	if (Renderer::Is_Device_Ready())
 	{
 		// Checking if we have the device before updating views because the heightmap crashes otherwise while
 		// trying to refresh the visible terrain geometry.
@@ -2067,7 +2069,7 @@ AGAIN:
 
 	do {
 
-		if (DX8Wrapper::_Get_D3D_Device8() && (DX8Wrapper::_Get_D3D_Device8()->TestCooperativeLevel()) == D3D_OK)
+		if (Renderer::Is_Device_Ready())
 		{
 			// TheSuperHackers @info The views are updated in W3DDisplay::update, except in the repeated passes
 			// of this loop, which keep moving the camera while the time is frozen for a camera movement.
@@ -2201,6 +2203,19 @@ AGAIN:
 					m_profilerFrameCapture->Capture(getWidth(), getHeight());
 				}
 #endif
+				// -captureFrames: save the finished picture (sorted geometry included) before it is shown.
+				if (TheFrameCapture.isActive() && TheGameLogic->getFrame() >= TheFrameCapture.frames.front())
+				{
+					SortingRendererClass::Flush();
+					AsciiString path;
+					path.format("%s%sframe_%06u.bmp", TheFrameCapture.directory.str(),
+						TheFrameCapture.directory.isEmpty() ? "" : "\\", TheFrameCapture.frames.front());
+					if (!W3D_SaveBackBufferBMP(path.str()))
+						DEBUG_LOG(("FrameCapture: could not write %s", path.str()));
+					TheFrameCapture.frames.erase(TheFrameCapture.frames.begin());
+					if (!TheFrameCapture.isActive())
+						TheGameEngine->setQuitting(TRUE);
+				}
 				// render is all done!
 				WW3D::End_Render();
 			}

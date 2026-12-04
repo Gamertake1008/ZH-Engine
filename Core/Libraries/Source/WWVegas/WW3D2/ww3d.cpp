@@ -511,20 +511,20 @@ WW3DErrorType WW3D::Begin_Render(bool clear,bool clearz,const Vector3 & color, f
 
 	WWPROFILE("WW3D::Begin_Render");
 	WWASSERT(IsInitted);
-	HRESULT hr;
 
 	SNAPSHOT_SAY(("=========================================="));
 	SNAPSHOT_SAY(("========== WW3D::Begin_Render ============"));
 	SNAPSHOT_SAY(("==========================================\n"));
 
-	if (DX8Wrapper::_Get_D3D_Device8() && (hr=DX8Wrapper::_Get_D3D_Device8()->TestCooperativeLevel()) != D3D_OK)
+	const RenderDeviceState deviceState = Renderer::Get_Device_State();
+	if (deviceState == RenderDevice_Lost || deviceState == RenderDevice_NeedsReset)
 	{
         // If the device was lost, do not render until we get it back
-        if( D3DERR_DEVICELOST == hr )
+        if( deviceState == RenderDevice_Lost )
             return WW3D_ERROR_GENERIC;	//other app has the device
 
         // Check if the device needs to be reset
-        if( D3DERR_DEVICENOTRESET == hr )
+        if( deviceState == RenderDevice_NeedsReset )
         {
             WWDEBUG_SAY(("WW3D::Begin_Render is resetting the device."));
             DX8Wrapper::Reset_Device();
