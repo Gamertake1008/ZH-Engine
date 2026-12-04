@@ -351,10 +351,12 @@ public:
 	std::unique_ptr<Sampler> createSampler(const SamplerDesc& desc) override;
 	CommandContext& context() override { return *this; }
 	bool isFormatSupported(Format format, BindFlags bind) const override;
+	uint32_t maxSampleCount(Format format, uint32_t wanted) const override;
 	const AdapterInfo& adapter() const override { return m_adapter; }
 	uint32_t backBufferWidth() const override { return m_width; }
 	uint32_t backBufferHeight() const override { return m_height; }
 	bool resize(uint32_t width, uint32_t height, bool fullscreen) override;
+	bool isFullscreen() const override { return m_fullscreen; }
 	void present() override;
 	bool captureBackBuffer(Image& out) override;
 	const std::string& lastError() const override { return m_lastError; }
@@ -399,6 +401,8 @@ private:
 	uint32_t m_height = 0;
 	bool m_vsync = true;
 	bool m_fullscreen = false;
+	LONG_PTR m_windowedStyle = 0;
+	RECT m_windowedRect = {};
 	bool m_tearingSupported = false;
 	AdapterInfo m_adapter;
 	std::string m_lastError;
@@ -537,11 +541,28 @@ bool D3D11Device::resize(uint32_t width, uint32_t height, bool fullscreen)
 	m_backBuffer.reset();
 	m_context->Flush();
 
+	// Fullscreen is borderless: the window covers its monitor and the flip-model swap
+	// chain gets independent flip from the compositor (same latency as exclusive mode,
+	// instant Alt+Tab, no mode switch). A back buffer smaller than the monitor is scaled.
 	if (fullscreen != m_fullscreen)
 	{
-		HRESULT hr = m_swapChain->SetFullscreenState(fullscreen ? TRUE : FALSE, nullptr);
-		if (FAILED(hr))
-			return fail(hresultText("SetFullscreenState", hr));
+		if (fullscreen)
+		{
+			m_windowedStyle = GetWindowLongPtrA(m_window, GWL_STYLE);
+			GetWindowRect(m_window, &m_windowedRect);
+			MONITORINFO mi = { sizeof(mi) };
+			GetMonitorInfoA(MonitorFromWindow(m_window, MONITOR_DEFAULTTONEAREST), &mi);
+			SetWindowLongPtrA(m_window, GWL_STYLE, (m_windowedStyle & ~static_cast<LONG_PTR>(WS_OVERLAPPEDWINDOW)) | WS_POPUP);
+			SetWindowPos(m_window, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
+				mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+		}
+		else
+		{
+			SetWindowLongPtrA(m_window, GWL_STYLE, m_windowedStyle);
+			SetWindowPos(m_window, nullptr, m_windowedRect.left, m_windowedRect.top,
+				m_windowedRect.right - m_windowedRect.left, m_windowedRect.bottom - m_windowedRect.top,
+				SWP_FRAMECHANGED | SWP_NOZORDER | SWP_SHOWWINDOW);
+		}
 		m_fullscreen = fullscreen;
 	}
 
@@ -558,7 +579,7 @@ bool D3D11Device::resize(uint32_t width, uint32_t height, bool fullscreen)
 void D3D11Device::present()
 {
 	UINT flags = 0;
-	if (!m_vsync && m_tearingSupported && !m_fullscreen)
+	if (!m_vsync && m_tearingSupported)
 		flags |= DXGI_PRESENT_ALLOW_TEARING;
 	m_swapChain->Present(m_vsync ? 1 : 0, flags);
 }
@@ -573,6 +594,17 @@ bool D3D11Device::isFormatSupported(Format format, BindFlags bind) const
 	if (hasFlag(bind, BindFlags::DepthStencil) && !(support & D3D11_FORMAT_SUPPORT_DEPTH_STENCIL)) return false;
 	if (hasFlag(bind, BindFlags::VertexBuffer) && !(support & D3D11_FORMAT_SUPPORT_IA_VERTEX_BUFFER)) return false;
 	return true;
+}
+
+uint32_t D3D11Device::maxSampleCount(Format format, uint32_t wanted) const
+{
+	for (uint32_t count = std::min(wanted, 8u); count > 1; count /= 2)
+	{
+		UINT quality = 0;
+		if (SUCCEEDED(m_device->CheckMultisampleQualityLevels(toDxgi(format), count, &quality)) && quality > 0)
+			return count;
+	}
+	return 1;
 }
 
 std::unique_ptr<Buffer> D3D11Device::createBuffer(const BufferDesc& desc, const void* initialData)

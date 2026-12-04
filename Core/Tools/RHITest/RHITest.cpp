@@ -182,6 +182,9 @@ int main(int argc, char** argv)
 	const char* screenshot = nullptr;
 	uint32_t width = 1280, height = 720;
 	bool debugLayer = false;
+	uint32_t msaa = 1;
+	bool resizeTest = false;
+	bool fullscreenTest = false;
 	for (int i = 1; i < argc; ++i)
 	{
 		if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) maxFrames = std::atoi(argv[++i]);
@@ -189,6 +192,9 @@ int main(int argc, char** argv)
 		else if (!std::strcmp(argv[i], "--width") && i + 1 < argc) width = static_cast<uint32_t>(std::atoi(argv[++i]));
 		else if (!std::strcmp(argv[i], "--height") && i + 1 < argc) height = static_cast<uint32_t>(std::atoi(argv[++i]));
 		else if (!std::strcmp(argv[i], "--debug")) debugLayer = true;
+		else if (!std::strcmp(argv[i], "--msaa") && i + 1 < argc) msaa = static_cast<uint32_t>(std::atoi(argv[++i]));
+		else if (!std::strcmp(argv[i], "--resize-test")) resizeTest = true;
+		else if (!std::strcmp(argv[i], "--fullscreen-test")) fullscreenTest = true;
 	}
 
 	WNDCLASSA wc = {};
@@ -285,18 +291,34 @@ int main(int argc, char** argv)
 	if (!texture || !sampler)
 		return fail("Textur/Sampler", device->lastError());
 
-	auto makeDepth = [&]() {
+	msaa = std::min(device->maxSampleCount(rhi::Format::B8G8R8A8_UNorm, msaa), device->maxSampleCount(rhi::Format::D24_UNorm_S8_UInt, msaa));
+	std::printf("Kantenglaettung: %ux MSAA\n", msaa);
+
+	// Render targets: with MSAA the scene goes into a multisampled target that is resolved into the back buffer.
+	std::unique_ptr<rhi::Texture> depth;
+	std::unique_ptr<rhi::Texture> msaaColor;
+	auto makeTargets = [&]() -> bool {
 		rhi::TextureDesc dsd;
 		dsd.width = device->backBufferWidth();
 		dsd.height = device->backBufferHeight();
 		dsd.format = rhi::Format::D24_UNorm_S8_UInt;
 		dsd.bind = rhi::BindFlags::DepthStencil;
+		dsd.sampleCount = msaa;
 		dsd.debugName = "Depth";
-		return device->createTexture(dsd);
+		depth = device->createTexture(dsd);
+		msaaColor.reset();
+		if (msaa > 1)
+		{
+			rhi::TextureDesc cd = dsd;
+			cd.format = rhi::Format::B8G8R8A8_UNorm;
+			cd.bind = rhi::BindFlags::RenderTarget;
+			cd.debugName = "SceneMSAA";
+			msaaColor = device->createTexture(cd);
+		}
+		return depth && (msaa == 1 || msaaColor);
 	};
-	auto depth = makeDepth();
-	if (!depth)
-		return fail("Tiefenpuffer", device->lastError());
+	if (!makeTargets())
+		return fail("Render-Ziele", device->lastError());
 
 	rhi::CommandContext& ctx = device->context();
 	int frame = 0;
@@ -320,14 +342,35 @@ int main(int argc, char** argv)
 		const uint32_t ch = static_cast<uint32_t>(std::max<LONG>(1, client.bottom));
 		if (cw != device->backBufferWidth() || ch != device->backBufferHeight())
 		{
-			if (!device->resize(cw, ch, false))
+			if (!device->resize(cw, ch, device->isFullscreen()))
 				return fail("Groesse aendern", device->lastError());
-			depth = makeDepth();
+			if (!makeTargets())
+				return fail("Render-Ziele", device->lastError());
 		}
 
 		const float clear[4] = { 0.08f, 0.10f, 0.14f, 1.0f };
-		ctx.setRenderTargets(nullptr, depth.get());
-		ctx.clearColor(nullptr, clear);
+		// Scripted window tests: the final image must be identical to a run without them.
+		if (resizeTest && frame == 20)
+			SetWindowPos(hwnd, nullptr, 0, 0, 800, 600, SWP_NOMOVE | SWP_NOZORDER);
+		if (resizeTest && frame == 40)
+		{
+			RECT r = { 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+			AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+			SetWindowPos(hwnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
+		}
+		if (fullscreenTest && (frame == 20 || frame == 50))
+		{
+			const bool toFullscreen = frame == 20;
+			if (!device->resize(device->backBufferWidth(), device->backBufferHeight(), toFullscreen))
+				return fail("Vollbild", device->lastError());
+			if (!makeTargets())
+				return fail("Render-Ziele", device->lastError());
+			std::printf("Vollbild %s bei Bild %d\n", toFullscreen ? "an" : "aus", frame);
+		}
+
+		rhi::Texture* sceneColor = msaaColor.get(); // nullptr = back buffer
+		ctx.setRenderTargets(sceneColor, depth.get());
+		ctx.clearColor(sceneColor, clear);
 		ctx.clearDepthStencil(depth.get(), rhi::ClearFlags::DepthStencil, 1.0f, 0);
 		ctx.setViewport({ 0, 0, static_cast<float>(cw), static_cast<float>(ch), 0, 1 });
 
@@ -354,6 +397,12 @@ int main(int argc, char** argv)
 		const float redGlass[4] = { 1.0f, 0.3f, 0.3f, 0.5f };
 		drawQuad(opaque.get(), multiply(multiply(rotationY(angle), translation(0, 0, 0)), translation(0, -0.2f, 4.0f)), white);
 		drawQuad(blended.get(), multiply(rotationY(-angle * 0.5f), translation(0.8f, 0.3f, 3.0f)), redGlass);
+
+		if (sceneColor)
+		{
+			ctx.setRenderTargets(nullptr, nullptr);
+			ctx.copyTexture(nullptr, sceneColor); // MSAA resolve into the back buffer
+		}
 
 		const bool last = maxFrames >= 0 && frame == maxFrames - 1;
 		if (last && screenshot)

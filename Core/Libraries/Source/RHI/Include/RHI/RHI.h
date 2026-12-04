@@ -387,11 +387,14 @@ public:
 	virtual CommandContext& context() = 0;
 
 	virtual bool isFormatSupported(Format format, BindFlags bind) const = 0;
+	/// Highest supported MSAA sample count (1, 2, 4, 8) for a render target or depth format, not above `wanted`.
+	virtual uint32_t maxSampleCount(Format format, uint32_t wanted) const = 0;
 	virtual const AdapterInfo& adapter() const = 0;
 
 	virtual uint32_t backBufferWidth() const = 0;
 	virtual uint32_t backBufferHeight() const = 0;
 	virtual bool resize(uint32_t width, uint32_t height, bool fullscreen) = 0;
+	virtual bool isFullscreen() const = 0;
 	virtual void present() = 0;
 
 	/// Reads back the current back buffer. Slow; for screenshots and tests only.
