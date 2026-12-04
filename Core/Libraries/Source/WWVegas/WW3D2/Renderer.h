@@ -83,6 +83,11 @@ enum RenderTransform
     RenderTransform_Projection
 };
 
+// A pixel shader made by Create_Pixel_Shader; 0 = none.
+typedef unsigned long RenderPixelShader;
+// A vertex shader of the game (W3DShaderManager::LoadAndCreateD3DShader); 0 = none.
+typedef unsigned long RenderVertexShader;
+
 // The interface holds only the methods that callers route through. The rest of
 // the DX8Wrapper API is called directly.
 
@@ -177,6 +182,27 @@ public:
     static void Set_Device_Cursor_Image(int hot_spot_x, int hot_spot_y, SurfaceClass * image);
     // Moves the image at once (full screen; in a window it follows the system cursor).
     static void Set_Device_Cursor_Position(int x, int y);
+
+    // Pixel shaders written for the game (water, terrain effects). The Direct3D 11
+    // renderer uses the HLSL shader called name (compiled at build time); the Direct3D 8
+    // renderer creates d3d8_code (ps.1.x token code). Returns 0 when the device cannot
+    // create it: the caller then draws with the texture stages alone.
+    static RenderPixelShader Create_Pixel_Shader(const char * name, const unsigned long * d3d8_code);
+    static void Release_Pixel_Shader(RenderPixelShader shader);
+    // 0 = no pixel shader (the texture stage states decide the colour).
+    static void Set_Pixel_Shader(RenderPixelShader shader);
+    static void Set_Pixel_Shader_Constant(unsigned reg, const float * values, unsigned count);
+    // Binds a texture to a stage at once, without its own filter and address settings
+    // (stages a pixel shader reads: the caller sets their sampler states). nullptr unbinds.
+    static void Bind_Texture(unsigned stage, TextureBaseClass * texture);
+
+    // Vertex shaders of the game. Set_Vertex_Shader takes effect at once and lasts until
+    // the next Set_Vertex_Shader or Set_Vertex_Buffer, so call it after Set_Vertex_Buffer
+    // and Apply_Render_State_Changes. 0 = the fixed pipeline: the next Set_Vertex_Buffer
+    // brings back the vertex format of its buffer.
+    static void Release_Vertex_Shader(RenderVertexShader shader);
+    static void Set_Vertex_Shader(RenderVertexShader shader);
+    static void Set_Vertex_Shader_Constant(unsigned reg, const float * values, unsigned count);
 
     static void Set_Transform(RenderTransform transform, const Matrix4x4 & m);
     static void Set_Transform(RenderTransform transform, const Matrix3D & m);

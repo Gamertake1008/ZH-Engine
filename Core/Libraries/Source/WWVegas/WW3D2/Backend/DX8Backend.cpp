@@ -25,6 +25,7 @@
 #include "WW3D2/dx8wrapper.h"
 #include "WW3D2/formconv.h"
 #include "WW3D2/surfaceclass.h"
+#include "WW3D2/texture.h"
 #include <cstring>
 #include "WWMath/vector3.h"
 #include "WW3D2/lightenvironment.h"
@@ -406,6 +407,76 @@ void Renderer::Set_Device_Cursor_Position(int x, int y)
     {
         device->SetCursorPosition(x, y, D3DCURSOR_IMMEDIATE_UPDATE);
     }
+}
+
+RenderPixelShader Renderer::Create_Pixel_Shader(const char * name, const unsigned long * d3d8_code)
+{
+    (void)name; // the Direct3D 11 renderer picks its HLSL shader by this name
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    DWORD shader = 0;
+    if (device == nullptr || FAILED(device->CreatePixelShader(d3d8_code, &shader)))
+    {
+        return 0;
+    }
+    return shader;
+}
+
+void Renderer::Release_Pixel_Shader(RenderPixelShader shader)
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (shader == 0 || device == nullptr)
+    {
+        return;
+    }
+    // A new shader can get the same handle: the wrapper must not think it is still set.
+    if (DX8Wrapper::Get_Pixel_Shader() == shader)
+    {
+        DX8Wrapper::Set_Pixel_Shader(0);
+    }
+    device->DeletePixelShader(shader);
+}
+
+void Renderer::Set_Pixel_Shader(RenderPixelShader shader)
+{
+    DX8Wrapper::Set_Pixel_Shader(shader);
+}
+
+void Renderer::Set_Pixel_Shader_Constant(unsigned reg, const float * values, unsigned count)
+{
+    // Always written: W3DShaderManager still sets constants on the device past the
+    // wrapper's copy, so a "value unchanged" test against that copy could skip a change.
+    DX8Wrapper::_Get_D3D_Device8()->SetPixelShaderConstant(reg, values, count);
+}
+
+void Renderer::Bind_Texture(unsigned stage, TextureBaseClass * texture)
+{
+    DX8Wrapper::Set_DX8_Texture(stage, texture ? texture->Peek_D3D_Base_Texture() : nullptr);
+}
+
+void Renderer::Release_Vertex_Shader(RenderVertexShader shader)
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (shader == 0 || device == nullptr)
+    {
+        return;
+    }
+    if (DX8Wrapper::Get_Vertex_Shader() == shader)
+    {
+        DX8Wrapper::Set_Vertex_Shader(0);
+    }
+    device->DeleteVertexShader(shader);
+}
+
+void Renderer::Set_Vertex_Shader(RenderVertexShader shader)
+{
+    DX8Wrapper::Set_Vertex_Shader(shader);
+}
+
+void Renderer::Set_Vertex_Shader_Constant(unsigned reg, const float * values, unsigned count)
+{
+    // Always written, like the pixel shader constants: W3DShaderManager still sets
+    // them on the device past the wrapper's copy.
+    DX8Wrapper::_Get_D3D_Device8()->SetVertexShaderConstant(reg, values, count);
 }
 
 void Renderer::Draw_Strip(unsigned int start_index, unsigned int polygon_count,

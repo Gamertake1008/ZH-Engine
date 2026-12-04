@@ -34,6 +34,7 @@
 #include "WW3D2/shader.h"
 #include "WW3D2/vertmaterial.h"
 #include "WW3D2/light.h"
+#include "WW3D2/Renderer.h"
 #include "Common/GameType.h"
 #include "Common/Snapshot.h"
 
@@ -140,7 +141,6 @@ protected:
 	Real		m_vOffset;			///<current texture offset on v axis
 	Real		m_uScrollPerMs;		///<texels per/ms scroll rate in u direction
 	Real		m_vScrollPerMs;		///<texels per/ms scroll rate in v direction
-	Int			m_LastUpdateTime;	///<time of last cloud update
 	Bool		m_useCloudLayer;	///<flag if clouds are on/off
 	WaterType	m_waterType;		///<type of water being used
 	Int			m_sortLevel;		///<sort order after main scene is rendered
@@ -154,16 +154,15 @@ protected:
 		float tu, tv;
 	};
 
-	LPDIRECT3DDEVICE8 m_pDev;						///<pointer to D3D Device
-	LPDIRECT3DVERTEXBUFFER8 m_vertexBufferD3D;		///<D3D vertex buffer
-	LPDIRECT3DINDEXBUFFER8	m_indexBufferD3D;	///<D3D index buffer
+	DX8VertexBufferClass	*m_vertexBufferD3D;		///<vertices of the sea patch (type 2) or the water mesh (type 3)
+	DX8IndexBufferClass		*m_indexBufferD3D;	///<strip indices of the same grid
 	Int						m_vertexBufferD3DOffset;	///<location to start writing vertices
-	DWORD					m_dwWavePixelShader;	///<handle to D3D pixel shader
-	DWORD					m_dwWaveVertexShader;	///<handle to D3D vertex shader
+	RenderPixelShader		m_dwWavePixelShader;	///<pixel shader of the sea (type 2)
+	RenderVertexShader		m_dwWaveVertexShader;	///<vertex shader of the sea (type 2)
 	Int	m_numVertices;				///<number of vertices in D3D vertex buffer
 	Int m_numIndices;				///<number of indices in D3D index buffer
-	LPDIRECT3DTEXTURE8 m_pBumpTexture[NUM_BUMP_FRAMES]; ///<animation frames
-	LPDIRECT3DTEXTURE8 m_pBumpTexture2[NUM_BUMP_FRAMES]; ///<animation frames
+	TextureClass *m_pBumpTexture[NUM_BUMP_FRAMES]; ///<animation frames (U8V8 bump map)
+	TextureClass *m_pBumpTexture2[NUM_BUMP_FRAMES]; ///<animation frames (U8V8 bump map)
 	Real				m_fBumpFrame;	///<current animation frame
 	Real				m_fBumpScale;	///<scales bump map uv perturbation
 	TextureClass * m_pReflectionTexture;	///<render target for reflection
@@ -206,9 +205,9 @@ protected:
 	TextureClass *m_riverTexture;
 	TextureClass *m_whiteTexture;		///< a texture containing only white used for null pixel shader stages.
 	TextureClass *m_waterNoiseTexture;
-	DWORD	m_waterPixelShader;		///<D3D handle to pixel shader.
-	DWORD	m_riverWaterPixelShader;		///<D3D handle to pixel shader.
-	DWORD	m_trapezoidWaterPixelShader;	///<handle to D3D vertex shader
+	RenderPixelShader	m_waterPixelShader;		///<pixel shader of the reflection water (WATER_TYPE_1).
+	RenderPixelShader	m_riverWaterPixelShader;		///<pixel shader of rivers.
+	RenderPixelShader	m_trapezoidWaterPixelShader;	///<pixel shader of lakes and seas (water areas).
 	TextureClass *m_waterSparklesTexture;
 	Real m_riverXOffset;
 	Real m_riverYOffset;
@@ -242,7 +241,7 @@ protected:
 	void testCurvedWater();	///<draw the sky layer (clouds, stars, etc.)
 	void renderSkyBody(Matrix3D *mat);	///<draw the sky body (sun, moon, etc.)
 	void renderWaterMesh();			///<draw the water surface mesh (deformed 3d mesh).
-	HRESULT initBumpMap(LPDIRECT3DTEXTURE8 *pTex, TextureClass *pBumpSource);	///<copies data into bump-map format.
+	HRESULT initBumpMap(TextureClass **pTex, TextureClass *pBumpSource);	///<copies data into bump-map format.
 	void renderMirror(CameraClass *cam);	///< Draw reflected scene into texture
 	void drawSea(RenderInfoClass & rinfo);	///< Draw the surface of the water
 	///bounding box of frustum clipped polygon plane

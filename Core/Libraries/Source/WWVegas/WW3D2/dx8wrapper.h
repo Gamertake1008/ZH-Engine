@@ -513,7 +513,9 @@ public:
 	static void Apply_Default_State();
 
 	static void Set_Vertex_Shader(DWORD vertex_shader);
+	static DWORD Get_Vertex_Shader() { return Vertex_Shader; }
 	static void Set_Pixel_Shader(DWORD pixel_shader);
+	static DWORD Get_Pixel_Shader() { return Pixel_Shader; }
 
 	static void Set_Vertex_Shader_Constant(int reg, const void* data, int count);
 	static void Set_Pixel_Shader_Constant(int reg, const void* data, int count);
