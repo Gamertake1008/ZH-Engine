@@ -104,6 +104,7 @@ DXGI_FORMAT toDxgi(Format format)
 	case Format::A8_UNorm:              return DXGI_FORMAT_A8_UNORM;
 	case Format::R8_UNorm:              return DXGI_FORMAT_R8_UNORM;
 	case Format::R8G8_UNorm:            return DXGI_FORMAT_R8G8_UNORM;
+	case Format::R8G8_SNorm:            return DXGI_FORMAT_R8G8_SNORM;
 	case Format::BC1_UNorm:             return DXGI_FORMAT_BC1_UNORM;
 	case Format::BC2_UNorm:             return DXGI_FORMAT_BC2_UNORM;
 	case Format::BC3_UNorm:             return DXGI_FORMAT_BC3_UNORM;
@@ -1120,6 +1121,7 @@ uint32_t rowPitch(Format format, uint32_t width)
 	case Format::B5G5R5A1_UNorm:
 	case Format::B4G4R4A4_UNorm:
 	case Format::R8G8_UNorm:
+	case Format::R8G8_SNorm:
 	case Format::R16_UInt:
 		return width * 2;
 	case Format::R16G16B16A16_Float:

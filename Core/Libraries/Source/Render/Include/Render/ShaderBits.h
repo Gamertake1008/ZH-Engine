@@ -32,6 +32,7 @@
 #pragma once
 
 #include "RHI/RHI.h"
+#include "Render/TexCoords.h"
 
 #include <cstdint>
 
@@ -131,7 +132,7 @@ struct MaterialGlobals
 	uint32_t fogColor = 0;      ///< 0xRRGGBB
 };
 
-MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialGlobals& globals);
+MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialGlobals& globals, const BumpEnvironment& bump = {});
 
 /// Vertex shader + pixel shader of Material.hlsl.
 struct MaterialShaders

@@ -26,10 +26,11 @@
 //  --api d3d11  with the new renderer.
 // Both write a screenshot; imagediff compares them.
 //
-// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord] --screenshot file.bmp [--list]
 
 #include "Render/Lighting.h"
 #include "Render/ShaderBits.h"
+#include "Render/TexCoords.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -42,6 +43,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <vector>
@@ -161,6 +163,24 @@ const uint32_t BlockBits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULA
 constexpr uint32_t TexSize = 64;
 
 /// Texture data as BGRA (D3DFMT_A8R8G8B8 memory order).
+constexpr int TextureCount = 4;
+constexpr int BumpTexture = 3;
+
+/// V8U8 bump map: signed du (low byte) / dv (high byte), two crossing waves.
+std::vector<uint8_t> makeBumpTexture()
+{
+	std::vector<uint8_t> p(TexSize * TexSize * 2);
+	for (uint32_t y = 0; y < TexSize; ++y)
+		for (uint32_t x = 0; x < TexSize; ++x)
+		{
+			const int du = int(std::lround(127.0 * std::sin(x * 6.2831853 / 16.0)));
+			const int dv = int(std::lround(127.0 * std::cos(y * 6.2831853 / 21.0)));
+			p[(y * TexSize + x) * 2 + 0] = uint8_t(int8_t(du));
+			p[(y * TexSize + x) * 2 + 1] = uint8_t(int8_t(dv));
+		}
+	return p;
+}
+
 std::vector<uint8_t> makeTexture(int which)
 {
 	std::vector<uint8_t> p(TexSize * TexSize * 4);
@@ -239,6 +259,8 @@ struct DrawItem
 	float world[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	render::VertexMaterial material;  // lighting off by default
 	render::LightingState lighting;
+	render::TextureStageCoords coords[2] = { {}, { render::TexCoordSource::VertexUV, 1 } };
+	render::BumpEnvironment bump;
 };
 
 struct Scene
@@ -576,6 +598,182 @@ Scene buildLightingScene(bool list)
 	return scene;
 }
 
+//-----------------------------------------------------------------------------
+// Texture coordinate scene: the states the texture mappers set
+//-----------------------------------------------------------------------------
+
+void setMatrix(float m[4][4], std::initializer_list<float> values)
+{
+	auto it = values.begin();
+	for (int r = 0; r < 4; ++r)
+		for (int c = 0; c < 4; ++c)
+			m[r][c] = *it++;
+}
+
+Scene buildTexCoordScene(bool list)
+{
+	Scene scene;
+	scene.centered = true;
+	scene.zRange = 1000.0f;
+	scene.view[3][0] = -float(Width) / 2;
+	scene.view[3][1] = -float(Height) / 2;
+
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 900.0f, 900.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	const uint32_t TexOnly = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	const uint32_t DetailOnly = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_DETAIL);
+	const uint32_t Bump = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_BUMPENVMAP, 1, DETAILCOLOR_DETAIL);
+
+	const std::vector<Vertex> sphere = makeSphere(SphereRadius);
+	const int columns = 6, rows = 4;
+	const float cellW = float(Width) / columns, cellH = float(Height) / rows;
+	int index = 0;
+	// shape: false = quad, true = sphere
+	auto add = [&](const char* name, bool useSphere, uint32_t bits, auto setup) {
+		DrawItem item;
+		item.bits = bits;
+		item.texture0 = 0;
+		item.texture1 = 1;
+		const float cx = (index % columns + 0.5f) * cellW, cy = (index / columns + 0.5f) * cellH;
+		if (useSphere)
+		{
+			item.vertices = sphere;
+			item.world[3][0] = cx;
+			item.world[3][1] = cy;
+			item.world[3][2] = SphereDepth;
+		}
+		else
+		{
+			Vertex q[6];
+			makeQuad(q, cx - cellW * 0.42f, cy - cellH * 0.42f, cx + cellW * 0.42f, cy + cellH * 0.42f, SphereDepth, SphereDepth, false, false);
+			for (Vertex& v : q)
+				v.diffuse = v.specular = 0xFFFFFFFF;
+			item.vertices.assign(q, q + 6);
+		}
+		setup(item);
+		if (list)
+			std::printf("%2d  %s\n", index, name);
+		scene.items.push_back(item);
+		++index;
+	};
+	using render::TexCoordSource;
+
+	add("no transform", false, TexOnly, [](DrawItem&) {});
+	add("scale 2x3 (ScaleTextureMapper)", false, TexOnly, [](DrawItem& it) {
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 });
+	});
+	add("scale + offset in row 3 (LinearOffset)", false, TexOnly, [](DrawItem& it) {
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 1.5f, 0, 0, 0, 0, 1.5f, 0, 0, 0.25f, 0.4f, 1, 0, 0, 0, 0, 1 });
+	});
+	add("offset in row 4 (padding check)", false, TexOnly, [](DrawItem& it) {
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.3f, 0.3f, 0, 1 });
+	});
+	add("rotation about centre (RotateTextureMapper)", false, TexOnly, [](DrawItem& it) {
+		const float a = 0.6f, c = std::cos(a), s = std::sin(a);
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { c, s, 0, 0, -s, c, 0, 0, 0.5f - 0.5f * c + 0.5f * s, 0.5f - 0.5f * s - 0.5f * c, 1, 0, 0, 0, 0, 1 });
+	});
+	add("stage 0 uses UV set 1", false, TexOnly, [](DrawItem& it) {
+		it.coords[0].uvIndex = 1;
+	});
+	add("stage 1 scaled + rotated", false, DetailOnly, [](DrawItem& it) {
+		const float a = -0.4f, c = std::cos(a), s = std::sin(a);
+		it.coords[1].transform.count = 2;
+		setMatrix(it.coords[1].matrix, { 1.7f * c, 1.7f * s, 0, 0, -1.7f * s, 1.7f * c, 0, 0, 0.1f, 0.2f, 1, 0, 0, 0, 0, 1 });
+	});
+	add("stage 1 uses UV set 0", false, DetailOnly, [](DrawItem& it) {
+		it.coords[1].uvIndex = 0;
+	});
+	add("camera-space normal (ClassicEnvironment)", true, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpaceNormal;
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 0.5f, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0, 1, 0, 0.5f, 0.5f, 0, 1 });
+	});
+	add("reflection vector (Environment)", true, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpaceReflection;
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 0.5f, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0, 1, 0, 0.5f, 0.5f, 0, 1 });
+	});
+	add("reflection vector, local viewer off", true, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpaceReflection;
+		it.lighting.localViewer = false;
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 0.5f, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0, 1, 0, 0.5f, 0.5f, 0, 1 });
+	});
+	add("camera-space normal, no transform", true, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpaceNormal;
+	});
+	add("camera-space normal, scaled sphere, NORMALIZENORMALS", true, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpaceNormal;
+		it.world[0][0] = 1.3f;
+		it.world[1][1] = 0.8f;
+		it.lighting.normalizeNormals = true;
+	});
+	add("camera-space position / 64", false, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpacePosition;
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 1.0f / 64, 0, 0, 0, 0, 1.0f / 64, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 });
+	});
+	add("projected count 3 (ScreenMapper)", true, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpacePosition;
+		it.coords[0].transform.count = 3;
+		it.coords[0].transform.projected = true;
+		// (x, y, z) -> (x / 64, y / 64, z / 300): divided by depth
+		setMatrix(it.coords[0].matrix, { 1.0f / 64, 0, 0, 0, 0, 1.0f / 64, 0, 0, 0, 0, 1.0f / 300, 0, 0, 0, 0, 1 });
+	});
+	add("projected count 4", true, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpacePosition;
+		it.coords[0].transform.count = 4;
+		it.coords[0].transform.projected = true;
+		setMatrix(it.coords[0].matrix, { 1.0f / 50, 0, 0, 0, 0, 1.0f / 50, 0, 0, 0, 0, 0, 1.0f / 280, 0.2f, 0.1f, 0, 0 });
+	});
+	add("count 3, not projected", true, TexOnly, [](DrawItem& it) {
+		it.coords[0].source = TexCoordSource::CameraSpaceNormal;
+		it.coords[0].transform.count = 3;
+		setMatrix(it.coords[0].matrix, { 0.7f, 0.1f, 0, 0, -0.1f, 0.7f, 0, 0, 0.3f, 0.2f, 1, 0, 0.5f, 0.5f, 0, 1 });
+	});
+	add("bump env, rotation 0.08 (BumpEnvTextureMapper)", false, Bump, [](DrawItem& it) {
+		it.texture0 = BumpTexture;
+		const float a = 0.7f, s = 0.08f;
+		it.bump.matrix[0] = s * std::cos(a);
+		it.bump.matrix[1] = -s * std::sin(a);
+		it.bump.matrix[2] = s * std::sin(a);
+		it.bump.matrix[3] = s * std::cos(a);
+	});
+	add("bump env, strong", false, Bump, [](DrawItem& it) {
+		it.texture0 = BumpTexture;
+		it.bump.matrix[0] = 0.25f;
+		it.bump.matrix[3] = 0.15f;
+	});
+	add("bump env + stage 1 transform", false, Bump, [](DrawItem& it) {
+		it.texture0 = BumpTexture;
+		it.bump.matrix[0] = 0.06f;
+		it.bump.matrix[1] = 0.03f;
+		it.bump.matrix[2] = -0.03f;
+		it.bump.matrix[3] = 0.06f;
+		it.coords[1].transform.count = 2;
+		setMatrix(it.coords[1].matrix, { 0.8f, 0, 0, 0, 0, 0.8f, 0, 0, 0.3f, 0.1f, 1, 0, 0, 0, 0, 1 });
+	});
+	add("bump env, zero matrix", false, Bump, [](DrawItem& it) {
+		it.texture0 = BumpTexture;
+	});
+	add("env map on lit sphere", true, bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1), [](DrawItem& it) {
+		it.material.lighting = true;
+		it.lighting.lightCount = 1;
+		it.lighting.lights[0] = directional(0.5f, 0.6f, 0.6f, 1, 1, 1);
+		it.lighting.globalAmbient = 0xFF404040;
+		it.coords[0].source = TexCoordSource::CameraSpaceReflection;
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 0.5f, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0, 1, 0, 0.5f, 0.5f, 0, 1 });
+	});
+	return scene;
+}
+
 /// Orthographic projection from pixel coordinates; row-vector convention.
 /// pixelOffset: Direct3D 8/9 put pixel centres on integer coordinates, Direct3D 10+
 /// on half-integers. Shifting by half a pixel makes both rasterise identically.
@@ -870,6 +1068,24 @@ void applyLightingD3D8(IDirect3DDevice8* dev, const render::VertexMaterial& m, c
 	}
 }
 
+/// What the texture mappers (mapper.cpp) set: coordinate source, transform flags, texture matrix, bump matrix.
+void applyTexCoordsD3D8(IDirect3DDevice8* dev, const render::TextureStageCoords coords[2], const render::BumpEnvironment& bump)
+{
+	for (DWORD stage = 0; stage < 2; ++stage)
+	{
+		const render::TextureStageCoords& c = coords[stage];
+		dev->SetTextureStageState(stage, D3DTSS_TEXCOORDINDEX, (DWORD(c.source) << 16) | c.uvIndex);
+		dev->SetTextureStageState(stage, D3DTSS_TEXTURETRANSFORMFLAGS, c.transform.count | (c.transform.projected ? D3DTTFF_PROJECTED : 0));
+		dev->SetTransform(D3DTRANSFORMSTATETYPE(D3DTS_TEXTURE0 + stage), reinterpret_cast<const D3DMATRIX*>(c.matrix));
+	}
+	dev->SetTextureStageState(0, D3DTSS_BUMPENVMAT00, std::bit_cast<DWORD>(bump.matrix[0]));
+	dev->SetTextureStageState(0, D3DTSS_BUMPENVMAT01, std::bit_cast<DWORD>(bump.matrix[1]));
+	dev->SetTextureStageState(0, D3DTSS_BUMPENVMAT10, std::bit_cast<DWORD>(bump.matrix[2]));
+	dev->SetTextureStageState(0, D3DTSS_BUMPENVMAT11, std::bit_cast<DWORD>(bump.matrix[3]));
+	dev->SetTextureStageState(0, D3DTSS_BUMPENVLSCALE, std::bit_cast<DWORD>(bump.luminanceScale));
+	dev->SetTextureStageState(0, D3DTSS_BUMPENVLOFFSET, std::bit_cast<DWORD>(bump.luminanceOffset));
+}
+
 int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 {
 	IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
@@ -891,16 +1107,18 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	if (FAILED(hr))
 		return fail("CreateDevice (D3D8)", std::to_string(hr));
 
-	IDirect3DTexture8* textures[3] = {};
-	for (int i = 0; i < 3; ++i)
+	IDirect3DTexture8* textures[TextureCount] = {};
+	for (int i = 0; i < TextureCount; ++i)
 	{
-		if (FAILED(dev->CreateTexture(TexSize, TexSize, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &textures[i])))
+		const bool bump = i == BumpTexture;
+		if (FAILED(dev->CreateTexture(TexSize, TexSize, 1, 0, bump ? D3DFMT_V8U8 : D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &textures[i])))
 			return fail("CreateTexture (D3D8)");
-		const std::vector<uint8_t> data = makeTexture(i);
+		const std::vector<uint8_t> data = bump ? makeBumpTexture() : makeTexture(i);
+		const uint32_t rowBytes = TexSize * (bump ? 2 : 4);
 		D3DLOCKED_RECT lr;
 		textures[i]->LockRect(0, &lr, nullptr, 0);
 		for (uint32_t y = 0; y < TexSize; ++y)
-			std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &data[y * TexSize * 4], TexSize * 4);
+			std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &data[y * rowBytes], rowBytes);
 		textures[i]->UnlockRect(0);
 	}
 
@@ -923,7 +1141,6 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		dev->SetTextureStageState(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 		dev->SetTextureStageState(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 		dev->SetTextureStageState(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-		dev->SetTextureStageState(stage, D3DTSS_TEXCOORDINDEX, stage);
 	}
 	dev->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
 	dev->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
@@ -935,6 +1152,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	{
 		dev->SetTransform(D3DTS_WORLD, reinterpret_cast<const D3DMATRIX*>(item.world));
 		applyLightingD3D8(dev, item.material, item.lighting);
+		applyTexCoordsD3D8(dev, item.coords, item.bump);
 		applyShaderClassD3D8(dev, item.bits, item.fog, FogColor);
 		dev->SetTexture(0, item.texture0 >= 0 ? textures[item.texture0] : nullptr);
 		dev->SetTexture(1, item.texture1 >= 0 ? textures[item.texture1] : nullptr);
@@ -989,16 +1207,17 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		{ "TEXCOORD", 1, rhi::Format::R32G32_Float, 0, offsetof(Vertex, uv1) },
 	};
 
-	std::unique_ptr<rhi::Texture> textures[3];
-	for (int i = 0; i < 3; ++i)
+	std::unique_ptr<rhi::Texture> textures[TextureCount];
+	for (int i = 0; i < TextureCount; ++i)
 	{
-		const std::vector<uint8_t> data = makeTexture(i);
+		const bool bump = i == BumpTexture;
+		const std::vector<uint8_t> data = bump ? makeBumpTexture() : makeTexture(i);
 		rhi::TextureDesc td;
 		td.width = td.height = TexSize;
-		td.format = rhi::Format::B8G8R8A8_UNorm;
+		td.format = bump ? rhi::Format::R8G8_SNorm : rhi::Format::B8G8R8A8_UNorm;
 		td.usage = rhi::ResourceUsage::Immutable;
 		td.debugName = "MaterialTestTexture";
-		const rhi::SubresourceData init = { data.data(), TexSize * 4 };
+		const rhi::SubresourceData init = { data.data(), TexSize * (bump ? 2u : 4u) };
 		textures[i] = device->createTexture(td, { &init, 1 });
 		if (!textures[i])
 			return fail("Textur", device->lastError());
@@ -1022,7 +1241,8 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	auto transformCB = device->createBuffer({ sizeof(render::MaterialTransform), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Transform" });
 	auto materialCB = device->createBuffer({ sizeof(render::MaterialConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Material" });
 	auto lightingCB = device->createBuffer({ sizeof(render::LightingConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Lighting" });
-	if (!sampler || !depth || !vb || !transformCB || !materialCB || !lightingCB)
+	auto texCoordCB = device->createBuffer({ sizeof(render::TexCoordConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "TexCoords" });
+	if (!sampler || !depth || !vb || !transformCB || !materialCB || !lightingCB || !texCoordCB)
 		return fail("Ressourcen", device->lastError());
 
 	std::map<uint32_t, std::unique_ptr<rhi::Pipeline>> pipelines;
@@ -1060,6 +1280,8 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 0, transformCB.get());
 	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 2, lightingCB.get());
 	ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 1, materialCB.get());
+	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 3, texCoordCB.get());
+	ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 3, texCoordCB.get());
 	ctx.setSampler(rhi::ShaderStage::Pixel, 0, sampler.get());
 	ctx.setSampler(rhi::ShaderStage::Pixel, 1, sampler.get());
 
@@ -1082,9 +1304,13 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		render::MaterialGlobals globals;
 		globals.fogEnabled = item.fog;
 		globals.fogColor = FogColor;
-		const render::MaterialConstants constants = render::materialConstantsFromShaderBits(item.bits, globals);
+		const render::MaterialConstants constants = render::materialConstantsFromShaderBits(item.bits, globals, item.bump);
 		std::memcpy(ctx.map(materialCB.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
 		ctx.unmap(materialCB.get());
+
+		const render::TexCoordConstants texCoords = render::texCoordConstants(item.coords[0], item.coords[1]);
+		std::memcpy(ctx.map(texCoordCB.get(), rhi::MapMode::WriteDiscard), &texCoords, sizeof(texCoords));
+		ctx.unmap(texCoordCB.get());
 
 		std::memcpy(ctx.map(vb.get(), rhi::MapMode::WriteDiscard), item.vertices.data(), item.vertices.size() * sizeof(Vertex));
 		ctx.unmap(vb.get());
@@ -1130,6 +1356,8 @@ int main(int argc, char** argv)
 		scene = buildMaterialScene(list);
 	else if (sceneName == "lighting")
 		scene = buildLightingScene(list);
+	else if (sceneName == "texcoord")
+		scene = buildTexCoordScene(list);
 	else
 		return fail("unbekannte Szene", sceneName);
 	if (list)

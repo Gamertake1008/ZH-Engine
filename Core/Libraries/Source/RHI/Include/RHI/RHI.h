@@ -58,6 +58,7 @@ enum class Format : uint8_t
 	A8_UNorm,
 	R8_UNorm,     ///< Replaces D3D8 L8 (luminance); expanded to RGB in the shader.
 	R8G8_UNorm,   ///< Replaces D3D8 A8L8; expanded in the shader.
+	R8G8_SNorm,   ///< D3D8 V8U8 bump map (signed du/dv).
 	BC1_UNorm,    ///< DXT1
 	BC2_UNorm,    ///< DXT2/DXT3
 	BC3_UNorm,    ///< DXT4/DXT5

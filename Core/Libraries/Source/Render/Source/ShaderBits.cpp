@@ -128,7 +128,7 @@ MaterialPipelineState pipelineStateFromShaderBits(uint32_t bits, bool invertCull
 	return state;
 }
 
-MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialGlobals& globals)
+MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialGlobals& globals, const BumpEnvironment& bump)
 {
 	MaterialConstants c = {};
 
@@ -252,10 +252,10 @@ MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialG
 	pri.store(c.stage0);
 	sec.store(c.stage1);
 
-	// Identity bump matrix until the bump mapper supplies one.
-	c.bumpMatrix[0] = 1.0f;
-	c.bumpMatrix[3] = 1.0f;
-	c.bumpLuminance[0] = 1.0f;
+	for (int i = 0; i < 4; ++i)
+		c.bumpMatrix[i] = bump.matrix[i];
+	c.bumpLuminance[0] = bump.luminanceScale;
+	c.bumpLuminance[1] = bump.luminanceOffset;
 	return c;
 }
 

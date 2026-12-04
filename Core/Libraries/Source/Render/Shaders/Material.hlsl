@@ -84,6 +84,20 @@ cbuffer Material : register(b1)
 	float2 bumpLuminance;
 };
 
+// Texture coordinate generation and transform (TexCoords.h)
+#define TCI_VERTEXUV    0
+#define TCI_NORMAL      1
+#define TCI_POSITION    2
+#define TCI_REFLECTION  3
+
+cbuffer TexCoords : register(b3)
+{
+	int4 texStage0;   // source, uvIndex, count, projected
+	int4 texStage1;
+	float4x4 texMatrix0;
+	float4x4 texMatrix1;
+};
+
 Texture2D texture0 : register(t0);
 Texture2D texture1 : register(t1);
 SamplerState sampler0 : register(s0);
@@ -104,8 +118,8 @@ struct VSOut
 	float4 position : SV_Position;
 	float4 diffuse  : COLOR0;
 	float4 specular : COLOR1;
-	float2 uv0      : TEXCOORD0;
-	float2 uv1      : TEXCOORD1;
+	float4 uv0      : TEXCOORD0;
+	float4 uv1      : TEXCOORD1;
 	float  fog      : FOG;
 };
 
@@ -173,6 +187,38 @@ void lightVertex(float3 P, float3 N, float4 color1, float4 color2, out float4 di
 	specularOut = float4(saturate(Cs.rgb * specular), Cs.a);
 }
 
+/// D3DTSS_TEXCOORDINDEX: where the texture coordinate comes from (camera space for generated ones).
+float4 texCoordSource(int4 stage, VSIn input, float3 P, float3 N)
+{
+	if (stage.x == TCI_NORMAL)
+		return float4(N, 1.0f);
+	if (stage.x == TCI_POSITION)
+		return float4(P, 1.0f);
+	if (stage.x == TCI_REFLECTION)
+	{
+		const float3 E = vertexFlags.z != 0 ? normalize(P) : float3(0, 0, 1);
+		return float4(E - 2.0f * dot(N, E) * N, 1.0f);
+	}
+	// Two-component coordinates are padded the Direct3D way: (u, v, 1, 0),
+	// so a 2D texture matrix keeps its offset in the third row.
+	return float4(stage.y == 1 ? input.uv1 : input.uv0, 1.0f, 0.0f);
+}
+
+/// D3DTSS_TEXTURETRANSFORMFLAGS COUNTn: multiply by the texture matrix.
+float4 texCoordTransform(int4 stage, float4 tc, float4x4 m)
+{
+	return stage.z != 0 ? mul(tc, m) : tc;
+}
+
+/// D3DTTFF_PROJECTED: divide by the last used component, per pixel.
+float2 texCoordProject(int4 stage, float4 tc)
+{
+	if (stage.w == 0)
+		return tc.xy;
+	const float q = stage.z == 4 ? tc.w : stage.z == 3 ? tc.z : tc.y;
+	return tc.xy / q;
+}
+
 VSOut vsMain(VSIn input)
 {
 	VSOut output;
@@ -182,11 +228,11 @@ VSOut vsMain(VSIn input)
 	// Vertex formats without colours: Direct3D uses white diffuse and black specular.
 	const float4 color1 = vertexFlags.x != 0 ? input.diffuse : float4(1, 1, 1, 1);
 	const float4 color2 = vertexFlags.y != 0 ? input.specular : float4(0, 0, 0, 0);
+	float3 N = mul(input.normal, (float3x3)normalMatrix);
+	if (lightFlags.z != 0)
+		N = normalize(N);
 	if (lightFlags.x != 0)
 	{
-		float3 N = mul(input.normal, (float3x3)normalMatrix);
-		if (lightFlags.z != 0)
-			N = normalize(N);
 		lightVertex(viewPos.xyz, N, color1, color2, output.diffuse, output.specular);
 	}
 	else
@@ -194,8 +240,8 @@ VSOut vsMain(VSIn input)
 		output.diffuse = color1;
 		output.specular = color2;
 	}
-	output.uv0 = input.uv0;
-	output.uv1 = input.uv1;
+	output.uv0 = texCoordTransform(texStage0, texCoordSource(texStage0, input, viewPos.xyz, N), texMatrix0);
+	output.uv1 = texCoordTransform(texStage1, texCoordSource(texStage1, input, viewPos.xyz, N), texMatrix1);
 	// D3D8 linear vertex fog (D3DRS_FOGVERTEXMODE = LINEAR, no range fog): uses camera-space z.
 	output.fog = saturate((fogEnd - viewPos.z) / (fogEnd - fogStart));
 	return output;
@@ -242,19 +288,20 @@ float4 psMain(VSOut input) : SV_Target
 	float4 current = diffuse;
 
 	// Stage 0. COLOROP DISABLE on stage 0 turns texturing off: the result is the diffuse colour.
-	float2 uv1 = input.uv1;
+	const float2 uv0 = texCoordProject(texStage0, input.uv0);
+	float2 uv1 = texCoordProject(texStage1, input.uv1);
 	float luminance = 1.0f;
 	if (c0op != OP_DISABLE)
 	{
-		const float4 tex0 = texture0.Sample(sampler0, input.uv0);
+		const float4 tex0 = texture0.Sample(sampler0, uv0);
 		const float3 color = stageOp(c0op, selectArg(c0a1, diffuse, current, tex0), selectArg(c0a2, diffuse, current, tex0), current, tex0).rgb;
 		float alpha = current.a;
 		if (a0op != OP_DISABLE)
 			alpha = stageOp(a0op, selectArg(a0a1, diffuse, current, tex0), selectArg(a0a2, diffuse, current, tex0), current, tex0).a;
 		if (c0op == OP_BUMPENVMAP || c0op == OP_BUMPENVMAPLUMINANCE)
 		{
-			// Signed du/dv in the texture's red/green channels perturb the next stage's coordinates.
-			const float2 duv = tex0.rg * 2.0f - 1.0f;
+			// Signed du/dv (V8U8 -> R8G8_SNORM texture) perturb the next stage's coordinates.
+			const float2 duv = tex0.rg;
 			uv1 += float2(duv.x * bumpMatrix.x + duv.y * bumpMatrix.z, duv.x * bumpMatrix.y + duv.y * bumpMatrix.w);
 			if (c0op == OP_BUMPENVMAPLUMINANCE)
 				luminance = saturate(tex0.b * bumpLuminance.x + bumpLuminance.y);
