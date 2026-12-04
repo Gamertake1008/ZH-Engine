@@ -149,8 +149,22 @@ struct MaterialTransform
 	float normalMatrix[4][4]; ///< inverse transpose of worldView (upper 3x3 used)
 	float fogStart;
 	float fogEnd;
-	float pad[2];
+	int32_t rangeFog;        ///< D3DRS_RANGEFOGENABLE: fog by distance to the eye instead of camera z
+	int32_t pretransformed;  ///< XYZRHW vertices (set by setVertexFormat)
+	float viewport[4];       ///< x, y, width, height in pixels (set by setViewport)
+	int32_t d3d8PixelCenters; ///< 1 = rasterise like Direct3D 8 (pixel centres on integer coordinates)
+	int32_t pad[3];
+	int32_t texCoordSize[8]; ///< components of each vertex texture coordinate set (set by setVertexFormat)
 };
+static_assert(sizeof(MaterialTransform) % 16 == 0, "constant buffer size must be a multiple of 16");
+
+struct VertexFormat;
+/// Viewport of the draw. d3d8PixelCenters shifts the image by half a pixel so it
+/// lands on exactly the pixels Direct3D 8 would cover (D3D8 samples pixels at
+/// integer coordinates, D3D10+ at half-integers).
+void setViewport(MaterialTransform& out, float x, float y, float width, float height, bool d3d8PixelCenters);
+/// Vertex format of the draw (texture coordinate sizes, pre-transformed positions).
+void setVertexFormat(MaterialTransform& out, const VertexFormat& format);
 
 bool createMaterialShaders(rhi::Device& device, MaterialShaders& out);
 

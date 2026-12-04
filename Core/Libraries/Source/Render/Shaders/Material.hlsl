@@ -36,6 +36,13 @@ cbuffer Transform : register(b0)
 	float4x4 normalMatrix;
 	float fogStart;
 	float fogEnd;
+	int rangeFog;         // D3DRS_RANGEFOGENABLE
+	int pretransformed;   // XYZRHW vertex format
+	float4 viewport;      // x, y, width, height in pixels
+	int d3d8PixelCenters; // rasterise like Direct3D 8 (pixel centres on integers)
+	int3 transformPad;
+	int4 texCoordSize0;   // components of vertex texture coordinate sets 0..3
+	int4 texCoordSize1;   // sets 4..7
 };
 
 // Lighting (Lighting.h). Light types are D3DLIGHTTYPE values.
@@ -105,12 +112,11 @@ SamplerState sampler1 : register(s1);
 
 struct VSIn
 {
-	float3 position : POSITION;
-	float3 normal   : NORMAL;
+	float4 position : POSITION;  // (x, y, z, 1), or (x, y, z, rhw) for pre-transformed vertices
+	float3 normal   : NORMAL;    // missing attributes come from the defaults stream (VertexFormat.h)
 	float4 diffuse  : COLOR0;
 	float4 specular : COLOR1;
-	float2 uv0      : TEXCOORD0;
-	float2 uv1      : TEXCOORD1;
+	float4 uv[8]    : TEXCOORD0;
 };
 
 struct VSOut
@@ -125,9 +131,10 @@ struct VSOut
 
 float4 materialColor(int source, float4 material, float4 color1, float4 color2)
 {
-	if (source == SOURCE_COLOR1)
+	// A vertex colour the format does not contain falls back to the material colour.
+	if (source == SOURCE_COLOR1 && vertexFlags.x != 0)
 		return color1;
-	if (source == SOURCE_COLOR2)
+	if (source == SOURCE_COLOR2 && vertexFlags.y != 0)
 		return color2;
 	return material;
 }
@@ -187,6 +194,22 @@ void lightVertex(float3 P, float3 N, float4 color1, float4 color2, out float4 di
 	specularOut = float4(saturate(Cs.rgb * specular), Cs.a);
 }
 
+/// Texture coordinate set `index` of the vertex, padded the Direct3D way: the
+/// component after the last one present is 1, the rest 0. So (u, v) becomes
+/// (u, v, 1, 0) and a 2D texture matrix keeps its offset in the third row.
+float4 vertexTexCoord(VSIn input, int index)
+{
+	const float4 t = input.uv[index];
+	const int size = index < 4 ? texCoordSize0[index] : texCoordSize1[index - 4];
+	if (size == 1)
+		return float4(t.x, 1.0f, 0.0f, 0.0f);
+	if (size == 2)
+		return float4(t.xy, 1.0f, 0.0f);
+	if (size == 3)
+		return float4(t.xyz, 1.0f);
+	return t;
+}
+
 /// D3DTSS_TEXCOORDINDEX: where the texture coordinate comes from (camera space for generated ones).
 float4 texCoordSource(int4 stage, VSIn input, float3 P, float3 N)
 {
@@ -199,9 +222,7 @@ float4 texCoordSource(int4 stage, VSIn input, float3 P, float3 N)
 		const float3 E = vertexFlags.z != 0 ? normalize(P) : float3(0, 0, 1);
 		return float4(E - 2.0f * dot(N, E) * N, 1.0f);
 	}
-	// Two-component coordinates are padded the Direct3D way: (u, v, 1, 0),
-	// so a 2D texture matrix keeps its offset in the third row.
-	return float4(stage.y == 1 ? input.uv1 : input.uv0, 1.0f, 0.0f);
+	return vertexTexCoord(input, stage.y);
 }
 
 /// D3DTSS_TEXTURETRANSFORMFLAGS COUNTn: multiply by the texture matrix.
@@ -222,8 +243,29 @@ float2 texCoordProject(int4 stage, float4 tc)
 VSOut vsMain(VSIn input)
 {
 	VSOut output;
-	float4 viewPos = mul(float4(input.position, 1.0f), worldView);
+	if (pretransformed != 0)
+	{
+		// XYZRHW: position in viewport pixels, z is the final depth, no lighting, no
+		// coordinate generation and no texture matrix (verified against Direct3D 8).
+		// Fog comes from the specular alpha (vertex fog).
+		const float w = input.position.w != 0.0f ? 1.0f / input.position.w : 1.0f;
+		const float2 pixel = input.position.xy + (d3d8PixelCenters != 0 ? 0.5f : 0.0f) - viewport.xy;
+		const float2 ndc = float2(pixel.x / viewport.z * 2.0f - 1.0f, 1.0f - pixel.y / viewport.w * 2.0f);
+		output.position = float4(ndc, input.position.z, 1.0f) * w;
+		output.diffuse = input.diffuse;
+		output.specular = input.specular;
+		output.uv0 = vertexTexCoord(input, texStage0.y);
+		output.uv1 = vertexTexCoord(input, texStage1.y);
+		output.fog = input.specular.a;
+		return output;
+	}
+
+	float4 viewPos = mul(float4(input.position.xyz, 1.0f), worldView);
 	output.position = mul(viewPos, projection);
+	// Direct3D 8 samples pixels at integer coordinates: move the image half a pixel
+	// right and down so the same pixels are covered and interpolated identically.
+	if (d3d8PixelCenters != 0)
+		output.position.xy += float2(1.0f / viewport.z, -1.0f / viewport.w) * output.position.w;
 
 	// Vertex formats without colours: Direct3D uses white diffuse and black specular.
 	const float4 color1 = vertexFlags.x != 0 ? input.diffuse : float4(1, 1, 1, 1);
@@ -242,8 +284,10 @@ VSOut vsMain(VSIn input)
 	}
 	output.uv0 = texCoordTransform(texStage0, texCoordSource(texStage0, input, viewPos.xyz, N), texMatrix0);
 	output.uv1 = texCoordTransform(texStage1, texCoordSource(texStage1, input, viewPos.xyz, N), texMatrix1);
-	// D3D8 linear vertex fog (D3DRS_FOGVERTEXMODE = LINEAR, no range fog): uses camera-space z.
-	output.fog = saturate((fogEnd - viewPos.z) / (fogEnd - fogStart));
+	// D3D8 linear vertex fog (D3DRS_FOGVERTEXMODE = LINEAR): camera-space z, or the
+	// distance to the eye with D3DRS_RANGEFOGENABLE (DX8Wrapper turns it on when supported).
+	const float fogDistance = rangeFog != 0 ? length(viewPos.xyz) : viewPos.z;
+	output.fog = saturate((fogEnd - fogDistance) / (fogEnd - fogStart));
 	return output;
 }
 

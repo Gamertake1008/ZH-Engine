@@ -26,11 +26,12 @@
 //  --api d3d11  with the new renderer.
 // Both write a screenshot; imagediff compares them.
 //
-// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord|vertexformat] --screenshot file.bmp [--list]
 
 #include "Render/Lighting.h"
 #include "Render/ShaderBits.h"
 #include "Render/TexCoords.h"
+#include "Render/VertexFormat.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -261,7 +262,69 @@ struct DrawItem
 	render::LightingState lighting;
 	render::TextureStageCoords coords[2] = { {}, { render::TexCoordSource::VertexUV, 1 } };
 	render::BumpEnvironment bump;
+	bool rangeFog = false;           // D3DRS_RANGEFOGENABLE
+	uint32_t fvf = 0;                // vertex format of `raw`; 0 = `vertices` in the standard format
+	std::vector<uint8_t> raw;        // vertex data in format `fvf`
 };
+
+constexpr uint32_t StandardFvf = render::fvf::XYZ | render::fvf::Normal | render::fvf::Diffuse | render::fvf::Specular | render::fvf::tex(2);
+
+/// Packs test vertices into any FVF layout. Texture coordinate set k takes uv0 (even k)
+/// or uv1 (odd k); its third and fourth components are derived from u and v.
+/// rhw: per-vertex 1/w for XYZRHW formats (default 1).
+std::vector<uint8_t> pack(uint32_t code, const std::vector<Vertex>& src, const std::vector<float>& rhw = {})
+{
+	render::VertexFormat f;
+	if (!render::decodeVertexFormat(code, f))
+		return {};
+	std::vector<uint8_t> out(size_t(f.stride) * src.size());
+	for (size_t i = 0; i < src.size(); ++i)
+	{
+		uint8_t* d = &out[i * f.stride];
+		const Vertex& v = src[i];
+		const float pos[4] = { v.position[0], v.position[1], v.position[2], rhw.empty() ? 1.0f : rhw[i] };
+		std::memcpy(d, pos, f.pretransformed ? 16 : 12);
+		if (f.blendValues)
+		{
+			const float weights[5] = { 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f };
+			std::memcpy(d + 12, weights, f.blendValues * 4);
+			if (code & render::fvf::LastBetaUByte4)
+			{
+				const uint32_t indices = 0x03020100;
+				std::memcpy(d + 12 + (f.blendValues - 1) * 4, &indices, 4);
+			}
+		}
+		if (f.normalOffset >= 0)
+			std::memcpy(d + f.normalOffset, v.normal, 12);
+		if (f.pointSizeOffset >= 0)
+		{
+			const float size = 1.0f;
+			std::memcpy(d + f.pointSizeOffset, &size, 4);
+		}
+		if (f.diffuseOffset >= 0)
+			std::memcpy(d + f.diffuseOffset, &v.diffuse, 4);
+		if (f.specularOffset >= 0)
+			std::memcpy(d + f.specularOffset, &v.specular, 4);
+		for (uint32_t set = 0; set < f.texCoordSets; ++set)
+		{
+			const float* uv = (set & 1) ? v.uv1 : v.uv0;
+			const float c[4] = { uv[0], uv[1], 0.25f + 0.5f * uv[0], 1.0f + 0.5f * uv[1] };
+			std::memcpy(d + f.texCoordOffset[set], c, f.texCoordSize[set] * 4);
+		}
+	}
+	return out;
+}
+
+/// Converts every item to raw vertex data, so both renderers take the same path.
+void packScene(std::vector<DrawItem>& items)
+{
+	for (DrawItem& item : items)
+		if (item.fvf == 0)
+		{
+			item.fvf = StandardFvf;
+			item.raw = pack(StandardFvf, item.vertices);
+		}
+}
 
 struct Scene
 {
@@ -774,17 +837,177 @@ Scene buildTexCoordScene(bool list)
 	return scene;
 }
 
+//-----------------------------------------------------------------------------
+// Vertex format scene: the FVF layouts of the engine (dx8fvf.h, W3DDevice)
+//-----------------------------------------------------------------------------
+
+Scene buildVertexFormatScene(bool list)
+{
+	using namespace render::fvf;
+	Scene scene;
+	scene.centered = true;
+	scene.zRange = 1000.0f;
+	scene.view[3][0] = -float(Width) / 2;
+	scene.view[3][1] = -float(Height) / 2;
+
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 900.0f, 900.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	const uint32_t TexOnly = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	const uint32_t TexModulate = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1);
+	const uint32_t Detail = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_SCALE2X);
+	const uint32_t Untextured = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 0);
+	const uint32_t AlphaBlend = bitsWith(SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_MODULATE, 1, 0, 0, FOG_DISABLE, 0, 0, PASS_LEQUAL, 0);
+
+	const std::vector<Vertex> sphere = makeSphere(SphereRadius);
+	const int columns = 6, rows = 5;
+	const float cellW = float(Width) / columns, cellH = float(Height) / rows;
+	int index = 0;
+	enum Shape { QuadShape, SphereShape, ScreenQuad };
+	auto add = [&](const char* name, Shape shape, uint32_t code, uint32_t bits, auto setup) {
+		DrawItem item;
+		item.bits = bits;
+		item.texture0 = 0;
+		item.texture1 = 1;
+		item.fvf = code;
+		const float cx = (index % columns + 0.5f) * cellW, cy = (index / columns + 0.5f) * cellH;
+		std::vector<Vertex> vertices;
+		std::vector<float> rhw;
+		if (shape == SphereShape)
+		{
+			vertices = sphere;
+			item.world[3][0] = cx;
+			item.world[3][1] = cy;
+			item.world[3][2] = SphereDepth;
+			item.material.lighting = true;
+			item.lighting.lightCount = 1;
+			item.lighting.lights[0] = directional(0.5f, 0.6f, 0.6f, 1.0f, 0.95f, 0.85f);
+			item.lighting.globalAmbient = 0xFF404040;
+		}
+		else
+		{
+			// Screen quads use integer pixel edges: they hit pixel centres exactly in
+			// Direct3D 8, so the fill rule decides and must match.
+			const float x0 = std::floor(cx - cellW * 0.42f), x1 = std::floor(cx + cellW * 0.42f);
+			const float y0 = std::floor(cy - cellH * 0.42f), y1 = std::floor(cy + cellH * 0.42f);
+			const float z = shape == ScreenQuad ? 0.5f : SphereDepth;
+			makeQuad(quad, x0, y0, x1, y1, z, z, false, false);
+			vertices.assign(quad, quad + 6);
+		}
+		setup(item, vertices, rhw);
+		item.raw = pack(code, vertices, rhw);
+		if (list)
+			std::printf("%2d  %s\n", index, name);
+		scene.items.push_back(std::move(item));
+		++index;
+	};
+	auto none = [](DrawItem&, std::vector<Vertex>&, std::vector<float>&) {};
+	auto spheresWithTexture = [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) { it.bits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1); };
+
+	add("XYZ (white default diffuse)", QuadShape, XYZ, Untextured, none);
+	add("XYZ | DIFFUSE", QuadShape, XYZ | Diffuse, Untextured, none);
+	add("XYZ | TEX1", QuadShape, XYZ | tex(1), TexModulate, none);
+	add("XYZDUV1", QuadShape, XYZ | Diffuse | tex(1), TexModulate, none);
+	add("XYZDUV2 detail", QuadShape, XYZ | Diffuse | tex(2), Detail, none);
+	add("XYZ | DIFFUSE | SPECULAR | TEX1", QuadShape, XYZ | Diffuse | Specular | tex(1), bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, 0, 0, FOG_DISABLE, 0, 1), none);
+	add("XYZN lit (material colour)", SphereShape, XYZ | Normal, Untextured, none);
+	add("XYZN lit, source COLOR1 missing -> material", SphereShape, XYZ | Normal, Untextured, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.material.diffuseSource = render::ColorSource::Color1;
+		it.material.ambientSource = render::ColorSource::Color1;
+		setColor(it.material.diffuse, 0.3f, 0.9f, 0.4f);
+		setColor(it.material.ambient, 0.3f, 0.9f, 0.4f);
+	});
+	add("XYZNUV1 lit", SphereShape, XYZ | Normal | tex(1), Untextured, spheresWithTexture);
+	add("XYZNDUV1 lit, COLOR1", SphereShape, XYZ | Normal | Diffuse | tex(1), Untextured, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.bits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1);
+		it.material.diffuseSource = render::ColorSource::Color1;
+	});
+	add("XYZNDUV1TG3 (sizes 2,3,3,3), stage 1 = set 2 count 3", QuadShape,
+		XYZ | Normal | Diffuse | tex(4) | texCoordSize3(1) | texCoordSize3(2) | texCoordSize3(3), Detail, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+			it.coords[1].uvIndex = 2;
+			it.coords[1].transform.count = 3;
+			setMatrix(it.coords[1].matrix, { 1, 0, 0, 0, 0, 1, 0, 0, 0.8f, 0.6f, 1, 0, 0, 0, 0, 1 });
+		});
+	add("XYZNUV2DMAP (sizes 1,4,2), stage 0 = set 1 count 4 projected", QuadShape,
+		XYZ | Normal | tex(3) | texCoordSize1(0) | texCoordSize4(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+			it.coords[0].uvIndex = 1;
+			it.coords[0].transform.count = 4;
+			it.coords[0].transform.projected = true;
+			setMatrix(it.coords[0].matrix, { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 });
+		});
+	add("1-component set: (u, 1, 0, 0) padding", QuadShape, XYZ | tex(1) | texCoordSize1(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 1, 0.3f, 0, 0, 0.2f, 0.7f, 0, 0, 0.5f, 0.1f, 1, 0, 0.9f, 0.9f, 0, 1 });
+	});
+	add("3-component set: (u, v, w, 1) padding", QuadShape, XYZ | tex(1) | texCoordSize3(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 1, 0, 0, 0, 0, 1, 0, 0, 0.6f, 0.4f, 1, 0, 0.2f, 0.3f, 0, 1 });
+	});
+	add("XYZ | PSIZE | DIFFUSE | TEX1", QuadShape, XYZ | PSize | Diffuse | tex(1), TexModulate, none);
+	add("XYZB2 | NORMAL | TEX1 (weights skipped)", SphereShape, XYZB2 | Normal | tex(1), Untextured, spheresWithTexture);
+	add("XYZB4 | LASTBETA_UBYTE4 | NORMAL | DIFFUSE | TEX1", SphereShape, XYZB4 | LastBetaUByte4 | Normal | Diffuse | tex(1), Untextured, spheresWithTexture);
+	add("range fog on lit sphere", SphereShape, XYZ | Normal | Diffuse, Untextured, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.bits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 0, 0, 0, FOG_ENABLE);
+		it.fog = true;
+		it.rangeFog = true;
+	});
+	add("XYZRHW | DIFFUSE (2D)", ScreenQuad, XYZRHW | Diffuse, Untextured, none);
+	add("XYZRHW | DIFFUSE | TEX1 alpha blended (2D UI)", ScreenQuad, XYZRHW | Diffuse | tex(1), AlphaBlend, none);
+	add("XYZRHW | DIFFUSE | SPECULAR | TEX1, fog from specular alpha", ScreenQuad, XYZRHW | Diffuse | Specular | tex(1),
+		bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, 0, 0, FOG_ENABLE, 0, 1), [](DrawItem& it, std::vector<Vertex>& v, std::vector<float>&) {
+			it.fog = true;
+			const uint32_t fogAlpha[4] = { 0xFF000000, 0x80000000, 0x20000000, 0x00000000 };
+			for (size_t i = 0; i < v.size(); ++i)
+				v[i].specular = (v[i].specular & 0x00FFFFFF) | fogAlpha[(v[i].uv0[0] > 0.5f ? 1 : 0) + (v[i].uv0[1] > 0.5f ? 2 : 0)];
+		});
+	add("XYZRHW | TEX1 with texture matrix", ScreenQuad, XYZRHW | tex(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.coords[0].transform.count = 2;
+		setMatrix(it.coords[0].matrix, { 2, 0, 0, 0, 0, 2, 0, 0, 0.25f, 0.25f, 1, 0, 0, 0, 0, 1 });
+	});
+	add("XYZRHW perspective (rhw 1 / 0.25)", ScreenQuad, XYZRHW | Diffuse | tex(1), TexModulate, [](DrawItem&, std::vector<Vertex>& v, std::vector<float>& rhw) {
+		for (Vertex& x : v)
+		{
+			rhw.push_back(x.uv0[0] > 0.5f ? 0.25f : 1.0f);
+			x.uv0[0] *= 3.0f;
+			x.uv0[1] *= 3.0f;
+		}
+	});
+	add("XYZRHW | DIFFUSE | TEX2 detail", ScreenQuad, XYZRHW | Diffuse | tex(2), Detail, none);
+	add("XYZRHW | TEX1 size 3, count 3 projected", ScreenQuad, XYZRHW | tex(1) | texCoordSize3(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.coords[0].transform.count = 3;
+		it.coords[0].transform.projected = true;
+	});
+	add("XYZRHW | TEX1 count 2 projected", ScreenQuad, XYZRHW | tex(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.coords[0].transform.count = 2;
+		it.coords[0].transform.projected = true;
+	});
+	add("XYZ TEX1 count 2 projected, identity", QuadShape, XYZ | tex(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.coords[0].transform.count = 2;
+		it.coords[0].transform.projected = true;
+	});
+	add("XYZRHW | TEX1 size 4, count 4 projected", ScreenQuad, XYZRHW | tex(1) | texCoordSize4(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.coords[0].transform.count = 4;
+		it.coords[0].transform.projected = true;
+	});
+	add("XYZ TEX1 size 3, count 3 projected, identity", QuadShape, XYZ | tex(1) | texCoordSize3(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+		it.coords[0].transform.count = 3;
+		it.coords[0].transform.projected = true;
+	});
+	return scene;
+}
+
 /// Orthographic projection from pixel coordinates; row-vector convention.
-/// pixelOffset: Direct3D 8/9 put pixel centres on integer coordinates, Direct3D 10+
-/// on half-integers. Shifting by half a pixel makes both rasterise identically.
-void orthoProjection(float m[4][4], float pixelOffset, bool centered, float zRange)
+/// (The half-pixel difference between D3D8 and D3D11 is handled by the renderer:
+/// MaterialTransform::d3d8PixelCenters.)
+void orthoProjection(float m[4][4], bool centered, float zRange)
 {
 	std::memset(m, 0, sizeof(float) * 16);
 	m[0][0] = 2.0f / Width;
 	m[1][1] = -2.0f / Height;
 	m[2][2] = 1.0f / zRange;
-	m[3][0] = (centered ? 0.0f : -1.0f) - 2.0f * pixelOffset / Width;
-	m[3][1] = (centered ? 0.0f : 1.0f) + 2.0f * pixelOffset / Height;
+	m[3][0] = centered ? 0.0f : -1.0f;
+	m[3][1] = centered ? 0.0f : 1.0f;
 	m[3][3] = 1.0f;
 }
 
@@ -1123,7 +1346,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	}
 
 	D3DMATRIX proj;
-	orthoProjection(reinterpret_cast<float(*)[4]>(&proj), 0.5f, scene.centered, scene.zRange);
+	orthoProjection(reinterpret_cast<float(*)[4]>(&proj), scene.centered, scene.zRange);
 	dev->SetTransform(D3DTS_VIEW, reinterpret_cast<const D3DMATRIX*>(scene.view));
 	dev->SetTransform(D3DTS_PROJECTION, &proj);
 	dev->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
@@ -1144,7 +1367,10 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	}
 	dev->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
 	dev->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
-	dev->SetVertexShader(D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX2);
+	D3DCAPS8 caps = {};
+	dev->GetDeviceCaps(&caps);
+	if (!(caps.RasterCaps & D3DPRASTERCAPS_FOGRANGE))
+		std::fprintf(stderr, "Hinweis: Treiber meldet kein D3DPRASTERCAPS_FOGRANGE\n");
 
 	dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF000000, 1.0f, 0);
 	dev->BeginScene();
@@ -1156,7 +1382,11 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		applyShaderClassD3D8(dev, item.bits, item.fog, FogColor);
 		dev->SetTexture(0, item.texture0 >= 0 ? textures[item.texture0] : nullptr);
 		dev->SetTexture(1, item.texture1 >= 0 ? textures[item.texture1] : nullptr);
-		dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, UINT(item.vertices.size() / 3), item.vertices.data(), sizeof(Vertex));
+		dev->SetRenderState(D3DRS_RANGEFOGENABLE, item.rangeFog);
+		render::VertexFormat format;
+		render::decodeVertexFormat(item.fvf, format);
+		dev->SetVertexShader(item.fvf);
+		dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, UINT(item.raw.size() / format.stride / 3), item.raw.data(), format.stride);
 	}
 	dev->EndScene();
 
@@ -1198,14 +1428,9 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	if (!render::createMaterialShaders(*device, shaders))
 		return fail("Material-Shader", device->lastError());
 
-	const rhi::VertexElement layout[] = {
-		{ "POSITION", 0, rhi::Format::R32G32B32_Float, 0, offsetof(Vertex, position) },
-		{ "NORMAL", 0, rhi::Format::R32G32B32_Float, 0, offsetof(Vertex, normal) },
-		{ "COLOR", 0, rhi::Format::B8G8R8A8_UNorm_Vertex, 0, offsetof(Vertex, diffuse) },
-		{ "COLOR", 1, rhi::Format::B8G8R8A8_UNorm_Vertex, 0, offsetof(Vertex, specular) },
-		{ "TEXCOORD", 0, rhi::Format::R32G32_Float, 0, offsetof(Vertex, uv0) },
-		{ "TEXCOORD", 1, rhi::Format::R32G32_Float, 0, offsetof(Vertex, uv1) },
-	};
+	// Attributes a vertex format lacks are read from this buffer with stride 0.
+	const render::VertexDefaults defaults;
+	auto defaultsVB = device->createBuffer({ sizeof(defaults), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "VertexDefaults" }, &defaults);
 
 	std::unique_ptr<rhi::Texture> textures[TextureCount];
 	for (int i = 0; i < TextureCount; ++i)
@@ -1234,34 +1459,35 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	dsd.bind = rhi::BindFlags::DepthStencil;
 	auto depth = device->createTexture(dsd);
 
-	size_t maxVertices = 0;
+	size_t maxBytes = 0;
 	for (const DrawItem& item : scene.items)
-		maxVertices = std::max(maxVertices, item.vertices.size());
-	auto vb = device->createBuffer({ uint32_t(sizeof(Vertex) * maxVertices), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "VB" });
+		maxBytes = std::max(maxBytes, item.raw.size());
+	auto vb = device->createBuffer({ uint32_t(maxBytes), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "VB" });
 	auto transformCB = device->createBuffer({ sizeof(render::MaterialTransform), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Transform" });
 	auto materialCB = device->createBuffer({ sizeof(render::MaterialConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Material" });
 	auto lightingCB = device->createBuffer({ sizeof(render::LightingConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Lighting" });
 	auto texCoordCB = device->createBuffer({ sizeof(render::TexCoordConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "TexCoords" });
-	if (!sampler || !depth || !vb || !transformCB || !materialCB || !lightingCB || !texCoordCB)
+	if (!defaultsVB || !sampler || !depth || !vb || !transformCB || !materialCB || !lightingCB || !texCoordCB)
 		return fail("Ressourcen", device->lastError());
 
-	std::map<uint32_t, std::unique_ptr<rhi::Pipeline>> pipelines;
-	auto pipelineFor = [&](uint32_t bits) -> const rhi::Pipeline* {
-		auto it = pipelines.find(bits);
+	std::map<std::pair<uint32_t, uint32_t>, std::unique_ptr<rhi::Pipeline>> pipelines;
+	auto pipelineFor = [&](uint32_t bits, const render::VertexFormat& format) -> const rhi::Pipeline* {
+		auto it = pipelines.find({ bits, format.code });
 		if (it != pipelines.end())
 			return it->second.get();
 		const render::MaterialPipelineState state = render::pipelineStateFromShaderBits(bits);
+		const render::VertexInputLayout layout = render::vertexInputLayout(format);
 		rhi::PipelineDesc pd;
 		pd.vertexShader = shaders.vertexShader.get();
 		pd.pixelShader = shaders.pixelShader.get();
-		pd.vertexLayout = layout;
+		pd.vertexLayout = layout.elements;
 		pd.blend = state.blend;
 		pd.depthStencil = state.depthStencil;
 		pd.raster = state.raster;
 		pd.debugName = "Material";
 		auto p = device->createPipeline(pd);
 		const rhi::Pipeline* raw = p.get();
-		pipelines.emplace(bits, std::move(p));
+		pipelines.emplace(std::make_pair(bits, format.code), std::move(p));
 		return raw;
 	};
 
@@ -1273,10 +1499,10 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	ctx.setViewport({ 0, 0, float(Width), float(Height), 0, 1 });
 
 	float proj[4][4];
-	orthoProjection(proj, 0.0f, scene.centered, scene.zRange);
+	orthoProjection(proj, scene.centered, scene.zRange);
 	const float fogEnd = scene.centered ? scene.zRange * 0.4f : FogEnd;
 
-	ctx.setVertexBuffer(0, vb.get(), sizeof(Vertex), 0);
+	ctx.setVertexBuffer(render::VertexDefaultsSlot, defaultsVB.get(), 0, 0);
 	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 0, transformCB.get());
 	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 2, lightingCB.get());
 	ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 1, materialCB.get());
@@ -1287,17 +1513,25 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 
 	for (const DrawItem& item : scene.items)
 	{
-		const rhi::Pipeline* pipeline = pipelineFor(item.bits);
+		render::VertexFormat format;
+		render::decodeVertexFormat(item.fvf, format);
+		const rhi::Pipeline* pipeline = pipelineFor(item.bits, format);
 		if (!pipeline)
 			return fail("Pipeline", device->lastError());
 
 		render::MaterialTransform transform;
 		render::computeTransform(transform, item.world, scene.view, proj, FogStart, fogEnd);
+		render::setViewport(transform, 0, 0, float(Width), float(Height), true);
+		render::setVertexFormat(transform, format);
+		transform.rangeFog = item.rangeFog;
 		std::memcpy(ctx.map(transformCB.get(), rhi::MapMode::WriteDiscard), &transform, sizeof(transform));
 		ctx.unmap(transformCB.get());
 
 		const bool specularEnable = (item.bits & MASK_SECGRADIENT) != 0;
-		const render::LightingConstants lighting = render::lightingConstants(item.material, item.lighting, specularEnable, scene.view);
+		render::LightingState lightingState = item.lighting;
+		lightingState.vertexHasDiffuse = format.diffuseOffset >= 0;
+		lightingState.vertexHasSpecular = format.specularOffset >= 0;
+		const render::LightingConstants lighting = render::lightingConstants(item.material, lightingState, specularEnable, scene.view);
 		std::memcpy(ctx.map(lightingCB.get(), rhi::MapMode::WriteDiscard), &lighting, sizeof(lighting));
 		ctx.unmap(lightingCB.get());
 
@@ -1308,16 +1542,17 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		std::memcpy(ctx.map(materialCB.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
 		ctx.unmap(materialCB.get());
 
-		const render::TexCoordConstants texCoords = render::texCoordConstants(item.coords[0], item.coords[1]);
+		const render::TexCoordConstants texCoords = render::texCoordConstants(item.coords[0], item.coords[1], format.pretransformed);
 		std::memcpy(ctx.map(texCoordCB.get(), rhi::MapMode::WriteDiscard), &texCoords, sizeof(texCoords));
 		ctx.unmap(texCoordCB.get());
 
-		std::memcpy(ctx.map(vb.get(), rhi::MapMode::WriteDiscard), item.vertices.data(), item.vertices.size() * sizeof(Vertex));
+		std::memcpy(ctx.map(vb.get(), rhi::MapMode::WriteDiscard), item.raw.data(), item.raw.size());
 		ctx.unmap(vb.get());
+		ctx.setVertexBuffer(0, vb.get(), format.stride, 0);
 		ctx.setTexture(rhi::ShaderStage::Pixel, 0, item.texture0 >= 0 ? textures[item.texture0].get() : nullptr);
 		ctx.setTexture(rhi::ShaderStage::Pixel, 1, item.texture1 >= 0 ? textures[item.texture1].get() : nullptr);
 		ctx.setPipeline(pipeline);
-		ctx.draw(uint32_t(item.vertices.size()), 0);
+		ctx.draw(uint32_t(item.raw.size() / format.stride), 0);
 	}
 
 	rhi::Image image;
@@ -1358,10 +1593,13 @@ int main(int argc, char** argv)
 		scene = buildLightingScene(list);
 	else if (sceneName == "texcoord")
 		scene = buildTexCoordScene(list);
+	else if (sceneName == "vertexformat")
+		scene = buildVertexFormatScene(list);
 	else
 		return fail("unbekannte Szene", sceneName);
 	if (list)
 		return 0;
+	packScene(scene.items);
 
 	WNDCLASSA wc = {};
 	wc.lpfnWndProc = windowProc;

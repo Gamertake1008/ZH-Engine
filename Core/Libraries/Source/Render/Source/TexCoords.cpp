@@ -26,20 +26,21 @@ namespace render
 {
 namespace
 {
-void storeStage(int32_t out[4], const TextureStageCoords& stage)
+void storeStage(int32_t out[4], const TextureStageCoords& stage, bool pretransformed)
 {
 	out[0] = int32_t(stage.source);
 	out[1] = int32_t(stage.uvIndex);
 	out[2] = int32_t(stage.transform.count);
-	out[3] = stage.transform.projected;
+	// Pre-transformed vertices: Direct3D 8 only projects with COUNT3/COUNT4 (verified).
+	out[3] = stage.transform.projected && (!pretransformed || stage.transform.count >= 3);
 }
 } // namespace
 
-TexCoordConstants texCoordConstants(const TextureStageCoords& stage0, const TextureStageCoords& stage1)
+TexCoordConstants texCoordConstants(const TextureStageCoords& stage0, const TextureStageCoords& stage1, bool pretransformed)
 {
 	TexCoordConstants c = {};
-	storeStage(c.stage0, stage0);
-	storeStage(c.stage1, stage1);
+	storeStage(c.stage0, stage0, pretransformed);
+	storeStage(c.stage1, stage1, pretransformed);
 	std::memcpy(c.matrix0, stage0.matrix, sizeof(c.matrix0));
 	std::memcpy(c.matrix1, stage1.matrix, sizeof(c.matrix1));
 	return c;

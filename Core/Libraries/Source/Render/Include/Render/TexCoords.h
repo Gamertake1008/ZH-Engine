@@ -63,7 +63,8 @@ struct TexCoordConstants
 };
 static_assert(sizeof(TexCoordConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
-TexCoordConstants texCoordConstants(const TextureStageCoords& stage0, const TextureStageCoords& stage1);
+/// pretransformed: XYZRHW vertex format (no texture matrix; projection only with COUNT3/4).
+TexCoordConstants texCoordConstants(const TextureStageCoords& stage0, const TextureStageCoords& stage1, bool pretransformed = false);
 
 /// D3DTSS_BUMPENVMAT00/01/10/11 and BUMPENVLSCALE/LOFFSET of the stage doing the bump operation (stage 0).
 struct BumpEnvironment
