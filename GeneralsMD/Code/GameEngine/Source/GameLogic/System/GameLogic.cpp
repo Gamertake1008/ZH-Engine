@@ -114,6 +114,7 @@
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 
 #include "Lib/Profile.h"
+#include <typeinfo>
 
 struct QuitGameException {};
 
@@ -3742,6 +3743,7 @@ void GameLogic::update()
 
 	// update (execute) scripts
 	{
+		PROFILER_SECTION_NAME("Logic: Scripts");
 		TheScriptEngine->UPDATE();
 	}
 
@@ -3754,6 +3756,7 @@ void GameLogic::update()
 	// Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
 	// This way changes in bridges are noted in the script engine before being cleared in TerrainLogic->update
 	{
+		PROFILER_SECTION_NAME("Logic: Terrain");
 		TheTerrainLogic->UPDATE();
 	}
 
@@ -3777,6 +3780,7 @@ void GameLogic::update()
 
 	if (generateForSolo || generateForMP)
 	{
+		PROFILER_SECTION_NAME("Logic: CRC");
 		m_CRC = getCRC( CRC_RECALC );
 
 		// TheSuperHackers @tweak Caball009 30/09/2026 Playback CRC is now separate from regular CRC,
@@ -3811,6 +3815,7 @@ void GameLogic::update()
 
 	// process client commands
 	{
+		PROFILER_SECTION_NAME("Logic: Commands");
 		processCommandList( TheCommandList );
 	}
 
@@ -3848,6 +3853,7 @@ void GameLogic::update()
 #endif
 
 	{
+		PROFILER_SECTION_NAME("Logic: Object updates");
 		while (!m_sleepyUpdates.empty())
 		{
 			UpdateModulePtr u = peekSleepyUpdate();
@@ -3883,7 +3889,10 @@ void GameLogic::update()
 				//DEBUG_LOG(("calling update %08lx (%d %d)...",u,u->friend_getNextCallFrame(),u->friend_getNextCallPhase()));
 				m_curUpdateModule = u;
 
-				sleepLen = u->update();
+				{
+					PROFILER_SECTION_DYNAMIC(typeid(*u).name());
+					sleepLen = u->update();
+				}
 				DEBUG_ASSERTCRASH(sleepLen > 0, ("you may not return 0 from update"));
 				if (sleepLen < 1)
 					sleepLen = UPDATE_SLEEP_NONE;
@@ -3902,16 +3911,19 @@ void GameLogic::update()
 
 	// update the Artificial Intelligence system
 	{
+		PROFILER_SECTION_NAME("Logic: AI system");
 		TheAI->UPDATE();
 	}
 
 	// production updates
 	{
+		PROFILER_SECTION_NAME("Logic: BuildAssistant");
 		TheBuildAssistant->UPDATE();
 	}
 
 	// update partition info
 	{
+		PROFILER_SECTION_NAME("Logic: Partition");
 		ThePartitionManager->UPDATE();
 	}
 
@@ -3920,7 +3932,10 @@ void GameLogic::update()
 	//
 
 	// destroy all pending objects
-	processDestroyList();
+	{
+		PROFILER_SECTION_NAME("Logic: Destroy");
+		processDestroyList();
+	}
 
 	// reset the command list, destroying all messages
 	TheCommandList->reset();

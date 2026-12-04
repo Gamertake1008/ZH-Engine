@@ -27,6 +27,7 @@
 // Author: Michael S. Booth, January 2002
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Lib/Profile.h"
 
 
 #include "Common/GameMemory.h"
@@ -954,6 +955,7 @@ void AISkirmishPlayer::doTeamBuilding()
  */
 void AISkirmishPlayer::update()
 {
+	PROFILER_SECTION;
 	AIPlayer::update();
 }
 
