@@ -14,3 +14,6 @@ add_subdirectory(Source/debug)
 add_subdirectory(Source/MiniDumper)
 
 add_subdirectory(Source/Compression)
+
+# Render Hardware Interface (Direct3D 11)
+add_subdirectory(Source/RHI)

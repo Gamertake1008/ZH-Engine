@@ -1,5 +1,8 @@
 # Build tools
 
+# RHI / Direct3D 11 test program, always built.
+add_subdirectory(RHITest)
+
 # Build useful tool binaries.
 if(RTS_BUILD_CORE_TOOLS)
     add_subdirectory(DebugWindow)
