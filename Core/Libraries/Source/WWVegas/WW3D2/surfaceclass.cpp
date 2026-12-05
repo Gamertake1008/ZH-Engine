@@ -321,7 +321,7 @@ unsigned char *SurfaceClass::CreateCopy(int *width,int *height,int*size,bool fli
 	unsigned char *other=W3DNEWARRAY unsigned char [sd.Height*sd.Width*mysize];
 
 	SurfaceLock lock_rect;
-	lock_rect.pBits=Renderer::Lock_Surface(Surface,nullptr,D3DLOCK_READONLY,&lock_rect.Pitch);
+	lock_rect.pBits=Renderer::Lock_Surface(Surface,nullptr,RenderLock_ReadOnly,&lock_rect.Pitch);
 	unsigned int i;
 	unsigned char *mem=(unsigned char *) lock_rect.pBits;
 
@@ -443,7 +443,7 @@ void SurfaceClass::FindBB(Vector2i *min,Vector2i*max)
 	rect.left=min->I;
 	rect.right=max->I;
 
-	lock_rect.pBits=Renderer::Lock_Surface(Surface,&rect,D3DLOCK_READONLY,&lock_rect.Pitch);
+	lock_rect.pBits=Renderer::Lock_Surface(Surface,&rect,RenderLock_ReadOnly,&lock_rect.Pitch);
 
 	int x,y;
 	unsigned int size=::Get_Bytes_Per_Pixel(sd.Format);
@@ -505,7 +505,7 @@ bool SurfaceClass::Is_Transparent_Column(unsigned int column)
 	rect.left=column;
 	rect.right=column+1;
 
-	lock_rect.pBits=Renderer::Lock_Surface(Surface,&rect,D3DLOCK_READONLY,&lock_rect.Pitch);
+	lock_rect.pBits=Renderer::Lock_Surface(Surface,&rect,RenderLock_ReadOnly,&lock_rect.Pitch);
 
 	int y;
 

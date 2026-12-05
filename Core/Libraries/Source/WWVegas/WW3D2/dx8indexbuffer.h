@@ -39,6 +39,7 @@
 #include "WWLib/always.h"
 #include "WWDebug/wwdebug.h"
 #include "WWMath/sphere.h"
+#include "WW3D2/Renderer.h"
 
 class DX8Wrapper;
 class SortingRendererClass;
@@ -71,7 +72,7 @@ public:
 		IndexBufferClass* index_buffer;
 		unsigned short* indices;
 	public:
-		WriteLockClass(IndexBufferClass* index_buffer, int flags=0);
+		WriteLockClass(IndexBufferClass* index_buffer, RenderLockFlags flags=RenderLock_None);
 		~WriteLockClass();
 
 		unsigned short* Get_Index_Array() { return indices; }
@@ -174,9 +175,9 @@ public:
 	// The buffer of the renderer backend (Renderer::Create_Index_Buffer).
 	RenderBufferHandle* Peek_Render_Buffer()	{ return index_buffer; }
 
-	// Locks count indices from start_index with D3DLOCK_* flags, see
+	// Locks count indices from start_index, see
 	// DX8VertexBufferClass::Lock_Vertices. Returns nullptr if the lock fails.
-	unsigned short* Lock_Indices(unsigned start_index, unsigned count, unsigned flags);
+	unsigned short* Lock_Indices(unsigned start_index, unsigned count, RenderLockFlags flags);
 	void Unlock_Indices();
 
 private:

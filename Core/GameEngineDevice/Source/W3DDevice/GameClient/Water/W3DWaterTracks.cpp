@@ -315,13 +315,13 @@ Int WaterTracksObj::render(DX8VertexBufferClass	*vertexBuffer, Int batchStart)
 	if (batchStart < (WATER_VB_PAGES*WATER_STRIP_X*WATER_STRIP_Y-m_x*m_y))
 	{
 		//we have room in current VB, append new verts
-		if((vb=(VertexFormatXYZDUV1*)vertexBuffer->Lock_Vertices(batchStart,m_x*m_y,D3DLOCK_NOOVERWRITE)) == nullptr)
+		if((vb=(VertexFormatXYZDUV1*)vertexBuffer->Lock_Vertices(batchStart,m_x*m_y,RenderLock_NoOverwrite)) == nullptr)
 			return batchStart;
 	}
 	else
 	{
 		//ran out of room in last VB, request a substitute VB.
-		if((vb=(VertexFormatXYZDUV1*)vertexBuffer->Lock_Vertices(0,m_x*m_y,D3DLOCK_DISCARD)) == nullptr)
+		if((vb=(VertexFormatXYZDUV1*)vertexBuffer->Lock_Vertices(0,m_x*m_y,RenderLock_Discard)) == nullptr)
 			return batchStart;
 		batchStart=0;	//reset start of page to first vertex
 	}

@@ -259,7 +259,7 @@ void W3DSnowManager::renderSubBox(RenderInfoClass &rinfo, Int originX, Int origi
 		POINTVERTEX* verts;
 
 		if((verts=(POINTVERTEX*)m_VertexBufferD3D->Lock_Vertices(m_dwBase, batchSize,
-			m_dwBase ? D3DLOCK_NOOVERWRITE : D3DLOCK_DISCARD)) == nullptr )
+			m_dwBase ? RenderLock_NoOverwrite : RenderLock_Discard)) == nullptr )
 			return;	//couldn't lock buffer.
 
 		Int numberInBatch=0;

@@ -102,6 +102,22 @@ enum RenderBufferUsage
     RenderBufferUsage_Points = 8,             // point sprites (Draw_Points)
 };
 
+// How Lock_Buffer, Lock_Surface and Lock_Texture_Level lock. 0 = read and write.
+typedef unsigned int RenderLockFlags;
+enum RenderLockFlags_ CPP_11(: RenderLockFlags)
+{
+    RenderLock_None = 0,
+    RenderLock_ReadOnly = 1 << 0,    // only read (surfaces)
+    // Dynamic buffers filled as a ring every frame: Discard starts the ring again (the
+    // old contents may go, the GPU keeps drawing from them); NoOverwrite appends and
+    // promises not to touch what is still being drawn.
+    RenderLock_Discard = 1 << 1,
+    RenderLock_NoOverwrite = 1 << 2,
+    // Hint for a short lock of the dynamic vertex ring: the Direct3D 8 backend passes it
+    // on (D3DLOCK_NOSYSLOCK); it changes no result.
+    RenderLock_NoSysLock = 1 << 3,
+};
+
 struct RenderSurfaceHandle;
 typedef RenderSurfaceHandle * RenderSurface;
 
@@ -311,9 +327,8 @@ public:
     static RenderBuffer Create_Vertex_Buffer(unsigned size_bytes, unsigned fvf, unsigned usage, bool last_attempt);
     static RenderBuffer Create_Index_Buffer(unsigned size_bytes, unsigned usage, bool last_attempt);
     static void Release_Buffer(RenderBuffer buffer);
-    // Locks size_bytes from offset (0, 0 = the whole buffer). flags: D3DLOCK_* values
-    // (DISCARD, NOOVERWRITE, NOSYSLOCK, READONLY). nullptr if the lock fails.
-    static void * Lock_Buffer(RenderBuffer buffer, unsigned offset, unsigned size_bytes, unsigned flags);
+    // Locks size_bytes from offset (0, 0 = the whole buffer). nullptr if the lock fails.
+    static void * Lock_Buffer(RenderBuffer buffer, unsigned offset, unsigned size_bytes, RenderLockFlags flags);
     static void Unlock_Buffer(RenderBuffer buffer);
     // Frees what the backend keeps of managed resources, so a failed creation can be retried.
     static void Discard_Managed_Resources();
@@ -325,9 +340,9 @@ public:
     static void Add_Ref_Surface(RenderSurface surface);
     static void Release_Surface(RenderSurface surface);
     static void Get_Surface_Description(RenderSurface surface, unsigned & width, unsigned & height, WW3DFormat & format);
-    // Locks rect (nullptr = all). flags: 0 or D3DLOCK_READONLY. Returns the bits of the
+    // Locks rect (nullptr = all). flags: 0 or RenderLock_ReadOnly. Returns the bits of the
     // top left pixel and the pitch in bytes; nullptr and pitch 0 if the lock fails.
-    static void * Lock_Surface(RenderSurface surface, const RenderRect * rect, unsigned flags, int * pitch);
+    static void * Lock_Surface(RenderSurface surface, const RenderRect * rect, RenderLockFlags flags, int * pitch);
     static void Unlock_Surface(RenderSurface surface);
     // Copies count rects of src to the points in dst without conversion (formats must
     // match). count 0 = the whole surface to (0,0).
@@ -356,7 +371,7 @@ public:
     static RenderSurface Get_Texture_Surface(RenderTexture texture, unsigned level);
     // Locks a whole mip level. face: cube face (0..5, D3DCUBEMAP_FACES order), 0 for other
     // kinds. slice_pitch: volume textures, may be nullptr otherwise.
-    static void * Lock_Texture_Level(RenderTexture texture, unsigned face, unsigned level, unsigned flags,
+    static void * Lock_Texture_Level(RenderTexture texture, unsigned face, unsigned level, RenderLockFlags flags,
                                      int * pitch, int * slice_pitch = nullptr);
     static void Unlock_Texture_Level(RenderTexture texture, unsigned face, unsigned level);
     // Copies a system memory texture into a default pool texture of the same size and kind.

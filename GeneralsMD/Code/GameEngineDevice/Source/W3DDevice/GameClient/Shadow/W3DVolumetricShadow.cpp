@@ -1416,13 +1416,13 @@ void W3DVolumetricShadow::RenderDynamicMeshVolume(Int meshIndex, Int lightIndex,
 	if (nShadowVertsInBuf > (SHADOW_VERTEX_SIZE-numVerts))	//check if room for model verts
 	{
 		//flush the buffer by drawing the contents and re-locking again
-		if ((pvVertices=(SHADOW_DYNAMIC_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(0,numVerts,D3DLOCK_DISCARD)) == nullptr)
+		if ((pvVertices=(SHADOW_DYNAMIC_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(0,numVerts,RenderLock_Discard)) == nullptr)
 			return;
 		nShadowVertsInBuf=0;
 		nShadowStartBatchVertex=0;
 	}
 	else
-	{	if ((pvVertices=(SHADOW_DYNAMIC_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(nShadowVertsInBuf,numVerts,D3DLOCK_NOOVERWRITE)) == nullptr)
+	{	if ((pvVertices=(SHADOW_DYNAMIC_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(nShadowVertsInBuf,numVerts,RenderLock_NoOverwrite)) == nullptr)
 			return;
 	}
 #ifdef SV_DEBUG
@@ -1447,13 +1447,13 @@ void W3DVolumetricShadow::RenderDynamicMeshVolume(Int meshIndex, Int lightIndex,
 	if (nShadowIndicesInBuf > (SHADOW_INDEX_SIZE-numIndex))	//check if room for model verts
 	{
 		//flush the buffer by drawing the contents and re-locking again
-		if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(0,numIndex,D3DLOCK_DISCARD)) == nullptr)
+		if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(0,numIndex,RenderLock_Discard)) == nullptr)
 			return;
 		nShadowIndicesInBuf=0;
 		nShadowStartBatchIndex=0;
 	}
 	else
-	{	if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(nShadowIndicesInBuf,numIndex,D3DLOCK_NOOVERWRITE)) == nullptr)
+	{	if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(nShadowIndicesInBuf,numIndex,RenderLock_NoOverwrite)) == nullptr)
 			return;
 	}
 
@@ -1557,13 +1557,13 @@ void W3DVolumetricShadow::RenderMeshVolumeBounds(Int meshIndex, Int lightIndex, 
 	if (nShadowVertsInBuf > (SHADOW_VERTEX_SIZE-numVerts))	//check if room for model verts
 	{
 		//flush the buffer by drawing the contents and re-locking again
-		if ((pvVertices=(SHADOW_DYNAMIC_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(0,numVerts,D3DLOCK_DISCARD)) == nullptr)
+		if ((pvVertices=(SHADOW_DYNAMIC_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(0,numVerts,RenderLock_Discard)) == nullptr)
 			return;
 		nShadowVertsInBuf=0;
 		nShadowStartBatchVertex=0;
 	}
 	else
-	{	if ((pvVertices=(SHADOW_DYNAMIC_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(nShadowVertsInBuf,numVerts,D3DLOCK_NOOVERWRITE)) == nullptr)
+	{	if ((pvVertices=(SHADOW_DYNAMIC_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(nShadowVertsInBuf,numVerts,RenderLock_NoOverwrite)) == nullptr)
 			return;
 	}
 	srand(0x1345465);
@@ -1585,13 +1585,13 @@ void W3DVolumetricShadow::RenderMeshVolumeBounds(Int meshIndex, Int lightIndex, 
 	if (nShadowIndicesInBuf > (SHADOW_INDEX_SIZE-numIndex))	//check if room for model verts
 	{
 		//flush the buffer by drawing the contents and re-locking again
-		if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(0,numIndex,D3DLOCK_DISCARD)) == nullptr)
+		if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(0,numIndex,RenderLock_Discard)) == nullptr)
 			return;
 		nShadowIndicesInBuf=0;
 		nShadowStartBatchIndex=0;
 	}
 	else
-	{	if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(nShadowIndicesInBuf,numIndex,D3DLOCK_NOOVERWRITE)) == nullptr)
+	{	if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(nShadowIndicesInBuf,numIndex,RenderLock_NoOverwrite)) == nullptr)
 			return;
 	}
 

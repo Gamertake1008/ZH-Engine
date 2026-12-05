@@ -40,6 +40,7 @@
 #include "WWLib/always.h"
 #include "WWDebug/wwdebug.h"
 #include "dx8fvf.h"
+#include "WW3D2/Renderer.h"
 
 const unsigned dynamic_fvf_type=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX2|D3DFVF_DIFFUSE;
 
@@ -89,7 +90,7 @@ public:
 	class WriteLockClass : public VertexBufferLockClass
 	{
 	public:
-		WriteLockClass(VertexBufferClass* vertex_buffer, int flags=0);
+		WriteLockClass(VertexBufferClass* vertex_buffer, RenderLockFlags flags=RenderLock_None);
 		~WriteLockClass();
 	};
 
@@ -216,10 +217,10 @@ public:
 	// The buffer of the renderer backend (Renderer::Create_Vertex_Buffer).
 	RenderBufferHandle* Peek_Render_Buffer() { return VertexBuffer; }
 
-	// Locks count vertices from start_index with D3DLOCK_* flags (DISCARD / NOOVERWRITE
+	// Locks count vertices from start_index (RenderLock_Discard / RenderLock_NoOverwrite
 	// for buffers filled as a ring every frame). Returns nullptr if the lock fails.
 	// Unlike the lock classes this may lock a buffer that is set for drawing.
-	void* Lock_Vertices(unsigned start_index, unsigned count, unsigned flags);
+	void* Lock_Vertices(unsigned start_index, unsigned count, RenderLockFlags flags);
 	void Unlock_Vertices();
 
 	void Copy(const Vector3* loc, unsigned first_vertex, unsigned count);

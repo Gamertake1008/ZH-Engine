@@ -50,6 +50,18 @@ static D3DTRANSFORMSTATETYPE To_D3D_Transform(RenderTransform transform)
     return D3DTS_WORLD;
 }
 
+static DWORD DX8_Lock_Flags(RenderLockFlags flags)
+{
+    // Catches Direct3D 8 values (D3DLOCK_*) passed by mistake: they share no bit with these.
+    WWASSERT((flags & ~(RenderLock_ReadOnly | RenderLock_Discard | RenderLock_NoOverwrite | RenderLock_NoSysLock)) == 0);
+    DWORD d3d_flags = 0;
+    if (flags & RenderLock_ReadOnly)    d3d_flags |= D3DLOCK_READONLY;
+    if (flags & RenderLock_Discard)     d3d_flags |= D3DLOCK_DISCARD;
+    if (flags & RenderLock_NoOverwrite) d3d_flags |= D3DLOCK_NOOVERWRITE;
+    if (flags & RenderLock_NoSysLock)   d3d_flags |= D3DLOCK_NOSYSLOCK;
+    return d3d_flags;
+}
+
 static bool Initialized = false;
 static bool Lite = false;
 
@@ -741,17 +753,18 @@ void Renderer::Release_Buffer(RenderBuffer buffer)
 	}
 }
 
-void * Renderer::Lock_Buffer(RenderBuffer buffer, unsigned offset, unsigned size_bytes, unsigned flags)
+void * Renderer::Lock_Buffer(RenderBuffer buffer, unsigned offset, unsigned size_bytes, RenderLockFlags flags)
 {
+	const DWORD d3d_flags=DX8_Lock_Flags(flags);
 	// Both buffer interfaces have Lock(offset, size, data, flags) / Unlock(); the
 	// resource type tells which one it is.
 	IDirect3DResource8* resource=reinterpret_cast<IDirect3DResource8*>(buffer);
 	BYTE* data=nullptr;
 	HRESULT ret;
 	if (resource->GetType()==D3DRTYPE_VERTEXBUFFER) {
-		ret=static_cast<IDirect3DVertexBuffer8*>(resource)->Lock(offset, size_bytes, &data, flags);
+		ret=static_cast<IDirect3DVertexBuffer8*>(resource)->Lock(offset, size_bytes, &data, d3d_flags);
 	} else {
-		ret=static_cast<IDirect3DIndexBuffer8*>(resource)->Lock(offset, size_bytes, &data, flags);
+		ret=static_cast<IDirect3DIndexBuffer8*>(resource)->Lock(offset, size_bytes, &data, d3d_flags);
 	}
 	if (FAILED(ret)) {
 		DX8_ErrorCode(ret);
@@ -820,11 +833,11 @@ void Renderer::Get_Surface_Description(RenderSurface surface, unsigned & width, 
 static_assert(sizeof(RenderRect) == sizeof(RECT), "RenderRect must match RECT");
 static_assert(sizeof(RenderPoint) == sizeof(POINT), "RenderPoint must match POINT");
 
-void * Renderer::Lock_Surface(RenderSurface surface, const RenderRect * rect, unsigned flags, int * pitch)
+void * Renderer::Lock_Surface(RenderSurface surface, const RenderRect * rect, RenderLockFlags flags, int * pitch)
 {
 	D3DLOCKED_RECT lock_rect;
 	::ZeroMemory(&lock_rect, sizeof(D3DLOCKED_RECT));
-	DX8_ErrorCode(DX8_Surface(surface)->LockRect(&lock_rect, reinterpret_cast<const RECT*>(rect), flags));
+	DX8_ErrorCode(DX8_Surface(surface)->LockRect(&lock_rect, reinterpret_cast<const RECT*>(rect), DX8_Lock_Flags(flags)));
 	*pitch = lock_rect.Pitch;
 	return lock_rect.pBits;
 }
@@ -978,9 +991,10 @@ RenderSurface Renderer::Get_Texture_Surface(RenderTexture texture, unsigned leve
 	return reinterpret_cast<RenderSurface>(surface);
 }
 
-void * Renderer::Lock_Texture_Level(RenderTexture texture, unsigned face, unsigned level, unsigned flags,
+void * Renderer::Lock_Texture_Level(RenderTexture texture, unsigned face, unsigned level, RenderLockFlags flags,
 	int * pitch, int * slice_pitch)
 {
+	const DWORD d3d_flags = DX8_Lock_Flags(flags);
 	IDirect3DBaseTexture8 * base = DX8_Texture(texture);
 	switch (base->GetType())
 	{
@@ -988,7 +1002,7 @@ void * Renderer::Lock_Texture_Level(RenderTexture texture, unsigned face, unsign
 	{
 		D3DLOCKED_BOX locked_box;
 		::ZeroMemory(&locked_box, sizeof(D3DLOCKED_BOX));
-		DX8_ErrorCode(static_cast<IDirect3DVolumeTexture8*>(base)->LockBox(level, &locked_box, nullptr, flags));
+		DX8_ErrorCode(static_cast<IDirect3DVolumeTexture8*>(base)->LockBox(level, &locked_box, nullptr, d3d_flags));
 		*pitch = locked_box.RowPitch;
 		if (slice_pitch) {
 			*slice_pitch = locked_box.SlicePitch;
@@ -999,7 +1013,7 @@ void * Renderer::Lock_Texture_Level(RenderTexture texture, unsigned face, unsign
 	{
 		D3DLOCKED_RECT locked_rect;
 		::ZeroMemory(&locked_rect, sizeof(D3DLOCKED_RECT));
-		DX8_ErrorCode(static_cast<IDirect3DCubeTexture8*>(base)->LockRect((D3DCUBEMAP_FACES)face, level, &locked_rect, nullptr, flags));
+		DX8_ErrorCode(static_cast<IDirect3DCubeTexture8*>(base)->LockRect((D3DCUBEMAP_FACES)face, level, &locked_rect, nullptr, d3d_flags));
 		*pitch = locked_rect.Pitch;
 		return locked_rect.pBits;
 	}
@@ -1007,7 +1021,7 @@ void * Renderer::Lock_Texture_Level(RenderTexture texture, unsigned face, unsign
 	{
 		D3DLOCKED_RECT locked_rect;
 		::ZeroMemory(&locked_rect, sizeof(D3DLOCKED_RECT));
-		DX8_ErrorCode(static_cast<IDirect3DTexture8*>(base)->LockRect(level, &locked_rect, nullptr, flags));
+		DX8_ErrorCode(static_cast<IDirect3DTexture8*>(base)->LockRect(level, &locked_rect, nullptr, d3d_flags));
 		*pitch = locked_rect.Pitch;
 		return locked_rect.pBits;
 	}

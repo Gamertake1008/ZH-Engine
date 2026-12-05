@@ -2176,13 +2176,13 @@ void WaterRenderObjClass::renderWaterMesh()
 	if (m_vertexBufferD3DOffset < m_numVertices)
 	{
 		//we have room in current VB, append new verts
-		if((vb=(MaterMeshVertexFormat*)m_vertexBufferD3D->Lock_Vertices(m_vertexBufferD3DOffset,mx*my,D3DLOCK_NOOVERWRITE)) == nullptr)
+		if((vb=(MaterMeshVertexFormat*)m_vertexBufferD3D->Lock_Vertices(m_vertexBufferD3DOffset,mx*my,RenderLock_NoOverwrite)) == nullptr)
 			return;
 	}
 	else
 	{
 		//ran out of room in last VB, request a substitute VB.
-		if((vb=(MaterMeshVertexFormat*)m_vertexBufferD3D->Lock_Vertices(0,mx*my,D3DLOCK_DISCARD)) == nullptr)
+		if((vb=(MaterMeshVertexFormat*)m_vertexBufferD3D->Lock_Vertices(0,mx*my,RenderLock_Discard)) == nullptr)
 			return;
 		m_vertexBufferD3DOffset=0;	//reset start of page to first vertex
 	}
