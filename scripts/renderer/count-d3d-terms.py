@@ -18,8 +18,9 @@ Groups:
   Ziel      Core + GeneralsMD engine and game code. Must reach 0.
   DX8-Kern  dx8wrapper, dx8caps, dx8convert, drawstatelog: Direct3D 8 implementation
             that goes into the backend or is deleted. Shown, not part of the goal.
-  Generals  Generals/Code (base game without Zero Hour). Shown apart.
-  Editoren  WorldBuilder, W3DView, ParticleEditor ... Shown apart.
+  Editoren  WorldBuilder, W3DView, ParticleEditor ... Shown apart (ported later).
+Generals/Code (the base game without Zero Hour) is not scanned: it is not needed for
+Zero Hour, is not ported and is not built (RTS_BUILD_GENERALS is OFF).
 Not counted: Backend/DX8Backend.cpp, the new renderer (RHI, Render) and the test
 tools that compare against real Direct3D 8 (MaterialTest, SurfaceOpsTest, RHITest,
 ImageDiff).
@@ -31,7 +32,7 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-TREES = ['Core', os.path.join('GeneralsMD', 'Code'), os.path.join('Generals', 'Code')]
+TREES = ['Core', os.path.join('GeneralsMD', 'Code')]
 SKIP_DIRS = {'build', 'RHI', 'Render', 'MaterialTest', 'SurfaceOpsTest', 'RHITest', 'ImageDiff'}
 BACKEND = {'DX8Backend.cpp'}
 DX8_CORE = {'dx8wrapper.cpp', 'dx8wrapper.h', 'dx8caps.cpp', 'dx8caps.h', 'dx8convert.h',
@@ -114,8 +115,6 @@ def group_of(rel):
     name = parts[-1]
     if name in BACKEND:
         return None
-    if parts[0] == 'Generals':
-        return 'Generals'
     if 'Tools' in parts:
         return 'Editoren'
     if name in DX8_CORE:
@@ -167,7 +166,7 @@ def main():
         for count, g, rel, inc, w in sorted(rows, key=lambda r: (r[1], -r[0], -r[4])):
             print(f'{count:5d} {w:5d}    {g:9s} {"[inc] " if inc else "      "}{rel}')
         print()
-    for g in ('Ziel', 'DX8-Kern', 'Generals', 'Editoren'):
+    for g in ('Ziel', 'DX8-Kern', 'Editoren'):
         files = {rel: v for rel, v in result.items() if v[0] == g}
         lines = sum(len(v[1]) for v in files.values())
         with_terms = sum(1 for v in files.values() if v[1])
