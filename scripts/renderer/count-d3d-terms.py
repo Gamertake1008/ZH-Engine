@@ -80,6 +80,35 @@ def strip_comments(text):
     return ''.join(out)
 
 
+IF_ZERO = re.compile(r'^\s*#\s*if\s+0\b')
+IF_ANY = re.compile(r'^\s*#\s*if(?:def|ndef)?\b')
+ELSE = re.compile(r'^\s*#\s*(?:else|elif)\b')
+ENDIF = re.compile(r'^\s*#\s*endif\b')
+
+
+def blank_if_zero(lines):
+    """Blanks the lines inside '#if 0' blocks (up to the matching #else/#elif/#endif):
+    the compiler never sees them, so they are no Direct3D use. Line numbers stay."""
+    out = []
+    depth = 0  # > 0 while inside an '#if 0' block, counts nested #if
+    for line in lines:
+        if depth == 0:
+            if IF_ZERO.match(line):
+                depth = 1
+                out.append('')
+            else:
+                out.append(line)
+            continue
+        if IF_ANY.match(line):
+            depth += 1
+        elif ENDIF.match(line):
+            depth -= 1
+        elif depth == 1 and ELSE.match(line):
+            depth = 0  # the #else part is compiled
+        out.append('')
+    return out
+
+
 def group_of(rel):
     parts = rel.split(os.sep)
     name = parts[-1]
@@ -110,7 +139,7 @@ def scan():
                 with open(path, encoding='utf-8', errors='replace') as f:
                     raw = f.read()
                 includes = bool(INCLUDE.search(raw))
-                code = strip_comments(raw).split('\n')
+                code = blank_if_zero(strip_comments(raw).split('\n'))
                 original = raw.split('\n')
                 hits = [(i + 1, original[i].strip()) for i, l in enumerate(code)
                         if not l.lstrip().startswith('#include') and TERM.search(l)]
