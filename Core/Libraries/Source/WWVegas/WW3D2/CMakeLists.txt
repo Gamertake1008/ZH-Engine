@@ -61,6 +61,8 @@ set(WW3D2_SRC
     dx8vertexbuffer.cpp
     dx8vertexbuffer.h
     dx8wrapper.cpp
+    drawstatelog.cpp
+    drawstatelog.h
     dx8wrapper.h
     dynamesh.cpp
     dynamesh.h

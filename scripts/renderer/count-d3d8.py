@@ -23,7 +23,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SCAN = ['Core', os.path.join('GeneralsMD', 'Code')]
 SKIP_PARTS = {'Tools', 'build', 'Render', 'RHI'}  # tools and the new renderer itself
 # The Direct3D 8 backend is allowed to talk to Direct3D 8: it is what gets replaced.
-BACKEND = {'dx8wrapper.cpp', 'dx8wrapper.h', 'DX8Backend.cpp', 'dx8caps.cpp', 'dx8caps.h'}
+BACKEND = {'dx8wrapper.cpp', 'dx8wrapper.h', 'DX8Backend.cpp', 'dx8caps.cpp', 'dx8caps.h', 'drawstatelog.cpp'}
 
 PATTERN = re.compile(
     r'_Get_D3D_Device8\s*\(|_Get_D3D8\s*\(|\bm_pDev\b|\bpDev\b|IDirect3D\w*8|LPDIRECT3D\w*8'

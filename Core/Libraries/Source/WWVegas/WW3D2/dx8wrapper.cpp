@@ -83,6 +83,7 @@
 #include <Utility/bit_adapter.h>
 
 #include "shdlib.h"
+#include "drawstatelog.h"
 
 const int DEFAULT_RESOLUTION_WIDTH = 640;
 const int DEFAULT_RESOLUTION_HEIGHT = 480;
@@ -268,6 +269,8 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 {
 	WWASSERT(!IsInitted);
 
+	DrawStateLog::Init();
+
 	// zero memory
 	memset(Textures,0,sizeof(IDirect3DBaseTexture8*)*MAX_TEXTURE_STAGES);
 	memset(RenderStates,0,sizeof(unsigned)*256);
@@ -351,6 +354,7 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 
 void DX8Wrapper::Shutdown()
 {
+	DrawStateLog::Shutdown();
 	if (D3DDevice) {
 
 		Set_Render_Target ((IDirect3DSurface8 *)nullptr);
@@ -1690,6 +1694,7 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 {
 	DX8_THREAD_ASSERT();
 	DX8CALL(EndScene());
+	DrawStateLog::End_Frame();
 
 	if (flip_frames) {
 		DX8_Assert();
@@ -2043,6 +2048,8 @@ void DX8Wrapper::Draw(
 
 	// Debug feature to disable triangle drawing...
 	if (!_Is_Triangle_Draw_Enabled()) return;
+
+	DrawStateLog::Record("indexed", primitive_type);
 
 #ifdef DEBUG_LOGGING
 	if (WW3D::Is_Snapshot_Activated()) {

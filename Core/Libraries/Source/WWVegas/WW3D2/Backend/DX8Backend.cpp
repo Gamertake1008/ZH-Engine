@@ -23,6 +23,7 @@
 #include "WW3D2/Renderer.h"
 
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/drawstatelog.h"
 #include "WW3D2/formconv.h"
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/texture.h"
@@ -333,6 +334,7 @@ void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive
         return;
     }
     DX8Wrapper::Set_Vertex_Shader(fvf);
+    DrawStateLog::Record("up", D3DTypes[type]);
     device->DrawPrimitiveUP(D3DTypes[type], primitive_count, vertices, stride);
 }
 
@@ -418,6 +420,7 @@ RenderPixelShader Renderer::Create_Pixel_Shader(const char * name, const unsigne
     {
         return 0;
     }
+    DrawStateLog::Name_Shader(true, shader, name);
     return shader;
 }
 
@@ -463,6 +466,7 @@ RenderVertexShader Renderer::Create_Vertex_Shader(const char * name, const unsig
     {
         return 0;
     }
+    DrawStateLog::Name_Shader(false, shader, name);
     return shader;
 }
 
@@ -495,6 +499,7 @@ void Renderer::Set_Vertex_Shader_Constant(unsigned reg, const float * values, un
 void Renderer::Draw_Points(unsigned int start_vertex, unsigned int count)
 {
     DX8Wrapper::Apply_Render_State_Changes();
+    DrawStateLog::Record("points", D3DPT_POINTLIST);
     DX8Wrapper::_Get_D3D_Device8()->DrawPrimitive(D3DPT_POINTLIST, start_vertex, count);
 }
 
