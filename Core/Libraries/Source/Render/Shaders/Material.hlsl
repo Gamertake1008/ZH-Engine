@@ -132,6 +132,10 @@ cbuffer TexCoords : register(b3)
 	int4 texStage1;
 	float4x4 texMatrix0;
 	float4x4 texMatrix1;
+	int4 texStage2;   // stages 2 and 3: for translated ps.1.1 pixel shaders (LegacyShader.h)
+	int4 texStage3;
+	float4x4 texMatrix2;
+	float4x4 texMatrix3;
 };
 
 Texture2D texture0 : register(t0);
@@ -156,6 +160,8 @@ struct VSOut
 	float4 uv0      : TEXCOORD0;
 	float4 uv1      : TEXCOORD1;
 	float  fog      : FOG;
+	float4 uv2      : TEXCOORD2; // stages 2 and 3 (translated pixel shaders, LegacyShader.h)
+	float4 uv3      : TEXCOORD3;
 };
 
 /// Pixel shader input with D3DSHADE_FLAT: the colours of the first vertex of each
@@ -168,6 +174,8 @@ struct VSOutFlat
 	float4 uv0      : TEXCOORD0;
 	float4 uv1      : TEXCOORD1;
 	float  fog      : FOG;
+	float4 uv2      : TEXCOORD2;
+	float4 uv3      : TEXCOORD3;
 };
 
 float4 materialColor(int source, float4 material, float4 color1, float4 color2)
@@ -297,6 +305,8 @@ VSOut vsMain(VSIn input)
 		output.specular = input.specular;
 		output.uv0 = vertexTexCoord(input, texStage0.y);
 		output.uv1 = vertexTexCoord(input, texStage1.y);
+		output.uv2 = vertexTexCoord(input, texStage2.y);
+		output.uv3 = vertexTexCoord(input, texStage3.y);
 		output.fog = input.specular.a;
 		return output;
 	}
@@ -325,6 +335,8 @@ VSOut vsMain(VSIn input)
 	}
 	output.uv0 = texCoordTransform(texStage0, texCoordSource(texStage0, input, viewPos.xyz, N), texMatrix0);
 	output.uv1 = texCoordTransform(texStage1, texCoordSource(texStage1, input, viewPos.xyz, N), texMatrix1);
+	output.uv2 = texCoordTransform(texStage2, texCoordSource(texStage2, input, viewPos.xyz, N), texMatrix2);
+	output.uv3 = texCoordTransform(texStage3, texCoordSource(texStage3, input, viewPos.xyz, N), texMatrix3);
 	// D3D8 linear vertex fog (D3DRS_FOGVERTEXMODE = LINEAR): camera-space z, or the
 	// distance to the eye with D3DRS_RANGEFOGENABLE (DX8Wrapper turns it on when supported).
 	const float fogDistance = rangeFog != 0 ? length(viewPos.xyz) : viewPos.z;
@@ -469,5 +481,7 @@ float4 psMainFlat(VSOutFlat input) : SV_Target
 	v.uv0 = input.uv0;
 	v.uv1 = input.uv1;
 	v.fog = input.fog;
+	v.uv2 = input.uv2;
+	v.uv3 = input.uv3;
 	return shade(v);
 }

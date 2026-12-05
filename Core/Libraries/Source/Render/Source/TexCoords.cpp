@@ -38,11 +38,23 @@ void storeStage(int32_t out[4], const TextureStageCoords& stage, bool pretransfo
 
 TexCoordConstants texCoordConstants(const TextureStageCoords& stage0, const TextureStageCoords& stage1, bool pretransformed)
 {
+	TextureStageCoords stages[4] = { stage0, stage1 };
+	stages[2].uvIndex = 2;
+	stages[3].uvIndex = 3;
+	return texCoordConstants(stages, pretransformed);
+}
+
+TexCoordConstants texCoordConstants(const TextureStageCoords stages[4], bool pretransformed)
+{
 	TexCoordConstants c = {};
-	storeStage(c.stage0, stage0, pretransformed);
-	storeStage(c.stage1, stage1, pretransformed);
-	std::memcpy(c.matrix0, stage0.matrix, sizeof(c.matrix0));
-	std::memcpy(c.matrix1, stage1.matrix, sizeof(c.matrix1));
+	storeStage(c.stage0, stages[0], pretransformed);
+	storeStage(c.stage1, stages[1], pretransformed);
+	storeStage(c.stage2, stages[2], pretransformed);
+	storeStage(c.stage3, stages[3], pretransformed);
+	std::memcpy(c.matrix0, stages[0].matrix, sizeof(c.matrix0));
+	std::memcpy(c.matrix1, stages[1].matrix, sizeof(c.matrix1));
+	std::memcpy(c.matrix2, stages[2].matrix, sizeof(c.matrix2));
+	std::memcpy(c.matrix3, stages[3].matrix, sizeof(c.matrix3));
 	return c;
 }
 

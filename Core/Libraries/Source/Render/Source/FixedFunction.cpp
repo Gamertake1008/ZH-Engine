@@ -354,7 +354,8 @@ MaterialConstants materialConstantsFromFixedFunction(const FixedFunctionState& s
 
 TexCoordConstants texCoordConstantsFromFixedFunction(const FixedFunctionState& state, bool pretransformed)
 {
-	return texCoordConstants(stageCoords(state, 0), stageCoords(state, 1), pretransformed);
+	const TextureStageCoords stages[4] = { stageCoords(state, 0), stageCoords(state, 1), stageCoords(state, 2), stageCoords(state, 3) };
+	return texCoordConstants(stages, pretransformed);
 }
 
 void applyLightingStates(const FixedFunctionState& state, VertexMaterial& material, LightingState& lighting)

@@ -102,6 +102,8 @@ struct FixedFunctionState
 	uint32_t stageStates[FixedFunctionStages][32];
 	bool textureBound[FixedFunctionStages] = {};
 	float textureMatrix[FixedFunctionStages][4][4]; ///< D3DTS_TEXTUREn, row-vector layout
+	float vertexShaderConstants[96][4] = {};      ///< SetVertexShaderConstant (translated vertex shaders)
+	float pixelShaderConstants[8][4] = {};        ///< SetPixelShaderConstant (translated pixel shaders)
 
 	/// Starts with the defaults of a new Direct3D 8 device (with a depth buffer).
 	FixedFunctionState();
@@ -133,7 +135,7 @@ uint32_t activeStageCount(const FixedFunctionState& state);
 /// the stage off, an alpha operation reads 0.
 MaterialConstants materialConstantsFromFixedFunction(const FixedFunctionState& state);
 
-/// Texture coordinate generation of stages 0 and 1.
+/// Texture coordinate generation of stages 0 to 3 (2 and 3 for pixel shaders).
 TexCoordConstants texCoordConstantsFromFixedFunction(const FixedFunctionState& state, bool pretransformed);
 
 /// The lighting render states (D3DRS_LIGHTING, colour sources, ambient, normalisation,

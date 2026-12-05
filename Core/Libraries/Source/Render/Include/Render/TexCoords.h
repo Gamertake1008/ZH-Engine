@@ -60,11 +60,17 @@ struct TexCoordConstants
 	int32_t stage1[4];
 	float matrix0[4][4];
 	float matrix1[4][4];
+	int32_t stage2[4];    // stages 2 and 3: only read by translated pixel shaders (LegacyShader.h)
+	int32_t stage3[4];
+	float matrix2[4][4];
+	float matrix3[4][4];
 };
 static_assert(sizeof(TexCoordConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
 /// pretransformed: XYZRHW vertex format (no texture matrix; projection only with COUNT3/4).
 TexCoordConstants texCoordConstants(const TextureStageCoords& stage0, const TextureStageCoords& stage1, bool pretransformed = false);
+/// All four stages a ps.1.1 pixel shader can sample.
+TexCoordConstants texCoordConstants(const TextureStageCoords stages[4], bool pretransformed = false);
 
 /// D3DTSS_BUMPENVMAT00/01/10/11 and BUMPENVLSCALE/LOFFSET of the stage doing the bump operation (stage 0).
 struct BumpEnvironment

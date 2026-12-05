@@ -32,6 +32,9 @@
 #include "Render/ShaderBits.h"
 #include "Render/BufferResource.h"
 #include "Render/FixedFunction.h"
+#include "Render/LegacyShader.h"
+#include "RHI/ShaderCompiler.h"
+#include "GameShaders.h"
 #include "Render/TexCoords.h"
 #include "Render/TextureFormat.h"
 #include "Render/TextureResource.h"
@@ -2761,8 +2764,59 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 
 } // namespace
 
+/// Declarations of the game's vertex shaders (W3DTreeBuffer, W3DWater, W3DShaderManager).
+const uint32_t TreesDeclaration[] = { 0x20000000, 0x40020000, 0x40020001, 0x40040002, 0x40010007, 0xFFFFFFFF };
+const uint32_t WaveDeclaration[] = { 0x20000000, 0x40020000, 0x40040001, 0x40010002, 0xFFFFFFFF };
+
+struct NamedShader
+{
+	const char* name;
+	const uint32_t* code;
+	const uint32_t* declaration;
+};
+
+const NamedShader AllShaders[] = {
+	{ "terrain.pso", gameshaders::terrain_pso, nullptr }, { "terrainnoise.pso", gameshaders::terrainnoise_pso, nullptr },
+	{ "terrainnoise2.pso", gameshaders::terrainnoise2_pso, nullptr }, { "roadnoise2.pso", gameshaders::roadnoise2_pso, nullptr },
+	{ "fterrain.pso", gameshaders::fterrain_pso, nullptr }, { "fterrain0.pso", gameshaders::fterrain0_pso, nullptr },
+	{ "fterrainnoise.pso", gameshaders::fterrainnoise_pso, nullptr }, { "fterrainnoise2.pso", gameshaders::fterrainnoise2_pso, nullptr },
+	{ "monochrome.pso", gameshaders::monochrome_pso, nullptr }, { "invmonochrome.pso", gameshaders::invmonochrome_pso, nullptr },
+	{ "motionblur.pso", gameshaders::motionblur_pso, nullptr }, { "Trees.pso", gameshaders::Trees_pso, nullptr },
+	{ "wave.pso", gameshaders::wave_pso, nullptr }, { "wave_alpha.pso", gameshaders::wave_alpha_pso, nullptr },
+	{ "Trees.vso", gameshaders::Trees_vso, TreesDeclaration }, { "MotionBlur.vso", gameshaders::MotionBlur_vso, WaveDeclaration },
+	{ "wave.vso", gameshaders::wave_vso, WaveDeclaration }, { "wave_alpha.vso", gameshaders::wave_alpha_vso, WaveDeclaration },
+	{ "range.pso", gameshaders::range_pso, nullptr }, { "range4.pso", gameshaders::range4_pso, nullptr },
+	{ "modifiers.pso", gameshaders::modifiers_pso, nullptr }, { "cnd.pso", gameshaders::cnd_pso, nullptr },
+	{ "coissue.pso", gameshaders::coissue_pso, nullptr }, { "texcoord.pso", gameshaders::texcoord_pso, nullptr },
+	{ "WaterRiver", gameshaders::WaterRiver_pso, nullptr }, { "WaterReflection", gameshaders::WaterReflection_pso, nullptr },
+	{ "WaterTrapezoid", gameshaders::WaterTrapezoid_pso, nullptr },
+};
+
+/// --translate-shaders [name]: translates and compiles every shader, prints the HLSL of `name`.
+int translateShaders(const char* show)
+{
+	int failures = 0;
+	for (const NamedShader& s : AllShaders)
+	{
+		render::LegacyShader shader;
+		std::string error;
+		const size_t length = render::legacyShaderLength(s.code);
+		std::vector<uint8_t> bytecode;
+		bool ok = render::translateLegacyShader({ s.code, length }, s.declaration, false, shader, &error)
+			&& rhi::compileHlsl(shader.hlsl, "main", shader.profile, s.name, bytecode, &error);
+		std::printf("%-20s %s %s\n", s.name, ok ? "OK" : "FEHLER", error.c_str());
+		failures += !ok;
+		if (show && !std::strcmp(show, s.name))
+			std::printf("%s\n", shader.hlsl.c_str());
+	}
+	return failures;
+}
+
 int main(int argc, char** argv)
 {
+	for (int i = 1; i < argc; ++i)
+		if (!std::strcmp(argv[i], "--translate-shaders"))
+			return translateShaders(i + 1 < argc ? argv[i + 1] : nullptr);
 	std::string api = "d3d11";
 	std::string sceneName = "material";
 	const char* screenshot = nullptr;
