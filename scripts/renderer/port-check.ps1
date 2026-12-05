@@ -1,6 +1,7 @@
 # port-check.ps1
 # One step of the renderer port: build, compare the picture with the unchanged
-# build and count the remaining direct Direct3D 8 lines. Prints a short summary
+# build and count the Direct3D 8 terms left outside the backend
+# (count-d3d-terms.py, group "Ziel"). Prints a short summary
 # (a few lines), so a port round needs one call and little output.
 #
 #   .\scripts\renderer\port-check.ps1                 # build + compare + count
@@ -84,7 +85,7 @@ if ($bad.Count -gt 0) {
     $portDir = $retryDir
 }
 
-$count = (& python (Join-Path $root 'scripts\renderer\count-d3d8.py')) -join ' '
+$count = (& python (Join-Path $root 'scripts\renderer\count-d3d-terms.py') | Select-String '^Ziel').Line
 if ($bad.Count -eq 0) {
     Write-Host "Bild: MATCH ($($Frames.Count) Frames, 0 Pixel anders)"
 } else {
