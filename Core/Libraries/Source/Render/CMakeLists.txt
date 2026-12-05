@@ -19,6 +19,8 @@ add_library(core_render STATIC
     Include/Render/TextureFormat.h
     Source/TextureFormat.cpp
     Include/Render/TextureResource.h
+    Include/Render/SurfaceOps.h
+    Source/SurfaceOps.cpp
     Source/TextureResource.cpp
     Include/Render/BufferResource.h
     Source/BufferResource.cpp

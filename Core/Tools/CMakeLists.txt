@@ -4,6 +4,7 @@
 add_subdirectory(ImageDiff)
 add_subdirectory(RHITest)
 add_subdirectory(MaterialTest)
+add_subdirectory(SurfaceOpsTest)
 
 # Build useful tool binaries.
 if(RTS_BUILD_CORE_TOOLS)
