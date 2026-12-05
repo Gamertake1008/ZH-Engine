@@ -81,6 +81,29 @@ class TextureMapperClass : public RefCountClass
 			MAPPER_ID_GRID_WS_ENVIRONMENT,
 		};
 
+		/*
+		** What a mapper gives the renderer for its stage. The texture coordinates are
+		** rows 0 and 1 of Matrix times the input: (u, v, 1, 0) for vertex UVs, (x, y, z, 1)
+		** for the camera space vectors. Projected: both divided by row 2 times the input,
+		** per pixel. Row 3 (and row 2 unless projected) is not used.
+		*/
+		enum MappingInputType {
+			MAPPING_INPUT_VERTEX_UV,				// vertex UV set UVSource
+			MAPPING_INPUT_CAMERA_NORMAL,
+			MAPPING_INPUT_CAMERA_POSITION,
+			MAPPING_INPUT_CAMERA_REFLECTION,		// reflection of the view direction at the normal
+		};
+
+		struct MappingStruct
+		{
+			MappingInputType	Input;
+			int					UVSource;
+			bool					Projected;
+			Matrix4x4			Matrix;
+			bool					HasBumpMatrix;			// BumpEnvTextureMapperClass: the du/dv matrix of the stage
+			float					BumpMatrix[2][2];		// [row][column]
+		};
+
 		TextureMapperClass(unsigned int stage=0);
 		TextureMapperClass(const TextureMapperClass & src) : Stage(src.Stage) { }
 
@@ -91,17 +114,22 @@ class TextureMapperClass : public RefCountClass
 		virtual TextureMapperClass *		Clone() const = 0;
 
 		virtual bool							Is_Time_Variant() { return false; }
-		virtual void							Apply(int uv_array_index) = 0;
+		// The mapping for this frame. Time-variant mappers advance their state, so call it
+		// once per use of the material.
+		virtual void							Get_Mapping(int uv_array_index, MappingStruct & mapping) = 0;
 		virtual void							Reset() { }
 		virtual bool							Needs_Normals() { return false; }
 		void										Set_Stage(int stage) { Stage = stage; }
 		int										Get_Stage() const { return Stage; }
 
-		// This is called by Apply(). It should not be called externally except
+		// This is called by Get_Mapping(). It should not be called externally except
 		// in unusual circumstances.
 		virtual void							Calculate_Texture_Matrix(Matrix4x4 &tex_matrix) = 0;
 
 	protected:
+		// Fills everything but the matrix.
+		static void								Init_Mapping(MappingStruct & mapping, MappingInputType input, int uv_array_index, bool projected);
+
 		unsigned int							Stage;
 };
 
@@ -121,7 +149,7 @@ public:
 
 	virtual TextureMapperClass *Clone() const override { return NEW_REF( ScaleTextureMapperClass, (*this)); }
 
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 	virtual void Calculate_Texture_Matrix(Matrix4x4 &tex_matrix) override;
 
 protected:
@@ -188,7 +216,7 @@ public:
 	virtual TextureMapperClass *Clone() const override { return NEW_REF( GridTextureMapperClass, (*this)); }
 
 	virtual bool Is_Time_Variant() override { return true; }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 	virtual void Reset() override;
 	virtual void Calculate_Texture_Matrix(Matrix4x4 &tex_matrix) override;
 
@@ -342,7 +370,7 @@ public:
 	ClassicEnvironmentMapperClass(const ClassicEnvironmentMapperClass & src) : TextureMapperClass(src) { }
 	virtual int	Mapper_ID() const override { return MAPPER_ID_CLASSIC_ENVIRONMENT;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( ClassicEnvironmentMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 	virtual bool Needs_Normals() override { return true; }
 	virtual void Calculate_Texture_Matrix(Matrix4x4 &tex_matrix) override;
 };
@@ -355,7 +383,7 @@ public:
 	EnvironmentMapperClass(const EnvironmentMapperClass & src) : TextureMapperClass(src) { }
 	virtual int	Mapper_ID() const override { return MAPPER_ID_ENVIRONMENT;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( EnvironmentMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 	virtual bool Needs_Normals() override { return true; }
 	virtual void Calculate_Texture_Matrix(Matrix4x4 &tex_matrix) override;
 };
@@ -369,7 +397,7 @@ public:
 	EdgeMapperClass(const EdgeMapperClass & src);
 	virtual int	Mapper_ID() const override { return MAPPER_ID_EDGE;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( EdgeMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 	virtual void Reset() override;
 	virtual bool Is_Time_Variant() override { return true; }
 	virtual bool Needs_Normals() override { return true; }
@@ -403,7 +431,7 @@ public:
 	WSClassicEnvironmentMapperClass(const INIClass &ini, const char *section, unsigned int stage) : WSEnvMapperClass(ini, section, stage) { }
 	virtual int	Mapper_ID() const override { return MAPPER_ID_WS_CLASSIC_ENVIRONMENT;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( WSClassicEnvironmentMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 };
 
 class WSEnvironmentMapperClass : public WSEnvMapperClass
@@ -415,7 +443,7 @@ public:
 	WSEnvironmentMapperClass(const INIClass &ini, const char *section, unsigned int stage) : WSEnvMapperClass(ini, section, stage) { }
 	virtual int	Mapper_ID() const override { return MAPPER_ID_WS_ENVIRONMENT;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( WSEnvironmentMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 };
 
 class GridClassicEnvironmentMapperClass : public GridTextureMapperClass
@@ -427,7 +455,7 @@ public:
 	GridClassicEnvironmentMapperClass(const GridTextureMapperClass & src) : GridTextureMapperClass(src) { }
 	virtual int	Mapper_ID() const override { return MAPPER_ID_GRID_CLASSIC_ENVIRONMENT;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( GridClassicEnvironmentMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 	virtual bool Needs_Normals() override { return true; }
 	virtual void Calculate_Texture_Matrix(Matrix4x4 &tex_matrix) override;
 };
@@ -441,7 +469,7 @@ public:
 	GridEnvironmentMapperClass(const GridTextureMapperClass & src) : GridTextureMapperClass(src) { }
 	virtual int	Mapper_ID() const override { return MAPPER_ID_GRID_ENVIRONMENT;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( GridEnvironmentMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 	virtual bool Needs_Normals() override { return true; }
 	virtual void Calculate_Texture_Matrix(Matrix4x4 &tex_matrix) override;
 };
@@ -462,7 +490,7 @@ public:
 	ScreenMapperClass(const ScreenMapperClass & src) : LinearOffsetTextureMapperClass(src) { }
 	virtual int	Mapper_ID() const override { return MAPPER_ID_SCREEN;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( ScreenMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 	virtual void Calculate_Texture_Matrix(Matrix4x4 &tex_matrix) override;
 };
 
@@ -514,7 +542,7 @@ public:
 
 	virtual TextureMapperClass *Clone() const override { return NEW_REF( BumpEnvTextureMapperClass, (*this)); }
 
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 
 protected:
 
@@ -545,7 +573,7 @@ public:
 	GridWSClassicEnvironmentMapperClass(const GridWSEnvMapperClass & src);
 	virtual int	Mapper_ID() const override { return MAPPER_ID_GRID_WS_CLASSIC_ENVIRONMENT;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( GridWSClassicEnvironmentMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 };
 
 class GridWSEnvironmentMapperClass : public GridWSEnvMapperClass
@@ -556,7 +584,7 @@ public:
 	GridWSEnvironmentMapperClass(const GridWSEnvMapperClass & src);
 	virtual int	Mapper_ID() const override { return MAPPER_ID_GRID_WS_ENVIRONMENT;}
 	virtual TextureMapperClass* Clone() const override { return NEW_REF( GridWSEnvironmentMapperClass, (*this)); }
-	virtual void Apply(int uv_array_index) override;
+	virtual void Get_Mapping(int uv_array_index, MappingStruct & mapping) override;
 };
 
 

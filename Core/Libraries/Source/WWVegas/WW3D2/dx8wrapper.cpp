@@ -2232,6 +2232,32 @@ static D3DLIGHT8 To_D3D_Light(const RenderLightDesc & light)
 	return d;
 }
 
+// A texture mapper on its stage (the mapper's own stage, which may differ from the
+// material stage it sits on): texture matrix, coordinate source, coordinate count and
+// the bump matrix, in the order the mappers set them.
+void DX8Wrapper::Apply_Texture_Mapping(unsigned stage, const TextureMapperClass::MappingStruct & mapping)
+{
+	Set_Transform((D3DTRANSFORMSTATETYPE)(D3DTS_TEXTURE0+stage),mapping.Matrix);
+
+	DWORD source;
+	switch (mapping.Input)
+	{
+	case TextureMapperClass::MAPPING_INPUT_CAMERA_NORMAL:			source=D3DTSS_TCI_CAMERASPACENORMAL; break;
+	case TextureMapperClass::MAPPING_INPUT_CAMERA_POSITION:		source=D3DTSS_TCI_CAMERASPACEPOSITION; break;
+	case TextureMapperClass::MAPPING_INPUT_CAMERA_REFLECTION:	source=D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR; break;
+	default:																source=D3DTSS_TCI_PASSTHRU | mapping.UVSource; break;
+	}
+	Set_DX8_Texture_Stage_State(stage,D3DTSS_TEXCOORDINDEX,source);
+	Set_DX8_Texture_Stage_State(stage,D3DTSS_TEXTURETRANSFORMFLAGS,mapping.Projected ? (D3DTTFF_PROJECTED | D3DTTFF_COUNT3) : D3DTTFF_COUNT2);
+
+	if (mapping.HasBumpMatrix) {
+		Set_DX8_Texture_Stage_State(stage,D3DTSS_BUMPENVMAT00,F2DW(mapping.BumpMatrix[0][0]));
+		Set_DX8_Texture_Stage_State(stage,D3DTSS_BUMPENVMAT01,F2DW(mapping.BumpMatrix[0][1]));
+		Set_DX8_Texture_Stage_State(stage,D3DTSS_BUMPENVMAT10,F2DW(mapping.BumpMatrix[1][0]));
+		Set_DX8_Texture_Stage_State(stage,D3DTSS_BUMPENVMAT11,F2DW(mapping.BumpMatrix[1][1]));
+	}
+}
+
 void DX8Wrapper::Apply_Vertex_Material(const VertexMaterialClass * material)
 {
 	int i;
@@ -2280,7 +2306,9 @@ void DX8Wrapper::Apply_Vertex_Material(const VertexMaterialClass * material)
 	for (i=0; i<MeshBuilderClass::MAX_STAGES; i++) {
 		TextureMapperClass * mapper=material->Peek_Mapper(i);
 		if (mapper) {
-			mapper->Apply(material->Get_UV_Source(i));
+			TextureMapperClass::MappingStruct mapping;
+			mapper->Get_Mapping(material->Get_UV_Source(i),mapping);
+			Apply_Texture_Mapping(mapper->Get_Stage(),mapping);
 		} else {
 			Set_DX8_Texture_Stage_State(i,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_PASSTHRU | material->Get_UV_Source(i));
 			Set_DX8_Texture_Stage_State(i,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_DISABLE);

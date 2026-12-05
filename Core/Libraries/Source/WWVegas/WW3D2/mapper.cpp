@@ -41,7 +41,6 @@
 #include "WWLib/chunkio.h"
 #include "w3derr.h"
 #include "meshmatdesc.h"
-#include "dx8wrapper.h"
 #include "Renderer.h"
 #include "WWDebug/wwdebug.h"
 #include "matinfo.h"
@@ -53,12 +52,24 @@
 Random4Class rand4;
 
 // HY 1/26/01
-// Rewritten to use DX 8 texture matrices
+// Rewritten to use texture matrices
 
 TextureMapperClass::TextureMapperClass(unsigned int stage)
 {
 	Stage = stage;
 	if (Stage >= MeshMatDescClass::MAX_TEX_STAGES) Stage = MeshMatDescClass::MAX_TEX_STAGES - 1;
+}
+
+void TextureMapperClass::Init_Mapping(MappingStruct & mapping, MappingInputType input, int uv_array_index, bool projected)
+{
+	mapping.Input = input;
+	mapping.UVSource = uv_array_index;
+	mapping.Projected = projected;
+	mapping.HasBumpMatrix = false;
+	mapping.BumpMatrix[0][0] = 1.0f;
+	mapping.BumpMatrix[0][1] = 0.0f;
+	mapping.BumpMatrix[1][0] = 0.0f;
+	mapping.BumpMatrix[1][1] = 1.0f;
 }
 
 
@@ -83,18 +94,10 @@ ScaleTextureMapperClass::ScaleTextureMapperClass(const ScaleTextureMapperClass &
 {
 }
 
-void ScaleTextureMapperClass::Apply(int uv_array_index)
+void ScaleTextureMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Disable Texgen
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_PASSTHRU | uv_array_index);
-
-	// Tell rasterizer to expect 2D texture coordinates
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
+	Init_Mapping(mapping, MAPPING_INPUT_VERTEX_UV, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 void ScaleTextureMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
@@ -221,18 +224,10 @@ GridTextureMapperClass::GridTextureMapperClass(const GridTextureMapperClass & sr
 	Reset();
 }
 
-void GridTextureMapperClass::Apply(int uv_array_index)
+void GridTextureMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage), m);
-
-	// Disable Texgen
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU | uv_array_index);
-
-	// Tell rasterizer to expect 2D texture coordinates
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+	Init_Mapping(mapping, MAPPING_INPUT_VERTEX_UV, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 void GridTextureMapperClass::Reset()
@@ -616,19 +611,10 @@ void ZigZagLinearOffsetTextureMapperClass::Calculate_Texture_Matrix(Matrix4x4 &t
 //
 // ----------------------------------------------------------------------------
 
-void ClassicEnvironmentMapperClass::Apply(int uv_array_index)
+void ClassicEnvironmentMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera normals
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACENORMAL);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
-
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_NORMAL, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 void ClassicEnvironmentMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
@@ -642,19 +628,10 @@ void ClassicEnvironmentMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matr
 							0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-void EnvironmentMapperClass::Apply(int uv_array_index)
+void EnvironmentMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera reflection vector
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
-
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_REFLECTION, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 void EnvironmentMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
@@ -698,22 +675,10 @@ EdgeMapperClass::EdgeMapperClass(const EdgeMapperClass & src):
 {
 }
 
-void EdgeMapperClass::Apply(int uv_array_index)
+void EdgeMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera reflection vector
-	if (UseReflect)
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR);
-	else
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACENORMAL);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
-
+	Init_Mapping(mapping, UseReflect ? MAPPING_INPUT_CAMERA_REFLECTION : MAPPING_INPUT_CAMERA_NORMAL, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 void EdgeMapperClass::Reset()
@@ -800,48 +765,22 @@ void WSEnvMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
 	tex_matrix = tex_matrix * mat2;
 }
 
-void WSClassicEnvironmentMapperClass::Apply(int uv_array_index)
+void WSClassicEnvironmentMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera normals
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACENORMAL);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
-
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_NORMAL, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
-void WSEnvironmentMapperClass::Apply(int uv_array_index)
+void WSEnvironmentMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera reflection
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
-
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_REFLECTION, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
-void GridClassicEnvironmentMapperClass::Apply(int uv_array_index)
+void GridClassicEnvironmentMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera normals
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACENORMAL);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_NORMAL, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 void GridClassicEnvironmentMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
@@ -859,18 +798,10 @@ void GridClassicEnvironmentMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_
 							0.0f, 0.0f, 0.0f, 1.0f );
 }
 
-void GridEnvironmentMapperClass::Apply(int uv_array_index)
+void GridEnvironmentMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera space reflection
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_REFLECTION, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 void GridEnvironmentMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
@@ -888,18 +819,10 @@ void GridEnvironmentMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
 							0.0f, 0.0f, 0.0f, 1.0f );
 }
 
-void ScreenMapperClass::Apply(int uv_array_index)
+void ScreenMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera space position
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEPOSITION);
-
-	// Tell rasterizer what to expect
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_PROJECTED | D3DTTFF_COUNT3);
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_POSITION, uv_array_index, true);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 void ScreenMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
@@ -1056,9 +979,9 @@ BumpEnvTextureMapperClass::BumpEnvTextureMapperClass(const BumpEnvTextureMapperC
 {
 }
 
-void BumpEnvTextureMapperClass::Apply(int uv_array_index)
+void BumpEnvTextureMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	LinearOffsetTextureMapperClass::Apply(uv_array_index);
+	LinearOffsetTextureMapperClass::Get_Mapping(uv_array_index, mapping);
 
 	unsigned int now = WW3D::Get_Sync_Time();
 	unsigned int delta =  now - LastUsedSyncTime;
@@ -1072,11 +995,12 @@ void BumpEnvTextureMapperClass::Apply(int uv_array_index)
 	c=ScaleFactor * WWMath::Fast_Cos(CurrentAngle);
 	s=ScaleFactor * WWMath::Fast_Sin(CurrentAngle);
 
-	// Set the Bump Environment Matrix
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_BUMPENVMAT00, F2DW(c));
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_BUMPENVMAT01, F2DW(-s));
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_BUMPENVMAT10, F2DW(s));
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_BUMPENVMAT11, F2DW(c));
+	// The Bump Environment Matrix
+	mapping.HasBumpMatrix = true;
+	mapping.BumpMatrix[0][0] = c;
+	mapping.BumpMatrix[0][1] = -s;
+	mapping.BumpMatrix[1][0] = s;
+	mapping.BumpMatrix[1][1] = c;
 }
 
 /*
@@ -1210,18 +1134,10 @@ GridWSClassicEnvironmentMapperClass::GridWSClassicEnvironmentMapperClass(const G
 {
 }
 
-void GridWSClassicEnvironmentMapperClass::Apply(int uv_array_index)
+void GridWSClassicEnvironmentMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera normals
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACENORMAL);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_NORMAL, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }
 
 GridWSEnvironmentMapperClass::GridWSEnvironmentMapperClass(float fps, unsigned int gridwidth_log2, unsigned int last_frame, unsigned int offset, AxisType axis, unsigned int stage) :
@@ -1239,16 +1155,8 @@ GridWSEnvironmentMapperClass::GridWSEnvironmentMapperClass(const GridWSEnvMapper
 {
 }
 
-void GridWSEnvironmentMapperClass::Apply(int uv_array_index)
+void GridWSEnvironmentMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	// Set up the texture matrix
-	Matrix4x4 m;
-	Calculate_Texture_Matrix(m);
-	DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE) (D3DTS_TEXTURE0+Stage),m);
-
-	// Get camera space reflection
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR);
-
-	// Tell rasterizer to expect 2D matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_REFLECTION, uv_array_index, false);
+	Calculate_Texture_Matrix(mapping.Matrix);
 }

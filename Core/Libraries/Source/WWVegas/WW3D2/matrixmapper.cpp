@@ -37,7 +37,6 @@
 
 
 #include "matrixmapper.h"
-#include "dx8wrapper.h"
 
 
 MatrixMapperClass::MatrixMapperClass(int stage) :
@@ -135,10 +134,12 @@ void MatrixMapperClass::Compute_Texture_Coordinate(const Vector3 & point,Vector3
 	set_stq->Z = ViewToPixel[3][0]*point.X + ViewToPixel[3][1]*point.Y + ViewToPixel[3][2]*point.Z + ViewToPixel[3][3];
 }
 
-// Apply texture mapper to render states and texture stage states.
-void MatrixMapperClass::Apply(int uv_array_index)
+// The mapping of the stage. Rows the mapping does not use are left as identity rows.
+void MatrixMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
-	Matrix4x4 m;
+	Matrix4x4 & m = mapping.Matrix;
+	m.Make_Identity();
+	Init_Mapping(mapping, MAPPING_INPUT_CAMERA_POSITION, uv_array_index, false);
 
 	switch (Type)
 	{
@@ -146,20 +147,17 @@ void MatrixMapperClass::Apply(int uv_array_index)
 		/*
 		** Orthographic projection
 		*/
-		DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE)(D3DTS_TEXTURE0 + Stage),ViewToPixel);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEPOSITION);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
+		Init_Mapping(mapping, MAPPING_INPUT_CAMERA_POSITION, uv_array_index, false);
+		m = ViewToPixel;
 		break;
 	case PERSPECTIVE_PROJECTION:
 		/*
 		** Perspective projection
 		*/
+		Init_Mapping(mapping, MAPPING_INPUT_CAMERA_POSITION, uv_array_index, true);
 		m[0]=ViewToPixel[0];
 		m[1]=ViewToPixel[1];
 		m[2]=ViewToPixel[3];
-		DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE)(D3DTS_TEXTURE0 + Stage),m);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEPOSITION);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_PROJECTED|D3DTTFF_COUNT3);
 		break;
 	case DEPTH_GRADIENT:
 		/*
@@ -168,11 +166,9 @@ void MatrixMapperClass::Apply(int uv_array_index)
 		** depth values have been set up to vary from 0 to 1 in the
 		** Update_View_To_Pixel_Transform function.
 		*/
+		Init_Mapping(mapping, MAPPING_INPUT_CAMERA_POSITION, uv_array_index, false);
 		m[0].Set(0,0,0,GradientUCoord);
 		m[1]=ViewToPixel[2];
-		DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE)(D3DTS_TEXTURE0 + Stage),m);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACEPOSITION);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
 		break;
 	case NORMAL_GRADIENT:
 		/*
@@ -181,21 +177,17 @@ void MatrixMapperClass::Apply(int uv_array_index)
 		** and the projection direction.  (NOTE: this is basically texture-
 		** based diffuse lighting!)
 		*/
+		Init_Mapping(mapping, MAPPING_INPUT_CAMERA_NORMAL, uv_array_index, false);
 		m[0].Set(0,0,0,GradientUCoord);
 		m[1].Set(ViewSpaceProjectionNormal.X,ViewSpaceProjectionNormal.Y,ViewSpaceProjectionNormal.Z, 0);
-		DX8Wrapper::Set_Transform((D3DTRANSFORMSTATETYPE)(D3DTS_TEXTURE0 + Stage),m);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_CAMERASPACENORMAL);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(Stage,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_COUNT2);
 		break;
 	}
-
-
 }
 
 void MatrixMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
 {
 	// We return ViewToPixel. This is not, strictly speaking, always correct, but it is close
-	// and it is OK not to be 100% correct since this function is not called by the Apply()
+	// and it is OK not to be 100% correct since this function is not called by Get_Mapping()
 	// function.
 	tex_matrix = ViewToPixel;
 }
@@ -226,12 +218,12 @@ CompositeMatrixMapperClass::~CompositeMatrixMapperClass()
 	}
 }
 
-// Apply texture mapper to render states and ts states.
-void CompositeMatrixMapperClass::Apply(int uv_array_index)
+// The mapping of the stage: the internal mapper's matrix applied to ViewToPixel.
+void CompositeMatrixMapperClass::Get_Mapping(int uv_array_index, MappingStruct & mapping)
 {
 	if (InternalMapper) {
 		// Get the texture matrix from the internal mapper, composite it into ViewToPixel (save off
-		// the previous value of ViewToPixel first), call the base class Apply() function (which will
+		// the previous value of ViewToPixel first), call the base class Get_Mapping() function (which will
 		// use the modifiedViewToPixel) and then restore ViewToPixel to its previous state.
 		Matrix4x4 int_mat;
 		InternalMapper->Calculate_Texture_Matrix(int_mat);
@@ -255,10 +247,10 @@ void CompositeMatrixMapperClass::Apply(int uv_array_index)
 		// is used as the 'input texture coordinates' to be affected by the internal mapper matrix.
 		Matrix4x4::Multiply(int_mat, tmp, &ViewToPixel);
 
-		MatrixMapperClass::Apply(uv_array_index);
+		MatrixMapperClass::Get_Mapping(uv_array_index, mapping);
 		ViewToPixel = view_to_pixel_copy;
 	} else {
-		MatrixMapperClass::Apply(uv_array_index);
+		MatrixMapperClass::Get_Mapping(uv_array_index, mapping);
 	}
 }
 
@@ -269,7 +261,7 @@ void CompositeMatrixMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
 		// z-value of 1. This is only correct if the mapper is in ORTHO_PROJECTION or
 		// PERSPECTIVE_PROJECTION mode, which should be the case for most uses of this mapper. It is
 		// OK for this function not be be 100% correct in all cases, since it is not used in the
-		// Apply() function.
+		// Get_Mapping() function.
 		Matrix4x4 int_mat;
 		InternalMapper->Calculate_Texture_Matrix(int_mat);
 
