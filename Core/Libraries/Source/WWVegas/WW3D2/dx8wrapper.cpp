@@ -2486,7 +2486,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 		&texture);
 
 	if (result != D3D_OK) {
-		return MissingTexture::_Get_Missing_Texture();
+		return reinterpret_cast<IDirect3DTexture8*>(MissingTexture::_Get_Missing_Texture());
 	}
 
 	// Make sure texture wasn't paletted!
@@ -2494,7 +2494,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 	texture->GetLevelDesc(0,&desc);
 	if (desc.Format==D3DFMT_P8) {
 		texture->Release();
-		return MissingTexture::_Get_Missing_Texture();
+		return reinterpret_cast<IDirect3DTexture8*>(MissingTexture::_Get_Missing_Texture());
 	}
 	return texture;
 }
@@ -2885,15 +2885,15 @@ IDirect3DSurface8 * DX8Wrapper::_Create_DX8_Surface(const char *filename_)
 			}
 			file_auto_ptr myfile2(_TheFileFactory,compressed_name);
 			if (!myfile2->Is_Available())
-				return MissingTexture::_Create_Missing_Surface();
+				return reinterpret_cast<IDirect3DSurface8*>(MissingTexture::_Create_Missing_Surface());
 		}
 	}
 
 	StringClass filename_string(filename_,true);
-	surface=TextureLoader::Load_Surface_Immediate(
+	surface=reinterpret_cast<IDirect3DSurface8*>(TextureLoader::Load_Surface_Immediate(
 		filename_string,
 		WW3D_FORMAT_UNKNOWN,
-		true);
+		true));
 	return surface;
 }
 
@@ -2905,7 +2905,7 @@ void DX8Wrapper::_Update_Texture(TextureClass *system, TextureClass *video)
 	WWASSERT(video);
 	WWASSERT(system->Get_Pool()==TextureClass::POOL_SYSTEMMEM);
 	WWASSERT(video->Get_Pool()==TextureClass::POOL_DEFAULT);
-	DX8CALL(UpdateTexture(system->Peek_D3D_Base_Texture(),video->Peek_D3D_Base_Texture()));
+	DX8CALL(UpdateTexture(reinterpret_cast<IDirect3DBaseTexture8*>(system->Peek_Render_Texture()),reinterpret_cast<IDirect3DBaseTexture8*>(video->Peek_Render_Texture())));
 }
 
 void DX8Wrapper::Compute_Caps(WW3DFormat display_format)
@@ -3161,7 +3161,7 @@ DX8Wrapper::Create_Render_Target (int width, int height, WW3DFormat format)
 
 	// 3dfx drivers are lying in the CheckDeviceFormat call and claiming
 	// that they support render targets!
-	if (tex->Peek_D3D_Base_Texture() == nullptr)
+	if (tex->Peek_Render_Texture() == nullptr)
 	{
 		WWDEBUG_SAY(("DX8Wrapper - Render target creation failed!"));
 		REF_PTR_RELEASE(tex);
@@ -3233,7 +3233,7 @@ void DX8Wrapper::Create_Render_Target
 
 	// 3dfx drivers are lying in the CheckDeviceFormat call and claiming
 	// that they support render targets!
-	if (tex->Peek_D3D_Base_Texture() == nullptr)
+	if (tex->Peek_Render_Texture() == nullptr)
 	{
 		WWDEBUG_SAY(("DX8Wrapper - Render target creation failed!"));
 		REF_PTR_RELEASE(tex);
@@ -3266,14 +3266,14 @@ void DX8Wrapper::Set_Render_Target_With_Z
 )
 {
 	WWASSERT(texture!=nullptr);
-	IDirect3DSurface8 * d3d_surf = texture->Get_D3D_Surface_Level();
+	IDirect3DSurface8 * d3d_surf = reinterpret_cast<IDirect3DSurface8*>(texture->Get_Render_Surface_Level());
 	WWASSERT(d3d_surf != nullptr);
 
 	IDirect3DSurface8* d3d_zbuf=nullptr;
 	if (ztexture!=nullptr)
 	{
 
-		d3d_zbuf=ztexture->Get_D3D_Surface_Level();
+		d3d_zbuf=reinterpret_cast<IDirect3DSurface8*>(ztexture->Get_Render_Surface_Level());
 		WWASSERT(d3d_zbuf!=nullptr);
 		Set_Render_Target(d3d_surf,d3d_zbuf);
 		d3d_zbuf->Release();

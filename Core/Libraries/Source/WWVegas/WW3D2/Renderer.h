@@ -126,6 +126,27 @@ enum RenderSurfaceFilter
     RenderSurfaceFilter_Triangle, // box filter when stretching
 };
 
+// A texture of any kind (2D, depth, cube, volume).
+struct RenderTextureHandle;
+typedef RenderTextureHandle * RenderTexture;
+
+enum RenderTexturePool
+{
+    RenderTexturePool_Default,      // GPU memory; lost with the device (see DX8TextureManagerClass)
+    RenderTexturePool_Managed,      // copied to the GPU when needed
+    RenderTexturePool_SystemMemory, // source for Update_Texture
+};
+
+struct RenderTextureLevelDescription
+{
+    unsigned width;
+    unsigned height;
+    unsigned depth;              // volume textures, else 1
+    WW3DFormat format;
+    WW3DZFormat depth_format;    // the format read as a depth format (depth textures)
+    unsigned size_bytes;
+};
+
 // The interface holds only the methods that callers route through. The rest of
 // the DX8Wrapper API is called directly.
 
@@ -158,6 +179,9 @@ public:
     static bool Supports_Bump_Envmap_Luminance();
     static bool Supports_ZBias();
     static int Get_Max_Textures_Per_Pass();
+    // Largest texture the device takes; max_aspect_ratio 0 = no limit.
+    static void Get_Texture_Limits(unsigned & max_width, unsigned & max_height, unsigned & max_volume_extent,
+                                   unsigned & max_aspect_ratio);
 
     static RenderDeviceState Get_Device_State();
     // True while a device exists (it may be lost); cheap, for per-draw checks.
@@ -312,4 +336,36 @@ public:
     // Copies src_rect of src into dst_rect of dst, converting the format and scaling.
     static void Load_Surface(RenderSurface dst, const RenderRect & dst_rect,
                              RenderSurface src, const RenderRect & src_rect, RenderSurfaceFilter filter);
+
+    // Textures (TextureClass and its kinds). A handle holds one reference. mip_level_count is
+    // a MipCountType (0 = all levels). nullptr if the texture cannot be created.
+    static RenderTexture Create_Texture(unsigned width, unsigned height, WW3DFormat format, unsigned mip_level_count,
+                                        RenderTexturePool pool, bool render_target);
+    static RenderTexture Create_Texture_From_Surface(RenderSurface surface, unsigned mip_level_count);
+    static RenderTexture Create_Depth_Texture(unsigned width, unsigned height, WW3DZFormat format,
+                                              unsigned mip_level_count, RenderTexturePool pool);
+    static RenderTexture Create_Cube_Texture(unsigned width, unsigned height, WW3DFormat format,
+                                             unsigned mip_level_count, RenderTexturePool pool, bool render_target);
+    static RenderTexture Create_Volume_Texture(unsigned width, unsigned height, unsigned depth, WW3DFormat format,
+                                               unsigned mip_level_count, RenderTexturePool pool);
+    static void Add_Ref_Texture(RenderTexture texture);
+    static void Release_Texture(RenderTexture texture);
+    static unsigned Get_Texture_Level_Count(RenderTexture texture);
+    static void Get_Texture_Level_Description(RenderTexture texture, unsigned level, RenderTextureLevelDescription & desc);
+    // A mip level of a 2D or depth texture as a surface (one reference for the caller).
+    static RenderSurface Get_Texture_Surface(RenderTexture texture, unsigned level);
+    // Locks a whole mip level. face: cube face (0..5, D3DCUBEMAP_FACES order), 0 for other
+    // kinds. slice_pitch: volume textures, may be nullptr otherwise.
+    static void * Lock_Texture_Level(RenderTexture texture, unsigned face, unsigned level, unsigned flags,
+                                     int * pitch, int * slice_pitch = nullptr);
+    static void Unlock_Texture_Level(RenderTexture texture, unsigned face, unsigned level);
+    // Copies a system memory texture into a default pool texture of the same size and kind.
+    static void Update_Texture(RenderTexture src, RenderTexture dst);
+    // Rebuilds all mip levels from the top one (box filter).
+    static void Generate_Mip_Levels(RenderTexture texture);
+    static void Set_Texture_LOD(RenderTexture texture, unsigned lod);
+    static unsigned Get_Texture_Priority(RenderTexture texture);
+    static unsigned Set_Texture_Priority(RenderTexture texture, unsigned priority);
+    // Binds a texture handle to a stage (nullptr unbinds); see Bind_Texture.
+    static void Bind_Texture_Handle(unsigned stage, RenderTexture texture);
 };

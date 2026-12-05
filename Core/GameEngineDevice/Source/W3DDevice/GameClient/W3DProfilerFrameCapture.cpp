@@ -157,7 +157,7 @@ void W3DProfilerFrameCapture::Capture(UnsignedInt displayWidth, UnsignedInt disp
 	REF_PTR_RELEASE(backBuffer);
 
 	// set render target to a small surface
-	IDirect3DSurface8 *smallRenderTargetSurface = renderTarget->Get_D3D_Surface_Level();
+	IDirect3DSurface8 *smallRenderTargetSurface = reinterpret_cast<IDirect3DSurface8*>(renderTarget->Get_Render_Surface_Level());
 	WWASSERT(smallRenderTargetSurface != nullptr);
 	DX8Wrapper::Set_Render_Target(smallRenderTargetSurface, false);
 

@@ -205,6 +205,16 @@ int Renderer::Get_Max_Textures_Per_Pass()
     return DX8Wrapper::Get_Current_Caps()->Get_Max_Textures_Per_Pass();
 }
 
+void Renderer::Get_Texture_Limits(unsigned & max_width, unsigned & max_height, unsigned & max_volume_extent,
+                                  unsigned & max_aspect_ratio)
+{
+    const D3DCAPS8 & caps = DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps();
+    max_width = caps.MaxTextureWidth;
+    max_height = caps.MaxTextureHeight;
+    max_volume_extent = caps.MaxVolumeExtent;
+    max_aspect_ratio = caps.MaxTextureAspectRatio;
+}
+
 void Renderer::Set_Gamma(float gamma, float bright, float contrast, bool calibrate, bool uselimit)
 {
     DX8Wrapper::Set_Gamma(gamma, bright, contrast, calibrate, uselimit);
@@ -455,7 +465,7 @@ void Renderer::Set_Pixel_Shader_Constant(unsigned reg, const float * values, uns
 
 void Renderer::Bind_Texture(unsigned stage, TextureBaseClass * texture)
 {
-    DX8Wrapper::Set_DX8_Texture(stage, texture ? texture->Peek_D3D_Base_Texture() : nullptr);
+    DX8Wrapper::Set_DX8_Texture(stage, texture ? reinterpret_cast<IDirect3DBaseTexture8*>(texture->Peek_Render_Texture()) : nullptr);
 }
 
 RenderVertexShader Renderer::Create_Vertex_Shader(const char * name, const unsigned long * declaration,
@@ -617,7 +627,7 @@ TextureClass * Renderer::Create_Screen_Copy()
         Release_Screen_Copy_Surfaces();
         return nullptr;
     }
-    TextureClass * copy = NEW_REF(TextureClass, (d3d_texture));
+    TextureClass * copy = NEW_REF(TextureClass, (reinterpret_cast<RenderTextureHandle*>(d3d_texture)));
     d3d_texture->Release(); // the TextureClass holds its own reference
     return copy;
 }
@@ -630,7 +640,7 @@ bool Renderer::Start_Rendering_To_Screen_Copy(TextureClass * copy)
         return false;
     }
     IDirect3DSurface8 * surface = nullptr;
-    if (copy->Peek_D3D_Texture()->GetSurfaceLevel(0, &surface) != S_OK)
+    if (reinterpret_cast<IDirect3DTexture8*>(copy->Peek_Render_Texture())->GetSurfaceLevel(0, &surface) != S_OK)
     {
         return false;
     }
@@ -837,4 +847,216 @@ void Renderer::Load_Surface(RenderSurface dst, const RenderRect & dst_rect,
 	const DWORD d3d_filter = filter == RenderSurfaceFilter_Triangle ? D3DX_FILTER_TRIANGLE : D3DX_FILTER_NONE;
 	DX8_ErrorCode(D3DXLoadSurfaceFromSurface(DX8_Surface(dst), nullptr, reinterpret_cast<const RECT*>(&dst_rect),
 		DX8_Surface(src), nullptr, reinterpret_cast<const RECT*>(&src_rect), d3d_filter, 0));
+}
+
+
+// Textures: the handle is the IDirect3DBaseTexture8 itself.
+
+static IDirect3DBaseTexture8 * DX8_Texture(RenderTexture texture)
+{
+	return reinterpret_cast<IDirect3DBaseTexture8*>(texture);
+}
+
+static RenderTexture Render_Texture(IDirect3DBaseTexture8 * texture)
+{
+	return reinterpret_cast<RenderTexture>(texture);
+}
+
+static D3DPOOL DX8_Pool(RenderTexturePool pool)
+{
+	switch (pool)
+	{
+	case RenderTexturePool_Default:      return D3DPOOL_DEFAULT;
+	case RenderTexturePool_Managed:      return D3DPOOL_MANAGED;
+	case RenderTexturePool_SystemMemory: return D3DPOOL_SYSTEMMEM;
+	}
+	return D3DPOOL_MANAGED;
+}
+
+RenderTexture Renderer::Create_Texture(unsigned width, unsigned height, WW3DFormat format, unsigned mip_level_count,
+	RenderTexturePool pool, bool render_target)
+{
+	return Render_Texture(DX8Wrapper::_Create_DX8_Texture(width, height, format, (MipCountType)mip_level_count,
+		DX8_Pool(pool), render_target));
+}
+
+RenderTexture Renderer::Create_Texture_From_Surface(RenderSurface surface, unsigned mip_level_count)
+{
+	return Render_Texture(DX8Wrapper::_Create_DX8_Texture(DX8_Surface(surface), (MipCountType)mip_level_count));
+}
+
+RenderTexture Renderer::Create_Depth_Texture(unsigned width, unsigned height, WW3DZFormat format,
+	unsigned mip_level_count, RenderTexturePool pool)
+{
+	return Render_Texture(DX8Wrapper::_Create_DX8_ZTexture(width, height, format, (MipCountType)mip_level_count,
+		DX8_Pool(pool)));
+}
+
+RenderTexture Renderer::Create_Cube_Texture(unsigned width, unsigned height, WW3DFormat format,
+	unsigned mip_level_count, RenderTexturePool pool, bool render_target)
+{
+	return Render_Texture(DX8Wrapper::_Create_DX8_Cube_Texture(width, height, format, (MipCountType)mip_level_count,
+		DX8_Pool(pool), render_target));
+}
+
+RenderTexture Renderer::Create_Volume_Texture(unsigned width, unsigned height, unsigned depth, WW3DFormat format,
+	unsigned mip_level_count, RenderTexturePool pool)
+{
+	return Render_Texture(DX8Wrapper::_Create_DX8_Volume_Texture(width, height, depth, format,
+		(MipCountType)mip_level_count, DX8_Pool(pool)));
+}
+
+void Renderer::Add_Ref_Texture(RenderTexture texture)
+{
+	if (texture) {
+		DX8_Texture(texture)->AddRef();
+	}
+}
+
+void Renderer::Release_Texture(RenderTexture texture)
+{
+	if (texture) {
+		DX8_Texture(texture)->Release();
+	}
+}
+
+unsigned Renderer::Get_Texture_Level_Count(RenderTexture texture)
+{
+	return DX8_Texture(texture)->GetLevelCount();
+}
+
+void Renderer::Get_Texture_Level_Description(RenderTexture texture, unsigned level, RenderTextureLevelDescription & desc)
+{
+	IDirect3DBaseTexture8 * base = DX8_Texture(texture);
+	D3DFORMAT format = D3DFMT_UNKNOWN;
+	desc.depth = 1;
+	switch (base->GetType())
+	{
+	case D3DRTYPE_VOLUMETEXTURE:
+	{
+		D3DVOLUME_DESC d3d_desc;
+		::ZeroMemory(&d3d_desc, sizeof(D3DVOLUME_DESC));
+		DX8_ErrorCode(static_cast<IDirect3DVolumeTexture8*>(base)->GetLevelDesc(level, &d3d_desc));
+		format = d3d_desc.Format;
+		desc.width = d3d_desc.Width;
+		desc.height = d3d_desc.Height;
+		desc.depth = d3d_desc.Depth;
+		desc.size_bytes = d3d_desc.Size;
+		break;
+	}
+	case D3DRTYPE_CUBETEXTURE:
+	{
+		D3DSURFACE_DESC d3d_desc;
+		::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
+		DX8_ErrorCode(static_cast<IDirect3DCubeTexture8*>(base)->GetLevelDesc(level, &d3d_desc));
+		format = d3d_desc.Format;
+		desc.width = d3d_desc.Width;
+		desc.height = d3d_desc.Height;
+		desc.size_bytes = d3d_desc.Size;
+		break;
+	}
+	default:
+	{
+		D3DSURFACE_DESC d3d_desc;
+		::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
+		DX8_ErrorCode(static_cast<IDirect3DTexture8*>(base)->GetLevelDesc(level, &d3d_desc));
+		format = d3d_desc.Format;
+		desc.width = d3d_desc.Width;
+		desc.height = d3d_desc.Height;
+		desc.size_bytes = d3d_desc.Size;
+		break;
+	}
+	}
+	desc.format = D3DFormat_To_WW3DFormat(format);
+	desc.depth_format = D3DFormat_To_WW3DZFormat(format);
+}
+
+RenderSurface Renderer::Get_Texture_Surface(RenderTexture texture, unsigned level)
+{
+	IDirect3DSurface8 * surface = nullptr;
+	DX8_ErrorCode(static_cast<IDirect3DTexture8*>(DX8_Texture(texture))->GetSurfaceLevel(level, &surface));
+	return reinterpret_cast<RenderSurface>(surface);
+}
+
+void * Renderer::Lock_Texture_Level(RenderTexture texture, unsigned face, unsigned level, unsigned flags,
+	int * pitch, int * slice_pitch)
+{
+	IDirect3DBaseTexture8 * base = DX8_Texture(texture);
+	switch (base->GetType())
+	{
+	case D3DRTYPE_VOLUMETEXTURE:
+	{
+		D3DLOCKED_BOX locked_box;
+		::ZeroMemory(&locked_box, sizeof(D3DLOCKED_BOX));
+		DX8_ErrorCode(static_cast<IDirect3DVolumeTexture8*>(base)->LockBox(level, &locked_box, nullptr, flags));
+		*pitch = locked_box.RowPitch;
+		if (slice_pitch) {
+			*slice_pitch = locked_box.SlicePitch;
+		}
+		return locked_box.pBits;
+	}
+	case D3DRTYPE_CUBETEXTURE:
+	{
+		D3DLOCKED_RECT locked_rect;
+		::ZeroMemory(&locked_rect, sizeof(D3DLOCKED_RECT));
+		DX8_ErrorCode(static_cast<IDirect3DCubeTexture8*>(base)->LockRect((D3DCUBEMAP_FACES)face, level, &locked_rect, nullptr, flags));
+		*pitch = locked_rect.Pitch;
+		return locked_rect.pBits;
+	}
+	default:
+	{
+		D3DLOCKED_RECT locked_rect;
+		::ZeroMemory(&locked_rect, sizeof(D3DLOCKED_RECT));
+		DX8_ErrorCode(static_cast<IDirect3DTexture8*>(base)->LockRect(level, &locked_rect, nullptr, flags));
+		*pitch = locked_rect.Pitch;
+		return locked_rect.pBits;
+	}
+	}
+}
+
+void Renderer::Unlock_Texture_Level(RenderTexture texture, unsigned face, unsigned level)
+{
+	IDirect3DBaseTexture8 * base = DX8_Texture(texture);
+	switch (base->GetType())
+	{
+	case D3DRTYPE_VOLUMETEXTURE:
+		DX8_ErrorCode(static_cast<IDirect3DVolumeTexture8*>(base)->UnlockBox(level));
+		break;
+	case D3DRTYPE_CUBETEXTURE:
+		DX8_ErrorCode(static_cast<IDirect3DCubeTexture8*>(base)->UnlockRect((D3DCUBEMAP_FACES)face, level));
+		break;
+	default:
+		DX8_ErrorCode(static_cast<IDirect3DTexture8*>(base)->UnlockRect(level));
+		break;
+	}
+}
+
+void Renderer::Update_Texture(RenderTexture src, RenderTexture dst)
+{
+	DX8CALL(UpdateTexture(DX8_Texture(src), DX8_Texture(dst)));
+}
+
+void Renderer::Generate_Mip_Levels(RenderTexture texture)
+{
+	DX8_ErrorCode(D3DXFilterTexture(DX8_Texture(texture), nullptr, 0, D3DX_FILTER_BOX));
+}
+
+void Renderer::Set_Texture_LOD(RenderTexture texture, unsigned lod)
+{
+	DX8_Texture(texture)->SetLOD(lod);
+}
+
+unsigned Renderer::Get_Texture_Priority(RenderTexture texture)
+{
+	return DX8_Texture(texture)->GetPriority();
+}
+
+unsigned Renderer::Set_Texture_Priority(RenderTexture texture, unsigned priority)
+{
+	return DX8_Texture(texture)->SetPriority(priority);
+}
+
+void Renderer::Bind_Texture_Handle(unsigned stage, RenderTexture texture)
+{
+	DX8Wrapper::Set_DX8_Texture(stage, DX8_Texture(texture));
 }

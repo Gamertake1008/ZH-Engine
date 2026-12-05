@@ -47,11 +47,7 @@
 #include "WWMath/vector3.h"
 #include "texturefilter.h"
 
-struct IDirect3DBaseTexture8;
-struct IDirect3DTexture8;
-struct IDirect3DCubeTexture8;
-struct IDirect3DVolumeTexture8;
-struct IDirect3DSurface8;
+struct RenderTextureHandle;
 
 class DX8Wrapper;
 class TextureLoader;
@@ -154,9 +150,9 @@ public:
 	// This utility function processes the texture reduction (used during rendering)
 	void Invalidate();
 
-	// texture accessors (dx8)
-	IDirect3DBaseTexture8 *Peek_D3D_Base_Texture() const;
-	void Set_D3D_Base_Texture(IDirect3DBaseTexture8* tex);
+	// texture accessors (Renderer texture handle)
+	RenderTextureHandle *Peek_Render_Texture() const;
+	void Set_Render_Texture(RenderTextureHandle* tex);
 
 	PoolType Get_Pool() const { return Pool; }
 
@@ -175,7 +171,7 @@ public:
 	unsigned Get_Reduction() const;
 
 	// Background texture loader will call this when texture has been loaded
-	virtual void Apply_New_Surface(IDirect3DBaseTexture8* tex, bool initialized, bool disable_auto_invalidation = false)=0;	// If the parameter is true, the texture will be flagged as initialised
+	virtual void Apply_New_Surface(RenderTextureHandle* tex, bool initialized, bool disable_auto_invalidation = false)=0;	// If the parameter is true, the texture will be flagged as initialised
 
 	MipCountType MipLevelCount;
 
@@ -195,14 +191,10 @@ public:
 	virtual CubeTextureClass* As_CubeTextureClass() { return nullptr; }
 	virtual VolumeTextureClass* As_VolumeTextureClass() { return nullptr; }
 
-	IDirect3DTexture8* Peek_D3D_Texture() const { return (IDirect3DTexture8*)Peek_D3D_Base_Texture(); }
-	IDirect3DVolumeTexture8* Peek_D3D_VolumeTexture() const { return (IDirect3DVolumeTexture8*)Peek_D3D_Base_Texture(); }
-	IDirect3DCubeTexture8* Peek_D3D_CubeTexture() const { return (IDirect3DCubeTexture8*)Peek_D3D_Base_Texture(); }
-
 protected:
 
 	void Load_Locked_Surface();
-	void Poke_Texture(IDirect3DBaseTexture8* tex) { D3DTexture = tex; }
+	void Poke_Texture(RenderTextureHandle* tex) { TextureHandle = tex; }
 
 	bool Initialized;
 
@@ -228,8 +220,8 @@ protected:
 
 private:
 
-	// Direct3D texture object
-	IDirect3DBaseTexture8 *D3DTexture;
+	// Renderer texture object
+	RenderTextureHandle *TextureHandle;
 
 	// Name
 	StringClass Name;
@@ -299,7 +291,7 @@ public:
 		MipCountType mip_level_count=MIP_LEVELS_ALL
 	);
 
-	TextureClass(IDirect3DBaseTexture8* d3d_texture);
+	TextureClass(RenderTextureHandle* texture);
 
 	// default constructors for derived classes (cube & vol)
 	TextureClass
@@ -319,11 +311,12 @@ public:
 	virtual void Init() override;
 
 	// Background texture loader will call this when texture has been loaded
-	virtual void Apply_New_Surface(IDirect3DBaseTexture8* tex, bool initialized, bool disable_auto_invalidation = false) override;	// If the parameter is true, the texture will be flagged as initialised
+	virtual void Apply_New_Surface(RenderTextureHandle* tex, bool initialized, bool disable_auto_invalidation = false) override;	// If the parameter is true, the texture will be flagged as initialised
 
 	// Get the surface of one of the mipmap levels (defaults to highest-resolution one)
 	SurfaceClass *Get_Surface_Level(unsigned int level = 0) const;
-	IDirect3DSurface8 *Get_D3D_Surface_Level(unsigned int level = 0);
+	// One reference for the caller.
+	RenderSurfaceHandle *Get_Render_Surface_Level(unsigned int level = 0);
 	void Get_Level_Description( SurfaceClass::SurfaceDescription & desc, unsigned int level = 0 );
 
 	// Recomputes all smaller mip levels from level 0 with a box filter (after the
@@ -333,10 +326,10 @@ public:
 	void Set_Texture_LOD(unsigned int lod) const;
 	// Makes this texture use the image of another one (no copy).
 	// True once the texture has a device image (false e.g. with texturing disabled).
-	bool Has_Image() const { return Peek_D3D_Base_Texture() != nullptr; }
+	bool Has_Image() const { return Peek_Render_Texture() != nullptr; }
 	// The mip levels the device texture really has (0 without an image).
 	unsigned int Get_Level_Count() const;
-	void Share_Image_Of(const TextureBaseClass & other) { Set_D3D_Base_Texture(other.Peek_D3D_Base_Texture()); }
+	void Share_Image_Of(const TextureBaseClass & other) { Set_Render_Texture(other.Peek_Render_Texture()); }
 
 	TextureFilterClass& Get_Filter() { return Filter; }
 	const TextureFilterClass& Get_Filter() const { return Filter; }
@@ -377,11 +370,12 @@ public:
 	virtual void Init() override {}
 
 	// Background texture loader will call this when texture has been loaded
-	virtual void Apply_New_Surface(IDirect3DBaseTexture8* tex, bool initialized, bool disable_auto_invalidation = false) override;	// If the parameter is true, the texture will be flagged as initialised
+	virtual void Apply_New_Surface(RenderTextureHandle* tex, bool initialized, bool disable_auto_invalidation = false) override;	// If the parameter is true, the texture will be flagged as initialised
 
 	virtual void Apply(unsigned int stage) override;
 
-	IDirect3DSurface8 *Get_D3D_Surface_Level(unsigned int level = 0);
+	// One reference for the caller.
+	RenderSurfaceHandle *Get_Render_Surface_Level(unsigned int level = 0);
 	virtual unsigned Get_Texture_Memory_Usage() const override;
 
 private:
@@ -424,9 +418,9 @@ public:
 		MipCountType mip_level_count=MIP_LEVELS_ALL
 	);
 
-	CubeTextureClass(IDirect3DBaseTexture8* d3d_texture);
+	CubeTextureClass(RenderTextureHandle* texture);
 
-	virtual void Apply_New_Surface(IDirect3DBaseTexture8* tex, bool initialized, bool disable_auto_invalidation = false) override;	// If the parameter is true, the texture will be flagged as initialised
+	virtual void Apply_New_Surface(RenderTextureHandle* tex, bool initialized, bool disable_auto_invalidation = false) override;	// If the parameter is true, the texture will be flagged as initialised
 
 	virtual TexAssetType Get_Asset_Type() const override { return TEX_CUBEMAP; }
 
@@ -470,9 +464,9 @@ public:
 		MipCountType mip_level_count=MIP_LEVELS_ALL
 	);
 
-	VolumeTextureClass(IDirect3DBaseTexture8* d3d_texture);
+	VolumeTextureClass(RenderTextureHandle* texture);
 
-	virtual void Apply_New_Surface(IDirect3DBaseTexture8* tex, bool initialized, bool disable_auto_invalidation = false) override;	// If the parameter is true, the texture will be flagged as initialised
+	virtual void Apply_New_Surface(RenderTextureHandle* tex, bool initialized, bool disable_auto_invalidation = false) override;	// If the parameter is true, the texture will be flagged as initialised
 
 	virtual TexAssetType Get_Asset_Type() const override { return TEX_VOLUME; }
 

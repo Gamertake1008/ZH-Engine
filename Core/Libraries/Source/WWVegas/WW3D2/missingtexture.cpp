@@ -19,7 +19,7 @@
 // 08/05/02 KM Texture class redesign
 #include "missingtexture.h"
 #include "texture.h"
-#include "dx8wrapper.h"
+#include "Renderer.h"
 
 static unsigned missing_image_width=128;
 static unsigned missing_image_height=128;
@@ -28,31 +28,25 @@ static unsigned missing_image_depth=24;
 extern unsigned int missing_image_palette[];
 extern unsigned int missing_image_pixels[];
 
-static IDirect3DTexture8 * _MissingTexture = nullptr;
+static RenderTextureHandle * _MissingTexture = nullptr;
 
-IDirect3DTexture8* MissingTexture::_Get_Missing_Texture()
+RenderTextureHandle* MissingTexture::_Get_Missing_Texture()
 {
 	WWASSERT(_MissingTexture);
-	_MissingTexture->AddRef();
+	Renderer::Add_Ref_Texture(_MissingTexture);
 	return _MissingTexture;
 }
 
-IDirect3DSurface8* MissingTexture::_Create_Missing_Surface()
+RenderSurfaceHandle* MissingTexture::_Create_Missing_Surface()
 {
-	IDirect3DSurface8 *texture_surface = nullptr;
-	DX8_ErrorCode(_MissingTexture->GetSurfaceLevel(0, &texture_surface));
-	D3DSURFACE_DESC texture_surface_desc;
-	::ZeroMemory(&texture_surface_desc, sizeof(D3DSURFACE_DESC));
-	DX8_ErrorCode(texture_surface->GetDesc(&texture_surface_desc));
+	RenderSurfaceHandle *texture_surface = Renderer::Get_Texture_Surface(_MissingTexture, 0);
+	unsigned width, height;
+	WW3DFormat format;
+	Renderer::Get_Surface_Description(texture_surface, width, height, format);
 
-	IDirect3DSurface8 *surface = nullptr;
-	DX8CALL(CreateImageSurface(
-		texture_surface_desc.Width,
-		texture_surface_desc.Height,
-		texture_surface_desc.Format,
-		&surface));
-	DX8CALL(CopyRects(texture_surface, nullptr, 0, surface, nullptr));
-	texture_surface->Release();
+	RenderSurfaceHandle *surface = Renderer::Create_Surface(width, height, format);
+	Renderer::Copy_Surface_Rects(texture_surface, nullptr, 0, surface, nullptr);
+	Renderer::Release_Surface(texture_surface);
 	return surface;
 }
 
@@ -60,32 +54,34 @@ void MissingTexture::_Init()
 {
 	WWASSERT(!_MissingTexture);
 
-	IDirect3DTexture8* tex=DX8Wrapper::_Create_DX8_Texture
+	RenderTextureHandle* tex=Renderer::Create_Texture
 	(
 		missing_image_width,
 		missing_image_height,
 		WW3D_FORMAT_A8R8G8B8,
-		MIP_LEVELS_ALL
+		MIP_LEVELS_ALL,
+		RenderTexturePool_Managed,
+		false
 	);
 
 	// TheSuperHackers @fix bobtista 09/10/2026 Fill every mip level with the solid color.
-	for (unsigned level=0;level<tex->GetLevelCount();++level)
+	for (unsigned level=0;level<Renderer::Get_Texture_Level_Count(tex);++level)
 	{
-		D3DSURFACE_DESC desc;
-		D3DLOCKED_RECT locked_rect;
-		DX8_ErrorCode(tex->GetLevelDesc(level,&desc));
-		DX8_ErrorCode(tex->LockRect(level,&locked_rect,nullptr,0));
+		RenderTextureLevelDescription desc;
+		Renderer::Get_Texture_Level_Description(tex,level,desc);
+		int pitch=0;
+		unsigned char *bits=static_cast<unsigned char*>(Renderer::Lock_Texture_Level(tex,0,level,0,&pitch));
 
-		for (unsigned y=0;y<desc.Height;y++)
+		for (unsigned y=0;y<desc.height;y++)
 		{
-			unsigned *buffer=reinterpret_cast<unsigned*>(static_cast<unsigned char*>(locked_rect.pBits)+y*locked_rect.Pitch);
-			for (unsigned x=0;x<desc.Width;x++)
+			unsigned *buffer=reinterpret_cast<unsigned*>(bits+y*pitch);
+			for (unsigned x=0;x<desc.width;x++)
 			{
 				buffer[x]=0x7FFF00FF;
 			}
 		}
 
-		DX8_ErrorCode(tex->UnlockRect(level));
+		Renderer::Unlock_Texture_Level(tex,0,level);
 	}
 
 	_MissingTexture=tex;
@@ -130,7 +126,7 @@ void MissingTexture::_Init()
 
 void MissingTexture::_Deinit()
 {
-	_MissingTexture->Release();
+	Renderer::Release_Texture(_MissingTexture);
 	_MissingTexture=nullptr;
 }
 

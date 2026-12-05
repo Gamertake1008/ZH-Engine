@@ -38,9 +38,6 @@
 
 #include "texture.h"
 
-#include <d3d8.h>
-#include <d3dx8core.h>
-#include <d3dx8tex.h>
 #include "dx8wrapper.h"
 #include "Renderer.h"
 #include "WWLib/TARGA.h"
@@ -83,7 +80,7 @@ TextureBaseClass::TextureBaseClass
 	bool reducible
 )
 :	MipLevelCount(mip_level_count),
-	D3DTexture(nullptr),
+	TextureHandle(nullptr),
 	Initialized(false),
    Name(""),
 	FullPath(""),
@@ -118,10 +115,10 @@ TextureBaseClass::~TextureBaseClass()
 	delete ThumbnailLoadTask;
 	ThumbnailLoadTask=nullptr;
 
-	if (D3DTexture)
+	if (TextureHandle)
 	{
-		D3DTexture->Release();
-		D3DTexture = nullptr;
+		Renderer::Release_Texture(TextureHandle);
+		TextureHandle = nullptr;
 	}
 
 	DX8TextureManagerClass::Remove(this);
@@ -200,10 +197,10 @@ void TextureBaseClass::Invalidate()
 		return;
 	}
 
-	if (D3DTexture)
+	if (TextureHandle)
 	{
-		D3DTexture->Release();
-		D3DTexture = nullptr;
+		Renderer::Release_Texture(TextureHandle);
+		TextureHandle = nullptr;
 	}
 
 	Initialized=false;
@@ -235,10 +232,10 @@ void TextureBaseClass::Invalidate()
 		return;
 	}
 
-	if (D3DTexture)
+	if (TextureHandle)
 	{
-		D3DTexture->Release();
-		D3DTexture = nullptr;
+		Renderer::Release_Texture(TextureHandle);
+		TextureHandle = nullptr;
 	}
 
 	Initialized=false;
@@ -247,31 +244,31 @@ void TextureBaseClass::Invalidate()
 }
 
 //**********************************************************************************************
-//! Returns a pointer to the d3d texture
+//! Returns the Renderer texture handle
 /*!
 */
-IDirect3DBaseTexture8 * TextureBaseClass::Peek_D3D_Base_Texture() const
+RenderTextureHandle * TextureBaseClass::Peek_Render_Texture() const
 {
 	LastAccessed=WW3D::Get_Sync_Time();
-	return D3DTexture;
+	return TextureHandle;
 }
 
 //**********************************************************************************************
-//! Set the d3d texture pointer.  Handles ref counts properly.
+//! Set the Renderer texture handle.  Handles ref counts properly.
 /*!
 */
-void TextureBaseClass::Set_D3D_Base_Texture(IDirect3DBaseTexture8* tex)
+void TextureBaseClass::Set_Render_Texture(RenderTextureHandle* tex)
 {
-	// (gth) Generals does stuff directly with the D3DTexture pointer so lets
+	// (gth) Generals does stuff directly with the TextureHandle pointer so lets
 	// reset the access timer whenever someon messes with this pointer.
 	LastAccessed=WW3D::Get_Sync_Time();
 
-	if (D3DTexture != nullptr) {
-		D3DTexture->Release();
+	if (TextureHandle != nullptr) {
+		Renderer::Release_Texture(TextureHandle);
 	}
-	D3DTexture = tex;
-	if (D3DTexture != nullptr) {
-		D3DTexture->AddRef();
+	TextureHandle = tex;
+	if (TextureHandle != nullptr) {
+		Renderer::Add_Ref_Texture(TextureHandle);
 	}
 }
 
@@ -283,8 +280,8 @@ void TextureBaseClass::Set_D3D_Base_Texture(IDirect3DBaseTexture8* tex)
 void TextureBaseClass::Load_Locked_Surface()
 {
 	WWPROFILE(("TextureClass::Load_Locked_Surface()"));
-	if (D3DTexture) D3DTexture->Release();
-	D3DTexture=nullptr;
+	if (TextureHandle) Renderer::Release_Texture(TextureHandle);
+	TextureHandle=nullptr;
 	TextureLoader::Request_Thumbnail(this);
 	Initialized=false;
 }
@@ -297,14 +294,14 @@ void TextureBaseClass::Load_Locked_Surface()
 bool TextureBaseClass::Is_Missing_Texture()
 {
 	bool flag = false;
-	IDirect3DBaseTexture8 *missing_texture = MissingTexture::_Get_Missing_Texture();
+	RenderTextureHandle *missing_texture = MissingTexture::_Get_Missing_Texture();
 
-	if (D3DTexture == missing_texture)
+	if (TextureHandle == missing_texture)
 		flag = true;
 
 	if (missing_texture)
 	{
-		missing_texture->Release();
+		Renderer::Release_Texture(missing_texture);
 	}
 
 	return flag;
@@ -329,13 +326,13 @@ void TextureBaseClass::Set_Texture_Name(const char * name)
 */
 unsigned int TextureBaseClass::Get_Priority()
 {
-	if (!D3DTexture)
+	if (!TextureHandle)
 	{
-		WWASSERT_PRINT(0, "Get_Priority: D3DTexture is null!");
+		WWASSERT_PRINT(0, "Get_Priority: texture is null!");
 		return 0;
 	}
 
-	return D3DTexture->GetPriority();
+	return Renderer::Get_Texture_Priority(TextureHandle);
 }
 
 
@@ -345,13 +342,13 @@ unsigned int TextureBaseClass::Get_Priority()
 */
 unsigned int TextureBaseClass::Set_Priority(unsigned int priority)
 {
-	if (!D3DTexture)
+	if (!TextureHandle)
 	{
-		WWASSERT_PRINT(0, "Set_Priority: D3DTexture is null!");
+		WWASSERT_PRINT(0, "Set_Priority: texture is null!");
 		return 0;
 	}
 
-	return D3DTexture->SetPriority(priority);
+	return Renderer::Set_Texture_Priority(TextureHandle, priority);
 }
 
 
@@ -387,7 +384,7 @@ unsigned TextureBaseClass::Get_Reduction() const
 void TextureBaseClass::Apply_Null(unsigned int stage)
 {
 	// This function sets the render states for a "null" texture
-	DX8Wrapper::Set_DX8_Texture(stage, nullptr);
+	Renderer::Bind_Texture_Handle(stage, nullptr);
 }
 
 // ----------------------------------------------------------------------------
@@ -610,24 +607,24 @@ TextureClass::TextureClass
 	default : break;
 	}
 
-	D3DPOOL d3dpool=(D3DPOOL)0;
+	RenderTexturePool render_pool=RenderTexturePool_Default;
 	switch(pool)
 	{
-	case POOL_DEFAULT		: d3dpool=D3DPOOL_DEFAULT; break;
-	case POOL_MANAGED		: d3dpool=D3DPOOL_MANAGED; break;
-	case POOL_SYSTEMMEM	: d3dpool=D3DPOOL_SYSTEMMEM; break;
+	case POOL_DEFAULT		: render_pool=RenderTexturePool_Default; break;
+	case POOL_MANAGED		: render_pool=RenderTexturePool_Managed; break;
+	case POOL_SYSTEMMEM	: render_pool=RenderTexturePool_SystemMemory; break;
 	default: WWASSERT(0);
 	}
 
 	Poke_Texture
 	(
-		DX8Wrapper::_Create_DX8_Texture
+		Renderer::Create_Texture
 		(
 			width,
 			height,
 			format,
 			mip_level_count,
-			d3dpool,
+			render_pool,
 			rendertarget
 		)
 	);
@@ -781,9 +778,9 @@ TextureClass::TextureClass
 
 	Poke_Texture
 	(
-		DX8Wrapper::_Create_DX8_Texture
+		Renderer::Create_Texture_From_Surface
 		(
-			reinterpret_cast<IDirect3DSurface8*>(surface->Peek_Render_Surface()),
+			surface->Peek_Render_Surface(),
 			mip_level_count
 		)
 	);
@@ -791,28 +788,25 @@ TextureClass::TextureClass
 }
 
 // ----------------------------------------------------------------------------
-TextureClass::TextureClass(IDirect3DBaseTexture8* d3d_texture)
+TextureClass::TextureClass(RenderTextureHandle* texture)
 :	TextureBaseClass
 	(
 		0,
 		0,
-		((MipCountType)d3d_texture->GetLevelCount())
+		((MipCountType)Renderer::Get_Texture_Level_Count(texture))
 	),
-	Filter((MipCountType)d3d_texture->GetLevelCount())
+	Filter((MipCountType)Renderer::Get_Texture_Level_Count(texture))
 {
 	Initialized=true;
 	IsProcedural=true;
 	IsReducible=false;
 
-	Set_D3D_Base_Texture(d3d_texture);
-	IDirect3DSurface8* surface;
-	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(0,&surface));
-	D3DSURFACE_DESC d3d_desc;
-	::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
-	DX8_ErrorCode(surface->GetDesc(&d3d_desc));
-	Width=d3d_desc.Width;
-	Height=d3d_desc.Height;
-	TextureFormat=D3DFormat_To_WW3DFormat(d3d_desc.Format);
+	Set_Render_Texture(texture);
+	RenderTextureLevelDescription desc;
+	Renderer::Get_Texture_Level_Description(texture, 0, desc);
+	Width=desc.width;
+	Height=desc.height;
+	TextureFormat=desc.format;
 	switch (TextureFormat)
 	{
 	case WW3D_FORMAT_DXT1:
@@ -851,7 +845,7 @@ void TextureClass::Init()
 	}
 
 
-	if (!Peek_D3D_Base_Texture())
+	if (!Peek_Render_Texture())
 	{
 		if (!WW3D::Get_Thumbnail_Enabled() || MipLevelCount==MIP_LEVELS_1)
 		{
@@ -880,35 +874,30 @@ void TextureClass::Init()
 */
 void TextureClass::Apply_New_Surface
 (
-	IDirect3DBaseTexture8* d3d_texture,
+	RenderTextureHandle* texture,
 	bool initialized,
 	bool disable_auto_invalidation
 )
 {
-	IDirect3DBaseTexture8* d3d_tex=Peek_D3D_Base_Texture();
+	RenderTextureHandle* old_texture=Peek_Render_Texture();
 
-	if (d3d_tex) d3d_tex->Release();
+	if (old_texture) Renderer::Release_Texture(old_texture);
 
-	Poke_Texture(d3d_texture);//TextureLoadTask->Peek_D3D_Texture();
-	d3d_texture->AddRef();
+	Poke_Texture(texture);//TextureLoadTask->Peek_Render_Texture();
+	Renderer::Add_Ref_Texture(texture);
 
 	if (initialized) Initialized=true;
 	if (disable_auto_invalidation) InactivationTime = 0;
 
-	WWASSERT(d3d_texture);
-	IDirect3DSurface8* surface;
-	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(0,&surface));
-	D3DSURFACE_DESC d3d_desc;
-	::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
-	DX8_ErrorCode(surface->GetDesc(&d3d_desc));
+	WWASSERT(texture);
+	RenderTextureLevelDescription desc;
+	Renderer::Get_Texture_Level_Description(texture, 0, desc);
 	if (initialized)
 	{
-		TextureFormat=D3DFormat_To_WW3DFormat(d3d_desc.Format);
-		Width=d3d_desc.Width;
-		Height=d3d_desc.Height;
+		TextureFormat=desc.format;
+		Width=desc.width;
+		Height=desc.height;
 	}
-	surface->Release();
-
 }
 
 
@@ -956,11 +945,11 @@ void TextureClass::Apply(unsigned int stage)
 	// Set texture itself
 	if (WW3D::Is_Texturing_Enabled())
 	{
-		DX8Wrapper::Set_DX8_Texture(stage, Peek_D3D_Base_Texture());
+		Renderer::Bind_Texture_Handle(stage, Peek_Render_Texture());
 	}
 	else
 	{
-		DX8Wrapper::Set_DX8_Texture(stage, nullptr);
+		Renderer::Bind_Texture_Handle(stage, nullptr);
 	}
 
 	Filter.Apply(stage);
@@ -972,35 +961,34 @@ void TextureClass::Apply(unsigned int stage)
 */
 SurfaceClass *TextureClass::Get_Surface_Level(unsigned int level) const
 {
-	if (!Peek_D3D_Texture())
+	if (!Peek_Render_Texture())
 	{
-		WWASSERT_PRINT(0, "Get_Surface_Level: D3DTexture is null!");
+		WWASSERT_PRINT(0, "Get_Surface_Level: texture is null!");
 		return nullptr;
 	}
 
-	IDirect3DSurface8 *d3d_surface = nullptr;
-	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(level, &d3d_surface));
-	SurfaceClass *surface = new SurfaceClass(reinterpret_cast<RenderSurfaceHandle*>(d3d_surface));
-	d3d_surface->Release();
+	RenderSurfaceHandle *render_surface = Renderer::Get_Texture_Surface(Peek_Render_Texture(), level);
+	SurfaceClass *surface = new SurfaceClass(render_surface);
+	Renderer::Release_Surface(render_surface);
 
 	return surface;
 }
 
 void TextureClass::Generate_Mip_Levels_From_Top()
 {
-	if (Peek_D3D_Texture())
-		DX8_ErrorCode(D3DXFilterTexture(Peek_D3D_Texture(), nullptr, 0, D3DX_FILTER_BOX));
+	if (Peek_Render_Texture())
+		Renderer::Generate_Mip_Levels(Peek_Render_Texture());
 }
 
 unsigned int TextureClass::Get_Level_Count() const
 {
-	return Peek_D3D_Texture() ? Peek_D3D_Texture()->GetLevelCount() : 0;
+	return Peek_Render_Texture() ? Renderer::Get_Texture_Level_Count(Peek_Render_Texture()) : 0;
 }
 
 void TextureClass::Set_Texture_LOD(unsigned int lod) const
 {
-	if (Peek_D3D_Texture())
-		Peek_D3D_Texture()->SetLOD(lod);
+	if (Peek_Render_Texture())
+		Renderer::Set_Texture_LOD(Peek_Render_Texture(), lod);
 }
 
 //**********************************************************************************************
@@ -1017,20 +1005,18 @@ void TextureClass::Get_Level_Description( SurfaceClass::SurfaceDescription & des
 }
 
 //**********************************************************************************************
-//! Get D3D surface from mip level
+//! Get Renderer surface from mip level (one reference for the caller)
 /*!
 */
-IDirect3DSurface8 *TextureClass::Get_D3D_Surface_Level(unsigned int level)
+RenderSurfaceHandle *TextureClass::Get_Render_Surface_Level(unsigned int level)
 {
-	if (!Peek_D3D_Texture())
+	if (!Peek_Render_Texture())
 	{
-		WWASSERT_PRINT(0, "Get_D3D_Surface_Level: D3DTexture is null!");
+		WWASSERT_PRINT(0, "Get_Render_Surface_Level: texture is null!");
 		return nullptr;
 	}
 
-	IDirect3DSurface8 *d3d_surface = nullptr;
-	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(level, &d3d_surface));
-	return d3d_surface;
+	return Renderer::Get_Texture_Surface(Peek_Render_Texture(), level);
 }
 
 //**********************************************************************************************
@@ -1040,12 +1026,12 @@ IDirect3DSurface8 *TextureClass::Get_D3D_Surface_Level(unsigned int level)
 unsigned TextureClass::Get_Texture_Memory_Usage() const
 {
 	int size=0;
-	if (!Peek_D3D_Texture()) return 0;
-	for (unsigned i=0;i<Peek_D3D_Texture()->GetLevelCount();++i)
+	if (!Peek_Render_Texture()) return 0;
+	for (unsigned i=0;i<Renderer::Get_Texture_Level_Count(Peek_Render_Texture());++i)
 	{
-		D3DSURFACE_DESC desc;
-		DX8_ErrorCode(Peek_D3D_Texture()->GetLevelDesc(i,&desc));
-		size+=desc.Size;
+		RenderTextureLevelDescription desc;
+		Renderer::Get_Texture_Level_Description(Peek_Render_Texture(),i,desc);
+		size+=desc.size_bytes;
 	}
 	return size;
 }
@@ -1221,24 +1207,24 @@ ZTextureClass::ZTextureClass
 :	TextureBaseClass(width,height, mip_level_count, pool),
 	DepthStencilTextureFormat(zformat)
 {
-	D3DPOOL d3dpool=(D3DPOOL)0;
+	RenderTexturePool render_pool=RenderTexturePool_Default;
 	switch (pool)
 	{
-	case POOL_DEFAULT: d3dpool=D3DPOOL_DEFAULT; break;
-	case POOL_MANAGED: d3dpool=D3DPOOL_MANAGED; break;
-	case POOL_SYSTEMMEM: d3dpool=D3DPOOL_SYSTEMMEM;	break;
+	case POOL_DEFAULT: render_pool=RenderTexturePool_Default; break;
+	case POOL_MANAGED: render_pool=RenderTexturePool_Managed; break;
+	case POOL_SYSTEMMEM: render_pool=RenderTexturePool_SystemMemory;	break;
 	default:	WWASSERT(0);
 	}
 
 	Poke_Texture
 	(
-		DX8Wrapper::_Create_DX8_ZTexture
+		Renderer::Create_Depth_Texture
 		(
 			width,
 			height,
 			zformat,
 			mip_level_count,
-			d3dpool
+			render_pool
 		)
 	);
 
@@ -1269,7 +1255,7 @@ ZTextureClass::ZTextureClass
 */
 void ZTextureClass::Apply(unsigned int stage)
 {
-	DX8Wrapper::Set_DX8_Texture(stage, Peek_D3D_Base_Texture());
+	Renderer::Bind_Texture_Handle(stage, Peek_Render_Texture());
 }
 
 //**********************************************************************************************
@@ -1278,51 +1264,45 @@ void ZTextureClass::Apply(unsigned int stage)
 */
 void ZTextureClass::Apply_New_Surface
 (
-	IDirect3DBaseTexture8* d3d_texture,
+	RenderTextureHandle* texture,
 	bool initialized,
 	bool disable_auto_invalidation
 )
 {
-	IDirect3DBaseTexture8* d3d_tex=Peek_D3D_Base_Texture();
+	RenderTextureHandle* old_texture=Peek_Render_Texture();
 
-	if (d3d_tex) d3d_tex->Release();
+	if (old_texture) Renderer::Release_Texture(old_texture);
 
-	Poke_Texture(d3d_texture);//TextureLoadTask->Peek_D3D_Texture();
-	d3d_texture->AddRef();
+	Poke_Texture(texture);//TextureLoadTask->Peek_Render_Texture();
+	Renderer::Add_Ref_Texture(texture);
 
 	if (initialized) Initialized=true;
 	if (disable_auto_invalidation) InactivationTime = 0;
 
-	WWASSERT(Peek_D3D_Texture());
-	IDirect3DSurface8* surface;
-	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(0,&surface));
-	D3DSURFACE_DESC d3d_desc;
-	::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
-	DX8_ErrorCode(surface->GetDesc(&d3d_desc));
+	WWASSERT(texture);
+	RenderTextureLevelDescription desc;
+	Renderer::Get_Texture_Level_Description(texture, 0, desc);
 	if (initialized)
 	{
-		DepthStencilTextureFormat=D3DFormat_To_WW3DZFormat(d3d_desc.Format);
-		Width=d3d_desc.Width;
-		Height=d3d_desc.Height;
+		DepthStencilTextureFormat=desc.depth_format;
+		Width=desc.width;
+		Height=desc.height;
 	}
-	surface->Release();
 }
 
 //**********************************************************************************************
-//! Get D3D surface from mip level
+//! Get Renderer surface from mip level (one reference for the caller)
 /*!
 */
-IDirect3DSurface8* ZTextureClass::Get_D3D_Surface_Level(unsigned int level)
+RenderSurfaceHandle* ZTextureClass::Get_Render_Surface_Level(unsigned int level)
 {
-	if (!Peek_D3D_Texture())
+	if (!Peek_Render_Texture())
 	{
-		WWASSERT_PRINT(0, "Get_D3D_Surface_Level: D3DTexture is null!");
+		WWASSERT_PRINT(0, "Get_Render_Surface_Level: texture is null!");
 		return nullptr;
 	}
 
-	IDirect3DSurface8 *d3d_surface = nullptr;
-	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(level, &d3d_surface));
-	return d3d_surface;
+	return Renderer::Get_Texture_Surface(Peek_Render_Texture(), level);
 }
 
 //**********************************************************************************************
@@ -1332,12 +1312,12 @@ IDirect3DSurface8* ZTextureClass::Get_D3D_Surface_Level(unsigned int level)
 unsigned ZTextureClass::Get_Texture_Memory_Usage() const
 {
 	int size=0;
-	if (!Peek_D3D_Texture()) return 0;
-	for (unsigned i=0;i<Peek_D3D_Texture()->GetLevelCount();++i)
+	if (!Peek_Render_Texture()) return 0;
+	for (unsigned i=0;i<Renderer::Get_Texture_Level_Count(Peek_Render_Texture());++i)
 	{
-		D3DSURFACE_DESC desc;
-		DX8_ErrorCode(Peek_D3D_Texture()->GetLevelDesc(i,&desc));
-		size+=desc.Size;
+		RenderTextureLevelDescription desc;
+		Renderer::Get_Texture_Level_Description(Peek_Render_Texture(),i,desc);
+		size+=desc.size_bytes;
 	}
 	return size;
 }
@@ -1375,24 +1355,24 @@ CubeTextureClass::CubeTextureClass
 	default : break;
 	}
 
-	D3DPOOL d3dpool=(D3DPOOL)0;
+	RenderTexturePool render_pool=RenderTexturePool_Default;
 	switch(pool)
 	{
-	case POOL_DEFAULT		: d3dpool=D3DPOOL_DEFAULT; break;
-	case POOL_MANAGED		: d3dpool=D3DPOOL_MANAGED; break;
-	case POOL_SYSTEMMEM	: d3dpool=D3DPOOL_SYSTEMMEM; break;
+	case POOL_DEFAULT		: render_pool=RenderTexturePool_Default; break;
+	case POOL_MANAGED		: render_pool=RenderTexturePool_Managed; break;
+	case POOL_SYSTEMMEM	: render_pool=RenderTexturePool_SystemMemory; break;
 	default: WWASSERT(0);
 	}
 
 	Poke_Texture
 	(
-		DX8Wrapper::_Create_DX8_Cube_Texture
+		Renderer::Create_Cube_Texture
 		(
 			width,
 			height,
 			format,
 			mip_level_count,
-			d3dpool,
+			render_pool,
 			rendertarget
 		)
 	);
@@ -1512,84 +1492,6 @@ CubeTextureClass::CubeTextureClass
 }
 
 // don't know if these are needed
-#if 0
-// ----------------------------------------------------------------------------
-CubeTextureClass::CubeTextureClass
-(
-	SurfaceClass *surface,
-	MipCountType mip_level_count
-)
-:	TextureClass(0,0,mip_level_count, POOL_MANAGED, false, surface->Get_Surface_Format())
-{
-	IsProcedural=true;
-	Initialized=true;
-	IsReducible=false;
-
-	SurfaceClass::SurfaceDescription sd;
-	surface->Get_Description(sd);
-	Width=sd.Width;
-	Height=sd.Height;
-	switch (sd.Format)
-	{
-	case WW3D_FORMAT_DXT1:
-	case WW3D_FORMAT_DXT2:
-	case WW3D_FORMAT_DXT3:
-	case WW3D_FORMAT_DXT4:
-	case WW3D_FORMAT_DXT5:
-		IsCompressionAllowed=true;
-		break;
-	default: break;
-	}
-
-	Poke_Texture
-	(
-		DX8Wrapper::_Create_DX8_Cube_Texture
-		(
-			reinterpret_cast<IDirect3DSurface8*>(surface->Peek_Render_Surface()),
-			mip_level_count
-		)
-	);
-	LastAccessed=WW3D::Get_Sync_Time();
-}
-
-// ----------------------------------------------------------------------------
-CubeTextureClass::CubeTextureClass(IDirect3DBaseTexture8* d3d_texture)
-:	TextureBaseClass
-	(
-		0,
-		0,
-		((MipCountType)d3d_texture->GetLevelCount())
-	),
-	Filter((MipCountType)d3d_texture->GetLevelCount())
-{
-	Initialized=true;
-	IsProcedural=true;
-	IsReducible=false;
-
-	Peek_Texture()->AddRef();
-	IDirect3DSurface8* surface;
-	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(0,&surface));
-	D3DSURFACE_DESC d3d_desc;
-	::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
-	DX8_ErrorCode(surface->GetDesc(&d3d_desc));
-	Width=d3d_desc.Width;
-	Height=d3d_desc.Height;
-	TextureFormat=D3DFormat_To_WW3DFormat(d3d_desc.Format);
-	switch (TextureFormat)
-	{
-	case WW3D_FORMAT_DXT1:
-	case WW3D_FORMAT_DXT2:
-	case WW3D_FORMAT_DXT3:
-	case WW3D_FORMAT_DXT4:
-	case WW3D_FORMAT_DXT5:
-		IsCompressionAllowed=true;
-		break;
-	default: break;
-	}
-
-	LastAccessed=WW3D::Get_Sync_Time();
-}
-#endif
 
 //**********************************************************************************************
 //! Apply new surface to texture
@@ -1597,31 +1499,29 @@ CubeTextureClass::CubeTextureClass(IDirect3DBaseTexture8* d3d_texture)
 */
 void CubeTextureClass::Apply_New_Surface
 (
-	IDirect3DBaseTexture8* d3d_texture,
+	RenderTextureHandle* texture,
 	bool initialized,
 	bool disable_auto_invalidation
 )
 {
-	IDirect3DBaseTexture8* d3d_tex=Peek_D3D_Base_Texture();
+	RenderTextureHandle* old_texture=Peek_Render_Texture();
 
-	if (d3d_tex) d3d_tex->Release();
+	if (old_texture) Renderer::Release_Texture(old_texture);
 
-	Poke_Texture(d3d_texture);//TextureLoadTask->Peek_D3D_Texture();
-	d3d_texture->AddRef();
+	Poke_Texture(texture);//TextureLoadTask->Peek_Render_Texture();
+	Renderer::Add_Ref_Texture(texture);
 
 	if (initialized) Initialized=true;
 	if (disable_auto_invalidation) InactivationTime = 0;
 
-	WWASSERT(d3d_texture);
-	D3DSURFACE_DESC d3d_desc;
-	::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
-	DX8_ErrorCode(Peek_D3D_CubeTexture()->GetLevelDesc(0,&d3d_desc));
-
+	WWASSERT(texture);
+	RenderTextureLevelDescription desc;
+	Renderer::Get_Texture_Level_Description(texture, 0, desc);
 	if (initialized)
 	{
-		TextureFormat=D3DFormat_To_WW3DFormat(d3d_desc.Format);
-		Width=d3d_desc.Width;
-		Height=d3d_desc.Height;
+		TextureFormat=desc.format;
+		Width=desc.width;
+		Height=desc.height;
 	}
 }
 
@@ -1659,25 +1559,25 @@ VolumeTextureClass::VolumeTextureClass
 	default : break;
 	}
 
-	D3DPOOL d3dpool=(D3DPOOL)0;
+	RenderTexturePool render_pool=RenderTexturePool_Default;
 	switch(pool)
 	{
-	case POOL_DEFAULT		: d3dpool=D3DPOOL_DEFAULT; break;
-	case POOL_MANAGED		: d3dpool=D3DPOOL_MANAGED; break;
-	case POOL_SYSTEMMEM	: d3dpool=D3DPOOL_SYSTEMMEM; break;
+	case POOL_DEFAULT		: render_pool=RenderTexturePool_Default; break;
+	case POOL_MANAGED		: render_pool=RenderTexturePool_Managed; break;
+	case POOL_SYSTEMMEM	: render_pool=RenderTexturePool_SystemMemory; break;
 	default: WWASSERT(0);
 	}
 
 	Poke_Texture
 	(
-		DX8Wrapper::_Create_DX8_Volume_Texture
+		Renderer::Create_Volume_Texture
 		(
 			width,
 			height,
 			depth,
 			format,
 			mip_level_count,
-			d3dpool
+			render_pool
 		)
 	);
 
@@ -1797,84 +1697,6 @@ VolumeTextureClass::VolumeTextureClass
 }
 
 // don't know if these are needed
-#if 0
-// ----------------------------------------------------------------------------
-CubeTextureClass::CubeTextureClass
-(
-	SurfaceClass *surface,
-	MipCountType mip_level_count
-)
-:	TextureClass(0,0,mip_level_count, POOL_MANAGED, false, surface->Get_Surface_Format())
-{
-	IsProcedural=true;
-	Initialized=true;
-	IsReducible=false;
-
-	SurfaceClass::SurfaceDescription sd;
-	surface->Get_Description(sd);
-	Width=sd.Width;
-	Height=sd.Height;
-	switch (sd.Format)
-	{
-	case WW3D_FORMAT_DXT1:
-	case WW3D_FORMAT_DXT2:
-	case WW3D_FORMAT_DXT3:
-	case WW3D_FORMAT_DXT4:
-	case WW3D_FORMAT_DXT5:
-		IsCompressionAllowed=true;
-		break;
-	default: break;
-	}
-
-	Poke_Texture
-	(
-		DX8Wrapper::_Create_DX8_Cube_Texture
-		(
-			reinterpret_cast<IDirect3DSurface8*>(surface->Peek_Render_Surface()),
-			mip_level_count
-		)
-	);
-	LastAccessed=WW3D::Get_Sync_Time();
-}
-
-// ----------------------------------------------------------------------------
-CubeTextureClass::CubeTextureClass(IDirect3DBaseTexture8* d3d_texture)
-:	TextureBaseClass
-	(
-		0,
-		0,
-		((MipCountType)d3d_texture->GetLevelCount())
-	),
-	Filter((MipCountType)d3d_texture->GetLevelCount())
-{
-	Initialized=true;
-	IsProcedural=true;
-	IsReducible=false;
-
-	Peek_Texture()->AddRef();
-	IDirect3DSurface8* surface;
-	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(0,&surface));
-	D3DSURFACE_DESC d3d_desc;
-	::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
-	DX8_ErrorCode(surface->GetDesc(&d3d_desc));
-	Width=d3d_desc.Width;
-	Height=d3d_desc.Height;
-	TextureFormat=D3DFormat_To_WW3DFormat(d3d_desc.Format);
-	switch (TextureFormat)
-	{
-	case WW3D_FORMAT_DXT1:
-	case WW3D_FORMAT_DXT2:
-	case WW3D_FORMAT_DXT3:
-	case WW3D_FORMAT_DXT4:
-	case WW3D_FORMAT_DXT5:
-		IsCompressionAllowed=true;
-		break;
-	default: break;
-	}
-
-	LastAccessed=WW3D::Get_Sync_Time();
-}
-#endif
 
 
 
@@ -1885,32 +1707,29 @@ CubeTextureClass::CubeTextureClass(IDirect3DBaseTexture8* d3d_texture)
 */
 void VolumeTextureClass::Apply_New_Surface
 (
-	IDirect3DBaseTexture8* d3d_texture,
+	RenderTextureHandle* texture,
 	bool initialized,
 	bool disable_auto_invalidation
 )
 {
-	IDirect3DBaseTexture8* d3d_tex=Peek_D3D_Base_Texture();
+	RenderTextureHandle* old_texture=Peek_Render_Texture();
 
-	if (d3d_tex) d3d_tex->Release();
+	if (old_texture) Renderer::Release_Texture(old_texture);
 
-	Poke_Texture(d3d_texture);//TextureLoadTask->Peek_D3D_Texture();
-	d3d_texture->AddRef();
+	Poke_Texture(texture);//TextureLoadTask->Peek_Render_Texture();
+	Renderer::Add_Ref_Texture(texture);
 
 	if (initialized) Initialized=true;
 	if (disable_auto_invalidation) InactivationTime = 0;
 
-	WWASSERT(d3d_texture);
-	D3DVOLUME_DESC d3d_desc;
-	::ZeroMemory(&d3d_desc, sizeof(D3DVOLUME_DESC));
-
-	DX8_ErrorCode(Peek_D3D_VolumeTexture()->GetLevelDesc(0,&d3d_desc));
-
+	WWASSERT(texture);
+	RenderTextureLevelDescription desc;
+	Renderer::Get_Texture_Level_Description(texture, 0, desc);
 	if (initialized)
 	{
-		TextureFormat=D3DFormat_To_WW3DFormat(d3d_desc.Format);
-		Width=d3d_desc.Width;
-		Height=d3d_desc.Height;
-		Depth=d3d_desc.Depth;
+		TextureFormat=desc.format;
+		Width=desc.width;
+		Height=desc.height;
+		Depth=desc.depth;
 	}
 }
