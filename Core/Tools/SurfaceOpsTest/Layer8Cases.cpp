@@ -120,14 +120,9 @@ void traceSurface(IDirect3DSurface8* s, Trace& out)
 
 using Sequence = std::function<void(Api&, Trace&)>;
 
-void compare(const std::string& name, const Sequence& seq, Api& real, Api& ours)
+void compareTraces(const std::string& name, const Trace& a, const Trace& b)
 {
-	if (g_filt && name.find(g_filt) == std::string::npos)
-		return;
 	++*g_casesL;
-	Trace a, b;
-	seq(real, a);
-	seq(ours, b);
 	std::string why;
 	if (a.notes.size() != b.notes.size())
 	{
@@ -159,6 +154,16 @@ void compare(const std::string& name, const Sequence& seq, Api& real, Api& ours)
 	}
 	++*g_failedL;
 	std::printf("FEHLER d3d8on11 %-40s %s\n", name.c_str(), why.c_str());
+}
+
+void compare(const std::string& name, const Sequence& seq, Api& real, Api& ours)
+{
+	if (g_filt && name.find(g_filt) == std::string::npos)
+		return;
+	Trace a, b;
+	seq(real, a);
+	seq(ours, b);
+	compareTraces(name, a, b);
 }
 
 const char* fmt(uint32_t f)
@@ -420,4 +425,218 @@ void runLayer8Cases(IDirect3DDevice8* realDevice, HWND hwnd, const char* filter,
 		real, ours);
 
 	layer->Release();
+}
+
+//-----------------------------------------------------------------------------
+// Full devices: back and depth buffer, render targets, Clear, Present, Reset
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+LRESULT CALLBACK deviceWindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+	return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+HWND makeWindow(const char* title)
+{
+	WNDCLASSA wc = {};
+	wc.lpfnWndProc = deviceWindowProc;
+	wc.hInstance = GetModuleHandleA(nullptr);
+	wc.lpszClassName = "Layer8Device";
+	RegisterClassA(&wc);
+	return CreateWindowA("Layer8Device", title, WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, nullptr, nullptr, wc.hInstance, nullptr);
+}
+
+D3DPRESENT_PARAMETERS presentParameters(HWND hwnd, UINT width, UINT height)
+{
+	D3DPRESENT_PARAMETERS pp = {};
+	pp.BackBufferWidth = width;
+	pp.BackBufferHeight = height;
+	pp.BackBufferFormat = D3DFMT_A8R8G8B8;
+	pp.BackBufferCount = 1;
+	pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+	pp.hDeviceWindow = hwnd;
+	pp.Windowed = TRUE;
+	pp.EnableAutoDepthStencil = TRUE;
+	pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+	pp.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
+	return pp;
+}
+
+std::string describe(IDirect3DSurface8* s)
+{
+	if (!s)
+		return "keine";
+	D3DSURFACE_DESC d = {};
+	s->GetDesc(&d);
+	return "fmt " + std::to_string(d.Format) + " " + std::to_string(d.Width) + "x" + std::to_string(d.Height) + " usage "
+		+ std::to_string(d.Usage) + " pool " + std::to_string(d.Pool) + " ms " + std::to_string(d.MultiSampleType) + " type "
+		+ std::to_string(d.Type) + " size " + std::to_string(d.Size);
+}
+
+std::string viewportOf(IDirect3DDevice8* dev)
+{
+	D3DVIEWPORT8 vp = {};
+	dev->GetViewport(&vp);
+	return "viewport " + std::to_string(vp.X) + "," + std::to_string(vp.Y) + " " + std::to_string(vp.Width) + "x"
+		+ std::to_string(vp.Height) + " z " + std::to_string(vp.MinZ) + ".." + std::to_string(vp.MaxZ);
+}
+
+/// The engine's Read_Render_Target_Rect: CopyRects of the render target into an image surface.
+void readTarget(IDirect3DDevice8* dev, const RECT& r, Trace& out)
+{
+	IDirect3DSurface8* target = nullptr;
+	dev->GetRenderTarget(&target);
+	D3DSURFACE_DESC d = {};
+	target->GetDesc(&d);
+	IDirect3DSurface8* image = nullptr;
+	dev->CreateImageSurface(r.right - r.left, r.bottom - r.top, d.Format, &image);
+	const POINT origin = { 0, 0 };
+	out.note(std::string("copyrects ") + (SUCCEEDED(dev->CopyRects(target, &r, 1, image, &origin)) ? "ok" : "failed"));
+	traceSurface(image, out);
+	image->Release();
+	target->Release();
+}
+
+/// A device sequence, run on both devices (each made fresh for it).
+using DeviceSequence = std::function<void(IDirect3DDevice8*, HWND, Trace&)>;
+
+void compareDevices(const std::string& name, IDirect3D8* real, IDirect3D8* ours, const DeviceSequence& seq)
+{
+	if (g_filt && name.find(g_filt) == std::string::npos)
+		return;
+	Trace traces[2];
+	IDirect3D8* d3ds[2] = { real, ours };
+	for (int i = 0; i < 2; ++i)
+	{
+		HWND hwnd = makeWindow(i == 0 ? "d3d8" : "d3d8on11");
+		D3DPRESENT_PARAMETERS pp = presentParameters(hwnd, 64, 48);
+		IDirect3DDevice8* dev = nullptr;
+		const HRESULT hr = d3ds[i]->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev);
+		traces[i].note(std::string("CreateDevice ") + (SUCCEEDED(hr) ? "ok" : "failed"));
+		if (dev)
+		{
+			seq(dev, hwnd, traces[i]);
+			dev->Release();
+		}
+		DestroyWindow(hwnd);
+	}
+	compareTraces(name, traces[0], traces[1]);
+}
+
+} // namespace
+
+void runDeviceCases(const char* filter, int& cases, int& failed)
+{
+	g_filt = filter;
+	g_casesL = &cases;
+	g_failedL = &failed;
+	IDirect3D8* real = Direct3DCreate8(D3D_SDK_VERSION);
+	IDirect3D8* ours = d3d8on11::create(D3D_SDK_VERSION);
+	if (!real || !ours)
+	{
+		std::printf("FEHLER Direct3D8 (%s)\n", real ? "d3d8on11" : "d3d8");
+		++failed;
+		return;
+	}
+
+	compareDevices("geraet: puffer und viewport", real, ours,
+		[](IDirect3DDevice8* dev, HWND, Trace& out)
+		{
+			IDirect3DSurface8 *back = nullptr, *target = nullptr, *depth = nullptr;
+			dev->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+			dev->GetRenderTarget(&target);
+			dev->GetDepthStencilSurface(&depth);
+			out.note("back " + describe(back));
+			out.note("depth " + describe(depth));
+			out.note(std::string("render target ist back buffer: ") + (back == target ? "ja" : "nein"));
+			out.note(viewportOf(dev));
+			D3DDISPLAYMODE mode = {};
+			dev->GetDisplayMode(&mode);
+			out.note("mode " + std::to_string(mode.Width) + "x" + std::to_string(mode.Height) + " fmt " + std::to_string(mode.Format));
+			D3DCAPS8 caps = {};
+			dev->GetDeviceCaps(&caps);
+			out.note("caps stages " + std::to_string(caps.MaxTextureBlendStages) + " ps " + std::to_string(caps.PixelShaderVersion)
+				+ " tex " + std::to_string(caps.MaxTextureWidth));
+			back->Release();
+			target->Release();
+			depth->Release();
+		});
+
+	compareDevices("geraet: clear und lesen", real, ours,
+		[](IDirect3DDevice8* dev, HWND, Trace& out)
+		{
+			out.note(std::string("clear ")
+				+ (SUCCEEDED(dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0x80FF4020, 0.25f, 7))
+						  ? "ok" : "failed"));
+			readTarget(dev, { 0, 0, 64, 48 }, out);
+			readTarget(dev, { 3, 5, 40, 30 }, out);
+			IDirect3DSurface8* back = nullptr;
+			dev->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+			traceSurface(back, out);
+			back->Release();
+			out.note(std::string("present ") + (SUCCEEDED(dev->Present(nullptr, nullptr, nullptr, nullptr)) ? "ok" : "failed"));
+		});
+
+	compareDevices("geraet: render-target-textur", real, ours,
+		[](IDirect3DDevice8* dev, HWND, Trace& out)
+		{
+			IDirect3DSurface8 *back = nullptr, *depth = nullptr;
+			dev->GetRenderTarget(&back);
+			dev->GetDepthStencilSurface(&depth);
+			IDirect3DTexture8* tex = nullptr;
+			out.note(std::string("rt textur ")
+				+ (SUCCEEDED(dev->CreateTexture(64, 48, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &tex)) ? "ok" : "failed"));
+			IDirect3DSurface8* level = nullptr;
+			tex->GetSurfaceLevel(0, &level);
+			out.note("level " + describe(level));
+			D3DVIEWPORT8 part = { 4, 4, 20, 10, 0.0f, 1.0f };
+			dev->SetViewport(&part);
+			out.note(std::string("set target ") + (SUCCEEDED(dev->SetRenderTarget(level, depth)) ? "ok" : "failed"));
+			out.note(viewportOf(dev));
+			dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF102030, 1.0f, 0);
+			readTarget(dev, { 0, 0, 64, 48 }, out);
+			out.note(std::string("back ") + (SUCCEEDED(dev->SetRenderTarget(back, depth)) ? "ok" : "failed"));
+			out.note(viewportOf(dev));
+			dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0x00FFFFFF, 1.0f, 0);
+			readTarget(dev, { 10, 10, 12, 12 }, out);
+			IDirect3DSurface8* none = nullptr;
+			out.note(std::string("ohne tiefe ") + (SUCCEEDED(dev->SetRenderTarget(level, nullptr)) ? "ok" : "failed"));
+			out.note(std::string("tiefe nach ohne: ") + (SUCCEEDED(dev->GetDepthStencilSurface(&none)) && none ? "da" : "keine"));
+			if (none)
+				none->Release();
+			dev->SetRenderTarget(back, depth);
+			level->Release();
+			tex->Release();
+			back->Release();
+			depth->Release();
+		});
+
+	compareDevices("geraet: reset", real, ours,
+		[](IDirect3DDevice8* dev, HWND hwnd, Trace& out)
+		{
+			dev->SetRenderState(D3DRS_LIGHTING, FALSE);
+			dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_ADD);
+			D3DPRESENT_PARAMETERS pp = presentParameters(hwnd, 80, 60);
+			out.note(std::string("reset ") + (SUCCEEDED(dev->Reset(&pp)) ? "ok" : "failed"));
+			out.note("pp " + std::to_string(pp.BackBufferWidth) + "x" + std::to_string(pp.BackBufferHeight));
+			IDirect3DSurface8* back = nullptr;
+			dev->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+			out.note("back " + describe(back));
+			back->Release();
+			out.note(viewportOf(dev));
+			DWORD v = 0;
+			dev->GetRenderState(D3DRS_LIGHTING, &v);
+			out.note("lighting " + std::to_string(v));
+			dev->GetTextureStageState(0, D3DTSS_COLOROP, &v);
+			out.note("colorop " + std::to_string(v));
+			out.note(std::string("cooperative ") + (dev->TestCooperativeLevel() == D3D_OK ? "ok" : "lost"));
+			dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF00FF00, 1.0f, 0);
+			readTarget(dev, { 70, 50, 80, 60 }, out);
+		});
+
+	real->Release();
+	ours->Release();
 }

@@ -21,8 +21,13 @@
 // Direct3D 8 does (render states, texture stage states, transforms, lights, material,
 // textures, streams, shaders) and answers the Get methods from it.
 //
-// So far: resources and state. Drawing, presenting and the render targets follow
-// (Plan/DirectX11.md in the vault).
+// The frame is drawn into a colour texture of its own (B8G8R8A8 = the A8R8G8B8 back
+// buffer, multisampled if the present parameters ask for it) with a D24S8 depth buffer;
+// Present copies (resolves) it into the swap chain. So the back buffer stays readable
+// (screenshots) and multisampling works with the flip-model swap chain.
+//
+// So far: resources, state, back/depth buffer, render targets, Present/Reset, Clear.
+// Drawing follows (Plan/DirectX11.md in the vault).
 
 #pragma once
 
@@ -37,13 +42,23 @@
 namespace d3d8on11
 {
 
+class Direct3D8;
+
 class Device8 final : public IDirect3DDevice8
 {
 public:
+	/// Resources only, on a device someone else owns (createResourceDevice).
 	explicit Device8(rhi::Device& device);
+	/// A full device (IDirect3D8::CreateDevice): owns the Direct3D 11 device and its frame buffers.
+	Device8(Direct3D8* d3d, std::unique_ptr<rhi::Device> device, const D3DPRESENT_PARAMETERS& pp,
+		const D3DDEVICE_CREATION_PARAMETERS& creation);
+	/// False if the frame buffers could not be made (check after constructing a full device).
+	bool valid() const { return m_valid; }
 
 	rhi::Device& rhiDevice() const { return m_device; }
 	const render::TextureFormatSupport& formatSupport() const { return m_support; }
+	/// Reads what has been drawn into a back buffer surface, as A8R8G8B8 rows.
+	bool readBackBuffer(Surface8& surface, std::vector<uint8_t>& out);
 
 	// IUnknown
 	STDMETHOD(QueryInterface)(REFIID, void** object) override;
@@ -179,10 +194,26 @@ private:
 	};
 
 	void setDefaultState();
+	bool createFrameBuffers();
+	void releaseFrameBuffers();
+	void bindTargets();
+	void fullViewport(Surface8* target);
 
 	ULONG m_refs = 1;
+	std::unique_ptr<rhi::Device> m_owned; ///< full devices; declared before m_device
 	rhi::Device& m_device;
 	render::TextureFormatSupport m_support;
+	Direct3D8* m_d3d = nullptr;
+	D3DPRESENT_PARAMETERS m_pp = {};
+	D3DDEVICE_CREATION_PARAMETERS m_creation = {};
+	bool m_valid = true;
+
+	std::unique_ptr<rhi::Texture> m_frameColor, m_frameDepth, m_resolve;
+	Surface8* m_backBuffer = nullptr;   ///< one reference held by the device
+	Surface8* m_depthBuffer = nullptr;  ///< auto depth stencil, if asked for
+	Surface8* m_target = nullptr;       ///< current render target (reference held)
+	Surface8* m_depth = nullptr;        ///< current depth stencil (reference held), may be nullptr
+	bool m_cursorVisible = false;
 
 	DWORD m_renderStates[256] = {};
 	DWORD m_stageStates[MaxStages][32] = {};

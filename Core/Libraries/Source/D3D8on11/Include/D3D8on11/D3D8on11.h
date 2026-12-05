@@ -44,6 +44,10 @@ class Device;
 namespace d3d8on11
 {
 
+/// Direct3DCreate8 of this library (same signature): the IDirect3D8 whose devices draw
+/// with Direct3D 11. nullptr if the Direct3D 8 runtime (asked for adapters and caps) is missing.
+IDirect3D8* WINAPI create(UINT sdkVersion);
+
 /// A device that has the resource methods only (textures, surfaces, buffers, CopyRects,
 /// UpdateTexture), on an existing Direct3D 11 device: for tests that compare the
 /// resource behaviour with Direct3D 8. Released like any device.

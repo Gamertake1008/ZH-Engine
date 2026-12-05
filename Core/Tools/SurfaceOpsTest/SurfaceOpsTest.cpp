@@ -45,6 +45,7 @@ using namespace render;
 
 void runResourceCases(IDirect3DDevice8* dev, HWND hwnd, const char* filter, int& cases, int& failed);
 void runLayer8Cases(IDirect3DDevice8* dev, HWND hwnd, const char* filter, int& cases, int& failed);
+void runDeviceCases(const char* filter, int& cases, int& failed);
 
 namespace
 {
@@ -483,6 +484,7 @@ int main(int argc, char** argv)
 	runResourceCases(dev, hwnd, g_filter, g_cases, g_failed);
 	// D3D8on11: the same sequences through the Direct3D 8 interfaces.
 	runLayer8Cases(dev, hwnd, g_filter, g_cases, g_failed);
+	runDeviceCases(g_filter, g_cases, g_failed);
 
 	dev->Release();
 	d3d->Release();

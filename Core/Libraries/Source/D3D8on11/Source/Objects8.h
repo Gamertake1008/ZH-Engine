@@ -169,12 +169,16 @@ private:
 /// The render::Texture behind any of the texture interfaces of this library.
 render::Texture* textureOf(IDirect3DBaseTexture8* texture);
 
-/// IDirect3DSurface8: an image of its own or a level of a Texture8. A level shares the
-/// reference count of its texture, as in Direct3D 8.
+/// IDirect3DSurface8: an image of its own, a level of a Texture8 (shares the reference
+/// count of its texture, as in Direct3D 8), or a surface of the device itself (the back
+/// buffer or the depth buffer: a GPU texture).
 class Surface8 final : public Unknown8<IDirect3DSurface8>
 {
 public:
 	Surface8(Device8* device, render::Surface* surface, Texture8* container, DWORD usage, D3DPOOL pool);
+	/// A back buffer (usage D3DUSAGE_RENDERTARGET) or depth buffer (D3DUSAGE_DEPTHSTENCIL) of the device.
+	Surface8(Device8* device, rhi::Texture* gpu, UINT width, UINT height, D3DFORMAT format, DWORD usage,
+		D3DMULTISAMPLE_TYPE multiSample);
 
 	STDMETHOD_(ULONG, AddRef)() override;
 	STDMETHOD_(ULONG, Release)() override;
@@ -184,17 +188,31 @@ public:
 	STDMETHOD(LockRect)(D3DLOCKED_RECT* locked, CONST RECT* rect, DWORD flags) override;
 	STDMETHOD(UnlockRect)() override;
 
+	/// nullptr for back and depth buffers.
 	render::Surface* surface() const { return m_surface; }
 	Texture8* container() const { return m_container; }
+	/// The GPU texture to render into: the device buffer, or level 0 of a render target /
+	/// depth texture; nullptr otherwise.
+	rhi::Texture* gpuTarget() const;
+	bool isDepth() const { return (m_usage & D3DUSAGE_DEPTHSTENCIL) != 0; }
+	UINT width() const { return m_width; }
+	UINT height() const { return m_height; }
+	D3DMULTISAMPLE_TYPE multiSample() const { return m_multiSample; }
 
 private:
 	friend class Texture8;
 	~Surface8() override;
 	Device8* m_device;
-	render::Surface* m_surface;
-	Texture8* m_container;
+	render::Surface* m_surface = nullptr;
+	Texture8* m_container = nullptr;
+	rhi::Texture* m_gpu = nullptr;
+	UINT m_width = 0, m_height = 0;
+	D3DFORMAT m_format = D3DFMT_UNKNOWN;
 	DWORD m_usage;
-	D3DPOOL m_pool;
+	D3DPOOL m_pool = D3DPOOL_DEFAULT;
+	D3DMULTISAMPLE_TYPE m_multiSample = D3DMULTISAMPLE_NONE;
+	std::vector<uint8_t> m_readback; ///< locked back buffer
+	bool m_locked = false;
 };
 
 class VertexBuffer8 final : public Resource8<IDirect3DVertexBuffer8>

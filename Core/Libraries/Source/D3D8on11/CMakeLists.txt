@@ -9,9 +9,13 @@ add_library(core_d3d8on11 STATIC
     Source/Device8.h
     Source/Device8.cpp
     Source/D3DX8Tex.cpp
+    Source/Direct3D8.h
+    Source/Direct3D8.cpp
 )
 
 target_include_directories(core_d3d8on11 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_d3d8on11 PUBLIC core_render)
 # The Direct3D 8 headers of the SDK package, without linking its libraries.
 target_include_directories(core_d3d8on11 PUBLIC $<TARGET_PROPERTY:d3d8lib,INTERFACE_INCLUDE_DIRECTORIES>)
+# windows.h (via d3d8.h) must not define min/max.
+target_compile_definitions(core_d3d8on11 PRIVATE NOMINMAX)

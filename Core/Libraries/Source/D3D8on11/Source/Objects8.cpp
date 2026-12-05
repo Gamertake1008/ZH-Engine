@@ -229,13 +229,31 @@ render::Texture* textureOf(IDirect3DBaseTexture8* texture)
 //-----------------------------------------------------------------------------
 
 Surface8::Surface8(Device8* device, render::Surface* surface, Texture8* container, DWORD usage, D3DPOOL pool)
-	: m_device(device), m_surface(surface), m_container(container), m_usage(usage), m_pool(pool)
+	: m_device(device), m_surface(surface), m_container(container), m_width(surface->width()), m_height(surface->height()),
+	  m_format(D3DFORMAT(surface->format())), m_usage(usage), m_pool(pool)
+{
+}
+
+Surface8::Surface8(Device8* device, rhi::Texture* gpu, UINT width, UINT height, D3DFORMAT format, DWORD usage,
+	D3DMULTISAMPLE_TYPE multiSample)
+	: m_device(device), m_gpu(gpu), m_width(width), m_height(height), m_format(format), m_usage(usage),
+	  m_multiSample(multiSample)
 {
 }
 
 Surface8::~Surface8()
 {
-	m_surface->release();
+	if (m_surface)
+		m_surface->release();
+}
+
+rhi::Texture* Surface8::gpuTarget() const
+{
+	if (m_gpu)
+		return m_gpu;
+	if (m_container && m_surface->level() == 0 && (m_usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL)))
+		return m_container->texture()->gpuTexture();
+	return nullptr;
 }
 
 ULONG Surface8::AddRef()
@@ -276,15 +294,16 @@ HRESULT Surface8::GetDesc(D3DSURFACE_DESC* desc)
 {
 	if (!desc)
 		return D3DERR_INVALIDCALL;
-	desc->Format = D3DFORMAT(m_surface->format());
+	desc->Format = m_format;
 	desc->Type = D3DRTYPE_SURFACE;
 	desc->Usage = m_usage;
 	desc->Pool = m_pool;
-	desc->Size = render::sourceRowPitch(m_surface->format(), m_surface->width())
-		* render::sourceRowCount(m_surface->format(), m_surface->height());
-	desc->MultiSampleType = D3DMULTISAMPLE_NONE;
-	desc->Width = m_surface->width();
-	desc->Height = m_surface->height();
+	// Direct3D 8 reports Size 0 for the back buffer and the depth buffer of the device.
+	desc->Size = m_gpu ? 0 : isDepth() ? m_width * m_height * 4
+		: ((render::sourceRowPitch(m_format, m_width) + 3) & ~3u) * render::sourceRowCount(m_format, m_height);
+	desc->MultiSampleType = m_multiSample;
+	desc->Width = m_width;
+	desc->Height = m_height;
 	return D3D_OK;
 }
 
@@ -292,6 +311,25 @@ HRESULT Surface8::LockRect(D3DLOCKED_RECT* locked, CONST RECT* rect, DWORD flags
 {
 	if (!locked)
 		return D3DERR_INVALIDCALL;
+	if (!m_surface)
+	{
+		// Back buffer: what has been drawn so far, read from the GPU (writes are not kept).
+		if (isDepth() || m_locked || !m_device->readBackBuffer(*this, m_readback))
+			return D3DERR_INVALIDCALL;
+		const UINT pitch = m_width * 4;
+		size_t offset = 0;
+		if (rect)
+		{
+			if (rect->left < 0 || rect->top < 0 || UINT(rect->right) > m_width || UINT(rect->bottom) > m_height
+				|| rect->left >= rect->right || rect->top >= rect->bottom)
+				return D3DERR_INVALIDCALL;
+			offset = size_t(rect->top) * pitch + size_t(rect->left) * 4;
+		}
+		m_locked = true;
+		locked->pBits = m_readback.data() + offset;
+		locked->Pitch = INT(pitch);
+		return D3D_OK;
+	}
 	render::SurfaceRect r;
 	if (rect)
 		r = surfaceRect(*rect);
@@ -300,6 +338,13 @@ HRESULT Surface8::LockRect(D3DLOCKED_RECT* locked, CONST RECT* rect, DWORD flags
 
 HRESULT Surface8::UnlockRect()
 {
+	if (!m_surface)
+	{
+		if (!m_locked)
+			return D3DERR_INVALIDCALL;
+		m_locked = false;
+		return D3D_OK;
+	}
 	return m_surface->unlock() ? D3D_OK : D3DERR_INVALIDCALL;
 }
 

@@ -19,6 +19,7 @@
 // Device8.cpp
 
 #include "Device8.h"
+#include "Direct3D8.h"
 
 #include <algorithm>
 #include <cstring>
@@ -86,6 +87,16 @@ Device8::Device8(rhi::Device& device) : m_device(device), m_support(render::quer
 	setDefaultState();
 }
 
+Device8::Device8(Direct3D8* d3d, std::unique_ptr<rhi::Device> device, const D3DPRESENT_PARAMETERS& pp,
+	const D3DDEVICE_CREATION_PARAMETERS& creation)
+	: m_owned(std::move(device)), m_device(*m_owned), m_support(render::queryTextureFormatSupport(m_device)), m_d3d(d3d),
+	  m_pp(pp), m_creation(creation)
+{
+	m_d3d->AddRef();
+	m_valid = createFrameBuffers();
+	setDefaultState();
+}
+
 Device8::~Device8()
 {
 	for (IDirect3DBaseTexture8*& t : m_textures)
@@ -93,6 +104,99 @@ Device8::~Device8()
 	for (Stream& s : m_streams)
 		replaceRef(s.buffer, static_cast<VertexBuffer8*>(nullptr));
 	replaceRef(m_indices, static_cast<IndexBuffer8*>(nullptr));
+	releaseFrameBuffers();
+	if (m_d3d)
+		m_d3d->Release();
+}
+
+//-----------------------------------------------------------------------------
+// Frame buffers and render targets
+//-----------------------------------------------------------------------------
+
+bool Device8::createFrameBuffers()
+{
+	const uint32_t width = m_pp.BackBufferWidth, height = m_pp.BackBufferHeight;
+	const uint32_t samples = m_pp.MultiSampleType >= D3DMULTISAMPLE_2_SAMPLES
+		? m_device.maxSampleCount(rhi::Format::B8G8R8A8_UNorm, uint32_t(m_pp.MultiSampleType)) : 1;
+
+	rhi::TextureDesc color;
+	color.width = width;
+	color.height = height;
+	color.format = rhi::Format::B8G8R8A8_UNorm;
+	color.bind = rhi::BindFlags::RenderTarget | rhi::BindFlags::ShaderResource;
+	color.sampleCount = samples;
+	color.debugName = "D3D8on11 frame";
+	m_frameColor = m_device.createTexture(color);
+	if (samples > 1)
+	{
+		rhi::TextureDesc resolve = color;
+		resolve.sampleCount = 1;
+		resolve.debugName = "D3D8on11 frame resolve";
+		m_resolve = m_device.createTexture(resolve);
+	}
+	if (!m_frameColor || (samples > 1 && !m_resolve))
+		return false;
+	m_backBuffer = new Surface8(this, m_frameColor.get(), width, height, m_pp.BackBufferFormat, D3DUSAGE_RENDERTARGET,
+		samples > 1 ? m_pp.MultiSampleType : D3DMULTISAMPLE_NONE);
+
+	if (m_pp.EnableAutoDepthStencil)
+	{
+		rhi::TextureDesc depth;
+		depth.width = width;
+		depth.height = height;
+		depth.format = rhi::Format::D24_UNorm_S8_UInt;
+		depth.bind = rhi::BindFlags::DepthStencil;
+		depth.sampleCount = samples;
+		depth.debugName = "D3D8on11 depth";
+		m_frameDepth = m_device.createTexture(depth);
+		if (!m_frameDepth)
+			return false;
+		m_depthBuffer = new Surface8(this, m_frameDepth.get(), width, height, m_pp.AutoDepthStencilFormat,
+			D3DUSAGE_DEPTHSTENCIL, samples > 1 ? m_pp.MultiSampleType : D3DMULTISAMPLE_NONE);
+	}
+	replaceRef(m_target, m_backBuffer);
+	replaceRef(m_depth, m_depthBuffer);
+	bindTargets();
+	return true;
+}
+
+void Device8::releaseFrameBuffers()
+{
+	replaceRef(m_target, static_cast<Surface8*>(nullptr));
+	replaceRef(m_depth, static_cast<Surface8*>(nullptr));
+	// The surfaces may outlive the textures only if the engine still holds them; it releases
+	// them before Reset as Direct3D 8 requires.
+	replaceRef(m_backBuffer, static_cast<Surface8*>(nullptr));
+	replaceRef(m_depthBuffer, static_cast<Surface8*>(nullptr));
+	m_frameColor.reset();
+	m_frameDepth.reset();
+	m_resolve.reset();
+}
+
+void Device8::bindTargets()
+{
+	m_device.context().setRenderTargets(m_target ? m_target->gpuTarget() : nullptr, m_depth ? m_depth->gpuTarget() : nullptr);
+}
+
+void Device8::fullViewport(Surface8* target)
+{
+	m_viewport = { 0, 0, target ? target->width() : m_device.backBufferWidth(),
+		target ? target->height() : m_device.backBufferHeight(), 0.0f, 1.0f };
+}
+
+bool Device8::readBackBuffer(Surface8& surface, std::vector<uint8_t>& out)
+{
+	rhi::Texture* gpu = surface.gpuTarget();
+	if (!gpu)
+		return false;
+	if (gpu->desc().sampleCount > 1)
+	{
+		if (gpu != m_frameColor.get() || !m_resolve)
+			return false;
+		m_device.context().copyTexture(m_resolve.get(), gpu);
+		gpu = m_resolve.get();
+	}
+	return m_device.readTexture(gpu, 0, out);
 }
 
 HRESULT Device8::QueryInterface(REFIID, void** object)
@@ -198,7 +302,7 @@ void Device8::setDefaultState()
 		ts[D3DTSS_RESULTARG] = D3DTA_CURRENT;
 	}
 
-	m_viewport = { 0, 0, m_device.backBufferWidth(), m_device.backBufferHeight(), 0.0f, 1.0f };
+	fullViewport(m_target);
 	m_vertexShader = 0;
 	std::memset(&m_gamma, 0, sizeof(m_gamma));
 	for (unsigned i = 0; i < 256; ++i)
@@ -211,6 +315,7 @@ void Device8::setDefaultState()
 
 HRESULT Device8::TestCooperativeLevel()
 {
+	// The flip-model swap chain is never lost (no exclusive fullscreen).
 	return D3D_OK;
 }
 
@@ -224,24 +329,39 @@ UINT Device8::GetAvailableTextureMem()
 
 HRESULT Device8::GetDirect3D(IDirect3D8** d3d)
 {
-	if (d3d)
-		*d3d = nullptr;
-	return D3DERR_INVALIDCALL;
+	if (!d3d || !m_d3d)
+		return D3DERR_INVALIDCALL;
+	*d3d = m_d3d;
+	m_d3d->AddRef();
+	return D3D_OK;
 }
 
-HRESULT Device8::GetDeviceCaps(D3DCAPS8*)
+HRESULT Device8::GetDeviceCaps(D3DCAPS8* caps)
 {
-	return D3DERR_INVALIDCALL;
+	if (!caps || !m_d3d)
+		return D3DERR_INVALIDCALL;
+	return m_d3d->GetDeviceCaps(m_creation.AdapterOrdinal, m_creation.DeviceType, caps);
 }
 
-HRESULT Device8::GetDisplayMode(D3DDISPLAYMODE*)
+HRESULT Device8::GetDisplayMode(D3DDISPLAYMODE* mode)
 {
-	return D3DERR_INVALIDCALL;
+	if (!mode || !m_d3d)
+		return D3DERR_INVALIDCALL;
+	if (m_pp.Windowed)
+		return m_d3d->GetAdapterDisplayMode(m_creation.AdapterOrdinal, mode);
+	mode->Width = m_pp.BackBufferWidth;
+	mode->Height = m_pp.BackBufferHeight;
+	mode->RefreshRate = m_pp.FullScreen_RefreshRateInHz;
+	mode->Format = m_pp.BackBufferFormat;
+	return D3D_OK;
 }
 
-HRESULT Device8::GetCreationParameters(D3DDEVICE_CREATION_PARAMETERS*)
+HRESULT Device8::GetCreationParameters(D3DDEVICE_CREATION_PARAMETERS* parameters)
 {
-	return D3DERR_INVALIDCALL;
+	if (!parameters || !m_d3d)
+		return D3DERR_INVALIDCALL;
+	*parameters = m_creation;
+	return D3D_OK;
 }
 
 HRESULT Device8::SetCursorProperties(UINT, UINT, IDirect3DSurface8*)
@@ -265,21 +385,61 @@ HRESULT Device8::CreateAdditionalSwapChain(D3DPRESENT_PARAMETERS*, IDirect3DSwap
 	return D3DERR_INVALIDCALL;
 }
 
-HRESULT Device8::Reset(D3DPRESENT_PARAMETERS*)
+HRESULT Device8::Reset(D3DPRESENT_PARAMETERS* pp)
 {
-	return D3DERR_INVALIDCALL;
+	if (!pp || !m_owned)
+		return D3DERR_INVALIDCALL;
+	if (pp->BackBufferFormat != D3DFMT_A8R8G8B8 && pp->BackBufferFormat != D3DFMT_X8R8G8B8)
+		return D3DERR_NOTAVAILABLE;
+	// Like Direct3D 8: the frame buffers are made again and every state goes back to its default.
+	for (IDirect3DBaseTexture8*& t : m_textures)
+		replaceRef(t, static_cast<IDirect3DBaseTexture8*>(nullptr));
+	for (Stream& s : m_streams)
+		replaceRef(s.buffer, static_cast<VertexBuffer8*>(nullptr));
+	replaceRef(m_indices, static_cast<IndexBuffer8*>(nullptr));
+	releaseFrameBuffers();
+	m_device.context().setRenderTargets(nullptr, nullptr);
+
+	D3DPRESENT_PARAMETERS used = *pp;
+	if (used.BackBufferWidth == 0 || used.BackBufferHeight == 0)
+	{
+		RECT client = {};
+		GetClientRect(used.hDeviceWindow ? used.hDeviceWindow : m_creation.hFocusWindow, &client);
+		used.BackBufferWidth = UINT(client.right - client.left);
+		used.BackBufferHeight = UINT(client.bottom - client.top);
+	}
+	if (!m_device.resize(used.BackBufferWidth, used.BackBufferHeight, !used.Windowed))
+		return D3DERR_NOTAVAILABLE;
+	m_pp = used;
+	*pp = used;
+	if (!createFrameBuffers())
+		return D3DERR_OUTOFVIDEOMEMORY;
+	setDefaultState();
+	return D3D_OK;
 }
 
 HRESULT Device8::Present(CONST RECT*, CONST RECT*, HWND, CONST RGNDATA*)
 {
-	return D3DERR_INVALIDCALL;
+	if (!m_owned || !m_frameColor)
+		return D3DERR_INVALIDCALL;
+	// The swap chain buffer is no target of ours: copy (resolve) the frame into it.
+	m_device.context().copyTexture(nullptr, m_frameColor.get());
+	m_device.present();
+	bindTargets();
+	return D3D_OK;
 }
 
-HRESULT Device8::GetBackBuffer(UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface8** surface)
+HRESULT Device8::GetBackBuffer(UINT index, D3DBACKBUFFER_TYPE, IDirect3DSurface8** surface)
 {
-	if (surface)
-		*surface = nullptr;
-	return D3DERR_INVALIDCALL;
+	if (!surface)
+		return D3DERR_INVALIDCALL;
+	*surface = nullptr;
+	if (!m_backBuffer || index > m_pp.BackBufferCount)
+		return D3DERR_INVALIDCALL;
+	// Every back buffer is the frame: Direct3D 8 rotates them, the engine only reads the current one.
+	*surface = m_backBuffer;
+	m_backBuffer->AddRef();
+	return D3D_OK;
 }
 
 void Device8::SetGammaRamp(DWORD, CONST D3DGAMMARAMP* ramp)
@@ -411,6 +571,48 @@ HRESULT Device8::CopyRects(IDirect3DSurface8* src, CONST RECT* rects, UINT count
 {
 	if (!src || !dst)
 		return D3DERR_INVALIDCALL;
+	Surface8* s8 = static_cast<Surface8*>(src);
+	Surface8* d8 = static_cast<Surface8*>(dst);
+	if (!d8->surface())
+		return D3DERR_INVALIDCALL;
+	if (!s8->surface())
+	{
+		// From the back buffer (Read_Render_Target_Rect, screenshots): read it, then copy.
+		D3DSURFACE_DESC sd;
+		s8->GetDesc(&sd);
+		std::vector<uint8_t> frame;
+		if (s8->isDepth() || d8->surface()->format() != uint32_t(sd.Format) || !readBackBuffer(*s8, frame))
+			return D3DERR_INVALIDCALL;
+		const RECT whole = { 0, 0, LONG(s8->width()), LONG(s8->height()) };
+		const POINT origin = { 0, 0 };
+		if (count == 0)
+		{
+			rects = &whole;
+			points = &origin;
+			count = 1;
+		}
+		render::LevelLock l = d8->surface()->lock(nullptr, 0);
+		if (!l.bits)
+			return D3DERR_INVALIDCALL;
+		HRESULT hr = D3D_OK;
+		for (UINT i = 0; i < count; ++i)
+		{
+			const RECT& r = rects[i];
+			const POINT p = points ? points[i] : POINT{ r.left, r.top };
+			if (r.left < 0 || r.top < 0 || r.left >= r.right || r.top >= r.bottom || UINT(r.right) > s8->width()
+				|| UINT(r.bottom) > s8->height() || p.x < 0 || p.y < 0 || UINT(p.x + r.right - r.left) > d8->width()
+				|| UINT(p.y + r.bottom - r.top) > d8->height())
+			{
+				hr = D3DERR_INVALIDCALL;
+				break;
+			}
+			for (LONG y = r.top; y < r.bottom; ++y)
+				std::memcpy(static_cast<uint8_t*>(l.bits) + size_t(p.y + y - r.top) * l.pitch + size_t(p.x) * 4,
+					frame.data() + (size_t(y) * s8->width() + size_t(r.left)) * 4, size_t(r.right - r.left) * 4);
+		}
+		d8->surface()->unlock();
+		return hr;
+	}
 	std::vector<render::SurfaceRect> r(count);
 	std::vector<render::SurfacePoint> p(points ? count : 0);
 	for (UINT i = 0; i < count; ++i)
@@ -432,28 +634,61 @@ HRESULT Device8::UpdateTexture(IDirect3DBaseTexture8* src, IDirect3DBaseTexture8
 	return render::updateTexture(*s, *d) ? D3D_OK : D3DERR_INVALIDCALL;
 }
 
-HRESULT Device8::GetFrontBuffer(IDirect3DSurface8*)
+HRESULT Device8::GetFrontBuffer(IDirect3DSurface8* dst)
 {
-	return D3DERR_INVALIDCALL;
+	// The last frame (the front buffer of a window that shows only the game) at the top left
+	// of the A8R8G8B8 surface Direct3D 8 wants (desktop size).
+	Surface8* d = static_cast<Surface8*>(dst);
+	if (!d || !d->surface() || d->surface()->format() != D3DFMT_A8R8G8B8 || !m_backBuffer)
+		return D3DERR_INVALIDCALL;
+	std::vector<uint8_t> frame;
+	if (!readBackBuffer(*m_backBuffer, frame))
+		return D3DERR_INVALIDCALL;
+	render::LevelLock l = d->surface()->lock(nullptr, 0);
+	if (!l.bits)
+		return D3DERR_INVALIDCALL;
+	const UINT w = std::min(m_backBuffer->width(), d->width()), h = std::min(m_backBuffer->height(), d->height());
+	for (UINT y = 0; y < h; ++y)
+		std::memcpy(static_cast<uint8_t*>(l.bits) + size_t(y) * l.pitch, frame.data() + size_t(y) * m_backBuffer->width() * 4, w * 4);
+	d->surface()->unlock();
+	return D3D_OK;
 }
 
-HRESULT Device8::SetRenderTarget(IDirect3DSurface8*, IDirect3DSurface8*)
+HRESULT Device8::SetRenderTarget(IDirect3DSurface8* target, IDirect3DSurface8* depth)
 {
-	return D3DERR_INVALIDCALL;
+	// nullptr target keeps the current one; the depth buffer is always replaced (nullptr = none).
+	Surface8* t = target ? static_cast<Surface8*>(target) : m_target;
+	Surface8* d = static_cast<Surface8*>(depth);
+	if (!t || !t->gpuTarget() || t->isDepth() || (d && (!d->gpuTarget() || !d->isDepth())))
+		return D3DERR_INVALIDCALL;
+	if (d && (d->width() < t->width() || d->height() < t->height() || d->multiSample() != t->multiSample()))
+		return D3DERR_INVALIDCALL;
+	replaceRef(m_target, t);
+	replaceRef(m_depth, d);
+	bindTargets();
+	// Direct3D 8 sets the viewport to the whole new target.
+	fullViewport(m_target);
+	return D3D_OK;
 }
 
 HRESULT Device8::GetRenderTarget(IDirect3DSurface8** target)
 {
-	if (target)
-		*target = nullptr;
-	return D3DERR_INVALIDCALL;
+	if (!target || !m_target)
+		return D3DERR_INVALIDCALL;
+	*target = m_target;
+	m_target->AddRef();
+	return D3D_OK;
 }
 
 HRESULT Device8::GetDepthStencilSurface(IDirect3DSurface8** depth)
 {
-	if (depth)
-		*depth = nullptr;
-	return D3DERR_INVALIDCALL;
+	if (!depth)
+		return D3DERR_INVALIDCALL;
+	*depth = m_depth;
+	if (!m_depth)
+		return D3DERR_NOTFOUND;
+	m_depth->AddRef();
+	return D3D_OK;
 }
 
 //-----------------------------------------------------------------------------
@@ -476,9 +711,37 @@ HRESULT Device8::EndScene()
 	return D3D_OK;
 }
 
-HRESULT Device8::Clear(DWORD, CONST D3DRECT*, DWORD, D3DCOLOR, float, DWORD)
+HRESULT Device8::Clear(DWORD count, CONST D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
-	return E_NOTIMPL;
+	if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && !m_depth)
+		return D3DERR_INVALIDCALL;
+	// Direct3D 8 clears the viewport (and the rectangles). The whole target is cleared at
+	// once; anything smaller is drawn as a rectangle, which comes with the drawing code.
+	const UINT tw = m_target ? m_target->width() : 0, th = m_target ? m_target->height() : 0;
+	const bool whole = count == 0 && m_viewport.X == 0 && m_viewport.Y == 0 && m_viewport.Width >= tw && m_viewport.Height >= th;
+	if (!whole)
+	{
+		static bool reported = false;
+		if (!reported)
+		{
+			reported = true;
+			OutputDebugStringA("D3D8on11: Clear of a part of the target is not implemented yet\n");
+		}
+		return D3D_OK;
+	}
+	if ((flags & D3DCLEAR_TARGET) && m_target)
+	{
+		const float rgba[4] = { float((color >> 16) & 0xFF) / 255.0f, float((color >> 8) & 0xFF) / 255.0f,
+			float(color & 0xFF) / 255.0f, float(color >> 24) / 255.0f };
+		m_device.context().clearColor(m_target->gpuTarget(), rgba);
+	}
+	if (flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL))
+	{
+		const rhi::ClearFlags which = (flags & D3DCLEAR_ZBUFFER) && (flags & D3DCLEAR_STENCIL) ? rhi::ClearFlags::DepthStencil
+			: (flags & D3DCLEAR_ZBUFFER) ? rhi::ClearFlags::Depth : rhi::ClearFlags::Stencil;
+		m_device.context().clearDepthStencil(m_depth->gpuTarget(), which, z, uint8_t(stencil));
+	}
+	return D3D_OK;
 }
 
 //-----------------------------------------------------------------------------
