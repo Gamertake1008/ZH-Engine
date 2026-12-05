@@ -465,6 +465,20 @@ bool loadSurface(const SurfaceView& dst, const SurfaceRect* dstRect, const Surfa
 		}
 		return true;
 	}
+	if (src.format == dst.format && isDxt(src.format) && d.right - d.left == s.right - s.left && d.bottom - d.top == s.bottom - s.top
+		&& s.left % 4 == 0 && s.top % 4 == 0 && d.left % 4 == 0 && d.top % 4 == 0
+		&& (s.right - s.left) % 4 == 0 && (s.bottom - s.top) % 4 == 0)
+	{
+		// same DXT format, size and block grid: D3DX copies the blocks
+		const uint32_t blockBytes = src.format == d3dfmt::DXT1 ? 8 : 16;
+		const uint32_t rowBytes = (s.right - s.left) / 4 * blockBytes;
+		for (uint32_t y = 0; y < (s.bottom - s.top) / 4; ++y)
+		{
+			std::memcpy(static_cast<uint8_t*>(dst.bits) + size_t(d.top / 4 + y) * dst.pitch + size_t(d.left / 4) * blockBytes,
+				static_cast<const uint8_t*>(src.bits) + size_t(s.top / 4 + y) * src.pitch + size_t(s.left / 4) * blockBytes, rowBytes);
+		}
+		return true;
+	}
 	if (filter == SurfaceFilter::Box && src.format == dst.format && !isDxt(src.format) && halves(s, d))
 	{
 		boxHalve(dst, d, src, s);

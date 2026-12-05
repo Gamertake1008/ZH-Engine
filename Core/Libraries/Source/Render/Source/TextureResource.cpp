@@ -119,6 +119,8 @@ std::unique_ptr<TextureResource> TextureResource::create(rhi::Device& device, co
 			init.push_back({ initial[i].data(), pitch });
 		}
 	}
+	if (info.systemMemory)
+		return t;
 	t->m_texture = device.createTexture(td, init);
 	if (!t->m_texture)
 	{
@@ -170,7 +172,7 @@ bool TextureResource::unlock(uint32_t level)
 		return false;
 	Level& l = m_levels[level];
 	l.locked = false;
-	if (!l.readOnly)
+	if (!l.readOnly && m_texture)
 		upload(level, l.lockRect);
 	return true;
 }
@@ -181,7 +183,7 @@ void TextureResource::setPalette(const uint32_t* palette)
 		return;
 	m_palette.assign(palette, palette + 256);
 	for (uint32_t i = 0; i < m_levels.size(); ++i)
-		if (!m_levels[i].copy.empty())
+		if (!m_levels[i].copy.empty() && m_texture)
 			upload(i, { 0, 0, int32_t(m_levels[i].width), int32_t(m_levels[i].height) });
 }
 

@@ -924,10 +924,12 @@ bool D3D11Device::readTexture(const Texture* texture, uint32_t mipLevel, std::ve
 	const uint32_t width = std::max(1u, desc.width >> mipLevel);
 	const uint32_t height = std::max(1u, desc.height >> mipLevel);
 
+	// The staging texture has the whole chain: a level of a block-compressed texture
+	// smaller than 4x4 cannot be the top level of a texture of its own.
 	D3D11_TEXTURE2D_DESC td = {};
-	td.Width = width;
-	td.Height = height;
-	td.MipLevels = 1;
+	td.Width = desc.width;
+	td.Height = desc.height;
+	td.MipLevels = desc.mipLevels;
 	td.ArraySize = 1;
 	td.Format = toDxgi(desc.format);
 	td.SampleDesc.Count = 1;
@@ -940,10 +942,11 @@ bool D3D11Device::readTexture(const Texture* texture, uint32_t mipLevel, std::ve
 		fail(hresultText("readTexture: CreateTexture2D", hr));
 		return false;
 	}
-	m_context->CopySubresourceRegion(staging.get(), 0, 0, 0, 0, t->texture(), D3D11CalcSubresource(mipLevel, 0, desc.mipLevels), nullptr);
+	const UINT subresource = D3D11CalcSubresource(mipLevel, 0, desc.mipLevels);
+	m_context->CopySubresourceRegion(staging.get(), subresource, 0, 0, 0, t->texture(), subresource, nullptr);
 
 	D3D11_MAPPED_SUBRESOURCE mapped = {};
-	hr = m_context->Map(staging.get(), 0, D3D11_MAP_READ, 0, &mapped);
+	hr = m_context->Map(staging.get(), subresource, D3D11_MAP_READ, 0, &mapped);
 	if (FAILED(hr))
 	{
 		fail(hresultText("readTexture: Map", hr));
@@ -954,7 +957,7 @@ bool D3D11Device::readTexture(const Texture* texture, uint32_t mipLevel, std::ve
 	data.resize(size_t(pitch) * rows);
 	for (uint32_t y = 0; y < rows; ++y)
 		std::memcpy(data.data() + size_t(y) * pitch, static_cast<const uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch, pitch);
-	m_context->Unmap(staging.get(), 0);
+	m_context->Unmap(staging.get(), subresource);
 	return true;
 }
 

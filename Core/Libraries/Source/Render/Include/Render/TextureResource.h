@@ -29,6 +29,9 @@
 // that copy, so reading gives what was written; unlock converts the locked
 // rectangle into the storage format (Render/TextureFormat) and uploads only it.
 //
+// System memory textures (Direct3D 8 D3DPOOL_SYSTEMMEM) have only the copy; they
+// are sources for Update_Texture and are never sampled.
+//
 // Render targets have no copy: their content is made by the GPU. Locking one
 // reads the level back from the GPU first (unless the lock discards it).
 
@@ -50,6 +53,7 @@ struct TextureCreateInfo
 	uint32_t height = 0;
 	uint32_t mipLevels = 1;             ///< 0 = full chain down to 1x1 (as in Direct3D 8)
 	bool renderTarget = false;
+	bool systemMemory = false;          ///< D3DPOOL_SYSTEMMEM: only the memory copy, no GPU texture
 	const uint32_t* palette = nullptr;  ///< 256 D3DCOLOR entries for P8 / A8P8
 	const char* debugName = nullptr;
 };
