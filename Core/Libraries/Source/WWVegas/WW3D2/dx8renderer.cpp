@@ -1861,7 +1861,7 @@ void DX8TextureCategoryClass::Render()
 
 //--------------------------------------------------------------------
 		if (mesh->Get_ObjectScale() != 1.0f)
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_NORMALIZENORMALS, TRUE);
+			Renderer::Set_Normalize_Normals(true);
 //--------------------------------------------------------------------
 		/*
 		** Render mesh using either sorting or immediate pipeline
@@ -1930,7 +1930,7 @@ void DX8TextureCategoryClass::Render()
 		}
 //--------------------------------------------------------------------
 		if (mesh->Get_ObjectScale() != 1.0f)
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_NORMALIZENORMALS, FALSE);
+			Renderer::Set_Normalize_Normals(false);
 //--------------------------------------------------------------------
 
 

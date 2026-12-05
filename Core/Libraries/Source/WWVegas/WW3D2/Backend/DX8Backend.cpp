@@ -574,14 +574,19 @@ void Renderer::Set_Light_Environment(LightEnvironmentClass * light_env)
     DX8Wrapper::Set_Light_Environment(light_env);
 }
 
-void Renderer::Set_Light(unsigned index, const LightClass & light)
+void Renderer::Set_Light(unsigned index, const RenderLightDesc & light)
 {
-    DX8Wrapper::Set_Light(index, light);
+    DX8Wrapper::Set_Light(index, &light);
 }
 
 void Renderer::Clear_Light(unsigned index)
 {
     DX8Wrapper::Set_Light(index, nullptr);
+}
+
+void Renderer::Set_Normalize_Normals(bool enable)
+{
+    DX8Wrapper::Set_DX8_Render_State(D3DRS_NORMALIZENORMALS, enable ? TRUE : FALSE);
 }
 
 void Renderer::Set_Fog(bool enable, const Vector3 & color, float start, float end)

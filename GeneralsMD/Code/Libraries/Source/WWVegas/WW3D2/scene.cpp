@@ -289,7 +289,7 @@ void SimpleSceneClass::Customized_Render(RenderInfoClass & rinfo)
 		it.Peek_Obj()->On_Frame_Update();
 	}
 
-	// apply only the first four lights in the scene
+	// The scene lights reach the objects through the light environment below.
 	// derived classes should use light environment
 	WWASSERT(rinfo.light_environment==nullptr);
 	// Turn off lights in case we have none
@@ -297,25 +297,6 @@ void SimpleSceneClass::Customized_Render(RenderInfoClass & rinfo)
 	Renderer::Clear_Light(1);
 	Renderer::Clear_Light(2);
 	Renderer::Clear_Light(3);
-
-// (gth) WWShade only works with light environments.  We need to upgrade LightEnvironment to
-// support real point lights, etc.  It will likely just evolve into "the n most important" lights
-// rather than optimizing lights into directional lights...
-#if 0
-	int count=0;
-	for (it.First(&LightList); !it.Is_Done(); it.Next())
-	{
-		if (count<4)
-		{
-			Renderer::Set_Light(count,*(LightClass*)it.Peek_Obj());
-		} else
-		{
-			// Simple scene only supports 4 global lights
-			WWDEBUG_SAY(("Light %d ignored",count));
-		}
-		count++;
-	}
-#endif
 
 	// adding light environment for new shader system
 	if (!rinfo.light_environment)

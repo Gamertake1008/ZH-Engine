@@ -31,7 +31,6 @@
 class DynamicIBAccessClass;
 class DynamicVBAccessClass;
 class IndexBufferClass;
-class LightClass;
 class LightEnvironmentClass;
 class Matrix3D;
 class Matrix4x4;
@@ -81,6 +80,27 @@ enum RenderTransform
     RenderTransform_World,
     RenderTransform_View,
     RenderTransform_Projection
+};
+
+// A light of the fixed lighting model (Set_Light, lights 0..3). The light environment
+// (LightEnvironmentClass::Get_Render_Light) makes them. Colours are linear RGB, positions
+// and directions in world space.
+enum RenderLightType
+{
+    RenderLight_Directional,  // shines in direction everywhere
+    RenderLight_Point,        // shines from position up to range
+};
+
+struct RenderLightDesc
+{
+    RenderLightType type;
+    float diffuse[3];
+    float specular[3];
+    float ambient[3];
+    float position[3];        // point
+    float direction[3];       // directional: the direction the light travels
+    float range;              // point: no light at all beyond this distance
+    float attenuation[3];     // point: strength 1 / (a0 + a1 d + a2 d^2), d = distance
 };
 
 // A pixel shader made by Create_Pixel_Shader; 0 = none.
@@ -316,8 +336,12 @@ public:
 
     static void Set_Ambient(const Vector3 & color);
     static void Set_Light_Environment(LightEnvironmentClass * light_env);
-    static void Set_Light(unsigned index, const LightClass & light);
+    // Lights 0..3 for the lit materials (VertexMaterialClass::Get_Lighting); like the
+    // material, they take effect with the next draw.
+    static void Set_Light(unsigned index, const RenderLightDesc & light);
     static void Clear_Light(unsigned index);
+    // Renormalize the normals before lighting: for objects drawn with a scale.
+    static void Set_Normalize_Normals(bool enable);
     static void Set_Fog(bool enable, const Vector3 & color, float start, float end);
 
     // Vertex and index buffers. fvf: Direct3D 8 vertex format of the vertices; index

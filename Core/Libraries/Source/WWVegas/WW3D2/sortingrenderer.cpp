@@ -355,6 +355,10 @@ void SortingRendererClass::Insert_To_Sorting_Pool(SortingNodeStruct* state)
 // ----------------------------------------------------------------------------
 //static unsigned prevLight = 0xffffffff;
 
+// Same_Render_State compares the lights byte by byte: no padding may hide in them.
+static_assert(sizeof(RenderLightDesc) == sizeof(RenderLightType) + 19 * sizeof(float),
+	"RenderLightDesc must not contain padding");
+
 static bool Same_Render_State(const RenderStateStruct& a, const RenderStateStruct& b)
 {
 	if (a.shader.Get_Bits() != b.shader.Get_Bits() || a.material != b.material)
@@ -405,29 +409,31 @@ static void Apply_Render_State(RenderStateStruct& render_state)
 		return;	//no point changing lights if they are ignored.
   //prevLight = render_state.lightsHash;
 
+	// The lights take effect with the draw that follows. Only up to the first light that
+	// is off: the lights after it keep what was set before.
 	if (render_state.LightEnable[0]) {
-		DX8Wrapper::Set_DX8_Light(0,&render_state.Lights[0]);
+		Renderer::Set_Light(0,render_state.Lights[0]);
 		if (render_state.LightEnable[1]) {
-			DX8Wrapper::Set_DX8_Light(1,&render_state.Lights[1]);
+			Renderer::Set_Light(1,render_state.Lights[1]);
 			if (render_state.LightEnable[2]) {
-				DX8Wrapper::Set_DX8_Light(2,&render_state.Lights[2]);
+				Renderer::Set_Light(2,render_state.Lights[2]);
 				if (render_state.LightEnable[3]) {
-					DX8Wrapper::Set_DX8_Light(3,&render_state.Lights[3]);
+					Renderer::Set_Light(3,render_state.Lights[3]);
 				}
 				else {
-					DX8Wrapper::Set_DX8_Light(3,nullptr);
+					Renderer::Clear_Light(3);
 				}
 			}
 			else {
-				DX8Wrapper::Set_DX8_Light(2,nullptr);
+				Renderer::Clear_Light(2);
 			}
 		}
 		else {
-			DX8Wrapper::Set_DX8_Light(1,nullptr);
+			Renderer::Clear_Light(1);
 		}
 	}
 	else {
-		DX8Wrapper::Set_DX8_Light(0,nullptr);
+		Renderer::Clear_Light(0);
 	}
 
 

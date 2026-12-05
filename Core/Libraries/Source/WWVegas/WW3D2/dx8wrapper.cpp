@@ -66,7 +66,6 @@
 #include "render2d.h"
 #include "sortingrenderer.h"
 #include "shattersystem.h"
-#include "light.h"
 #include "assetmgr.h"
 #include "textureloader.h"
 #include "missingtexture.h"
@@ -75,7 +74,6 @@
 #include "WWDebug/wwprofile.h"
 #include "WWLib/ffactory.h"
 #include "dx8caps.h"
-#include "dx8convert.h"
 #include "formconv.h"
 #include "dx8texman.h"
 #include "WWLib/bound.h"
@@ -130,7 +128,6 @@ LightEnvironmentClass*		DX8Wrapper::Light_Environment							= nullptr;
 DWORD								DX8Wrapper::Vertex_Processing_Behavior				= 0;
 ZTextureClass*					DX8Wrapper::Shadow_Map[MAX_SHADOW_MAPS];
 
-Vector3							DX8Wrapper::Ambient_Color;
 // shader system additions KJM ^
 
 bool								DX8Wrapper::world_identity;
@@ -2206,6 +2203,35 @@ static DWORD To_D3D_Color_Source(VertexMaterialClass::ColorSourceType source)
 	}
 }
 
+// Colour alpha and the spot values (falloff, theta, phi) stay 0: the light environment
+// always left them so.
+static D3DLIGHT8 To_D3D_Light(const RenderLightDesc & light)
+{
+	D3DLIGHT8 d;
+	::ZeroMemory(&d, sizeof(d));
+	d.Type = light.type == RenderLight_Point ? D3DLIGHT_POINT : D3DLIGHT_DIRECTIONAL;
+	d.Diffuse.r = light.diffuse[0];
+	d.Diffuse.g = light.diffuse[1];
+	d.Diffuse.b = light.diffuse[2];
+	d.Specular.r = light.specular[0];
+	d.Specular.g = light.specular[1];
+	d.Specular.b = light.specular[2];
+	d.Ambient.r = light.ambient[0];
+	d.Ambient.g = light.ambient[1];
+	d.Ambient.b = light.ambient[2];
+	d.Position.x = light.position[0];
+	d.Position.y = light.position[1];
+	d.Position.z = light.position[2];
+	d.Direction.x = light.direction[0];
+	d.Direction.y = light.direction[1];
+	d.Direction.z = light.direction[2];
+	d.Range = light.range;
+	d.Attenuation0 = light.attenuation[0];
+	d.Attenuation1 = light.attenuation[1];
+	d.Attenuation2 = light.attenuation[2];
+	return d;
+}
+
 void DX8Wrapper::Apply_Vertex_Material(const VertexMaterialClass * material)
 {
 	int i;
@@ -2306,22 +2332,21 @@ void DX8Wrapper::Apply_Render_State_Changes()
 				if (render_state.LightEnable[index]) {
 #if defined(DEBUG_CRASHING) || defined(DEBUG_LOGGING)
 					if ( WW3D::Is_Snapshot_Activated() ) {
-						D3DLIGHT8 * light = &(render_state.Lights[index]);
-						static const char * _light_types[] = { "Unknown", "Point","Spot", "Directional" };
-						WWASSERT((light->Type >= 0) && (light->Type <= 3));
+						const RenderLightDesc & light = render_state.Lights[index];
 
 						SNAPSHOT_SAY((" type = %s amb = %4.2f,%4.2f,%4.2f  diff = %4.2f,%4.2f,%4.2f spec = %4.2f, %4.2f, %4.2f",
-							_light_types[light->Type],
-							light->Ambient.r,light->Ambient.g,light->Ambient.b,
-							light->Diffuse.r,light->Diffuse.g,light->Diffuse.b,
-							light->Specular.r,light->Specular.g,light->Specular.b ));
+							light.type == RenderLight_Point ? "Point" : "Directional",
+							light.ambient[0],light.ambient[1],light.ambient[2],
+							light.diffuse[0],light.diffuse[1],light.diffuse[2],
+							light.specular[0],light.specular[1],light.specular[2] ));
 						SNAPSHOT_SAY((" pos = %f, %f, %f  dir = %f, %f, %f",
-							light->Position.x, light->Position.y, light->Position.z,
-							light->Direction.x, light->Direction.y, light->Direction.z ));
+							light.position[0], light.position[1], light.position[2],
+							light.direction[0], light.direction[1], light.direction[2] ));
 					}
 #endif
 
-					Set_DX8_Light(index,&render_state.Lights[index]);
+					D3DLIGHT8 light = To_D3D_Light(render_state.Lights[index]);
+					Set_DX8_Light(index,&light);
 				}
 				else {
 					Set_DX8_Light(index,nullptr);
@@ -2988,7 +3013,7 @@ void DX8Wrapper::Compute_Caps(WW3DFormat display_format)
 }
 
 
-void DX8Wrapper::Set_Light(unsigned index, const D3DLIGHT8* light)
+void DX8Wrapper::Set_Light(unsigned index, const RenderLightDesc* light)
 {
 	if (light) {
 		render_state.Lights[index]=*light;
@@ -2998,78 +3023,6 @@ void DX8Wrapper::Set_Light(unsigned index, const D3DLIGHT8* light)
 		render_state.LightEnable[index]=false;
 	}
 	render_state_changed|=(LIGHT0_CHANGED<<index);
-}
-
-void DX8Wrapper::Set_Light(unsigned index,const LightClass &light)
-{
-	D3DLIGHT8 dlight;
-	Vector3 temp;
-	memset(&dlight,0,sizeof(D3DLIGHT8));
-
-	switch (light.Get_Type())
-	{
-	case LightClass::POINT:
-		{
-			dlight.Type=D3DLIGHT_POINT;
-		}
-		break;
-	case LightClass::DIRECTIONAL:
-		{
-			dlight.Type=D3DLIGHT_DIRECTIONAL;
-		}
-		break;
-	case LightClass::SPOT:
-		{
-			dlight.Type=D3DLIGHT_SPOT;
-		}
-		break;
-	}
-
-	light.Get_Diffuse(&temp);
-	temp*=light.Get_Intensity();
-	dlight.Diffuse.r=temp.X;
-	dlight.Diffuse.g=temp.Y;
-	dlight.Diffuse.b=temp.Z;
-	dlight.Diffuse.a=1.0f;
-
-	light.Get_Specular(&temp);
-	temp*=light.Get_Intensity();
-	dlight.Specular.r=temp.X;
-	dlight.Specular.g=temp.Y;
-	dlight.Specular.b=temp.Z;
-	dlight.Specular.a=1.0f;
-
-	light.Get_Ambient(&temp);
-	temp*=light.Get_Intensity();
-	dlight.Ambient.r=temp.X;
-	dlight.Ambient.g=temp.Y;
-	dlight.Ambient.b=temp.Z;
-	dlight.Ambient.a=1.0f;
-
-	temp=light.Get_Position();
-	dlight.Position=To_D3DVECTOR(temp);
-
-	light.Get_Spot_Direction(temp);
-	dlight.Direction=To_D3DVECTOR(temp);
-
-	dlight.Range=light.Get_Attenuation_Range();
-	dlight.Falloff=light.Get_Spot_Exponent();
-	dlight.Theta=light.Get_Spot_Angle();
-	dlight.Phi=light.Get_Spot_Angle();
-
-	// Inverse linear light 1/(1+D)
-	double a,b;
-	light.Get_Far_Attenuation_Range(a,b);
-	dlight.Attenuation0=1.0f;
-	if (fabs(a-b)<1e-5)
-		// if the attenuation range is too small assume uniform with cutoff
-		dlight.Attenuation1=0.0f;
-	else
-		// this will cause the light to drop to half intensity at the first far attenuation
-		dlight.Attenuation1=(float) 1.0/a;
-	dlight.Attenuation2=0.0f;
-
-	Set_Light(index,&dlight);
 }
 
 //**********************************************************************************************
@@ -3095,50 +3048,10 @@ void DX8Wrapper::Set_Light_Environment(LightEnvironmentClass* light_env)
 #endif
 		}
 
-		D3DLIGHT8 light;
+		RenderLightDesc light;
 		int l=0;
 		for (;l<light_count;++l) {
-
-			::ZeroMemory(&light, sizeof(D3DLIGHT8));
-
-			light.Type=D3DLIGHT_DIRECTIONAL;
-			light.Diffuse=To_D3DCOLORVALUE(light_env->Get_Light_Diffuse(l),0.0f);
-			light.Direction=To_D3DVECTOR(-light_env->Get_Light_Direction(l));
-
-			// (gth) TODO: put specular into LightEnvironment?  Much work to be done on lights :-)'
-			if (l==0) {
-				light.Specular.r = light.Specular.g = light.Specular.b = 1.0f;
-			}
-
-			if (light_env->isPointLight(l)) {
-				light.Type = D3DLIGHT_POINT;
-				light.Diffuse=To_D3DCOLORVALUE(light_env->getPointDiffuse(l),0.0f);
-				light.Ambient=To_D3DCOLORVALUE(light_env->getPointAmbient(l),0.0f);
-				light.Position=To_D3DVECTOR(light_env->getPointCenter(l));
-				light.Range = light_env->getPointOrad(l);
-
-				// Inverse linear light 1/(1+D)
-				double a,b;
-				b = light_env->getPointOrad(l);
-				a = light_env->getPointIrad(l);
-
-//(gth) CNC3 Generals code for the attenuation factors is causing the lights to over-brighten
-//I'm changing the Attenuation0 parameter to 1.0 to avoid this problem.
-#if 0
-				light.Attenuation0=0.01f;
-#else
-				light.Attenuation0=1.0f;
-#endif
-				if (fabs(a-b)<1e-5)
-					// if the attenuation range is too small assume uniform with cutoff
-					light.Attenuation1=0.0f;
-				else
-					// this will cause the light to drop to half intensity at the first far attenuation
-					light.Attenuation1=(float) 0.1/a;
-
-				light.Attenuation2=8.0f/(b*b);
-			}
-
+			light_env->Get_Render_Light(l,light);
 			Set_Light(l,&light);
 		}
 
@@ -3146,12 +3059,6 @@ void DX8Wrapper::Set_Light_Environment(LightEnvironmentClass* light_env)
 			Set_Light(l,nullptr);
 		}
 	}
-/*	else {
-		for (int l=0;l<4;++l) {
-			Set_Light(l,nullptr);
-		}
-	}
-*/
 }
 
 IDirect3DSurface8 * DX8Wrapper::_Get_DX8_Front_Buffer()

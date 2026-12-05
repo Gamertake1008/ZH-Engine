@@ -56,6 +56,7 @@
 #include "dx8vertexbuffer.h"
 #include "dx8indexbuffer.h"
 #include "WW3D2/vertmaterial.h"
+#include "WW3D2/Renderer.h"
 
 /*
 ** Registry value names
@@ -90,7 +91,6 @@ class DynamicVBAccessClass;
 class IndexBufferClass;
 class DynamicIBAccessClass;
 class TextureClass;
-class LightClass;
 class SurfaceClass;
 
 struct DX8FrameStatistics
@@ -200,7 +200,7 @@ struct RenderStateStruct
 	ShaderClass shader;
 	VertexMaterialClass* material;
 	TextureBaseClass * Textures[MAX_TEXTURE_STAGES];
-	D3DLIGHT8 Lights[4];
+	RenderLightDesc Lights[4];
 	bool LightEnable[4];
 	D3DMATRIX world;
 	D3DMATRIX view;
@@ -348,8 +348,7 @@ public:
 	static void Get_Shader(ShaderClass& shader);
 	static void Set_Texture(unsigned stage,TextureBaseClass* texture);
 	static void Set_Material(const VertexMaterialClass* material);
-	static void Set_Light(unsigned index,const D3DLIGHT8* light);
-	static void Set_Light(unsigned index,const LightClass &light);
+	static void Set_Light(unsigned index,const RenderLightDesc* light);
 
 	static void Apply_Render_State_Changes();	// Apply deferred render state changes (will be called automatically by Draw...)
 
@@ -524,7 +523,6 @@ public:
 
 	// Needed by scene lighting class
 	static void						Set_Ambient(const Vector3& color);
-	static const Vector3&		Get_Ambient() { return Ambient_Color; }
 	// shader system updates KJM ^
 
 
@@ -673,7 +671,6 @@ protected:
 
 	static ZTextureClass*				Shadow_Map[MAX_SHADOW_MAPS];
 
-	static Vector3							Ambient_Color;
 	// shader system updates KJM ^
 
 	static bool								world_identity;
@@ -825,7 +822,6 @@ WWINLINE void DX8Wrapper::Set_Fog(bool enable, const Vector3 &color, float start
 
 WWINLINE void DX8Wrapper::Set_Ambient(const Vector3& color)
 {
-	Ambient_Color=color;
 	Set_DX8_Render_State(D3DRS_AMBIENT, DX8Wrapper::Convert_Color(color,0.0f));
 }
 

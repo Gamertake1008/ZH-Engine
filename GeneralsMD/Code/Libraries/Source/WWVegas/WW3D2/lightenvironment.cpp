@@ -40,6 +40,9 @@
 #include "camera.h"
 #include "light.h"
 #include "colorspace.h"
+#include "Renderer.h"
+#include <cmath>
+#include <cstring>
 
 /*
 ** Constants
@@ -320,6 +323,61 @@ void LightEnvironmentClass::Pre_Render_Update(const Matrix3D & camera_tm)
 	OutputAmbient.X = WWMath::Clamp(OutputAmbient.X,0.0f,1.0f);
 	OutputAmbient.Y = WWMath::Clamp(OutputAmbient.Y,0.0f,1.0f);
 	OutputAmbient.Z = WWMath::Clamp(OutputAmbient.Z,0.0f,1.0f);
+}
+
+void LightEnvironmentClass::Get_Render_Light(int i, RenderLightDesc & light) const
+{
+	memset(&light, 0, sizeof(light));
+
+	// Get_Light_Direction points to the light; the light travels the other way.
+	const Vector3 direction = -Get_Light_Direction(i);
+	const Vector3 & diffuse = Get_Light_Diffuse(i);
+	light.type = RenderLight_Directional;
+	light.diffuse[0] = diffuse.X;
+	light.diffuse[1] = diffuse.Y;
+	light.diffuse[2] = diffuse.Z;
+	light.direction[0] = direction.X;
+	light.direction[1] = direction.Y;
+	light.direction[2] = direction.Z;
+
+	// (gth) TODO: put specular into LightEnvironment?  Much work to be done on lights :-)'
+	if (i == 0) {
+		light.specular[0] = light.specular[1] = light.specular[2] = 1.0f;
+	}
+
+	if (isPointLight(i)) {
+		const Vector3 & point_diffuse = getPointDiffuse(i);
+		const Vector3 & point_ambient = getPointAmbient(i);
+		const Vector3 & center = getPointCenter(i);
+		light.type = RenderLight_Point;
+		light.diffuse[0] = point_diffuse.X;
+		light.diffuse[1] = point_diffuse.Y;
+		light.diffuse[2] = point_diffuse.Z;
+		light.ambient[0] = point_ambient.X;
+		light.ambient[1] = point_ambient.Y;
+		light.ambient[2] = point_ambient.Z;
+		light.position[0] = center.X;
+		light.position[1] = center.Y;
+		light.position[2] = center.Z;
+		light.range = getPointOrad(i);
+
+		// Inverse linear light 1/(1+D)
+		double a,b;
+		b = getPointOrad(i);
+		a = getPointIrad(i);
+
+		//(gth) CNC3 Generals code for the attenuation factors is causing the lights to over-brighten
+		//I'm changing the Attenuation0 parameter to 1.0 to avoid this problem.
+		light.attenuation[0] = 1.0f;
+		if (fabs(a-b)<1e-5)
+			// if the attenuation range is too small assume uniform with cutoff
+			light.attenuation[1] = 0.0f;
+		else
+			// this will cause the light to drop to half intensity at the first far attenuation
+			light.attenuation[1] = (float) 0.1/a;
+
+		light.attenuation[2] = 8.0f/(b*b);
+	}
 }
 
 void LightEnvironmentClass::Set_Lighting_LOD_Cutoff(float inten)

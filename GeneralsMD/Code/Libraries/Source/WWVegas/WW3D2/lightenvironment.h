@@ -43,6 +43,7 @@
 
 class Matrix3D;
 class LightClass;
+struct RenderLightDesc;
 
 
 /**
@@ -103,6 +104,12 @@ public:
 	const Vector3 &	getPointDiffuse(int i) const				{ return InputLights[i].m_diffuse; }
 	const Vector3 &	getPointAmbient(int i) const				{ return InputLights[i].m_ambient; }
  	const Vector3 &	getPointCenter(int i)	const				{ return InputLights[i].m_center; }
+
+	/*
+	** Light i (0 .. Get_Light_Count()-1) as the renderer takes it (Renderer::Set_Light).
+	** Directional unless it comes from a point light.
+	*/
+	void					Get_Render_Light(int i, RenderLightDesc & light) const;
 
 	/*
 	** Lighting LOD.  This is a static setting that is used to convert weak diffuse lights
