@@ -28,6 +28,7 @@
 using BYTE = unsigned char;
 #include "g_Material_VS.h"
 #include "g_Material_PS.h"
+#include "g_Material_PS_Flat.h"
 
 namespace render
 {
@@ -67,14 +68,16 @@ struct Stage
 	StageOp alphaOp;
 	StageArg alphaArg1, alphaArg2;
 
-	void store(int32_t out[6]) const
+	void store(int32_t out[8]) const
 	{
 		out[0] = int32_t(colorOp);
 		out[1] = int32_t(colorArg1);
 		out[2] = int32_t(colorArg2);
-		out[3] = int32_t(alphaOp);
-		out[4] = int32_t(alphaArg1);
-		out[5] = int32_t(alphaArg2);
+		out[3] = int32_t(StageArg::Current); // D3DTSS_COLORARG0 default, unused by these ops
+		out[4] = int32_t(alphaOp);
+		out[5] = int32_t(alphaArg1);
+		out[6] = int32_t(alphaArg2);
+		out[7] = int32_t(StageArg::Current);
 	}
 };
 
@@ -135,7 +138,7 @@ MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialG
 	// Alpha test
 	if (field(bits, MASK_ALPHATEST, SHIFT_ALPHATEST))
 	{
-		c.alphaTest = 1;
+		c.alphaFunc = 7; // D3DCMP_GREATEREQUAL
 		c.alphaRef = AlphaTestReference / 255.0f;
 	}
 
@@ -251,6 +254,8 @@ MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialG
 
 	pri.store(c.stage0);
 	sec.store(c.stage1);
+	// The ShaderClass path binds a texture wherever it reads one.
+	c.textureBound[0] = c.textureBound[1] = 1;
 
 	for (int i = 0; i < 4; ++i)
 		c.bumpMatrix[i] = bump.matrix[i];
@@ -263,7 +268,8 @@ bool createMaterialShaders(rhi::Device& device, MaterialShaders& out)
 {
 	out.vertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Material_VS, sizeof(g_Material_VS) }, "Material_VS" });
 	out.pixelShader = device.createShader({ rhi::ShaderStage::Pixel, { g_Material_PS, sizeof(g_Material_PS) }, "Material_PS" });
-	return out.vertexShader && out.pixelShader;
+	out.pixelShaderFlat = device.createShader({ rhi::ShaderStage::Pixel, { g_Material_PS_Flat, sizeof(g_Material_PS_Flat) }, "Material_PS_Flat" });
+	return out.vertexShader && out.pixelShader && out.pixelShaderFlat;
 }
 
 } // namespace render

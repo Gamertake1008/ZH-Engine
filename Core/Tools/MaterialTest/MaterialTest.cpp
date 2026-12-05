@@ -31,6 +31,7 @@
 #include "Render/Lighting.h"
 #include "Render/ShaderBits.h"
 #include "Render/BufferResource.h"
+#include "Render/FixedFunction.h"
 #include "Render/TexCoords.h"
 #include "Render/TextureFormat.h"
 #include "Render/TextureResource.h"
@@ -49,6 +50,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -268,6 +270,7 @@ struct DrawItem
 	bool rangeFog = false;           // D3DRS_RANGEFOGENABLE
 	uint32_t fvf = 0;                // vertex format of `raw`; 0 = `vertices` in the standard format
 	std::vector<uint8_t> raw;        // vertex data in format `fvf`
+	std::shared_ptr<render::FixedFunctionState> ff; // raw D3D8 state instead of `bits` (drawstates scene)
 };
 
 constexpr uint32_t StandardFvf = render::fvf::XYZ | render::fvf::Normal | render::fvf::Diffuse | render::fvf::Specular | render::fvf::tex(2);
@@ -370,6 +373,7 @@ struct Scene
 	float view[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	bool centered = false; // projection origin in the middle of the screen
 	float zRange = 100.0f;
+	bool destAlpha = false; // D3D8 back buffer A8R8G8B8 (like the game) instead of X8R8G8B8
 };
 
 DrawItem quadItem(uint32_t bits, bool fog, const Vertex quad[6], int t0, int t1)
@@ -1349,6 +1353,451 @@ Scene buildResourceScene(bool list)
 
 /// Direct3D 11 only: what the picture cannot show (reading locked texels, render
 /// target read-back, GPU content after partial locks). Returns the number of failures.
+//-----------------------------------------------------------------------------
+// Draw state scene: raw Direct3D 8 fixed-function state (the combinations the game
+// uses, vault Plan/Zeichenzustaende). Direct3D 8 gets the states as they are,
+// Direct3D 11 goes through the translator (Render/FixedFunction.h).
+//-----------------------------------------------------------------------------
+
+namespace d8 = render::d3d8;
+using FFState = render::FixedFunctionState;
+
+/// Defaults of the engine (DX8Wrapper): lighting off, clockwise culling, linear filters.
+std::shared_ptr<FFState> baseState()
+{
+	auto s = std::make_shared<FFState>();
+	s->setRs(d8::RS_LIGHTING, 0);
+	s->setRs(d8::RS_CULLMODE, d8::CULL_CW);
+	for (uint32_t st = 0; st < 2; ++st)
+	{
+		s->setTss(st, d8::TSS_MINFILTER, d8::TEXF_LINEAR);
+		s->setTss(st, d8::TSS_MAGFILTER, d8::TEXF_LINEAR);
+	}
+	return s;
+}
+
+void setStage(FFState& s, uint32_t stage, uint32_t colorOp, uint32_t colorArg1, uint32_t colorArg2, uint32_t alphaOp, uint32_t alphaArg1,
+	uint32_t alphaArg2)
+{
+	s.setTss(stage, d8::TSS_COLOROP, colorOp);
+	s.setTss(stage, d8::TSS_COLORARG1, colorArg1);
+	s.setTss(stage, d8::TSS_COLORARG2, colorArg2);
+	s.setTss(stage, d8::TSS_ALPHAOP, alphaOp);
+	s.setTss(stage, d8::TSS_ALPHAARG1, alphaArg1);
+	s.setTss(stage, d8::TSS_ALPHAARG2, alphaArg2);
+}
+
+void setBlend(FFState& s, uint32_t src, uint32_t dst)
+{
+	s.setRs(d8::RS_ALPHABLENDENABLE, 1);
+	s.setRs(d8::RS_SRCBLEND, src);
+	s.setRs(d8::RS_DESTBLEND, dst);
+}
+
+void setStencil(FFState& s, uint32_t func, uint32_t ref, uint32_t pass, uint32_t fail = d8::STENCILOP_KEEP, uint32_t zfail = d8::STENCILOP_KEEP)
+{
+	s.setRs(d8::RS_STENCILENABLE, 1);
+	s.setRs(d8::RS_STENCILFUNC, func);
+	s.setRs(d8::RS_STENCILREF, ref);
+	s.setRs(d8::RS_STENCILPASS, pass);
+	s.setRs(d8::RS_STENCILFAIL, fail);
+	s.setRs(d8::RS_STENCILZFAIL, zfail);
+}
+
+DrawItem ffItem(std::shared_ptr<FFState> state, float x0, float y0, float x1, float y1, float z, int t0, int t1, bool reversed = false)
+{
+	Vertex quad[6];
+	makeQuad(quad, x0, y0, x1, y1, z, z, reversed, false);
+	DrawItem item = quadItem(0, false, quad, t0, t1);
+	item.ff = std::move(state);
+	return item;
+}
+
+Scene buildDrawStateScene(bool list)
+{
+	Scene scene;
+	scene.destAlpha = true; // the game's back buffer is A8R8G8B8 (DX8Wrapper)
+	{
+		auto bg = baseState();
+		setStage(*bg, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		Vertex quad[6];
+		makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+		DrawItem item = quadItem(0, false, quad, 2, -1);
+		item.ff = bg;
+		scene.items.push_back(item);
+	}
+
+	const int columns = 8, rows = 8;
+	const float cellW = float(Width) / columns, cellH = float(Height) / rows;
+	int index = 0;
+	// setup(items, x0, y0, x1, y1) adds the draws of one tile
+	auto add = [&](const char* name, auto setup) {
+		const float x0 = (index % columns) * cellW + 6.0f, y0 = (index / columns) * cellH + 6.0f;
+		if (list)
+			std::printf("%2d  %s\n", index, name);
+		setup(scene.items, x0, y0, x0 + cellW - 12.0f, y0 + cellH - 12.0f);
+		++index;
+	};
+	auto modulate = [] {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		return s;
+	};
+
+	// Texture stages
+	add("S0 SELECTARG1(TEXTURE)", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("S0 SELECTARG2(DIFFUSE)", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("S0 MODULATE(TEXTURE,DIFFUSE)", [&](auto& items, float x0, float y0, float x1, float y1) {
+		items.push_back(ffItem(modulate(), x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("S0 MODULATE + S1 MODULATE(TEXTURE,CURRENT)", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, 1));
+	});
+	add("S1 MODULATE(TEXTURE,CURRENT) ohne Textur", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("S0 SELECTARG1(TEXTURE) ohne Textur", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, -1, -1));
+	});
+	add("S0 MODULATE a:SELECTARG1 + S1 SELECTARG2(CURRENT) a:SELECTARG1(TEXTURE)", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		setStage(*s, 1, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_CURRENT, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_CURRENT);
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, 1));
+	});
+	add("Graustufen: MULTIPLYADD + DOTPRODUCT3, TFACTOR", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_MULTIPLYADD, d8::TA_TEXTURE, d8::TA_TFACTOR | d8::TA_ALPHAREPLICATE, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		s->setTss(0, d8::TSS_COLORARG0, d8::TA_TFACTOR | d8::TA_ALPHAREPLICATE);
+		setStage(*s, 1, d8::TOP_DOTPRODUCT3, d8::TA_CURRENT, d8::TA_TFACTOR, d8::TOP_DISABLE, d8::TA_TEXTURE, d8::TA_CURRENT);
+		s->setRs(d8::RS_TEXTUREFACTOR, 0x80A5CA8E);
+		s->setRs(d8::RS_COLORWRITEENABLE, d8::COLORWRITE_RED | d8::COLORWRITE_GREEN | d8::COLORWRITE_BLUE);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+
+	// Blending
+	const struct { const char* name; uint32_t src, dst; } blends[] = {
+		{ "Blend SRCALPHA/INVSRCALPHA", d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA },
+		{ "Blend ONE/ONE", d8::BLEND_ONE, d8::BLEND_ONE },
+		{ "Blend ZERO/SRCCOLOR", d8::BLEND_ZERO, d8::BLEND_SRCCOLOR },
+		{ "Blend ONE/INVSRCALPHA", d8::BLEND_ONE, d8::BLEND_INVSRCALPHA },
+		{ "Blend DESTCOLOR/ZERO", d8::BLEND_DESTCOLOR, d8::BLEND_ZERO },
+	};
+	for (const auto& b : blends)
+		add(b.name, [&](auto& items, float x0, float y0, float x1, float y1) {
+			auto s = modulate();
+			setBlend(*s, b.src, b.dst);
+			s->setRs(d8::RS_ZWRITEENABLE, 0);
+			items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+		});
+	add("Blend DESTALPHA/INVDESTALPHA (Alpha vorher geschrieben)", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto a = baseState(); // alpha only: the stripes texture's vertical alpha ramp
+		setStage(*a, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		a->setRs(d8::RS_COLORWRITEENABLE, d8::COLORWRITE_ALPHA);
+		a->setRs(d8::RS_ZWRITEENABLE, 0);
+		items.push_back(ffItem(a, x0, y0, x1, y1, 30.0f, 1, -1));
+		auto s = modulate();
+		setBlend(*s, d8::BLEND_DESTALPHA, d8::BLEND_INVDESTALPHA);
+		s->setRs(d8::RS_COLORWRITEENABLE, d8::COLORWRITE_RED | d8::COLORWRITE_GREEN | d8::COLORWRITE_BLUE);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+
+	// Alpha test
+	for (uint32_t ref : { 0x60u, 0x20u, 0xC0u })
+		add("Alphatest GREATEREQUAL", [&](auto& items, float x0, float y0, float x1, float y1) {
+			auto s = modulate();
+			s->setRs(d8::RS_ALPHATESTENABLE, 1);
+			s->setRs(d8::RS_ALPHAFUNC, d8::CMP_GREATEREQUAL);
+			s->setRs(d8::RS_ALPHAREF, ref);
+			items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+		});
+
+	// Depth: a block at z 45 first, then the tile
+	auto block = [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		Vertex quad[6];
+		makeBlock(quad, x0 - 3.0f, y0 + (y1 - y0) * 0.33f, x1 + 3.0f, y0 + (y1 - y0) * 0.66f);
+		DrawItem item = quadItem(0, false, quad, -1, -1);
+		item.ff = s;
+		items.push_back(item);
+	};
+	const struct { const char* name; uint32_t func; float z; } depths[] = {
+		{ "ZFUNC LESSEQUAL, hinter Block", d8::CMP_LESSEQUAL, 60.0f },
+		{ "ZFUNC ALWAYS, hinter Block", d8::CMP_ALWAYS, 60.0f },
+		{ "ZFUNC EQUAL, gleiche Tiefe", d8::CMP_EQUAL, 45.0f },
+	};
+	for (const auto& d : depths)
+		add(d.name, [&](auto& items, float x0, float y0, float x1, float y1) {
+			block(items, x0, y0, x1, y1);
+			auto s = modulate();
+			s->setRs(d8::RS_ZFUNC, d.func);
+			items.push_back(ffItem(s, x0, y0, x1, y1, d.z, 0, -1));
+		});
+	add("ZWRITEENABLE FALSE, dann Block dahinter", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		s->setRs(d8::RS_ZWRITEENABLE, 0);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+		block(items, x0, y0, x1, y1);
+	});
+
+	// Culling (the tile quad is counter-clockwise on screen; "rev" = clockwise)
+	const struct { const char* name; uint32_t cull; bool reversed; } culls[] = {
+		{ "CULL_CW, gegen den Uhrzeigersinn", d8::CULL_CW, false },
+		{ "CULL_CW, im Uhrzeigersinn (weg)", d8::CULL_CW, true },
+		{ "CULL_CCW, im Uhrzeigersinn", d8::CULL_CCW, true },
+		{ "CULL_NONE, im Uhrzeigersinn", d8::CULL_NONE, true },
+	};
+	for (const auto& c : culls)
+		add(c.name, [&](auto& items, float x0, float y0, float x1, float y1) {
+			auto s = modulate();
+			s->setRs(d8::RS_CULLMODE, c.cull);
+			items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1, c.reversed));
+		});
+
+	// Colour write
+	add("COLORWRITEENABLE 0 (nur Tiefe), dann Block", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		s->setRs(d8::RS_COLORWRITEENABLE, 0);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+		block(items, x0, y0, x1, y1);
+	});
+	add("COLORWRITEENABLE RED|BLUE", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		s->setRs(d8::RS_COLORWRITEENABLE, d8::COLORWRITE_RED | d8::COLORWRITE_BLUE);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+
+	// Stencil
+	add("Stencil ALWAYS/REPLACE, dann EQUAL", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto w = modulate();
+		setStencil(*w, d8::CMP_ALWAYS, 1, d8::STENCILOP_REPLACE);
+		w->setRs(d8::RS_COLORWRITEENABLE, 0);
+		w->setRs(d8::RS_ZWRITEENABLE, 0);
+		items.push_back(ffItem(w, x0, y0, (x0 + x1) / 2, y1, 20.0f, 0, -1));
+		auto s = modulate();
+		setStencil(*s, d8::CMP_EQUAL, 1, d8::STENCILOP_KEEP);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("Schattenvolumen INCR/DECRSAT, Abdunkeln LESSEQUAL", [&](auto& items, float x0, float y0, float x1, float y1) {
+		const float w = x1 - x0, h = y1 - y0;
+		// back faces (clockwise, CULL_CCW) increment, front faces decrement, as the volume shadows do
+		auto inc = baseState();
+		setStage(*inc, 0, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_DISABLE, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		inc->setRs(d8::RS_SHADEMODE, d8::SHADE_FLAT);
+		inc->setRs(d8::RS_COLORWRITEENABLE, 0);
+		inc->setRs(d8::RS_ZWRITEENABLE, 0);
+		inc->setRs(d8::RS_CULLMODE, d8::CULL_CCW);
+		setStencil(*inc, d8::CMP_GREATEREQUAL, 1, d8::STENCILOP_INCR);
+		items.push_back(ffItem(inc, x0, y0, x0 + w * 0.7f, y1, 20.0f, -1, -1, true));
+		items.push_back(ffItem(inc, x0 + w * 0.3f, y0, x1, y0 + h * 0.7f, 20.0f, -1, -1, true));
+		auto dec = std::make_shared<FFState>(*inc);
+		dec->setRs(d8::RS_CULLMODE, d8::CULL_CW);
+		dec->setRs(d8::RS_STENCILPASS, d8::STENCILOP_DECRSAT);
+		items.push_back(ffItem(dec, x0, y0 + h * 0.5f, x1, y1, 20.0f, -1, -1));
+		items.push_back(ffItem(dec, x0, y0 + h * 0.8f, x1, y1, 20.0f, -1, -1));
+		auto dark = baseState();
+		setStage(*dark, 0, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		setBlend(*dark, d8::BLEND_DESTCOLOR, d8::BLEND_ZERO);
+		dark->setRs(d8::RS_ZENABLE, 0);
+		setStencil(*dark, d8::CMP_LESSEQUAL, 1, d8::STENCILOP_KEEP);
+		items.push_back(ffItem(dark, x0, y0, x1, y1, 10.0f, -1, -1));
+	});
+
+	// Generated texture coordinates (texture matrix COUNT2)
+	add("S1 CAMERASPACEPOSITION COUNT2", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT);
+		s->setTss(1, d8::TSS_TEXCOORDINDEX, d8::TCI_CAMERASPACEPOSITION);
+		s->setTss(1, d8::TSS_TEXTURETRANSFORMFLAGS, d8::TTFF_COUNT2);
+		s->setTss(1, d8::TSS_ADDRESSU, d8::TADDRESS_CLAMP);
+		s->setTss(1, d8::TSS_ADDRESSV, d8::TADDRESS_CLAMP);
+		setMatrix(s->textureMatrix[1], { 1.0f / 160, 0, 0, 0, 0, 1.0f / 100, 0, 0, 0, 0, 1, 0, -x0 / 160, -y0 / 100, 0, 1 });
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, 1));
+	});
+	add("S0 CAMERASPACEREFLECTIONVECTOR COUNT2", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		s->setTss(0, d8::TSS_TEXCOORDINDEX, d8::TCI_CAMERASPACEREFLECTIONVECTOR);
+		s->setTss(0, d8::TSS_TEXTURETRANSFORMFLAGS, d8::TTFF_COUNT2);
+		setMatrix(s->textureMatrix[0], { 4, 0, 0, 0, 0, 4, 0, 0, 0, 0, 1, 0, 0.5f, 0.5f, 0, 1 });
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+
+	// Lighting
+	auto lit = [&](auto& items, float x0, float y0, float x1, float y1, bool colorSource) {
+		auto s = modulate();
+		s->setRs(d8::RS_LIGHTING, 1);
+		s->setRs(d8::RS_AMBIENT, 0xFF303030);
+		const uint32_t src = colorSource ? d8::MCS_COLOR1 : d8::MCS_MATERIAL;
+		s->setRs(d8::RS_DIFFUSEMATERIALSOURCE, src);
+		s->setRs(d8::RS_AMBIENTMATERIALSOURCE, src);
+		s->setRs(d8::RS_EMISSIVEMATERIALSOURCE, d8::MCS_MATERIAL);
+		s->setRs(d8::RS_SPECULARMATERIALSOURCE, d8::MCS_MATERIAL);
+		DrawItem item = ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1);
+		setColor(item.material.diffuse, 0.9f, 0.7f, 0.5f, 0.8f);
+		setColor(item.material.ambient, 0.4f, 0.4f, 0.6f);
+		item.lighting.lightCount = 1;
+		item.lighting.lights[0] = directional(0.3f, -0.4f, 0.85f, 1.0f, 0.95f, 0.8f);
+		items.push_back(item);
+	};
+	add("Licht, Materialfarben", [&](auto& items, float x0, float y0, float x1, float y1) { lit(items, x0, y0, x1, y1, false); });
+	add("Licht, Diffus+Ambient COLOR1", [&](auto& items, float x0, float y0, float x1, float y1) { lit(items, x0, y0, x1, y1, true); });
+
+	// Filters and address modes (texture magnified: the quad is larger than 64 texels)
+	const struct { const char* name; uint32_t min, mag, address; } filters[] = {
+		{ "MIN/MAG POINT, CLAMP", d8::TEXF_POINT, d8::TEXF_POINT, d8::TADDRESS_CLAMP },
+		{ "MIN POINT, MAG LINEAR", d8::TEXF_POINT, d8::TEXF_LINEAR, d8::TADDRESS_WRAP },
+		{ "MIN LINEAR, MAG POINT, MIRROR", d8::TEXF_LINEAR, d8::TEXF_POINT, d8::TADDRESS_MIRROR },
+	};
+	for (const auto& f : filters)
+		add(f.name, [&](auto& items, float x0, float y0, float x1, float y1) {
+			auto s = baseState();
+			setStage(*s, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+			s->setTss(0, d8::TSS_MINFILTER, f.min);
+			s->setTss(0, d8::TSS_MAGFILTER, f.mag);
+			s->setTss(0, d8::TSS_ADDRESSU, f.address);
+			s->setTss(0, d8::TSS_ADDRESSV, f.address);
+			DrawItem item = ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1);
+			// 1.37 repeats, so wrap/mirror/clamp differ. Not a ratio that puts texel borders
+			// exactly on pixel centres: there point sampling depends on the last bit of the
+			// interpolated coordinate, and D3D8 and D3D11 round differently (vault, Technik-Fallen).
+			for (Vertex& v : item.vertices)
+				v.uv0[0] *= 1.37f, v.uv0[1] *= 1.37f;
+			items.push_back(item);
+		});
+
+	// Flat shading (shadow volumes, darkening quad): colour of the first vertex
+	add("SHADEMODE FLAT", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		s->setRs(d8::RS_SHADEMODE, d8::SHADE_FLAT);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, -1, -1));
+	});
+	// Depth bias (water tracks, dx8renderer: ZBIAS 8): coplanar decal slightly behind
+	add("ZBIAS 8, Abziehbild knapp dahinter", [&](auto& items, float x0, float y0, float x1, float y1) {
+		items.push_back(ffItem(modulate(), x0, y0, x1, y1, 50.0f, 0, -1));
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		s->setRs(d8::RS_ZBIAS, 8);
+		s->setRs(d8::RS_ZWRITEENABLE, 0);
+		Vertex quad[6];
+		makeQuad(quad, x0 + 10, y0 + 10, x1 - 10, y1 - 10, 50.02f, 50.3f, false, false);
+		DrawItem item = quadItem(0, false, quad, 1, -1);
+		item.ff = s;
+		items.push_back(item);
+	});
+	// Stages without texture: which value D3DTA_TEXTURE reads (ADD shows 1 against pass-through)
+	add("S0 ADD(TEXTURE,DIFFUSE) ohne Textur, Blend", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_ADD, d8::TA_TEXTURE, d8::TA_DIFFUSE | d8::TA_COMPLEMENT, d8::TOP_ADD, d8::TA_TEXTURE, d8::TA_DIFFUSE | d8::TA_COMPLEMENT);
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, -1, -1));
+	});
+	add("S1 ADD(TEXTURE,CURRENT) ohne Textur", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_ADD, d8::TA_TEXTURE, d8::TA_CURRENT | d8::TA_COMPLEMENT, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_CURRENT);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	// Colour and alpha separately: only one of them reads the missing texture
+	add("S1 ohne Textur: Farbe TEXTURE, Alpha TFACTOR", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT, d8::TOP_SELECTARG1, d8::TA_TFACTOR, d8::TA_CURRENT);
+		s->setRs(d8::RS_TEXTUREFACTOR, 0x40FFFFFF);
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("S1 ohne Textur: Farbe TFACTOR, Alpha TEXTURE", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_SELECTARG1, d8::TA_TFACTOR, d8::TA_CURRENT, d8::TOP_ADD, d8::TA_TEXTURE, d8::TA_CURRENT);
+		s->setRs(d8::RS_TEXTUREFACTOR, 0x4020E040);
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("S0 ohne Textur: Farbe TFACTOR, Alpha TEXTURE", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG1, d8::TA_TFACTOR, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		s->setRs(d8::RS_TEXTUREFACTOR, 0x4020E040);
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, -1, -1));
+	});
+	add("S0 ohne Textur, S1 mit Textur", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_CURRENT);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, -1, 1));
+	});
+	// ALPHAOP DISABLE with an active colour op (stage 0: shadow volumes; stage 1: grey filter)
+	add("S0 ALPHAOP DISABLE, mit Textur", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG1, d8::TA_TFACTOR, d8::TA_DIFFUSE, d8::TOP_DISABLE, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		s->setRs(d8::RS_TEXTUREFACTOR, 0x4020E040);
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("S1 ALPHAOP DISABLE, mit Textur", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_SELECTARG1, d8::TA_TFACTOR, d8::TA_CURRENT, d8::TOP_DISABLE, d8::TA_TEXTURE, d8::TA_CURRENT);
+		s->setRs(d8::RS_TEXTUREFACTOR, 0x4020E040);
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, 1));
+	});
+	// Does an argument the op does not use count? SELECTARG2 with ARG1 = TEXTURE, no texture
+	add("S1 SELECTARG2(TFACTOR), ARG1 TEXTURE, ohne Textur", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = modulate();
+		setStage(*s, 1, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_TFACTOR, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_TFACTOR);
+		s->setRs(d8::RS_TEXTUREFACTOR, 0x8020E040);
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, 0, -1));
+	});
+	add("S0 SELECTARG2(DIFFUSE), ARG1 TEXTURE, ohne Textur + S1 TFACTOR", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = baseState();
+		setStage(*s, 0, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		setStage(*s, 1, d8::TOP_MODULATE, d8::TA_TFACTOR, d8::TA_CURRENT, d8::TOP_SELECTARG2, d8::TA_TFACTOR, d8::TA_CURRENT);
+		s->setRs(d8::RS_TEXTUREFACTOR, 0xFF20E040);
+		items.push_back(ffItem(s, x0, y0, x1, y1, 20.0f, -1, -1));
+	});
+	// Depth bias, measured: a decal sloped through the plane of the base quad (left in
+	// front, right behind), centred on the expected bias. Where it disappears gives the
+	// bias in depth units (1 unit = 2^-24 of the depth range, D24). `unitsPerPixel` is
+	// the slope; the steep tiles show the slope-scaled part.
+	const struct { uint32_t zbias; float unitsPerPixel; } biases[] = {
+		{ 0, 0.25f }, { 1, 0.25f }, { 2, 0.25f }, { 4, 0.25f }, { 8, 0.25f }, { 16, 0.25f },
+		{ 4, 4.0f }, { 16, 4.0f }, { 4, 16.0f }, { 16, 16.0f },
+	};
+	for (const auto& [zbias, unitsPerPixel] : biases)
+		add("ZBIAS, schraeges Abziehbild", [&](auto& items, float x0, float y0, float x1, float y1) {
+			items.push_back(ffItem(modulate(), x0, y0, x1, y1, 50.0f, 0, -1));
+			auto s = baseState();
+			setStage(*s, 0, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_TFACTOR, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_TFACTOR);
+			s->setRs(d8::RS_ZBIAS, zbias);
+			s->setRs(d8::RS_ZWRITEENABLE, 0);
+			const double unit = 100.0 / 16777215.0; // z per depth unit (zRange 100)
+			const double guess = (2.2 * zbias + 0.15 * zbias * unitsPerPixel) * unit;
+			const double half = 0.5 * (x1 - x0) * unitsPerPixel * unit;
+			Vertex quad[6];
+			makeQuad(quad, x0, y0 + (y1 - y0) * 0.4f, x1, y0 + (y1 - y0) * 0.6f, float(50.0 + guess - half), float(50.0 + guess + half), false, false);
+			DrawItem item = quadItem(0, false, quad, -1, -1);
+			item.ff = s;
+			items.push_back(item);
+		});
+	return scene;
+}
+
 int checkResourcesD3D11(rhi::Device& device)
 {
 	using namespace render::d3dfmt;
@@ -1783,6 +2232,32 @@ void applyTexCoordsD3D8(IDirect3DDevice8* dev, const render::TextureStageCoords 
 	dev->SetTextureStageState(0, D3DTSS_BUMPENVLOFFSET, std::bit_cast<DWORD>(bump.luminanceOffset));
 }
 
+/// The raw fixed-function state of a drawstates item, set as it is.
+void applyFixedFunctionD3D8(IDirect3DDevice8* dev, const render::FixedFunctionState& s)
+{
+	static const D3DRENDERSTATETYPE renderStates[] = { D3DRS_ZENABLE, D3DRS_FILLMODE, D3DRS_SHADEMODE, D3DRS_ZWRITEENABLE,
+		D3DRS_ALPHATESTENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_CULLMODE, D3DRS_ZFUNC, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC,
+		D3DRS_ALPHABLENDENABLE, D3DRS_FOGENABLE, D3DRS_SPECULARENABLE, D3DRS_FOGCOLOR, D3DRS_ZBIAS, D3DRS_STENCILENABLE,
+		D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL, D3DRS_STENCILPASS, D3DRS_STENCILFUNC, D3DRS_STENCILREF, D3DRS_STENCILMASK,
+		D3DRS_STENCILWRITEMASK, D3DRS_TEXTUREFACTOR, D3DRS_LIGHTING, D3DRS_AMBIENT, D3DRS_COLORVERTEX, D3DRS_LOCALVIEWER,
+		D3DRS_NORMALIZENORMALS, D3DRS_DIFFUSEMATERIALSOURCE, D3DRS_SPECULARMATERIALSOURCE, D3DRS_AMBIENTMATERIALSOURCE,
+		D3DRS_EMISSIVEMATERIALSOURCE, D3DRS_COLORWRITEENABLE, D3DRS_BLENDOP };
+	for (D3DRENDERSTATETYPE rs : renderStates)
+		dev->SetRenderState(rs, s.renderStates[rs]);
+	static const D3DTEXTURESTAGESTATETYPE stageStates[] = { D3DTSS_COLOROP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_ALPHAOP,
+		D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2, D3DTSS_BUMPENVMAT00, D3DTSS_BUMPENVMAT01, D3DTSS_BUMPENVMAT10, D3DTSS_BUMPENVMAT11,
+		D3DTSS_TEXCOORDINDEX, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_BORDERCOLOR, D3DTSS_MAGFILTER, D3DTSS_MINFILTER,
+		D3DTSS_MIPFILTER, D3DTSS_MIPMAPLODBIAS, D3DTSS_MAXMIPLEVEL, D3DTSS_MAXANISOTROPY, D3DTSS_BUMPENVLSCALE,
+		D3DTSS_BUMPENVLOFFSET, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTSS_ADDRESSW, D3DTSS_COLORARG0, D3DTSS_ALPHAARG0,
+		D3DTSS_RESULTARG };
+	for (DWORD stage = 0; stage < 3; ++stage)
+	{
+		for (D3DTEXTURESTAGESTATETYPE tss : stageStates)
+			dev->SetTextureStageState(stage, tss, s.stageStates[stage][tss]);
+		dev->SetTransform(D3DTRANSFORMSTATETYPE(D3DTS_TEXTURE0 + stage), reinterpret_cast<const D3DMATRIX*>(s.textureMatrix[stage]));
+	}
+}
+
 int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 {
 	IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
@@ -1791,7 +2266,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	D3DPRESENT_PARAMETERS pp = {};
 	pp.BackBufferWidth = Width;
 	pp.BackBufferHeight = Height;
-	pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+	pp.BackBufferFormat = scene.destAlpha ? D3DFMT_A8R8G8B8 : D3DFMT_X8R8G8B8;
 	pp.BackBufferCount = 1;
 	pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
 	pp.hDeviceWindow = hwnd;
@@ -1916,7 +2391,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		}
 	}
 
-	dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF000000, 1.0f, 0);
+	dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0xFF000000, 1.0f, 0);
 	dev->BeginScene();
 	size_t itemIndex = 0;
 	for (const DrawItem& item : scene.items)
@@ -1924,7 +2399,10 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		dev->SetTransform(D3DTS_WORLD, reinterpret_cast<const D3DMATRIX*>(item.world));
 		applyLightingD3D8(dev, item.material, item.lighting);
 		applyTexCoordsD3D8(dev, item.coords, item.bump);
-		applyShaderClassD3D8(dev, item.bits, item.fog, FogColor);
+		if (item.ff)
+			applyFixedFunctionD3D8(dev, *item.ff);
+		else
+			applyShaderClassD3D8(dev, item.bits, item.fog, FogColor);
 		dev->SetTexture(0, item.texture0 >= 0 ? textures[item.texture0] : nullptr);
 		dev->SetTexture(1, item.texture1 >= 0 ? textures[item.texture1] : nullptr);
 		dev->SetRenderState(D3DRS_RANGEFOGENABLE, item.rangeFog);
@@ -2120,6 +2598,24 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		return raw;
 	};
 
+	// Pipelines of the drawstates items: built per draw (no cache), kept until the frame is done.
+	std::vector<std::unique_ptr<rhi::Pipeline>> ffPipelines;
+	std::vector<std::unique_ptr<rhi::Sampler>> ffSamplers;
+	auto ffPipelineFor = [&](const render::FixedFunctionPipeline& ff, const render::VertexFormat& format) -> const rhi::Pipeline* {
+		const render::MaterialPipelineState& state = ff.state;
+		const render::VertexInputLayout layout = render::vertexInputLayout(format);
+		rhi::PipelineDesc pd;
+		pd.vertexShader = shaders.vertexShader.get();
+		pd.pixelShader = ff.flatShading ? shaders.pixelShaderFlat.get() : shaders.pixelShader.get();
+		pd.vertexLayout = layout.elements;
+		pd.blend = state.blend;
+		pd.depthStencil = state.depthStencil;
+		pd.raster = state.raster;
+		pd.debugName = "FixedFunction";
+		ffPipelines.push_back(device->createPipeline(pd));
+		return ffPipelines.back().get();
+	};
+
 	rhi::CommandContext& ctx = device->context();
 	const float black[4] = { 0, 0, 0, 1 };
 	ctx.setRenderTargets(nullptr, depth.get());
@@ -2145,7 +2641,17 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	{
 		render::VertexFormat format;
 		render::decodeVertexFormat(item.fvf, format);
-		const rhi::Pipeline* pipeline = pipelineFor(item.bits, format);
+		// drawstates items: the raw D3D8 state through the translator
+		render::FixedFunctionState ffState;
+		render::FixedFunctionPipeline ffPipeline;
+		if (item.ff)
+		{
+			ffState = *item.ff;
+			ffState.textureBound[0] = item.texture0 >= 0;
+			ffState.textureBound[1] = item.texture1 >= 0;
+			ffPipeline = render::pipelineFromFixedFunction(ffState);
+		}
+		const rhi::Pipeline* pipeline = item.ff ? ffPipelineFor(ffPipeline, format) : pipelineFor(item.bits, format);
 		if (!pipeline)
 			return fail("Pipeline", device->lastError());
 
@@ -2157,27 +2663,49 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		std::memcpy(ctx.map(transformCB.get(), rhi::MapMode::WriteDiscard), &transform, sizeof(transform));
 		ctx.unmap(transformCB.get());
 
-		const bool specularEnable = (item.bits & MASK_SECGRADIENT) != 0;
+		bool specularEnable = (item.bits & MASK_SECGRADIENT) != 0;
+		render::VertexMaterial material = item.material;
 		render::LightingState lightingState = item.lighting;
+		if (item.ff)
+		{
+			render::applyLightingStates(ffState, material, lightingState);
+			specularEnable = ffState.rs(render::d3d8::RS_SPECULARENABLE) != 0;
+		}
 		lightingState.vertexHasDiffuse = format.diffuseOffset >= 0;
 		lightingState.vertexHasSpecular = format.specularOffset >= 0;
-		const render::LightingConstants lighting = render::lightingConstants(item.material, lightingState, specularEnable, scene.view);
+		const render::LightingConstants lighting = render::lightingConstants(material, lightingState, specularEnable, scene.view);
 		std::memcpy(ctx.map(lightingCB.get(), rhi::MapMode::WriteDiscard), &lighting, sizeof(lighting));
 		ctx.unmap(lightingCB.get());
 
 		render::MaterialGlobals globals;
 		globals.fogEnabled = item.fog;
 		globals.fogColor = FogColor;
-		const render::MaterialConstants constants = render::materialConstantsFromShaderBits(item.bits, globals, item.bump);
+		const render::MaterialConstants constants = item.ff ? render::materialConstantsFromFixedFunction(ffState)
+			: render::materialConstantsFromShaderBits(item.bits, globals, item.bump);
 		std::memcpy(ctx.map(materialCB.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
 		ctx.unmap(materialCB.get());
 
-		const render::TexCoordConstants texCoords = render::texCoordConstants(item.coords[0], item.coords[1], format.pretransformed);
+		const render::TexCoordConstants texCoords = item.ff ? render::texCoordConstantsFromFixedFunction(ffState, format.pretransformed)
+			: render::texCoordConstants(item.coords[0], item.coords[1], format.pretransformed);
 		std::memcpy(ctx.map(texCoordCB.get(), rhi::MapMode::WriteDiscard), &texCoords, sizeof(texCoords));
 		ctx.unmap(texCoordCB.get());
 
 		ctx.setTexture(rhi::ShaderStage::Pixel, 0, item.texture0 >= 0 ? textures[item.texture0]->gpuTexture() : nullptr);
 		ctx.setTexture(rhi::ShaderStage::Pixel, 1, item.texture1 >= 0 ? textures[item.texture1]->gpuTexture() : nullptr);
+		if (item.ff)
+		{
+			for (uint32_t stage = 0; stage < 2; ++stage)
+			{
+				ffSamplers.push_back(device->createSampler(render::samplerFromFixedFunction(ffState, stage)));
+				ctx.setSampler(rhi::ShaderStage::Pixel, stage, ffSamplers.back().get());
+			}
+			ctx.setStencilRef(ffPipeline.stencilRef);
+		}
+		else
+		{
+			ctx.setSampler(rhi::ShaderStage::Pixel, 0, sampler.get());
+			ctx.setSampler(rhi::ShaderStage::Pixel, 1, sampler.get());
+		}
 		ctx.setPipeline(pipeline);
 		const uint32_t vertexCount = uint32_t(item.raw.size() / format.stride);
 		if (scene.staticBuffers)
@@ -2260,6 +2788,8 @@ int main(int argc, char** argv)
 		scene = buildTextureFormatScene(list);
 	else if (sceneName == "resources")
 		scene = buildResourceScene(list);
+	else if (sceneName == "drawstates")
+		scene = buildDrawStateScene(list);
 	else
 		return fail("unbekannte Szene", sceneName);
 	if (list)

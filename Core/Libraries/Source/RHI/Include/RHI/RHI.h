@@ -268,7 +268,9 @@ enum class AddressMode : uint8_t { Wrap, Clamp, Mirror, Border };
 
 struct SamplerDesc
 {
-	Filter filter = Filter::Linear;
+	Filter filter = Filter::Linear;      ///< minification (and magnification unless separateMag)
+	bool separateMag = false;            ///< magnification uses magFilter (Direct3D 8 sets MIN/MAG apart)
+	Filter magFilter = Filter::Linear;
 	MipFilter mipFilter = MipFilter::Linear;
 	AddressMode addressU = AddressMode::Wrap;
 	AddressMode addressV = AddressMode::Wrap;

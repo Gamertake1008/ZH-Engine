@@ -97,31 +97,40 @@ struct MaterialPipelineState
 /// invertCulling: ShaderClass::Invert_Backface_Culling (used for reflections).
 MaterialPipelineState pipelineStateFromShaderBits(uint32_t bits, bool invertCulling = false);
 
-// Operations of the two texture stages, as evaluated in Material.hlsl.
-// Values must match the constants in Material.hlsl.
+// Operations of the texture stages, as evaluated in Material.hlsl. The values are
+// those of D3DTEXTUREOP, so raw Direct3D 8 texture stage states can be passed on
+// unchanged (FixedFunction.h). Values must match the constants in Material.hlsl.
 enum class StageOp : int32_t
 {
-	Disable = 0,        ///< stage off: result = current
-	SelectArg1, SelectArg2, Modulate, Modulate2x, Add, AddSigned, AddSigned2x, Subtract, AddSmooth,
-	BlendTextureAlpha, BlendCurrentAlpha, ModulateAlphaAddColor, BumpEnvMap, BumpEnvMapLuminance,
+	Disable = 1,        ///< stage off (stage 0: result = diffuse; later stages end the cascade)
+	SelectArg1, SelectArg2, Modulate, Modulate2x, Modulate4x, Add, AddSigned, AddSigned2x, Subtract, AddSmooth,
+	BlendDiffuseAlpha, BlendTextureAlpha, BlendFactorAlpha, BlendTextureAlphaPM, BlendCurrentAlpha, PreModulate,
+	ModulateAlphaAddColor, ModulateColorAddAlpha, ModulateInvAlphaAddColor, ModulateInvColorAddAlpha,
+	BumpEnvMap, BumpEnvMapLuminance, DotProduct3, MultiplyAdd, Lerp,
 };
-enum class StageArg : int32_t { Diffuse = 0, Current = 1, Texture = 2 };
+/// Values of D3DTA_*: a selector plus the modifier bits below.
+enum class StageArg : int32_t { Diffuse = 0, Current = 1, Texture = 2, TFactor = 3, Specular = 4 };
+constexpr int32_t StageArgComplement = 0x10;     ///< D3DTA_COMPLEMENT: 1 - value
+constexpr int32_t StageArgAlphaReplicate = 0x20; ///< D3DTA_ALPHAREPLICATE: alpha into all channels
 
 /// Constant buffer of Material.hlsl (register b1). 16-byte aligned like HLSL.
 struct MaterialConstants
 {
-	int32_t stage0[6];   // colorOp, colorArg1, colorArg2, alphaOp, alphaArg1, alphaArg2
-	int32_t stage1[6];
-	int32_t alphaTest;   // 1 = clip below alphaRef
+	int32_t stage0[8];   // colorOp, colorArg1, colorArg2, colorArg0, alphaOp, alphaArg1, alphaArg2, alphaArg0
+	int32_t stage1[8];
+	int32_t alphaFunc;   // D3DCMPFUNC of the alpha test, 0 = no alpha test
 	int32_t fog;         // 1 = apply fog
 	int32_t specular;    // 1 = add vertex specular colour
 	int32_t texturing;
 	float alphaRef;
-	float pad0[3];
+	int32_t textureBound[2]; // a texture is bound to stage 0 / 1 (else D3DTA_TEXTURE reads unboundTexture)
+	float pad0;
 	float fogColor[4];
 	float bumpMatrix[4]; // 00, 01, 10, 11
 	float bumpLuminance[2]; // scale, offset
 	float pad1[2];
+	float textureFactor[4]; // D3DRS_TEXTUREFACTOR as r, g, b, a
+	float unboundTexture[4]; // what D3DTA_TEXTURE gives on a stage without texture
 };
 static_assert(sizeof(MaterialConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
@@ -139,6 +148,7 @@ struct MaterialShaders
 {
 	std::unique_ptr<rhi::Shader> vertexShader;
 	std::unique_ptr<rhi::Shader> pixelShader;
+	std::unique_ptr<rhi::Shader> pixelShaderFlat; ///< D3DSHADE_FLAT: colours not interpolated
 };
 
 /// Constant buffer of Material.hlsl (register b0), per draw.

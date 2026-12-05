@@ -7,27 +7,52 @@
 // The mode values are uniform for a draw call, so the branches cost nothing
 // measurable on current GPUs (every pixel takes the same path).
 
-// StageOp (ShaderBits.h)
-#define OP_DISABLE                 0
-#define OP_SELECTARG1              1
-#define OP_SELECTARG2              2
-#define OP_MODULATE                3
-#define OP_MODULATE2X              4
-#define OP_ADD                     5
-#define OP_ADDSIGNED               6
-#define OP_ADDSIGNED2X             7
-#define OP_SUBTRACT                8
-#define OP_ADDSMOOTH               9
-#define OP_BLENDTEXTUREALPHA       10
-#define OP_BLENDCURRENTALPHA       11
-#define OP_MODULATEALPHA_ADDCOLOR  12
-#define OP_BUMPENVMAP              13
-#define OP_BUMPENVMAPLUMINANCE     14
+// StageOp (ShaderBits.h) = D3DTEXTUREOP
+#define OP_DISABLE                    1
+#define OP_SELECTARG1                 2
+#define OP_SELECTARG2                 3
+#define OP_MODULATE                   4
+#define OP_MODULATE2X                 5
+#define OP_MODULATE4X                 6
+#define OP_ADD                        7
+#define OP_ADDSIGNED                  8
+#define OP_ADDSIGNED2X                9
+#define OP_SUBTRACT                   10
+#define OP_ADDSMOOTH                  11
+#define OP_BLENDDIFFUSEALPHA          12
+#define OP_BLENDTEXTUREALPHA          13
+#define OP_BLENDFACTORALPHA           14
+#define OP_BLENDTEXTUREALPHAPM        15
+#define OP_BLENDCURRENTALPHA          16
+#define OP_PREMODULATE                17
+#define OP_MODULATEALPHA_ADDCOLOR     18
+#define OP_MODULATECOLOR_ADDALPHA     19
+#define OP_MODULATEINVALPHA_ADDCOLOR  20
+#define OP_MODULATEINVCOLOR_ADDALPHA  21
+#define OP_BUMPENVMAP                 22
+#define OP_BUMPENVMAPLUMINANCE        23
+#define OP_DOTPRODUCT3                24
+#define OP_MULTIPLYADD                25
+#define OP_LERP                       26
 
-// StageArg
-#define ARG_DIFFUSE 0
-#define ARG_CURRENT 1
-#define ARG_TEXTURE 2
+// StageArg = D3DTA_*
+#define ARG_DIFFUSE        0
+#define ARG_CURRENT        1
+#define ARG_TEXTURE        2
+#define ARG_TFACTOR        3
+#define ARG_SPECULAR       4
+#define ARG_SELECTMASK     0x0f
+#define ARG_COMPLEMENT     0x10
+#define ARG_ALPHAREPLICATE 0x20
+
+// D3DCMPFUNC
+#define CMP_NEVER        1
+#define CMP_LESS         2
+#define CMP_EQUAL        3
+#define CMP_LESSEQUAL    4
+#define CMP_GREATER      5
+#define CMP_NOTEQUAL     6
+#define CMP_GREATEREQUAL 7
 
 cbuffer Transform : register(b0)
 {
@@ -81,14 +106,18 @@ cbuffer Lighting : register(b2)
 
 cbuffer Material : register(b1)
 {
-	int4 stage0a;      // colorOp, colorArg1, colorArg2, alphaOp
-	int4 stage01;      // stage0 alphaArg1, alphaArg2, stage1 colorOp, colorArg1
-	int4 stage1b;      // stage1 colorArg2, alphaOp, alphaArg1, alphaArg2
-	int4 flags;        // alphaTest, fog, specular, texturing
+	int4 stage0c;      // stage 0 colour: op, arg1, arg2, arg0
+	int4 stage0a;      // stage 0 alpha:  op, arg1, arg2, arg0
+	int4 stage1c;
+	int4 stage1a;
+	int4 flags;        // alphaFunc (0 = off), fog, specular, texturing
 	float alphaRef;
+	int2 textureBound; // stage 0 / 1 has a texture
 	float4 fogColor;
 	float4 bumpMatrix;
 	float2 bumpLuminance;
+	float4 textureFactor;
+	float4 unboundTexture;
 };
 
 // Texture coordinate generation and transform (TexCoords.h)
@@ -124,6 +153,18 @@ struct VSOut
 	float4 position : SV_Position;
 	float4 diffuse  : COLOR0;
 	float4 specular : COLOR1;
+	float4 uv0      : TEXCOORD0;
+	float4 uv1      : TEXCOORD1;
+	float  fog      : FOG;
+};
+
+/// Pixel shader input with D3DSHADE_FLAT: the colours of the first vertex of each
+/// triangle (Direct3D 8 and Direct3D 11 both take the first one). Fog stays interpolated.
+struct VSOutFlat
+{
+	float4 position : SV_Position;
+	nointerpolation float4 diffuse  : COLOR0;
+	nointerpolation float4 specular : COLOR1;
 	float4 uv0      : TEXCOORD0;
 	float4 uv1      : TEXCOORD1;
 	float  fog      : FOG;
@@ -291,89 +332,142 @@ VSOut vsMain(VSIn input)
 	return output;
 }
 
-float4 selectArg(int arg, float4 diffuse, float4 current, float4 tex)
+/// D3DTA_* argument: selector, then COMPLEMENT, then ALPHAREPLICATE.
+float4 stageArg(int arg, float4 diffuse, float4 current, float4 tex, float4 specular)
 {
-	if (arg == ARG_TEXTURE)
-		return tex;
-	if (arg == ARG_CURRENT)
-		return current;
-	return diffuse;
+	const int select = arg & ARG_SELECTMASK;
+	float4 v;
+	if (select == ARG_TEXTURE)       v = tex;
+	else if (select == ARG_CURRENT)  v = current;
+	else if (select == ARG_TFACTOR)  v = textureFactor;
+	else if (select == ARG_SPECULAR) v = specular;
+	else                             v = diffuse;
+	if (arg & ARG_COMPLEMENT)
+		v = 1.0f - v;
+	if (arg & ARG_ALPHAREPLICATE)
+		v = v.aaaa;
+	return v;
 }
 
 /// One texture-stage operation as defined by Direct3D (D3DTEXTUREOP).
-float4 stageOp(int op, float4 a1, float4 a2, float4 current, float4 tex)
+/// rgb and alpha are evaluated with the same function, each with its own arguments.
+float4 stageOp(int op, float4 a0, float4 a1, float4 a2, float4 diffuse, float4 current, float4 tex)
 {
 	float4 r;
-	if (op == OP_SELECTARG1)               r = a1;
-	else if (op == OP_SELECTARG2)          r = a2;
-	else if (op == OP_MODULATE)            r = a1 * a2;
-	else if (op == OP_MODULATE2X)          r = a1 * a2 * 2.0f;
-	else if (op == OP_ADD)                 r = a1 + a2;
-	else if (op == OP_ADDSIGNED)           r = a1 + a2 - 0.5f;
-	else if (op == OP_ADDSIGNED2X)         r = (a1 + a2 - 0.5f) * 2.0f;
-	else if (op == OP_SUBTRACT)            r = a1 - a2;
-	else if (op == OP_ADDSMOOTH)           r = a1 + a2 - a1 * a2;
-	else if (op == OP_BLENDTEXTUREALPHA)   r = lerp(a2, a1, tex.a);
-	else if (op == OP_BLENDCURRENTALPHA)   r = lerp(a2, a1, current.a);
-	else if (op == OP_MODULATEALPHA_ADDCOLOR) r = float4(a1.rgb + a1.a * a2.rgb, a1.a);
-	else                                   r = current; // DISABLE and bump ops pass the current colour on
+	if (op == OP_SELECTARG1)                   r = a1;
+	else if (op == OP_SELECTARG2)              r = a2;
+	else if (op == OP_MODULATE)                r = a1 * a2;
+	else if (op == OP_MODULATE2X)              r = a1 * a2 * 2.0f;
+	else if (op == OP_MODULATE4X)              r = a1 * a2 * 4.0f;
+	else if (op == OP_ADD)                     r = a1 + a2;
+	else if (op == OP_ADDSIGNED)               r = a1 + a2 - 0.5f;
+	else if (op == OP_ADDSIGNED2X)             r = (a1 + a2 - 0.5f) * 2.0f;
+	else if (op == OP_SUBTRACT)                r = a1 - a2;
+	else if (op == OP_ADDSMOOTH)               r = a1 + a2 - a1 * a2;
+	else if (op == OP_BLENDDIFFUSEALPHA)       r = lerp(a2, a1, diffuse.a);
+	else if (op == OP_BLENDTEXTUREALPHA)       r = lerp(a2, a1, tex.a);
+	else if (op == OP_BLENDFACTORALPHA)        r = lerp(a2, a1, textureFactor.a);
+	else if (op == OP_BLENDTEXTUREALPHAPM)     r = a1 + a2 * (1.0f - tex.a);
+	else if (op == OP_BLENDCURRENTALPHA)       r = lerp(a2, a1, current.a);
+	else if (op == OP_MODULATEALPHA_ADDCOLOR)  r = float4(a1.rgb + a1.a * a2.rgb, a1.a);
+	else if (op == OP_MODULATECOLOR_ADDALPHA)  r = float4(a1.rgb * a2.rgb + a1.a, a1.a);
+	else if (op == OP_MODULATEINVALPHA_ADDCOLOR) r = float4((1.0f - a1.a) * a2.rgb + a1.rgb, a1.a);
+	else if (op == OP_MODULATEINVCOLOR_ADDALPHA) r = float4((1.0f - a1.rgb) * a2.rgb + a1.a, a1.a);
+	else if (op == OP_DOTPRODUCT3)             r = 4.0f * dot(a1.rgb - 0.5f, a2.rgb - 0.5f);
+	else if (op == OP_MULTIPLYADD)             r = a0 + a1 * a2;
+	else if (op == OP_LERP)                    r = a0 * a1 + (1.0f - a0) * a2;
+	else                                       r = current; // DISABLE, PREMODULATE and bump ops pass the current colour on
 	return saturate(r);
 }
 
-float4 psMain(VSOut input) : SV_Target
+/// Colour and alpha of one stage. DOTPRODUCT3 in the colour op also writes alpha.
+/// disabledAlpha: the alpha of ALPHAOP DISABLE next to an active colour op. Direct3D 8
+/// passes the current alpha on in stage 1 and up, but gives 1 in stage 0 (measured,
+/// materialtest --scene drawstates).
+float4 evalStage(int4 c, int4 a, float4 diffuse, float4 current, float4 tex, float4 specular, float disabledAlpha)
+{
+	const float4 col = stageOp(c.x, stageArg(c.w, diffuse, current, tex, specular), stageArg(c.y, diffuse, current, tex, specular),
+		stageArg(c.z, diffuse, current, tex, specular), diffuse, current, tex);
+	if (c.x == OP_DOTPRODUCT3)
+		return col;
+	float alpha = disabledAlpha;
+	if (a.x != OP_DISABLE)
+		alpha = stageOp(a.x, stageArg(a.w, diffuse, current, tex, specular), stageArg(a.y, diffuse, current, tex, specular),
+			stageArg(a.z, diffuse, current, tex, specular), diffuse, current, tex).a;
+	return float4(col.rgb, alpha);
+}
+
+bool alphaTestPasses(int func, float alpha)
+{
+	if (func == CMP_NEVER)        return false;
+	if (func == CMP_LESS)         return alpha < alphaRef;
+	if (func == CMP_EQUAL)        return alpha == alphaRef;
+	if (func == CMP_LESSEQUAL)    return alpha <= alphaRef;
+	if (func == CMP_GREATER)      return alpha > alphaRef;
+	if (func == CMP_NOTEQUAL)     return alpha != alphaRef;
+	if (func == CMP_GREATEREQUAL) return alpha >= alphaRef;
+	return true;
+}
+
+float4 shade(VSOut input)
 {
 	const float4 diffuse = input.diffuse;
-
-	const int c0op = stage0a.x, c0a1 = stage0a.y, c0a2 = stage0a.z;
-	const int a0op = stage0a.w, a0a1 = stage01.x, a0a2 = stage01.y;
-	const int c1op = stage01.z, c1a1 = stage01.w, c1a2 = stage1b.x;
-	const int a1op = stage1b.y, a1a1 = stage1b.z, a1a2 = stage1b.w;
-
+	const float4 specular = input.specular;
 	float4 current = diffuse;
 
 	// Stage 0. COLOROP DISABLE on stage 0 turns texturing off: the result is the diffuse colour.
 	const float2 uv0 = texCoordProject(texStage0, input.uv0);
 	float2 uv1 = texCoordProject(texStage1, input.uv1);
 	float luminance = 1.0f;
-	if (c0op != OP_DISABLE)
+	if (stage0c.x != OP_DISABLE)
 	{
-		const float4 tex0 = texture0.Sample(sampler0, uv0);
-		const float3 color = stageOp(c0op, selectArg(c0a1, diffuse, current, tex0), selectArg(c0a2, diffuse, current, tex0), current, tex0).rgb;
-		float alpha = current.a;
-		if (a0op != OP_DISABLE)
-			alpha = stageOp(a0op, selectArg(a0a1, diffuse, current, tex0), selectArg(a0a2, diffuse, current, tex0), current, tex0).a;
-		if (c0op == OP_BUMPENVMAP || c0op == OP_BUMPENVMAPLUMINANCE)
+		const float4 tex0 = textureBound.x != 0 ? texture0.Sample(sampler0, uv0) : unboundTexture;
+		const int op0 = stage0c.x;
+		if (op0 == OP_BUMPENVMAP || op0 == OP_BUMPENVMAPLUMINANCE)
 		{
 			// Signed du/dv (V8U8 -> R8G8_SNORM texture) perturb the next stage's coordinates.
 			const float2 duv = tex0.rg;
 			uv1 += float2(duv.x * bumpMatrix.x + duv.y * bumpMatrix.z, duv.x * bumpMatrix.y + duv.y * bumpMatrix.w);
-			if (c0op == OP_BUMPENVMAPLUMINANCE)
+			if (op0 == OP_BUMPENVMAPLUMINANCE)
 				luminance = saturate(tex0.b * bumpLuminance.x + bumpLuminance.y);
 		}
-		current = float4(color, alpha);
+		current = evalStage(stage0c, stage0a, diffuse, current, tex0, specular, 1.0f);
 
 		// Stage 1 (only reachable when stage 0 is active).
-		if (c1op != OP_DISABLE)
+		if (stage1c.x != OP_DISABLE)
 		{
-			float4 tex1 = texture1.Sample(sampler1, uv1);
+			float4 tex1 = textureBound.y != 0 ? texture1.Sample(sampler1, uv1) : unboundTexture;
 			tex1.rgb *= luminance;
-			const float3 color1 = stageOp(c1op, selectArg(c1a1, diffuse, current, tex1), selectArg(c1a2, diffuse, current, tex1), current, tex1).rgb;
-			float alpha1 = current.a;
-			if (a1op != OP_DISABLE)
-				alpha1 = stageOp(a1op, selectArg(a1a1, diffuse, current, tex1), selectArg(a1a2, diffuse, current, tex1), current, tex1).a;
-			current = float4(color1, alpha1);
+			current = evalStage(stage1c, stage1a, diffuse, current, tex1, specular, current.a);
 		}
 	}
 
-	if (flags.x != 0 && current.a < alphaRef)
+	if (flags.x != 0 && !alphaTestPasses(flags.x, current.a))
 		discard;
 
 	// Specular is added after the texture stages, before fog (D3DRS_SPECULARENABLE).
 	if (flags.z != 0)
-		current.rgb = saturate(current.rgb + input.specular.rgb);
+		current.rgb = saturate(current.rgb + specular.rgb);
 
 	if (flags.y != 0)
 		current.rgb = lerp(fogColor.rgb, current.rgb, input.fog);
 
 	return current;
+}
+
+float4 psMain(VSOut input) : SV_Target
+{
+	return shade(input);
+}
+
+float4 psMainFlat(VSOutFlat input) : SV_Target
+{
+	VSOut v;
+	v.position = input.position;
+	v.diffuse = input.diffuse;
+	v.specular = input.specular;
+	v.uv0 = input.uv0;
+	v.uv1 = input.uv1;
+	v.fog = input.fog;
+	return shade(v);
 }

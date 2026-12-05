@@ -843,6 +843,12 @@ std::unique_ptr<Sampler> D3D11Device::createSampler(const SamplerDesc& desc)
 {
 	D3D11_SAMPLER_DESC sd = {};
 	sd.Filter = toD3D(desc.filter, desc.mipFilter);
+	if (desc.separateMag && desc.filter != Filter::Anisotropic && desc.magFilter != desc.filter)
+	{
+		const auto type = [](Filter f) { return f == Filter::Point ? D3D11_FILTER_TYPE_POINT : D3D11_FILTER_TYPE_LINEAR; };
+		sd.Filter = D3D11_ENCODE_BASIC_FILTER(type(desc.filter), type(desc.magFilter),
+			desc.mipFilter == MipFilter::Linear ? D3D11_FILTER_TYPE_LINEAR : D3D11_FILTER_TYPE_POINT, D3D11_FILTER_REDUCTION_TYPE_STANDARD);
+	}
 	sd.AddressU = toD3D(desc.addressU);
 	sd.AddressV = toD3D(desc.addressV);
 	sd.AddressW = toD3D(desc.addressW);
@@ -851,7 +857,10 @@ std::unique_ptr<Sampler> D3D11Device::createSampler(const SamplerDesc& desc)
 	sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
 	std::memcpy(sd.BorderColor, desc.borderColor, sizeof(sd.BorderColor));
 	sd.MinLOD = 0.0f;
-	sd.MaxLOD = desc.mipFilter == MipFilter::None ? 0.0f : D3D11_FLOAT32_MAX;
+	// No mip filter: level 0 only. Not MaxLOD 0: Direct3D 11 decides between the min and
+	// the mag filter on the clamped LOD, so it would always magnify. 0.25 still rounds to
+	// level 0 with point mip selection, and minification keeps the min filter as in D3D8.
+	sd.MaxLOD = desc.mipFilter == MipFilter::None ? 0.25f : D3D11_FLOAT32_MAX;
 
 	auto sampler = std::make_unique<D3D11Sampler>();
 	HRESULT hr = m_device->CreateSamplerState(&sd, sampler->state.put());

@@ -3,6 +3,8 @@
 
 add_library(core_render STATIC
     Include/Render/ShaderBits.h
+    Include/Render/FixedFunction.h
+    Source/FixedFunction.cpp
     Source/ShaderBits.cpp
     Include/Render/Lighting.h
     Source/Lighting.cpp
@@ -25,3 +27,4 @@ target_link_libraries(core_render PUBLIC core_rhi)
 
 rhi_add_shader(core_render Shaders/Material.hlsl vsMain vs_5_0 g_Material_VS)
 rhi_add_shader(core_render Shaders/Material.hlsl psMain ps_5_0 g_Material_PS)
+rhi_add_shader(core_render Shaders/Material.hlsl psMainFlat ps_5_0 g_Material_PS_Flat)
