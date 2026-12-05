@@ -577,6 +577,10 @@ public:
 
 protected:
 
+	// The Direct3D 8 form of a vertex material (nullptr = the defaults): material colors,
+	// lighting on/off, color sources and, per texture stage, its mapper or the plain uv-array.
+	static void Apply_Vertex_Material(const VertexMaterialClass * material);
+
 	static bool	Create_Device();
 	static void Release_Device();
 

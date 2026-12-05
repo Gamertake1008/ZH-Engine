@@ -2186,6 +2186,82 @@ void DX8Wrapper::Draw_Strip(
 //
 // ----------------------------------------------------------------------------
 
+static D3DCOLORVALUE To_D3D_Color(const Vector4 & color)
+{
+	D3DCOLORVALUE c;
+	c.r=color.X;
+	c.g=color.Y;
+	c.b=color.Z;
+	c.a=color.W;
+	return c;
+}
+
+static DWORD To_D3D_Color_Source(VertexMaterialClass::ColorSourceType source)
+{
+	switch (source)
+	{
+	case VertexMaterialClass::COLOR1:	return D3DMCS_COLOR1;
+	case VertexMaterialClass::COLOR2:	return D3DMCS_COLOR2;
+	default:										return D3DMCS_MATERIAL;
+	}
+}
+
+void DX8Wrapper::Apply_Vertex_Material(const VertexMaterialClass * material)
+{
+	int i;
+	if (material == nullptr) {
+		static D3DMATERIAL8 default_settings =
+		{
+			{ 1.0f, 1.0f, 1.0f, 1.0f },	// diffuse
+			{ 1.0f, 1.0f, 1.0f, 1.0f },	// ambient
+			{ 0.0f, 0.0f, 0.0f, 0.0f },	// specular
+			{ 0.0f, 0.0f, 0.0f, 0.0f },	// emissive
+			1.0f									// power
+		};
+
+		Set_DX8_Render_State(D3DRS_LIGHTING,FALSE);
+		Set_DX8_Material(&default_settings);
+
+		Set_DX8_Render_State(D3DRS_AMBIENTMATERIALSOURCE,D3DMCS_MATERIAL);
+		Set_DX8_Render_State(D3DRS_DIFFUSEMATERIALSOURCE,D3DMCS_MATERIAL);
+		Set_DX8_Render_State(D3DRS_EMISSIVEMATERIALSOURCE,D3DMCS_MATERIAL);
+
+		for (i=0; i<MeshBuilderClass::MAX_STAGES; i++) {
+			Set_DX8_Texture_Stage_State(i,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_PASSTHRU | i);
+			Set_DX8_Texture_Stage_State(i,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_DISABLE);
+		}
+		return;
+	}
+
+	const VertexMaterialClass::ColorsType & colors=material->Peek_Colors();
+	D3DMATERIAL8 d3d_material;
+	d3d_material.Diffuse=To_D3D_Color(colors.Diffuse);
+	d3d_material.Ambient=To_D3D_Color(colors.Ambient);
+	d3d_material.Specular=To_D3D_Color(colors.Specular);
+	d3d_material.Emissive=To_D3D_Color(colors.Emissive);
+	d3d_material.Power=colors.Power;
+	Set_DX8_Material(&d3d_material);
+
+	if (WW3D::Is_Coloring_Enabled())
+		Set_DX8_Render_State(D3DRS_LIGHTING,FALSE);
+	else
+		Set_DX8_Render_State(D3DRS_LIGHTING,material->Get_Lighting());
+	Set_DX8_Render_State(D3DRS_AMBIENTMATERIALSOURCE,To_D3D_Color_Source(material->Get_Ambient_Color_Source()));
+	Set_DX8_Render_State(D3DRS_DIFFUSEMATERIALSOURCE,To_D3D_Color_Source(material->Get_Diffuse_Color_Source()));
+	Set_DX8_Render_State(D3DRS_EMISSIVEMATERIALSOURCE,To_D3D_Color_Source(material->Get_Emissive_Color_Source()));
+
+	// set to default values if no mappers
+	for (i=0; i<MeshBuilderClass::MAX_STAGES; i++) {
+		TextureMapperClass * mapper=material->Peek_Mapper(i);
+		if (mapper) {
+			mapper->Apply(material->Get_UV_Source(i));
+		} else {
+			Set_DX8_Texture_Stage_State(i,D3DTSS_TEXCOORDINDEX,D3DTSS_TCI_PASSTHRU | material->Get_UV_Source(i));
+			Set_DX8_Texture_Stage_State(i,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_DISABLE);
+		}
+	}
+}
+
 void DX8Wrapper::Apply_Render_State_Changes()
 {
 	SNAPSHOT_SAY(("DX8Wrapper::Apply_Render_State_Changes()"));
@@ -2218,12 +2294,7 @@ void DX8Wrapper::Apply_Render_State_Changes()
 	if (render_state_changed&MATERIAL_CHANGED)
 	{
 		SNAPSHOT_SAY(("DX8 - apply material"));
-		VertexMaterialClass* material=const_cast<VertexMaterialClass*>(render_state.material);
-		if (material)
-		{
-			material->Apply();
-		}
-		else VertexMaterialClass::Apply_Null();
+		Apply_Vertex_Material(render_state.material);
 	}
 
 	if (render_state_changed&LIGHTS_CHANGED)
@@ -3798,7 +3869,7 @@ void DX8Wrapper::Apply_Default_State()
 	}
 
 //	DX8Wrapper::Set_Material(nullptr);
-	VertexMaterialClass::Apply_Null();
+	Apply_Vertex_Material(nullptr);
 
 	for (unsigned index=0;index<4;++index) {
 		SNAPSHOT_SAY(("Clearing light %d to null",index));

@@ -2549,7 +2549,7 @@ D3DLIGHT8 toD3D8(const render::Light& l)
 	return d;
 }
 
-/// What VertexMaterialClass::Apply and DX8Wrapper::Set_Light_Environment set on the device.
+/// What DX8Wrapper::Apply_Vertex_Material and DX8Wrapper::Set_Light_Environment set on the device.
 void applyLightingD3D8(IDirect3DDevice8* dev, const render::VertexMaterial& m, const render::LightingState& s)
 {
 	D3DMATERIAL8 mat = {};

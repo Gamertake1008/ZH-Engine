@@ -37,6 +37,7 @@
 #include "WWLib/always.h"
 
 #include "WWMath/vector3.h"
+#include "WWMath/vector4.h"
 #include "w3d_file.h"
 #include "WW3D2/meshbuild.h"
 #include "WW3D2/w3derr.h"
@@ -46,13 +47,6 @@
 class ChunkLoadClass;
 class ChunkSaveClass;
 
-#define DYN_MAT8
-#ifdef DYN_MAT8
-class DynD3DMATERIAL8;
-#else
-struct _D3DMATERIAL8;
-#endif
-
 /**
 ** VertexMaterialClass
 ** This is simply the typical W3D thin-wrapper around the surrender vertex material.
@@ -61,8 +55,6 @@ struct _D3DMATERIAL8;
 class VertexMaterialClass : public RefCountClass
 {
 	W3DMPO_CODE(VertexMaterialClass)
-
-	friend DX8Wrapper;
 
 public:
 	/*
@@ -84,9 +76,23 @@ public:
 	};
 
 	enum ColorSourceType {
-		MATERIAL = 0,				// D3DMCS_MATERIAL - the color source should be taken from the material setting
-		COLOR1,						// D3DMCS_COLOR1 - the color should be taken from per-vertex color array 1 (aka D3DFVF_DIFFUSE)
-		COLOR2,						// D3DMCS_COLOR2 - the color should be taken from per-vertex color array 2 (aka D3DFVF_SPECULAR)
+		MATERIAL = 0,				// the color source should be taken from the material setting
+		COLOR1,						// the color should be taken from per-vertex color array 1 (the diffuse vertex color)
+		COLOR2,						// the color should be taken from per-vertex color array 2 (the specular vertex color)
+	};
+
+	/*
+	** The colors of the material, the inputs of the lighting. Of the alphas only the
+	** diffuse one is used (the opacity), the others stay 0. The layout is part of the
+	** CRC below and must not change.
+	*/
+	struct ColorsType
+	{
+		Vector4	Diffuse;
+		Vector4	Ambient;
+		Vector4	Specular;
+		Vector4	Emissive;
+		float		Power;			// shininess
 	};
 
 	enum PresetType
@@ -159,6 +165,8 @@ public:
 	void			Set_Lighting(bool lighting) { CRCDirty=true; UseLighting=lighting; };
 	bool			Get_Lighting() const { return UseLighting; };
 
+	const ColorsType &	Peek_Colors() const { return Colors; }
+
 	/*
 	** Color source control.  Note that if you set one of the sources to be one of
 	** the arrays, then the setting in the material is ignored.  (i.e. if you
@@ -166,28 +174,28 @@ public:
 	** vertex material is ignored.
 	*/
 	void					Set_Ambient_Color_Source(ColorSourceType src);
-	ColorSourceType	Get_Ambient_Color_Source();
+	ColorSourceType	Get_Ambient_Color_Source() const;
 
 	void					Set_Emissive_Color_Source(ColorSourceType src);
-	ColorSourceType	Get_Emissive_Color_Source();
+	ColorSourceType	Get_Emissive_Color_Source() const;
 
 	void					Set_Diffuse_Color_Source(ColorSourceType src);
-	ColorSourceType	Get_Diffuse_Color_Source();
+	ColorSourceType	Get_Diffuse_Color_Source() const;
 
 	/*
-	** UV source control.  The DX8 FVF can support up to 8 uv-arrays.  The vertex
+	** UV source control.  A vertex format can hold up to 8 uv-arrays.  The vertex
 	** material can/must be configured to index to the uv-arrays that you want to
 	** use for the two texture stages.
 	*/
 	void					Set_UV_Source(int stage,int array_index);
-	int					Get_UV_Source(int stage);
+	int					Get_UV_Source(int stage) const;
 
 	/*
 	** Mapper control.
 	*/
 	inline void							Set_Mapper(TextureMapperClass *mapper,int stage=0);
 	inline TextureMapperClass *	Get_Mapper(int stage=0);
-	inline TextureMapperClass *	Peek_Mapper(int stage=0);
+	inline TextureMapperClass *	Peek_Mapper(int stage=0) const;
 	inline void							Reset_Mappers();
 
 	/*
@@ -232,17 +240,11 @@ public:
 	void Make_Unique();
 
 private:
-	// We're using the pointer instead of the actual structure
-	// so we don't have to include the d3d header - HY
-#ifdef DYN_MAT8
-	DynD3DMATERIAL8 *			MaterialDyn;
-#else
-	_D3DMATERIAL8 *				MaterialOld;
-#endif
+	ColorsType						Colors;
 	unsigned int					Flags;
-	unsigned int					AmbientColorSource;
-	unsigned int					EmissiveColorSource;
-	unsigned int					DiffuseColorSource;
+	unsigned int					AmbientColorSource;		// ColorSourceType
+	unsigned int					EmissiveColorSource;	// ColorSourceType
+	unsigned int					DiffuseColorSource;		// ColorSourceType
 	StringClass						Name;
 	TextureMapperClass *	Mapper[MeshBuilderClass::MAX_STAGES];
 	unsigned int					UVSource[MeshBuilderClass::MAX_STAGES];
@@ -252,14 +254,6 @@ private:
 	bool									UseLighting;
 
 private:
-	/*
-	** Apply the render states to D3D
-	*/
-	void					Apply() const;
-	/*
-	** Apply the render states corresponding to a nullptr vertex material to D3D
-	*/
-	static void			Apply_Null();
 	unsigned long		Compute_CRC() const;
 
 	static VertexMaterialClass *Presets[PRESET_COUNT];
@@ -279,7 +273,7 @@ inline TextureMapperClass * VertexMaterialClass::Get_Mapper(int stage)
 	return Mapper[stage];
 }
 
-inline TextureMapperClass * VertexMaterialClass::Peek_Mapper(int stage)
+inline TextureMapperClass * VertexMaterialClass::Peek_Mapper(int stage) const
 {
 	return Mapper[stage];
 }

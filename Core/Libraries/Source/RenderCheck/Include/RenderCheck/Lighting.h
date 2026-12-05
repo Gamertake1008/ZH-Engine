@@ -53,7 +53,7 @@ struct Light
 /// Values of D3DMATERIALCOLORSOURCE.
 enum class ColorSource : int32_t { Material = 0, Color1 = 1, Color2 = 2 };
 
-/// Same meaning as D3DMATERIAL8 plus the material render states of VertexMaterialClass::Apply.
+/// Same meaning as D3DMATERIAL8 plus the material render states of DX8Wrapper::Apply_Vertex_Material.
 struct VertexMaterial
 {
 	bool lighting = false;               ///< D3DRS_LIGHTING
