@@ -274,6 +274,12 @@ struct DrawItem
 	uint32_t fvf = 0;                // vertex format of `raw`; 0 = `vertices` in the standard format
 	std::vector<uint8_t> raw;        // vertex data in format `fvf`
 	std::shared_ptr<render::FixedFunctionState> ff; // raw D3D8 state instead of `bits` (drawstates scene)
+	// shaders scene (needs `ff`): Direct3D 8 bytecode; vertex data of a vertex shader is
+	// `raw`, packed in the FVF `fvf` that has the declaration's layout
+	const uint32_t* pixelShader = nullptr;
+	const uint32_t* vertexShader = nullptr;
+	const uint32_t* declaration = nullptr;
+	int texture2 = -1, texture3 = -1;
 };
 
 constexpr uint32_t StandardFvf = render::fvf::XYZ | render::fvf::Normal | render::fvf::Diffuse | render::fvf::Specular | render::fvf::tex(2);
@@ -1801,6 +1807,247 @@ Scene buildDrawStateScene(bool list)
 	return scene;
 }
 
+/// Declarations of the game's vertex shaders (W3DTreeBuffer, W3DWater, W3DShaderManager).
+const uint32_t TreesDeclaration[] = { 0x20000000, 0x40020000, 0x40020001, 0x40040002, 0x40010007, 0xFFFFFFFF };
+const uint32_t WaveDeclaration[] = { 0x20000000, 0x40020000, 0x40040001, 0x40010002, 0xFFFFFFFF };
+
+/// Fixed-function state around a pixel shader: 4 stages with linear filters, stage 2 reads
+/// set 0 scaled by a texture matrix, stage 3 the camera-space position (like the game's
+/// cloud and noise layers), bump matrices on stages 1 and 2, the shader constants.
+std::shared_ptr<FFState> shaderState()
+{
+	auto s = baseState();
+	for (uint32_t st = 0; st < 4; ++st)
+	{
+		s->setTss(st, d8::TSS_MINFILTER, d8::TEXF_LINEAR);
+		s->setTss(st, d8::TSS_MAGFILTER, d8::TEXF_LINEAR);
+	}
+	setStage(*s, 0, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+	s->setRs(d8::RS_FOGVERTEXMODE, d8::FOG_LINEAR);
+	s->setRs(d8::RS_FOGCOLOR, FogColor);
+	s->setTss(2, d8::TSS_TEXCOORDINDEX, 0);
+	s->setTss(2, d8::TSS_TEXTURETRANSFORMFLAGS, d8::TTFF_COUNT2);
+	s->textureMatrix[2][0][0] = 2.0f;
+	s->textureMatrix[2][1][1] = 1.5f;
+	s->setTss(3, d8::TSS_TEXCOORDINDEX, d8::TCI_CAMERASPACEPOSITION | 3);
+	s->setTss(3, d8::TSS_TEXTURETRANSFORMFLAGS, d8::TTFF_COUNT2);
+	s->textureMatrix[3][0][0] = 1.0f / 48.0f;
+	s->textureMatrix[3][1][1] = 1.0f / 40.0f;
+	s->textureMatrix[3][3][0] = 0.3f;
+	// a different, asymmetric matrix per stage: shows which stage texbem reads and in which order
+	for (uint32_t st = 0; st < 4; ++st)
+	{
+		s->setTssFloat(st, d8::TSS_BUMPENVMAT00, 0.03f * (st + 1));
+		s->setTssFloat(st, d8::TSS_BUMPENVMAT01, 0.03f);
+		s->setTssFloat(st, d8::TSS_BUMPENVMAT10, -0.02f * (st + 1));
+		s->setTssFloat(st, d8::TSS_BUMPENVMAT11, 0.05f);
+	}
+	const float constants[8][4] = { { 0.5f, 0.5f, 0.5f, 0.5f }, { 0.5f, 0.5f, 0.5f, 0.5f }, { 0.6f, 0.3f, 0.9f, 0.4f },
+		{ 0.25f, 0.75f, 0.5f, 1.0f }, { 0.1f, 0.2f, 0.3f, 0.4f }, { 0.9f, 0.8f, 0.7f, 0.6f }, { 1.0f, 0.0f, 0.5f, 0.25f },
+		{ 0.33f, 0.66f, 0.99f, 0.5f } };
+	std::memcpy(s->pixelShaderConstants, constants, sizeof(constants));
+	return s;
+}
+
+void orthoProjection(float m[4][4], bool centered, float zRange);
+
+/// The projection for a vertex shader: transposed, so m4x4 / dp4 with rows N..N+3 gives clip space.
+void setProjectionConstants(FFState& s, uint32_t first)
+{
+	float proj[4][4];
+	orthoProjection(proj, false, 100.0f);
+	for (int r = 0; r < 4; ++r)
+		for (int c = 0; c < 4; ++c)
+			s.vertexShaderConstants[first + r][c] = proj[c][r];
+}
+
+Scene buildShaderScene(bool list)
+{
+	Scene scene;
+	scene.destAlpha = true;
+	{
+		auto bg = baseState();
+		setStage(*bg, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		Vertex quad[6];
+		makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+		DrawItem item = quadItem(0, false, quad, 2, -1);
+		item.ff = bg;
+		scene.items.push_back(item);
+	}
+
+	const int columns = 6, rows = 6;
+	const float cellW = float(Width) / columns, cellH = float(Height) / rows;
+	int index = 0;
+	auto add = [&](const std::string& name, auto setup) {
+		const float x0 = (index % columns) * cellW + 6.0f, y0 = (index / columns) * cellH + 6.0f;
+		if (list)
+			std::printf("%2d  %s\n", index, name.c_str());
+		setup(scene.items, x0, y0, x0 + cellW - 12.0f, y0 + cellH - 12.0f);
+		++index;
+	};
+	auto psItem = [](std::shared_ptr<FFState> s, const uint32_t* ps, float x0, float y0, float x1, float y1, float zLeft, float zRight,
+					  const int t[4]) {
+		Vertex quad[6];
+		makeQuad(quad, x0, y0, x1, y1, zLeft, zRight, false, false);
+		DrawItem item = quadItem(0, false, quad, t[0], t[1]);
+		item.texture2 = t[2];
+		item.texture3 = t[3];
+		item.ff = std::move(s);
+		item.pixelShader = ps;
+		return item;
+	};
+
+	// Every pixel shader after the fixed-function vertex pipeline. `bump`: stage whose
+	// texture is the bump map (source of texbem), -1 = none.
+	const struct { const char* name; const uint32_t* code; int bump; } pixelShaders[] = {
+		{ "terrain.pso", gameshaders::terrain_pso, -1 }, { "terrainnoise.pso", gameshaders::terrainnoise_pso, -1 },
+		{ "terrainnoise2.pso", gameshaders::terrainnoise2_pso, -1 }, { "roadnoise2.pso", gameshaders::roadnoise2_pso, -1 },
+		{ "fterrain.pso", gameshaders::fterrain_pso, -1 }, { "fterrain0.pso", gameshaders::fterrain0_pso, -1 },
+		{ "fterrainnoise.pso", gameshaders::fterrainnoise_pso, -1 }, { "fterrainnoise2.pso", gameshaders::fterrainnoise2_pso, -1 },
+		{ "monochrome.pso", gameshaders::monochrome_pso, -1 }, { "invmonochrome.pso", gameshaders::invmonochrome_pso, -1 },
+		{ "motionblur.pso", gameshaders::motionblur_pso, 1 }, { "Trees.pso", gameshaders::Trees_pso, -1 },
+		{ "wave.pso", gameshaders::wave_pso, 0 }, { "wave_alpha.pso", gameshaders::wave_alpha_pso, 0 },
+		{ "WaterRiver", gameshaders::WaterRiver_pso, -1 }, { "WaterReflection", gameshaders::WaterReflection_pso, 1 },
+		{ "WaterTrapezoid", gameshaders::WaterTrapezoid_pso, -1 },
+		{ "range.pso (Wertebereich)", gameshaders::range_pso, -1 }, { "range4.pso (Wertebereich x4)", gameshaders::range4_pso, -1 },
+		{ "modifiers.pso", gameshaders::modifiers_pso, -1 }, { "cnd.pso", gameshaders::cnd_pso, -1 },
+		{ "coissue.pso", gameshaders::coissue_pso, -1 }, { "texcoord.pso", gameshaders::texcoord_pso, -1 },
+	};
+	for (const auto& ps : pixelShaders)
+		add(ps.name, [&](auto& items, float x0, float y0, float x1, float y1) {
+			auto s = shaderState();
+			if (ps.code == gameshaders::range4_pso)
+				for (float& v : s->pixelShaderConstants[0])
+					v = 0.125f;
+			int t[4] = { 0, 1, 2, 0 };
+			if (ps.bump >= 0)
+			{
+				t[ps.bump] = BumpTexture;
+				t[ps.bump + 1] = 0;
+			}
+			items.push_back(psItem(s, ps.code, x0, y0, x1, y1, 20.0f, 20.0f, t));
+		});
+
+	const int standard[4] = { 0, 1, 2, 0 };
+	add("Trees.pso + Alpha-Test GREATER 0x60", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = shaderState();
+		s->setRs(d8::RS_ALPHATESTENABLE, 1);
+		s->setRs(d8::RS_ALPHAFUNC, d8::CMP_GREATER);
+		s->setRs(d8::RS_ALPHAREF, 0x60);
+		items.push_back(psItem(s, gameshaders::Trees_pso, x0, y0, x1, y1, 20.0f, 20.0f, standard));
+	});
+	add("terrainnoise2.pso + Nebel", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = shaderState();
+		s->setRs(d8::RS_FOGENABLE, 1);
+		items.push_back(psItem(s, gameshaders::terrainnoise2_pso, x0, y0, x1, y1, 20.0f, 80.0f, standard));
+	});
+	add("terrain.pso FLAT", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = shaderState();
+		s->setRs(d8::RS_SHADEMODE, d8::SHADE_FLAT);
+		items.push_back(psItem(s, gameshaders::terrain_pso, x0, y0, x1, y1, 20.0f, 20.0f, standard));
+	});
+	add("wave_alpha.pso + Alpha-Blending", [&](auto& items, float x0, float y0, float x1, float y1) {
+		auto s = shaderState();
+		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
+		const int t[4] = { BumpTexture, 0, 1, 0 };
+		items.push_back(psItem(s, gameshaders::wave_alpha_pso, x0, y0, x1, y1, 20.0f, 20.0f, t));
+	});
+
+	// Vertex shaders. The vertex data is packed in the FVF with the declaration's layout.
+	auto vsItem = [](std::shared_ptr<FFState> s, const uint32_t* vs, const uint32_t* declaration, const uint32_t* ps, uint32_t fvf,
+					  const Vertex quad[6], const int t[4]) {
+		DrawItem item = quadItem(0, false, quad, t[0], t[1]);
+		item.texture2 = t[2];
+		item.texture3 = t[3];
+		item.ff = std::move(s);
+		item.vertexShader = vs;
+		item.declaration = declaration;
+		item.pixelShader = ps;
+		item.fvf = fvf;
+		item.raw = pack(fvf, item.vertices);
+		return item;
+	};
+	using namespace render::fvf;
+	// Trees.vso: v1 = (wave index, colour scale, base z); c4-7 WVP, c8+ wave entries, c32/c33 shroud
+	auto treeState = [] {
+		auto s = shaderState();
+		setProjectionConstants(*s, 4);
+		const float waves[4][4] = { { 1.5f, 0.0f, 0.0f, 0.0f }, { -1.0f, 0.5f, 0.0f, 0.0f }, { 0.0f, -1.2f, 0.0f, 0.0f }, { 0.8f, 0.8f, 0.0f, 0.0f } };
+		std::memcpy(s->vertexShaderConstants[8], waves, sizeof(waves));
+		const float shroudOffset[4] = { -100.0f, -50.0f, 0.0f, 0.0f }, shroudScale[4] = { 1.0f / 64.0f, 1.0f / 64.0f, 1.0f, 1.0f };
+		std::memcpy(s->vertexShaderConstants[32], shroudOffset, sizeof(shroudOffset));
+		std::memcpy(s->vertexShaderConstants[33], shroudScale, sizeof(shroudScale));
+		return s;
+	};
+	auto treeQuad = [](Vertex quad[6], float x0, float y0, float x1, float y1, const float index[4]) {
+		makeQuad(quad, x0 + 15.0f, y0 + 15.0f, x1 - 15.0f, y1 - 15.0f, 20.0f, 20.0f, false, false);
+		for (int i = 0; i < 6; ++i)
+		{
+			const int corner = (quad[i].uv0[0] > 0.5f ? 1 : 0) + (quad[i].uv0[1] > 0.5f ? 2 : 0);
+			quad[i].normal[0] = index[corner];
+			quad[i].normal[1] = 0.8f;
+			quad[i].normal[2] = 10.0f;
+		}
+	};
+	add("Trees.vso + Trees.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
+		Vertex quad[6];
+		const float index[4] = { 0.0f, 1.0f, 2.0f, 3.0f };
+		treeQuad(quad, x0, y0, x1, y1, index);
+		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, gameshaders::Trees_pso, XYZ | Normal | Diffuse | tex(1), quad, standard));
+	});
+	add("Trees.vso a0-Rundung (0.4 / 0.6 / 1.5 / 2.5)", [&](auto& items, float x0, float y0, float x1, float y1) {
+		Vertex quad[6];
+		const float index[4] = { 0.4f, 0.6f, 1.5f, 2.5f };
+		treeQuad(quad, x0, y0, x1, y1, index);
+		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, gameshaders::Trees_pso, XYZ | Normal | Diffuse | tex(1), quad, standard));
+	});
+	add("Trees.vso ohne Pixel-Shader", [&](auto& items, float x0, float y0, float x1, float y1) {
+		Vertex quad[6];
+		const float index[4] = { 0.0f, 1.0f, 2.0f, 3.0f };
+		treeQuad(quad, x0, y0, x1, y1, index);
+		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, nullptr, XYZ | Normal | Diffuse | tex(1), quad, standard));
+	});
+	// wave.vso: c2-5 WVP, c6 projected texture scale/offset, c10 alpha texture scale/offset
+	auto waveState = [] {
+		auto s = shaderState();
+		setProjectionConstants(*s, 2);
+		const float texProj[4] = { 0.5f, -0.5f, 0.5f, 0.5f }, patch[4] = { 0.1f, 0.2f, 1.0f / 64.0f, 1.0f / 32.0f };
+		std::memcpy(s->vertexShaderConstants[6], texProj, sizeof(texProj));
+		std::memcpy(s->vertexShaderConstants[10], patch, sizeof(patch));
+		return s;
+	};
+	const int waveTextures[4] = { BumpTexture, 0, 1, 0 };
+	add("wave.vso + wave.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
+		Vertex quad[6];
+		makeQuad(quad, x0, y0, x1, y1, 20.0f, 30.0f, false, false);
+		items.push_back(vsItem(waveState(), gameshaders::wave_vso, WaveDeclaration, gameshaders::wave_pso, XYZ | Diffuse | tex(1), quad, waveTextures));
+	});
+	add("wave_alpha.vso + wave_alpha.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
+		Vertex quad[6];
+		makeQuad(quad, x0, y0, x1, y1, 20.0f, 30.0f, false, false);
+		items.push_back(vsItem(waveState(), gameshaders::wave_alpha_vso, WaveDeclaration, gameshaders::wave_alpha_pso, XYZ | Diffuse | tex(1), quad, waveTextures));
+	});
+	add("wave.vso + Nebel (oFog nicht geschrieben)", [&](auto& items, float x0, float y0, float x1, float y1) {
+		Vertex quad[6];
+		makeQuad(quad, x0, y0, x1, y1, 20.0f, 80.0f, false, false);
+		auto s = waveState();
+		s->setRs(d8::RS_FOGENABLE, 1);
+		items.push_back(vsItem(s, gameshaders::wave_vso, WaveDeclaration, gameshaders::wave_pso, XYZ | Diffuse | tex(1), quad, waveTextures));
+	});
+	add("MotionBlur.vso (Clip-Raum) + motionblur.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
+		Vertex quad[6];
+		makeQuad(quad, x0, y0, x1, y1, 0.3f, 0.3f, false, false);
+		for (Vertex& v : quad)
+		{
+			v.position[0] = v.position[0] / Width * 2.0f - 1.0f;
+			v.position[1] = 1.0f - v.position[1] / Height * 2.0f;
+		}
+		const int t[4] = { 0, BumpTexture, 0, 1 };
+		items.push_back(vsItem(shaderState(), gameshaders::MotionBlur_vso, WaveDeclaration, gameshaders::motionblur_pso, XYZ | Diffuse | tex(1), quad, t));
+	});
+	return scene;
+}
+
 int checkResourcesD3D11(rhi::Device& device)
 {
 	using namespace render::d3dfmt;
@@ -2253,7 +2500,7 @@ void applyFixedFunctionD3D8(IDirect3DDevice8* dev, const render::FixedFunctionSt
 		D3DTSS_MIPFILTER, D3DTSS_MIPMAPLODBIAS, D3DTSS_MAXMIPLEVEL, D3DTSS_MAXANISOTROPY, D3DTSS_BUMPENVLSCALE,
 		D3DTSS_BUMPENVLOFFSET, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTSS_ADDRESSW, D3DTSS_COLORARG0, D3DTSS_ALPHAARG0,
 		D3DTSS_RESULTARG };
-	for (DWORD stage = 0; stage < 3; ++stage)
+	for (DWORD stage = 0; stage < 4; ++stage)
 	{
 		for (D3DTEXTURESTAGESTATETYPE tss : stageStates)
 			dev->SetTextureStageState(stage, tss, s.stageStates[stage][tss]);
@@ -2354,6 +2601,34 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	dev->GetDeviceCaps(&caps);
 	if (!(caps.RasterCaps & D3DPRASTERCAPS_FOGRANGE))
 		std::fprintf(stderr, "Hinweis: Treiber meldet kein D3DPRASTERCAPS_FOGRANGE\n");
+	std::map<const uint32_t*, DWORD> pixelShaders, vertexShaders;
+	for (const DrawItem& item : scene.items)
+	{
+		if (item.pixelShader && !pixelShaders.count(item.pixelShader))
+		{
+			if (pixelShaders.empty())
+				std::printf("D3D8: PixelShaderVersion %lx, MaxPixelShaderValue %g\n", caps.PixelShaderVersion & 0xffff,
+					caps.MaxPixelShaderValue);
+			DWORD handle = 0;
+			if (const HRESULT phr = dev->CreatePixelShader(reinterpret_cast<const DWORD*>(item.pixelShader), &handle); FAILED(phr))
+			{
+				std::fprintf(stderr, "CreatePixelShader (D3D8) %08lx fuer Zeichenaufruf %zu\n", phr, size_t(&item - scene.items.data()));
+				continue;
+			}
+			pixelShaders[item.pixelShader] = handle;
+		}
+		if (item.vertexShader && !vertexShaders.count(item.vertexShader))
+		{
+			DWORD handle = 0;
+			if (FAILED(dev->CreateVertexShader(reinterpret_cast<const DWORD*>(item.declaration), reinterpret_cast<const DWORD*>(item.vertexShader),
+					&handle, 0)))
+			{
+				std::fprintf(stderr, "CreateVertexShader (D3D8) fuer Zeichenaufruf %zu\n", size_t(&item - scene.items.data()));
+				continue;
+			}
+			vertexShaders[item.vertexShader] = handle;
+		}
+	}
 
 	// Static buffers: every item's vertices and (identity) indices at its own range,
 	// written through one range lock per item like VertexBufferClass::AppendLockClass.
@@ -2408,10 +2683,26 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 			applyShaderClassD3D8(dev, item.bits, item.fog, FogColor);
 		dev->SetTexture(0, item.texture0 >= 0 ? textures[item.texture0] : nullptr);
 		dev->SetTexture(1, item.texture1 >= 0 ? textures[item.texture1] : nullptr);
+		dev->SetTexture(2, item.texture2 >= 0 ? textures[item.texture2] : nullptr);
+		dev->SetTexture(3, item.texture3 >= 0 ? textures[item.texture3] : nullptr);
 		dev->SetRenderState(D3DRS_RANGEFOGENABLE, item.rangeFog);
 		render::VertexFormat format;
 		render::decodeVertexFormat(item.fvf, format);
-		dev->SetVertexShader(item.fvf);
+		if ((item.pixelShader && !pixelShaders.count(item.pixelShader)) || (item.vertexShader && !vertexShaders.count(item.vertexShader)))
+		{
+			++itemIndex;
+			continue; // rejected by Direct3D 8 (reported above)
+		}
+		dev->SetPixelShader(item.pixelShader ? pixelShaders[item.pixelShader] : 0);
+		if (item.pixelShader)
+			dev->SetPixelShaderConstant(0, item.ff->pixelShaderConstants, 8);
+		if (item.vertexShader)
+		{
+			dev->SetVertexShader(vertexShaders[item.vertexShader]);
+			dev->SetVertexShaderConstant(0, item.ff->vertexShaderConstants, 96);
+		}
+		else
+			dev->SetVertexShader(item.fvf);
 		const UINT vertexCount = UINT(item.raw.size() / format.stride);
 		if (scene.staticBuffers)
 		{
@@ -2437,6 +2728,10 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	backBuffer->Release();
 	dev->Present(nullptr, nullptr, nullptr, nullptr);
 
+	for (const auto& [code, handle] : pixelShaders)
+		dev->DeletePixelShader(handle);
+	for (const auto& [code, handle] : vertexShaders)
+		dev->DeleteVertexShader(handle);
 	for (IDirect3DTexture8* t : textures)
 		t->Release();
 	if (staticVB)
@@ -2604,13 +2899,50 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	// Pipelines of the drawstates items: built per draw (no cache), kept until the frame is done.
 	std::vector<std::unique_ptr<rhi::Pipeline>> ffPipelines;
 	std::vector<std::unique_ptr<rhi::Sampler>> ffSamplers;
-	auto ffPipelineFor = [&](const render::FixedFunctionPipeline& ff, const render::VertexFormat& format) -> const rhi::Pipeline* {
+
+	// shaders scene: Direct3D 8 bytecode translated and compiled once per shader (and FLAT variant)
+	struct CompiledLegacy
+	{
+		render::LegacyShader info;
+		std::unique_ptr<rhi::Shader> shader;
+	};
+	std::map<std::pair<const uint32_t*, bool>, CompiledLegacy> legacyShaders;
+	auto legacyShader = [&](const uint32_t* code, const uint32_t* declaration, bool flat) -> const CompiledLegacy* {
+		const auto key = std::make_pair(code, flat);
+		if (auto it = legacyShaders.find(key); it != legacyShaders.end())
+			return &it->second;
+		CompiledLegacy c;
+		std::string error;
+		std::vector<uint8_t> bytecode;
+		if (!render::translateLegacyShader({ code, render::legacyShaderLength(code) }, declaration, flat, c.info, &error)
+			|| !rhi::compileHlsl(c.info.hlsl, "main", c.info.profile, "Legacy", bytecode, &error))
+		{
+			std::fprintf(stderr, "Shader-Uebersetzung: %s\n", error.c_str());
+			return nullptr;
+		}
+		rhi::ShaderDesc sd;
+		sd.stage = c.info.pixel ? rhi::ShaderStage::Pixel : rhi::ShaderStage::Vertex;
+		sd.bytecode = bytecode;
+		sd.debugName = "Legacy";
+		c.shader = device->createShader(sd);
+		if (!c.shader)
+			return nullptr;
+		return &legacyShaders.emplace(key, std::move(c)).first->second;
+	};
+	auto legacyVertexCB = device->createBuffer({ sizeof(render::LegacyVertexConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "LegacyVS" });
+	auto legacyPixelCB = device->createBuffer({ sizeof(render::LegacyPixelConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "LegacyPS" });
+
+	auto ffPipelineFor = [&](const render::FixedFunctionPipeline& ff, const render::VertexFormat& format, const CompiledLegacy* vs,
+							 const CompiledLegacy* ps) -> const rhi::Pipeline* {
 		const render::MaterialPipelineState& state = ff.state;
 		const render::VertexInputLayout layout = render::vertexInputLayout(format);
 		rhi::PipelineDesc pd;
-		pd.vertexShader = shaders.vertexShader.get();
-		pd.pixelShader = ff.flatShading ? shaders.pixelShaderFlat.get() : shaders.pixelShader.get();
-		pd.vertexLayout = layout.elements;
+		pd.vertexShader = vs ? vs->shader.get() : shaders.vertexShader.get();
+		pd.pixelShader = ps ? ps->shader.get() : ff.flatShading ? shaders.pixelShaderFlat.get() : shaders.pixelShader.get();
+		if (vs)
+			pd.vertexLayout = vs->info.inputLayout;
+		else
+			pd.vertexLayout = layout.elements;
 		pd.blend = state.blend;
 		pd.depthStencil = state.depthStencil;
 		pd.raster = state.raster;
@@ -2652,9 +2984,29 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 			ffState = *item.ff;
 			ffState.textureBound[0] = item.texture0 >= 0;
 			ffState.textureBound[1] = item.texture1 >= 0;
+			ffState.textureBound[2] = item.texture2 >= 0;
+			ffState.textureBound[3] = item.texture3 >= 0;
 			ffPipeline = render::pipelineFromFixedFunction(ffState);
 		}
-		const rhi::Pipeline* pipeline = item.ff ? ffPipelineFor(ffPipeline, format) : pipelineFor(item.bits, format);
+		const CompiledLegacy* legacyVS = item.vertexShader ? legacyShader(item.vertexShader, item.declaration, false) : nullptr;
+		const CompiledLegacy* legacyPS = item.pixelShader ? legacyShader(item.pixelShader, nullptr, ffPipeline.flatShading) : nullptr;
+		if ((item.vertexShader && !legacyVS) || (item.pixelShader && !legacyPS))
+			return fail("Legacy-Shader", device->lastError());
+		if (legacyVS)
+		{
+			const render::LegacyVertexConstants c = render::legacyVertexConstants(ffState, 0, 0, float(Width), float(Height), true);
+			std::memcpy(ctx.map(legacyVertexCB.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
+			ctx.unmap(legacyVertexCB.get());
+			ctx.setConstantBuffer(rhi::ShaderStage::Vertex, render::LegacyConstantsSlot, legacyVertexCB.get());
+		}
+		if (legacyPS)
+		{
+			const render::LegacyPixelConstants c = render::legacyPixelConstants(ffState);
+			std::memcpy(ctx.map(legacyPixelCB.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
+			ctx.unmap(legacyPixelCB.get());
+			ctx.setConstantBuffer(rhi::ShaderStage::Pixel, render::LegacyConstantsSlot, legacyPixelCB.get());
+		}
+		const rhi::Pipeline* pipeline = item.ff ? ffPipelineFor(ffPipeline, format, legacyVS, legacyPS) : pipelineFor(item.bits, format);
 		if (!pipeline)
 			return fail("Pipeline", device->lastError());
 
@@ -2695,9 +3047,11 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 
 		ctx.setTexture(rhi::ShaderStage::Pixel, 0, item.texture0 >= 0 ? textures[item.texture0]->gpuTexture() : nullptr);
 		ctx.setTexture(rhi::ShaderStage::Pixel, 1, item.texture1 >= 0 ? textures[item.texture1]->gpuTexture() : nullptr);
+		ctx.setTexture(rhi::ShaderStage::Pixel, 2, item.texture2 >= 0 ? textures[item.texture2]->gpuTexture() : nullptr);
+		ctx.setTexture(rhi::ShaderStage::Pixel, 3, item.texture3 >= 0 ? textures[item.texture3]->gpuTexture() : nullptr);
 		if (item.ff)
 		{
-			for (uint32_t stage = 0; stage < 2; ++stage)
+			for (uint32_t stage = 0; stage < 4; ++stage)
 			{
 				ffSamplers.push_back(device->createSampler(render::samplerFromFixedFunction(ffState, stage)));
 				ctx.setSampler(rhi::ShaderStage::Pixel, stage, ffSamplers.back().get());
@@ -2763,10 +3117,6 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 }
 
 } // namespace
-
-/// Declarations of the game's vertex shaders (W3DTreeBuffer, W3DWater, W3DShaderManager).
-const uint32_t TreesDeclaration[] = { 0x20000000, 0x40020000, 0x40020001, 0x40040002, 0x40010007, 0xFFFFFFFF };
-const uint32_t WaveDeclaration[] = { 0x20000000, 0x40020000, 0x40040001, 0x40010002, 0xFFFFFFFF };
 
 struct NamedShader
 {
@@ -2844,6 +3194,8 @@ int main(int argc, char** argv)
 		scene = buildResourceScene(list);
 	else if (sceneName == "drawstates")
 		scene = buildDrawStateScene(list);
+	else if (sceneName == "shaders")
+		scene = buildShaderScene(list);
 	else
 		return fail("unbekannte Szene", sceneName);
 	if (list)

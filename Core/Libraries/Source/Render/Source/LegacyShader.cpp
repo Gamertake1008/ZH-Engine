@@ -414,8 +414,10 @@ public:
 		case OP_TEXBEML:
 			if (!sourceTexture(m))
 				return false;
-			compute = t + " = " + sample + "project(" + N + ", uv" + N + ") + float2(dot(" + m + ".xy, bumpMatrix[" + N + "].xz), dot(" + m
-				+ ".xy, bumpMatrix[" + N + "].yw)));";
+			// Measured on Direct3D 8: in pixel shaders u' = u + M00 du + M01 dv, v' = v + M10 du + M11 dv,
+			// transposed compared to the fixed-function BUMPENVMAP (materialtest --scene shaders).
+			compute = t + " = " + sample + "project(" + N + ", uv" + N + ") + float2(dot(" + m + ".xy, bumpMatrix[" + N + "].xy), dot(" + m
+				+ ".xy, bumpMatrix[" + N + "].zw)));";
 			if (ins.opcode == OP_TEXBEML)
 				compute += " " + t + ".rgb *= saturate(" + m + ".b * bumpLuminance[" + N + "].x + bumpLuminance[" + N + "].y);";
 			return true;
@@ -717,7 +719,7 @@ VSOut main(VSIn input)
 	float a0f = 0;
 	float4 oPos = 0, oD0 = 0, oD1 = 0;
 	float4 oT0 = 0, oT1 = 0, oT2 = 0, oT3 = 0, oT4 = 0, oT5 = 0, oT6 = 0, oT7 = 0;
-	float oFog = 1.0f, oPts = 1.0f;
+	float oFog = 0.0f, oPts = 1.0f; // not written: Direct3D 8 fogs completely (measured)
 )" + body + R"(
 	VSOut output;
 	output.position = oPos;

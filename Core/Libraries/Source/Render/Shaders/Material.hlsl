@@ -274,10 +274,21 @@ float4 texCoordSource(int4 stage, VSIn input, float3 P, float3 N)
 	return vertexTexCoord(input, stage.y);
 }
 
+/// What reaches the pixel shader: only the components the stage outputs (COUNTn, else
+/// the size of the vertex set, 3 for generated coordinates); the others are 0, the
+/// fourth 1. ps.1.x texcoord shows them (materialtest --scene shaders, texcoord.pso).
+float4 texCoordOutput(int4 stage, float4 tc)
+{
+	const int count = stage.z != 0 ? stage.z
+		: stage.x != TCI_VERTEXUV ? 3
+		: stage.y < 4 ? texCoordSize0[stage.y] : texCoordSize1[stage.y - 4];
+	return float4(tc.x, count > 1 ? tc.y : 0.0f, count > 2 ? tc.z : 0.0f, count > 3 ? tc.w : 1.0f);
+}
+
 /// D3DTSS_TEXTURETRANSFORMFLAGS COUNTn: multiply by the texture matrix.
 float4 texCoordTransform(int4 stage, float4 tc, float4x4 m)
 {
-	return stage.z != 0 ? mul(tc, m) : tc;
+	return texCoordOutput(stage, stage.z != 0 ? mul(tc, m) : tc);
 }
 
 /// D3DTTFF_PROJECTED: divide by the last used component, per pixel.
@@ -303,10 +314,10 @@ VSOut vsMain(VSIn input)
 		output.position = float4(ndc, input.position.z, 1.0f) * w;
 		output.diffuse = input.diffuse;
 		output.specular = input.specular;
-		output.uv0 = vertexTexCoord(input, texStage0.y);
-		output.uv1 = vertexTexCoord(input, texStage1.y);
-		output.uv2 = vertexTexCoord(input, texStage2.y);
-		output.uv3 = vertexTexCoord(input, texStage3.y);
+		output.uv0 = texCoordOutput(texStage0, vertexTexCoord(input, texStage0.y));
+		output.uv1 = texCoordOutput(texStage1, vertexTexCoord(input, texStage1.y));
+		output.uv2 = texCoordOutput(texStage2, vertexTexCoord(input, texStage2.y));
+		output.uv3 = texCoordOutput(texStage3, vertexTexCoord(input, texStage3.y));
 		output.fog = input.specular.a;
 		return output;
 	}

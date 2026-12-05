@@ -58,9 +58,10 @@ tex t1
 mad r0, t0_bx2, t1_bias, c2
 mul_x2 r1, 1-t0, -t1
 add_d2 r1, r1, c1
-dp3_sat r1.a, t0_bx2, t1_bx2
-lrp r0.rgb, r1.a, r0, r1
+lrp r0.rgb, t1.a, r0, r1
 +mov r0.a, -r1.a
+dp3_sat r1, t0_bx2, t1_bx2   ; ps.1.1: dp3 cannot write alpha alone
+mad r0, r0, r1, c3
 ''',
     'cnd_pso': '''ps.1.1
 def c3, 0.25, 0.5, 0.75, 1.0
