@@ -269,6 +269,7 @@ struct DrawItem
 {
 	uint32_t bits = 0;
 	bool fog = false;
+	uint32_t alphaRef = AlphaTestReference; // with alpha test: lower while a mesh fades (dx8renderer.cpp)
 	std::vector<Vertex> vertices;
 	int texture0 = -1, texture1 = -1; // index into the three test textures, -1 = none
 	float world[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
@@ -451,12 +452,18 @@ Scene buildW3DScene(bool list)
 		int t0, t1;
 		float bumpMatrix[4];
 		float luminance[2]; // scale, offset of texture stage 0
+		uint32_t alphaRef;  // alpha test reference (0x60, lower while a mesh fades)
 	};
 	const float noBump[4] = { 0, 0, 0, 0 };
 	const float bump[4] = { 0.06f, 0.03f, -0.03f, 0.06f };
 	auto tile = [&](const char* name, uint32_t bits, int t0, int t1, const float m[4] = nullptr, float lscale = 0.0f, float loffset = 0.0f) {
-		W3DTile t = { name, bits, t0, t1, {}, { lscale, loffset } };
+		W3DTile t = { name, bits, t0, t1, {}, { lscale, loffset }, AlphaTestReference };
 		std::memcpy(t.bumpMatrix, m ? m : noBump, sizeof(t.bumpMatrix));
+		return t;
+	};
+	// A fading mesh (dx8renderer.cpp, alpha override) draws with reference int(0x60 * override).
+	auto fading = [](W3DTile t, float alphaOverride) {
+		t.alphaRef = uint32_t(int(float(AlphaTestReference) * alphaOverride));
 		return t;
 	};
 	const W3DTile tiles[] = {
@@ -491,6 +498,10 @@ Scene buildW3DScene(bool list)
 		// Alpha test after the detail stage, together with specular and fog
 		tile("Alpha-Test nach Detail-Alpha", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, DETAILALPHA_SCALE, FOG_DISABLE, 1), 0, 1),
 		tile("Alpha-Test + Glanz", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_DETAIL, 0, FOG_DISABLE, 1, 1), 0, 1),
+		// Alpha test while fading out: lower reference
+		fading(tile("Ausblenden 0.5: Alpha-Test Schwelle 48", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, DETAILALPHA_SCALE, FOG_DISABLE, 1), 0, 1), 0.5f),
+		fading(tile("Ausblenden 0.3: Alphablend + Alpha-Test", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, DETAILALPHA_SCALE, FOG_DISABLE, 1), 0, 1), 0.3f),
+		fading(tile("Ausblenden 0: Alpha-Test Schwelle 0", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, DETAILALPHA_SCALE, FOG_DISABLE, 1), 0, 1), 0.0f),
 	};
 
 	const float cellW = float(Width) / Columns;
@@ -507,6 +518,7 @@ Scene buildW3DScene(bool list)
 		std::memcpy(item.bump.matrix, t.bumpMatrix, sizeof(item.bump.matrix));
 		item.bump.luminanceScale = t.luminance[0];
 		item.bump.luminanceOffset = t.luminance[1];
+		item.alphaRef = t.alphaRef;
 		scene.items.push_back(item);
 		++index;
 	}
@@ -2788,7 +2800,11 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		if (item.ff)
 			applyFixedFunctionD3D8(dev, *item.ff);
 		else
+		{
 			applyShaderClassD3D8(dev, item.bits, item.fog, FogColor);
+			if (item.bits & MASK_ALPHATEST)
+				dev->SetRenderState(D3DRS_ALPHAREF, item.alphaRef);
+		}
 		dev->SetTexture(0, item.texture0 >= 0 ? textures[item.texture0] : nullptr);
 		dev->SetTexture(1, item.texture1 >= 0 ? textures[item.texture1] : nullptr);
 		dev->SetTexture(2, item.texture2 >= 0 ? textures[item.texture2] : nullptr);
@@ -3117,7 +3133,9 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 			render::MaterialGlobals globals;
 			globals.fogEnabled = item.fog;
 			globals.fogColor = FogColor;
-			const render::MaterialConstants constants = render::materialConstantsFromShaderBits(item.bits, globals, item.bump);
+			render::MaterialConstants constants = render::materialConstantsFromShaderBits(item.bits, globals, item.bump);
+			if (constants.alphaFunc != 0)
+				constants.alphaRef = float(item.alphaRef) / 255.0f;
 			std::memcpy(ctx.map(materialCB.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
 			ctx.unmap(materialCB.get());
 
@@ -3241,6 +3259,7 @@ render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat
 {
 	render::W3DMaterialDraw d;
 	d.shaderBits = item.bits;
+	d.alphaReference = item.alphaRef;
 	std::memcpy(d.world, item.world, sizeof(d.world));
 	std::memcpy(d.view, scene.view, sizeof(d.view));
 	std::memcpy(d.projection, projection, sizeof(d.projection));

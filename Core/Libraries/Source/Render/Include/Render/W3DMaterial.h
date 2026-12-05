@@ -88,7 +88,8 @@ constexpr uint32_t make(uint32_t depthCompare, uint32_t depthMask, uint32_t colo
 
 inline uint32_t field(uint32_t bits, uint32_t mask, uint32_t shift) { return (bits & mask) >> shift; }
 
-/// Fixed alpha test of ShaderClass::Apply: pass when alpha >= 0x60 / 255.
+/// Alpha test of ShaderClass::Apply: pass when alpha >= 0x60 / 255. A fading mesh
+/// (alpha override, dx8renderer.cpp) lowers the reference to int(0x60 * override).
 constexpr uint32_t AlphaTestReference = 0x60;
 } // namespace w3d
 
@@ -184,6 +185,8 @@ struct TextureMapping
 struct W3DMaterialDraw
 {
 	uint32_t shaderBits = 0;
+	/// Alpha test reference 0..255 (with ALPHATEST_ENABLE). 0x60, lower while a mesh fades out.
+	uint32_t alphaReference = w3d::AlphaTestReference;
 	float world[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	float view[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	float projection[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
@@ -257,6 +260,7 @@ struct W3DPixelConstants
 	float fogColor[4];
 	float bumpMatrix[4];
 	float bumpLuminance[4];   // scale, offset
+	float alphaReference[4];  // reference / 255
 };
 static_assert(sizeof(W3DPixelConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 

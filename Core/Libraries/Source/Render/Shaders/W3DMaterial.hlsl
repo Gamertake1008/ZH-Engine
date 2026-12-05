@@ -52,9 +52,6 @@
 #define INPUT_POSITION    2
 #define INPUT_REFLECTION  3
 
-// Alpha test of ShaderClass::Apply: fixed reference 0x60, pass when alpha >= reference.
-#define ALPHA_TEST_REFERENCE (96.0f / 255.0f)
-
 struct Light
 {
 	float4 kindRange;   // kind, range
@@ -94,6 +91,7 @@ cbuffer PixelConstants : register(b1)
 	float4 fogColor;
 	float4 bumpMatrix;   // 00, 01, 10, 11
 	float4 bumpLuminance; // scale, offset
+	float4 alphaReference; // reference / 255: 0x60, lower while a mesh fades out
 };
 
 Texture2D texture0 : register(t0);
@@ -316,7 +314,8 @@ float4 shade(VSOut pin)
 	}
 
 #ifdef ALPHA_TEST
-	if (result.a < ALPHA_TEST_REFERENCE)
+	// Alpha test of ShaderClass::Apply: pass when alpha >= reference.
+	if (result.a < alphaReference.x)
 		discard;
 #endif
 
