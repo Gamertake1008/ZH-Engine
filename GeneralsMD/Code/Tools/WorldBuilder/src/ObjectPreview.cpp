@@ -256,7 +256,7 @@ static UnsignedByte * generatePreview( const ThingTemplate *tt )
 			if (renderResult == WW3D_ERROR_OK)
 			{
 				SurfaceClass *surface = objectTexture->Get_Surface_Level();
-				data = saveSurface(surface->Peek_D3D_Surface());
+				data = saveSurface(reinterpret_cast<IDirect3DSurface8*>(surface->Peek_Render_Surface()));
 				REF_PTR_RELEASE(surface);
 			}
 

@@ -108,7 +108,7 @@ void W3DProfilerFrameCapture::Capture(UnsignedInt displayWidth, UnsignedInt disp
 		return;
 	}
 
-	IDirect3DSurface8 *backBufferSurface = backBuffer->Peek_D3D_Surface();
+	IDirect3DSurface8 *backBufferSurface = reinterpret_cast<IDirect3DSurface8*>(backBuffer->Peek_Render_Surface());
 	D3DSURFACE_DESC backBufferSurfaceDesc;
 	HRESULT hr = backBufferSurface->GetDesc(&backBufferSurfaceDesc);
 	if (FAILED(hr))
@@ -216,7 +216,7 @@ void W3DProfilerFrameCapture::Capture(UnsignedInt displayWidth, UnsignedInt disp
 		smallRenderTargetSurface,
 		&srcRect,
 		1,
-		surfaceClass->Peek_D3D_Surface(),
+		reinterpret_cast<IDirect3DSurface8*>(surfaceClass->Peek_Render_Surface()),
 		&dstPoint);
 	smallRenderTargetSurface->Release();
 

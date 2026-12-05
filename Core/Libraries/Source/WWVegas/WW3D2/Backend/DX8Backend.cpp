@@ -29,6 +29,7 @@
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/texture.h"
 #include <cstring>
+#include <d3dx8.h>
 #include "WWMath/vector3.h"
 #include "WW3D2/lightenvironment.h"
 #include "WWDebug/wwdebug.h"
@@ -399,7 +400,7 @@ void Renderer::Set_Device_Cursor_Image(int hot_spot_x, int hot_spot_y, SurfaceCl
     IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
     if (device != nullptr && image != nullptr)
     {
-        device->SetCursorProperties(hot_spot_x, hot_spot_y, image->Peek_D3D_Surface());
+        device->SetCursorProperties(hot_spot_x, hot_spot_y, reinterpret_cast<IDirect3DSurface8*>(image->Peek_Render_Surface()));
     }
 }
 
@@ -762,4 +763,78 @@ void Renderer::Unlock_Buffer(RenderBuffer buffer)
 void Renderer::Discard_Managed_Resources()
 {
 	DX8Wrapper::_Get_D3D_Device8()->ResourceManagerDiscardBytes(0);
+}
+
+
+// Surfaces: the handle is the IDirect3DSurface8 itself.
+
+static IDirect3DSurface8 * DX8_Surface(RenderSurface surface)
+{
+	return reinterpret_cast<IDirect3DSurface8*>(surface);
+}
+
+RenderSurface Renderer::Create_Surface(unsigned width, unsigned height, WW3DFormat format)
+{
+	return reinterpret_cast<RenderSurface>(DX8Wrapper::_Create_DX8_Surface(width, height, format));
+}
+
+RenderSurface Renderer::Create_Surface_From_File(const char * filename)
+{
+	return reinterpret_cast<RenderSurface>(DX8Wrapper::_Create_DX8_Surface(filename));
+}
+
+void Renderer::Add_Ref_Surface(RenderSurface surface)
+{
+	if (surface) {
+		DX8_Surface(surface)->AddRef();
+	}
+}
+
+void Renderer::Release_Surface(RenderSurface surface)
+{
+	if (surface) {
+		DX8_Surface(surface)->Release();
+	}
+}
+
+void Renderer::Get_Surface_Description(RenderSurface surface, unsigned & width, unsigned & height, WW3DFormat & format)
+{
+	D3DSURFACE_DESC d3d_desc;
+	::ZeroMemory(&d3d_desc, sizeof(D3DSURFACE_DESC));
+	DX8_ErrorCode(DX8_Surface(surface)->GetDesc(&d3d_desc));
+	format = D3DFormat_To_WW3DFormat(d3d_desc.Format);
+	height = d3d_desc.Height;
+	width = d3d_desc.Width;
+}
+
+static_assert(sizeof(RenderRect) == sizeof(RECT), "RenderRect must match RECT");
+static_assert(sizeof(RenderPoint) == sizeof(POINT), "RenderPoint must match POINT");
+
+void * Renderer::Lock_Surface(RenderSurface surface, const RenderRect * rect, unsigned flags, int * pitch)
+{
+	D3DLOCKED_RECT lock_rect;
+	::ZeroMemory(&lock_rect, sizeof(D3DLOCKED_RECT));
+	DX8_ErrorCode(DX8_Surface(surface)->LockRect(&lock_rect, reinterpret_cast<const RECT*>(rect), flags));
+	*pitch = lock_rect.Pitch;
+	return lock_rect.pBits;
+}
+
+void Renderer::Unlock_Surface(RenderSurface surface)
+{
+	DX8_ErrorCode(DX8_Surface(surface)->UnlockRect());
+}
+
+void Renderer::Copy_Surface_Rects(RenderSurface src, const RenderRect * rects, unsigned count,
+	RenderSurface dst, const RenderPoint * points)
+{
+	DX8Wrapper::_Copy_DX8_Rects(DX8_Surface(src), reinterpret_cast<const RECT*>(rects), count,
+		DX8_Surface(dst), reinterpret_cast<const POINT*>(points));
+}
+
+void Renderer::Load_Surface(RenderSurface dst, const RenderRect & dst_rect,
+	RenderSurface src, const RenderRect & src_rect, RenderSurfaceFilter filter)
+{
+	const DWORD d3d_filter = filter == RenderSurfaceFilter_Triangle ? D3DX_FILTER_TRIANGLE : D3DX_FILTER_NONE;
+	DX8_ErrorCode(D3DXLoadSurfaceFromSurface(DX8_Surface(dst), nullptr, reinterpret_cast<const RECT*>(&dst_rect),
+		DX8_Surface(src), nullptr, reinterpret_cast<const RECT*>(&src_rect), d3d_filter, 0));
 }

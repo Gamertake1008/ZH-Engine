@@ -783,7 +783,7 @@ TextureClass::TextureClass
 	(
 		DX8Wrapper::_Create_DX8_Texture
 		(
-			surface->Peek_D3D_Surface(),
+			reinterpret_cast<IDirect3DSurface8*>(surface->Peek_Render_Surface()),
 			mip_level_count
 		)
 	);
@@ -980,7 +980,7 @@ SurfaceClass *TextureClass::Get_Surface_Level(unsigned int level) const
 
 	IDirect3DSurface8 *d3d_surface = nullptr;
 	DX8_ErrorCode(Peek_D3D_Texture()->GetSurfaceLevel(level, &d3d_surface));
-	SurfaceClass *surface = new SurfaceClass(d3d_surface);
+	SurfaceClass *surface = new SurfaceClass(reinterpret_cast<RenderSurfaceHandle*>(d3d_surface));
 	d3d_surface->Release();
 
 	return surface;
@@ -1545,7 +1545,7 @@ CubeTextureClass::CubeTextureClass
 	(
 		DX8Wrapper::_Create_DX8_Cube_Texture
 		(
-			surface->Peek_D3D_Surface(),
+			reinterpret_cast<IDirect3DSurface8*>(surface->Peek_Render_Surface()),
 			mip_level_count
 		)
 	);
@@ -1830,7 +1830,7 @@ CubeTextureClass::CubeTextureClass
 	(
 		DX8Wrapper::_Create_DX8_Cube_Texture
 		(
-			surface->Peek_D3D_Surface(),
+			reinterpret_cast<IDirect3DSurface8*>(surface->Peek_Render_Surface()),
 			mip_level_count
 		)
 	);

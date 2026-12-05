@@ -102,6 +102,30 @@ enum RenderBufferUsage
     RenderBufferUsage_Points = 8,             // point sprites (Draw_Points)
 };
 
+struct RenderSurfaceHandle;
+typedef RenderSurfaceHandle * RenderSurface;
+
+// Same layout as the Win32 RECT / POINT.
+struct RenderRect
+{
+    long left;
+    long top;
+    long right;
+    long bottom;
+};
+
+struct RenderPoint
+{
+    long x;
+    long y;
+};
+
+enum RenderSurfaceFilter
+{
+    RenderSurfaceFilter_None,     // nearest, sizes must match
+    RenderSurfaceFilter_Triangle, // box filter when stretching
+};
+
 // The interface holds only the methods that callers route through. The rest of
 // the DX8Wrapper API is called directly.
 
@@ -269,4 +293,23 @@ public:
     static void Unlock_Buffer(RenderBuffer buffer);
     // Frees what the backend keeps of managed resources, so a failed creation can be retried.
     static void Discard_Managed_Resources();
+
+    // Surfaces (SurfaceClass): system memory images and texture levels. A handle holds one
+    // reference; Add_Ref_Surface / Release_Surface count them.
+    static RenderSurface Create_Surface(unsigned width, unsigned height, WW3DFormat format);
+    static RenderSurface Create_Surface_From_File(const char * filename);
+    static void Add_Ref_Surface(RenderSurface surface);
+    static void Release_Surface(RenderSurface surface);
+    static void Get_Surface_Description(RenderSurface surface, unsigned & width, unsigned & height, WW3DFormat & format);
+    // Locks rect (nullptr = all). flags: 0 or D3DLOCK_READONLY. Returns the bits of the
+    // top left pixel and the pitch in bytes; nullptr and pitch 0 if the lock fails.
+    static void * Lock_Surface(RenderSurface surface, const RenderRect * rect, unsigned flags, int * pitch);
+    static void Unlock_Surface(RenderSurface surface);
+    // Copies count rects of src to the points in dst without conversion (formats must
+    // match). count 0 = the whole surface to (0,0).
+    static void Copy_Surface_Rects(RenderSurface src, const RenderRect * rects, unsigned count,
+                                   RenderSurface dst, const RenderPoint * points);
+    // Copies src_rect of src into dst_rect of dst, converting the format and scaling.
+    static void Load_Surface(RenderSurface dst, const RenderRect & dst_rect,
+                             RenderSurface src, const RenderRect & src_rect, RenderSurfaceFilter filter);
 };
