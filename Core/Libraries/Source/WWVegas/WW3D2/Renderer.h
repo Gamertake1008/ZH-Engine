@@ -147,6 +147,24 @@ public:
     static void Set_Default_Render_Target();
     static bool Is_Render_To_Texture();
 
+    // The screen copy: a render target texture as large as the back buffer, for the
+    // screen filters (motion blur, cross-fade, black and white) and the smudges, which
+    // draw the 3D view into it and then onto the screen. Create_Screen_Copy remembers
+    // the render target and depth buffer that are set now (the back buffer): the copy
+    // is drawn with that depth buffer and Stop_Rendering_To_Screen_Copy returns to that
+    // target. nullptr when the device cannot (multisampled back buffer: a texture
+    // cannot share its depth buffer). Not for nesting; does not change
+    // Is_Render_To_Texture. Release_Screen_Copy frees the texture and what was kept.
+    static TextureClass * Create_Screen_Copy();
+    static bool Start_Rendering_To_Screen_Copy(TextureClass * copy);
+    static bool Stop_Rendering_To_Screen_Copy();
+    static void Release_Screen_Copy(TextureClass * copy);
+
+    // PCI vendor of the display adapter (0x10DE NVIDIA, 0x1002 ATI ...) and its driver
+    // version; false when there is no device.
+    static bool Get_Adapter_Info(unsigned int & vendor_id, unsigned int & device_id,
+                                 unsigned long long & driver_version);
+
     static void Set_Shader(const ShaderClass & shader);
     static void Set_Material(const VertexMaterialClass * material);
     static void Set_Texture(unsigned stage, TextureBaseClass * texture);

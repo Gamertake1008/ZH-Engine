@@ -559,3 +559,104 @@ void Renderer::Set_Fog(bool enable, const Vector3 & color, float start, float en
 {
     DX8Wrapper::Set_Fog(enable, color, start, end);
 }
+
+// The render target and depth buffer the screen copy returns to and draws with.
+static IDirect3DSurface8 * ScreenCopyReturnTarget = nullptr;
+static IDirect3DSurface8 * ScreenCopyDepth = nullptr;
+
+static void Release_Screen_Copy_Surfaces()
+{
+    if (ScreenCopyReturnTarget != nullptr)
+    {
+        ScreenCopyReturnTarget->Release();
+        ScreenCopyReturnTarget = nullptr;
+    }
+    if (ScreenCopyDepth != nullptr)
+    {
+        ScreenCopyDepth->Release();
+        ScreenCopyDepth = nullptr;
+    }
+}
+
+TextureClass * Renderer::Create_Screen_Copy()
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (device == nullptr)
+    {
+        return nullptr;
+    }
+    Release_Screen_Copy_Surfaces();
+    if (device->GetRenderTarget(&ScreenCopyReturnTarget) != S_OK || ScreenCopyReturnTarget == nullptr)
+    {
+        ScreenCopyReturnTarget = nullptr;
+        return nullptr;
+    }
+    D3DSURFACE_DESC desc;
+    ScreenCopyReturnTarget->GetDesc(&desc);
+
+    // TheSuperHackers @bugfix Redirecting rendering to a non-multisampled texture
+    // while using a multisampled depth buffer is an API violation in DX8.
+    IDirect3DTexture8 * d3d_texture = nullptr;
+    if (desc.MultiSampleType != D3DMULTISAMPLE_NONE
+        || device->CreateTexture(desc.Width, desc.Height, 1, D3DUSAGE_RENDERTARGET, desc.Format,
+                                 D3DPOOL_DEFAULT, &d3d_texture) != S_OK
+        || device->GetDepthStencilSurface(&ScreenCopyDepth) != S_OK)
+    {
+        if (d3d_texture != nullptr)
+        {
+            d3d_texture->Release();
+        }
+        ScreenCopyDepth = nullptr;
+        Release_Screen_Copy_Surfaces();
+        return nullptr;
+    }
+    TextureClass * copy = NEW_REF(TextureClass, (d3d_texture));
+    d3d_texture->Release(); // the TextureClass holds its own reference
+    return copy;
+}
+
+bool Renderer::Start_Rendering_To_Screen_Copy(TextureClass * copy)
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    if (device == nullptr || copy == nullptr || ScreenCopyDepth == nullptr)
+    {
+        return false;
+    }
+    IDirect3DSurface8 * surface = nullptr;
+    if (copy->Peek_D3D_Texture()->GetSurfaceLevel(0, &surface) != S_OK)
+    {
+        return false;
+    }
+    const HRESULT hr = device->SetRenderTarget(surface, ScreenCopyDepth);
+    surface->Release();
+    return hr == S_OK;
+}
+
+bool Renderer::Stop_Rendering_To_Screen_Copy()
+{
+    IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
+    return device != nullptr && device->SetRenderTarget(ScreenCopyReturnTarget, ScreenCopyDepth) == S_OK;
+}
+
+void Renderer::Release_Screen_Copy(TextureClass * copy)
+{
+    REF_PTR_RELEASE(copy);
+    Release_Screen_Copy_Surfaces();
+}
+
+bool Renderer::Get_Adapter_Info(unsigned int & vendor_id, unsigned int & device_id,
+                                unsigned long long & driver_version)
+{
+    IDirect3D8 * d3d8 = DX8Wrapper::_Get_D3D8();
+    if (d3d8 == nullptr || DX8Wrapper::_Get_D3D_Device8() == nullptr)
+    {
+        return false;
+    }
+    D3DADAPTER_IDENTIFIER8 did;
+    ::ZeroMemory(&did, sizeof(did));
+    d3d8->GetAdapterIdentifier(0, D3DENUM_NO_WHQL_LEVEL, &did);
+    vendor_id = did.VendorId;
+    device_id = did.DeviceId;
+    driver_version = (unsigned long long)did.DriverVersion.QuadPart;
+    return true;
+}
