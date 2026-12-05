@@ -24,7 +24,8 @@
 //   surfaceopstest -v         also print the first differing texels of each case
 //   surfaceopstest -f NAME    only cases whose name contains NAME
 //
-// ResourceCases.cpp adds the resource layer (Render/DeviceResources) on Direct3D 11.
+// ResourceCases.cpp adds the resource layer (Render/DeviceResources) on Direct3D 11,
+// Layer8Cases.cpp the Direct3D 8 interfaces of D3D8on11.
 
 #include "Render/SurfaceOps.h"
 #include "Render/TextureFormat.h"
@@ -43,6 +44,7 @@
 using namespace render;
 
 void runResourceCases(IDirect3DDevice8* dev, HWND hwnd, const char* filter, int& cases, int& failed);
+void runLayer8Cases(IDirect3DDevice8* dev, HWND hwnd, const char* filter, int& cases, int& failed);
 
 namespace
 {
@@ -479,6 +481,8 @@ int main(int argc, char** argv)
 
 	// Render/DeviceResources on Direct3D 11 against the same sequences on Direct3D 8.
 	runResourceCases(dev, hwnd, g_filter, g_cases, g_failed);
+	// D3D8on11: the same sequences through the Direct3D 8 interfaces.
+	runLayer8Cases(dev, hwnd, g_filter, g_cases, g_failed);
 
 	dev->Release();
 	d3d->Release();

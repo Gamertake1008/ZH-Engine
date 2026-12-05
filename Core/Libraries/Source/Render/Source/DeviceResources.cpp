@@ -187,7 +187,8 @@ uint32_t Texture::levelSizeBytes(uint32_t level) const
 	const Level& l = m_levels[level];
 	if (m_kind == TextureKind::Depth)
 		return l.width * l.height * 4;
-	return l.pitch * l.rows * l.depth;
+	// Direct3D 8 reports rows padded to 4 bytes (a 1x1 R5G6B5 level has 4 bytes).
+	return ((l.pitch + 3) & ~3u) * l.rows * l.depth;
 }
 
 LevelLock Texture::lock(uint32_t face, uint32_t level, const SurfaceRect* rect, uint32_t flags)

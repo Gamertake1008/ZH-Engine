@@ -20,3 +20,6 @@ add_subdirectory(Source/RHI)
 
 # Renderer on top of the RHI (material system)
 add_subdirectory(Source/Render)
+
+# Direct3D 8 interfaces on Direct3D 11 (renderer of the DX11 build)
+add_subdirectory(Source/D3D8on11)
