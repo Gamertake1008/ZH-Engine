@@ -1976,7 +1976,7 @@ void DX8Wrapper::Draw_Sorting_IB_VB(
 
 	DX8CALL(SetStreamSource(
 		0,
-		static_cast<DX8VertexBufferClass*>(dyn_vb_access.VertexBuffer)->Get_DX8_Vertex_Buffer(),
+		reinterpret_cast<IDirect3DVertexBuffer8*>(static_cast<DX8VertexBufferClass*>(dyn_vb_access.VertexBuffer)->Peek_Render_Buffer()),
 		dyn_vb_access.FVF_Info().Get_FVF_Size()));
 	// If using FVF format VB, set the FVF as vertex shader (may not be needed here KM)
 	unsigned fvf=dyn_vb_access.FVF_Info().Get_FVF();
@@ -2011,7 +2011,7 @@ void DX8Wrapper::Draw_Sorting_IB_VB(
 	}
 
 	DX8CALL(SetIndices(
-		static_cast<DX8IndexBufferClass*>(dyn_ib_access.IndexBuffer)->Get_DX8_Index_Buffer(),
+		reinterpret_cast<IDirect3DIndexBuffer8*>(static_cast<DX8IndexBufferClass*>(dyn_ib_access.IndexBuffer)->Peek_Render_Buffer()),
 		dyn_vb_access.VertexBufferOffset));
 	DX8_RECORD_INDEX_BUFFER_CHANGE();
 
@@ -2278,7 +2278,7 @@ void DX8Wrapper::Apply_Render_State_Changes()
 				case BUFFER_TYPE_DYNAMIC_DX8:
 					DX8CALL(SetStreamSource(
 						i,
-						static_cast<DX8VertexBufferClass*>(render_state.vertex_buffers[i])->Get_DX8_Vertex_Buffer(),
+						reinterpret_cast<IDirect3DVertexBuffer8*>(static_cast<DX8VertexBufferClass*>(render_state.vertex_buffers[i])->Peek_Render_Buffer()),
 						render_state.vertex_buffers[i]->FVF_Info().Get_FVF_Size()));
 					DX8_RECORD_VERTEX_BUFFER_CHANGE();
 					{
@@ -2309,7 +2309,7 @@ void DX8Wrapper::Apply_Render_State_Changes()
 			case BUFFER_TYPE_DX8:
 			case BUFFER_TYPE_DYNAMIC_DX8:
 				DX8CALL(SetIndices(
-					static_cast<DX8IndexBufferClass*>(render_state.index_buffer)->Get_DX8_Index_Buffer(),
+					reinterpret_cast<IDirect3DIndexBuffer8*>(static_cast<DX8IndexBufferClass*>(render_state.index_buffer)->Peek_Render_Buffer()),
 					render_state.index_base_offset+render_state.vba_offset));
 				DX8_RECORD_INDEX_BUFFER_CHANGE();
 				break;

@@ -23,6 +23,7 @@
 #include "WW3D2/Renderer.h"
 
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/dx8caps.h"
 #include "WW3D2/drawstatelog.h"
 #include "WW3D2/formconv.h"
 #include "WW3D2/surfaceclass.h"
@@ -664,4 +665,101 @@ bool Renderer::Get_Adapter_Info(unsigned int & vendor_id, unsigned int & device_
     device_id = did.DeviceId;
     driver_version = (unsigned long long)did.DriverVersion.QuadPart;
     return true;
+}
+
+
+//-----------------------------------------------------------------------------
+// Vertex and index buffers: a RenderBuffer is the IDirect3DVertexBuffer8 /
+// IDirect3DIndexBuffer8 itself (both are IDirect3DResource8).
+//-----------------------------------------------------------------------------
+
+static unsigned DX8_Buffer_Usage(unsigned usage)
+{
+	unsigned usage_flags=
+		D3DUSAGE_WRITEONLY|
+		((usage&RenderBufferUsage_Dynamic) ? D3DUSAGE_DYNAMIC : 0)|
+		((usage&RenderBufferUsage_NPatches) ? D3DUSAGE_NPATCHES : 0)|
+		((usage&RenderBufferUsage_SoftwareProcessing) ? D3DUSAGE_SOFTWAREPROCESSING : 0)|
+		((usage&RenderBufferUsage_Points) ? D3DUSAGE_POINTS : 0);
+	if (!DX8Wrapper::Get_Current_Caps()->Support_TnL()) {
+		usage_flags|=D3DUSAGE_SOFTWAREPROCESSING;
+	}
+	return usage_flags;
+}
+
+RenderBuffer Renderer::Create_Vertex_Buffer(unsigned size_bytes, unsigned fvf, unsigned usage, bool last_attempt)
+{
+	IDirect3DVertexBuffer8* vb=nullptr;
+	HRESULT ret=DX8Wrapper::_Get_D3D_Device8()->CreateVertexBuffer(
+		size_bytes,
+		DX8_Buffer_Usage(usage),
+		fvf,
+		(usage&RenderBufferUsage_Dynamic) ? D3DPOOL_DEFAULT : D3DPOOL_MANAGED,
+		&vb);
+	if (FAILED(ret)) {
+		if (last_attempt) {
+			DX8_ErrorCode(ret);
+		}
+		return nullptr;
+	}
+	return reinterpret_cast<RenderBuffer>(vb);
+}
+
+RenderBuffer Renderer::Create_Index_Buffer(unsigned size_bytes, unsigned usage, bool last_attempt)
+{
+	IDirect3DIndexBuffer8* ib=nullptr;
+	HRESULT ret=DX8Wrapper::_Get_D3D_Device8()->CreateIndexBuffer(
+		size_bytes,
+		DX8_Buffer_Usage(usage & ~RenderBufferUsage_Points),
+		D3DFMT_INDEX16,
+		(usage&RenderBufferUsage_Dynamic) ? D3DPOOL_DEFAULT : D3DPOOL_MANAGED,
+		&ib);
+	if (FAILED(ret)) {
+		if (last_attempt) {
+			DX8_ErrorCode(ret);
+		}
+		return nullptr;
+	}
+	return reinterpret_cast<RenderBuffer>(ib);
+}
+
+void Renderer::Release_Buffer(RenderBuffer buffer)
+{
+	if (buffer) {
+		reinterpret_cast<IDirect3DResource8*>(buffer)->Release();
+	}
+}
+
+void * Renderer::Lock_Buffer(RenderBuffer buffer, unsigned offset, unsigned size_bytes, unsigned flags)
+{
+	// Both buffer interfaces have Lock(offset, size, data, flags) / Unlock(); the
+	// resource type tells which one it is.
+	IDirect3DResource8* resource=reinterpret_cast<IDirect3DResource8*>(buffer);
+	BYTE* data=nullptr;
+	HRESULT ret;
+	if (resource->GetType()==D3DRTYPE_VERTEXBUFFER) {
+		ret=static_cast<IDirect3DVertexBuffer8*>(resource)->Lock(offset, size_bytes, &data, flags);
+	} else {
+		ret=static_cast<IDirect3DIndexBuffer8*>(resource)->Lock(offset, size_bytes, &data, flags);
+	}
+	if (FAILED(ret)) {
+		DX8_ErrorCode(ret);
+		return nullptr;
+	}
+	return data;
+}
+
+void Renderer::Unlock_Buffer(RenderBuffer buffer)
+{
+	IDirect3DResource8* resource=reinterpret_cast<IDirect3DResource8*>(buffer);
+	if (resource->GetType()==D3DRTYPE_VERTEXBUFFER) {
+		DX8_ErrorCode(static_cast<IDirect3DVertexBuffer8*>(resource)->Unlock());
+	} else {
+		DX8_ErrorCode(static_cast<IDirect3DIndexBuffer8*>(resource)->Unlock());
+	}
+}
+
+void Renderer::Discard_Managed_Resources()
+{
+	DX8Wrapper::_Get_D3D_Device8()->ResourceManagerDiscardBytes(0);
 }

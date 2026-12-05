@@ -51,7 +51,7 @@ class Vector4;
 class StringClass;
 class DX8VertexBufferClass;
 class FVFInfoClass;
-struct IDirect3DVertexBuffer8;
+struct RenderBufferHandle;
 class VertexBufferClass;
 struct VertexFormatXYZNDUV2;
 
@@ -213,7 +213,8 @@ public:
 	DX8VertexBufferClass(const Vector3* vertices, const Vector4* diffuse, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);
 	DX8VertexBufferClass(const Vector3* vertices, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);
 
-	IDirect3DVertexBuffer8* Get_DX8_Vertex_Buffer() { return VertexBuffer; }
+	// The buffer of the renderer backend (Renderer::Create_Vertex_Buffer).
+	RenderBufferHandle* Peek_Render_Buffer() { return VertexBuffer; }
 
 	// Locks count vertices from start_index with D3DLOCK_* flags (DISCARD / NOOVERWRITE
 	// for buffers filled as a ring every frame). Returns nullptr if the lock fails.
@@ -229,7 +230,7 @@ public:
 	void Copy(const Vector3* loc, const Vector2* uv, const Vector4* diffuse, unsigned first_vertex, unsigned count);
 
 protected:
-	IDirect3DVertexBuffer8*		VertexBuffer;
+	RenderBufferHandle*		VertexBuffer;
 
 	void Create_Vertex_Buffer(UsageType usage);
 };

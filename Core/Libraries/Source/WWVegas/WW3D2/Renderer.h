@@ -88,6 +88,20 @@ typedef unsigned long RenderPixelShader;
 // A vertex shader of the game (W3DShaderManager::LoadAndCreateD3DShader); 0 = none.
 typedef unsigned long RenderVertexShader;
 
+// A vertex or index buffer of the backend (Create_Vertex_Buffer / Create_Index_Buffer);
+// nullptr = none. The buffer classes (dx8vertexbuffer, dx8indexbuffer) own it.
+struct RenderBufferHandle;
+typedef RenderBufferHandle * RenderBuffer;
+
+// Usage of a buffer, as DX8VertexBufferClass::UsageType / DX8IndexBufferClass::UsageType.
+enum RenderBufferUsage
+{
+    RenderBufferUsage_Dynamic = 1,            // rewritten every frame (ring with DISCARD / NOOVERWRITE)
+    RenderBufferUsage_SoftwareProcessing = 2,
+    RenderBufferUsage_NPatches = 4,
+    RenderBufferUsage_Points = 8,             // point sprites (Draw_Points)
+};
+
 // The interface holds only the methods that callers route through. The rest of
 // the DX8Wrapper API is called directly.
 
@@ -241,4 +255,18 @@ public:
     static void Set_Light(unsigned index, const LightClass & light);
     static void Clear_Light(unsigned index);
     static void Set_Fog(bool enable, const Vector3 & color, float start, float end);
+
+    // Vertex and index buffers. fvf: Direct3D 8 vertex format of the vertices; index
+    // buffers hold 16-bit indices. usage: RenderBufferUsage flags. Returns nullptr when
+    // the buffer cannot be created; with last_attempt the failure is reported as an error
+    // (the caller frees memory first and tries again, see Discard_Managed_Resources).
+    static RenderBuffer Create_Vertex_Buffer(unsigned size_bytes, unsigned fvf, unsigned usage, bool last_attempt);
+    static RenderBuffer Create_Index_Buffer(unsigned size_bytes, unsigned usage, bool last_attempt);
+    static void Release_Buffer(RenderBuffer buffer);
+    // Locks size_bytes from offset (0, 0 = the whole buffer). flags: D3DLOCK_* values
+    // (DISCARD, NOOVERWRITE, NOSYSLOCK, READONLY). nullptr if the lock fails.
+    static void * Lock_Buffer(RenderBuffer buffer, unsigned offset, unsigned size_bytes, unsigned flags);
+    static void Unlock_Buffer(RenderBuffer buffer);
+    // Frees what the backend keeps of managed resources, so a failed creation can be retried.
+    static void Discard_Managed_Resources();
 };

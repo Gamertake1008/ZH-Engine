@@ -42,7 +42,7 @@
 
 class DX8Wrapper;
 class SortingRendererClass;
-struct IDirect3DIndexBuffer8;
+struct RenderBufferHandle;
 class DX8IndexBufferClass;
 class SortingIndexBufferClass;
 
@@ -171,7 +171,8 @@ public:
 	void Copy(unsigned int* indices,unsigned start_index,unsigned index_count);
 	void Copy(unsigned short* indices,unsigned start_index,unsigned index_count);
 
-	IDirect3DIndexBuffer8* Get_DX8_Index_Buffer()	{ return index_buffer; }
+	// The buffer of the renderer backend (Renderer::Create_Index_Buffer).
+	RenderBufferHandle* Peek_Render_Buffer()	{ return index_buffer; }
 
 	// Locks count indices from start_index with D3DLOCK_* flags, see
 	// DX8VertexBufferClass::Lock_Vertices. Returns nullptr if the lock fails.
@@ -179,7 +180,7 @@ public:
 	void Unlock_Indices();
 
 private:
-	IDirect3DIndexBuffer8*	index_buffer;		// actual dx8 index buffer
+	RenderBufferHandle*	index_buffer;		// buffer of the renderer backend
 };
 
 
