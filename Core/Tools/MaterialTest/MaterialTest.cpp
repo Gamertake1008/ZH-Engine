@@ -26,7 +26,11 @@
 //  --api d3d11  with the new renderer.
 // Both write a screenshot; imagediff compares them.
 //
-// Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord|vertexformat|textureformat|resources] --screenshot file.bmp [--list]
+//  --api w3d    with the material shader of the Direct3D 11 renderer in W3D terms
+//               (Render/W3DMaterial.h). Compared with `--api d3d8 --w3d`: --w3d keeps
+//               only draws that exist in W3D terms (see w3dExpressible) on both sides.
+//
+// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|drawstates|shaders] --screenshot file.bmp [--list]
 
 #include "RenderCheck/Lighting.h"
 #include "RenderCheck/ShaderBits.h"
@@ -40,6 +44,7 @@
 #include "Render/TextureFormat.h"
 #include "Render/TextureResource.h"
 #include "Render/VertexFormat.h"
+#include "Render/W3DMaterial.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -427,6 +432,104 @@ Scene buildMaterialScene(bool list)
 }
 
 //-----------------------------------------------------------------------------
+// W3D scene: cases the material scene does not cover, for W3DMaterial against
+// Direct3D 8 (missing textures, bump luminance as the engine sets it, invalid values)
+//-----------------------------------------------------------------------------
+
+Scene buildW3DScene(bool list)
+{
+	Scene scene;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	const uint32_t AlphaBlend[2] = { SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA };
+	struct W3DTile
+	{
+		const char* name;
+		uint32_t bits;
+		int t0, t1;
+		float bumpMatrix[4];
+		float luminance[2]; // scale, offset of texture stage 0
+	};
+	const float noBump[4] = { 0, 0, 0, 0 };
+	const float bump[4] = { 0.06f, 0.03f, -0.03f, 0.06f };
+	auto tile = [&](const char* name, uint32_t bits, int t0, int t1, const float m[4] = nullptr, float lscale = 0.0f, float loffset = 0.0f) {
+		W3DTile t = { name, bits, t0, t1, {}, { lscale, loffset } };
+		std::memcpy(t.bumpMatrix, m ? m : noBump, sizeof(t.bumpMatrix));
+		return t;
+	};
+	const W3DTile tiles[] = {
+		// Missing textures
+		tile("ohne Textur 0: MODULATE + Detail", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_SCALE), -1, 1),
+		tile("ohne Textur 0: DISABLE", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1), -1, 1),
+		tile("ohne Textur 0: ADD, Alphablend", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_ADD, 1), -1, -1),
+		tile("ohne Textur 1: Detailfarbe SCALE", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_SCALE), 0, -1),
+		tile("ohne Textur 1: Detailfarbe ADD + Alpha SCALE", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_MODULATE, 1, DETAILCOLOR_ADD, DETAILALPHA_SCALE), 0, -1),
+		tile("ohne Textur 1: nur Detail-Alpha DETAIL", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, DETAILALPHA_DETAIL), 0, -1),
+		tile("ohne Textur 1: nur Detail-Alpha SCALE", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, DETAILALPHA_SCALE), 0, -1),
+		tile("ohne Textur 1: nur Detail-Alpha INVSCALE", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, DETAILALPHA_INVSCALE), 0, -1),
+		tile("ohne Texturen: Alpha-Test", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, 0, 0, FOG_DISABLE, 1), -1, -1),
+		// Bump
+		// (Bump without texture 1 is not here: the AMD Direct3D 8 driver gives patternless
+		// values there, undefined behaviour no game draw reaches. W3DMaterial skips the
+		// detail as with every other missing detail texture. Wissen/D3D8-Verhalten.)
+		tile("Bump ohne Textur 0", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_BUMPENVMAP, 1, DETAILCOLOR_DETAIL), -1, 1, bump),
+		tile("Bump-Luminanz ohne Textur 0", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_BUMPENVMAPLUMINANCE, 1, DETAILCOLOR_DETAIL), -1, 1, bump),
+		tile("Bump + Detail-Alpha, Alphablend", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_BUMPENVMAP, 1, DETAILCOLOR_SCALE, DETAILALPHA_DETAIL), BumpTexture, 1, bump),
+		tile("Bump-Luminanz, Startwerte der Engine", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_BUMPENVMAPLUMINANCE, 1, DETAILCOLOR_DETAIL), BumpTexture, 1, bump),
+		tile("Bump-Luminanz, Stufe 0 Skala 1", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_BUMPENVMAPLUMINANCE, 1, DETAILCOLOR_DETAIL), BumpTexture, 1, bump, 1.0f, 0.0f),
+		tile("Bump-Luminanz, Stufe 0 Skala 0.5 Versatz 0.3", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_BUMPENVMAPLUMINANCE, 1, DETAILCOLOR_SCALE2X), BumpTexture, 1, bump, 0.5f, 0.3f),
+		tile("Bump ohne Texturierung", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_BUMPENVMAP, 0), BumpTexture, 1, bump),
+		// Invalid values: primary gradient 6/7 = MODULATE, detail colour 13..15 and detail alpha 4..7 = off
+		tile("Primaerverlauf 6", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, 6, 1), 0, 1),
+		tile("Primaerverlauf 7, ohne Texturierung", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, 7, 0), 0, 1),
+		tile("Detailfarbe 13", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, 13), 0, 1),
+		tile("Detailfarbe 15 + Detail-Alpha SCALE", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_MODULATE, 1, 15, DETAILALPHA_SCALE), 0, 1),
+		tile("Detail-Alpha 5", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, 5), 0, 1),
+		tile("Detail-Alpha 7 + Detailfarbe ADDSIGNED", bitsWith(AlphaBlend[0], AlphaBlend[1], GRADIENT_MODULATE, 1, DETAILCOLOR_ADDSIGNED, 7), 0, 1),
+		// Alpha test after the detail stage, together with specular and fog
+		tile("Alpha-Test nach Detail-Alpha", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_DISABLE, DETAILALPHA_SCALE, FOG_DISABLE, 1), 0, 1),
+		tile("Alpha-Test + Glanz", bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_DETAIL, 0, FOG_DISABLE, 1, 1), 0, 1),
+	};
+
+	const float cellW = float(Width) / Columns;
+	const float cellH = float(Height) / Rows;
+	int index = 0;
+	for (const W3DTile& t : tiles)
+	{
+		const float x0 = float(int(index % Columns) * cellW) + 6.0f;
+		const float y0 = float(int(index / Columns) * cellH) + 6.0f;
+		if (list)
+			std::printf("%2d  %-48s 0x%08X\n", index, t.name, t.bits);
+		makeQuad(quad, x0, y0, x0 + cellW - 12.0f, y0 + cellH - 12.0f, 10.0f, 80.0f, false, false);
+		DrawItem item = quadItem(t.bits, false, quad, t.t0, t.t1);
+		std::memcpy(item.bump.matrix, t.bumpMatrix, sizeof(item.bump.matrix));
+		item.bump.luminanceScale = t.luminance[0];
+		item.bump.luminanceOffset = t.luminance[1];
+		scene.items.push_back(item);
+		++index;
+	}
+	// The same with fog on (the global switch), so fog also sees the missing-texture results.
+	const uint32_t fogBits[] = {
+		bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, DETAILCOLOR_SCALE, 0, FOG_ENABLE),
+		bitsWith(SRCBLEND_ONE, DSTBLEND_ONE, GRADIENT_ADD, 1, 0, 0, FOG_SCALE_FRAGMENT, 0, 1, PASS_LEQUAL, 0),
+		bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1, 0, 0, FOG_WHITE),
+	};
+	for (uint32_t bits : fogBits)
+	{
+		const float x0 = float(int(index % Columns) * cellW) + 6.0f;
+		const float y0 = float(int(index / Columns) * cellH) + 6.0f;
+		if (list)
+			std::printf("%2d  %-48s 0x%08X\n", index, "Nebel, ohne Textur 0", bits);
+		makeQuad(quad, x0, y0, x0 + cellW - 12.0f, y0 + cellH - 12.0f, 10.0f, 80.0f, false, false);
+		scene.items.push_back(quadItem(bits, true, quad, -1, 1));
+		++index;
+	}
+	return scene;
+}
+
+//-----------------------------------------------------------------------------
 // Lighting scene: one lit sphere per tile
 //-----------------------------------------------------------------------------
 
@@ -577,7 +680,7 @@ Scene buildLightingScene(bool list)
 	// Spot lights only in the falloff band between the cones. Inside the inner cone the AMD
 	// D3D8/9 driver does not clamp the spot factor to 1 (the Direct3D specification does);
 	// the game never sends spot lights to Direct3D, so we follow the specification.
-	// See Plan/Materialsystem.md in the vault.
+	// See Wissen/D3D8-Verhalten.md in the vault.
 	add("spot light, falloff band", [](DrawItem& it, float cx, float cy) {
 		render::Light l = pointLight(cx - 20, cy - 20, SphereDepth - 150, 0.3f, 1, 0.4f, 1000, 1, 0, 0);
 		l.type = render::LightType::Spot;
@@ -2598,6 +2701,10 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	}
 	dev->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
 	dev->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+	// Start state of the engine (DX8Wrapper::Set_Default_Global_Render_States): bump
+	// luminance 1 / 0 on texture stage 1. The test items set stage 0 (applyTexCoordsD3D8).
+	dev->SetTextureStageState(1, D3DTSS_BUMPENVLSCALE, std::bit_cast<DWORD>(1.0f));
+	dev->SetTextureStageState(1, D3DTSS_BUMPENVLOFFSET, std::bit_cast<DWORD>(0.0f));
 	D3DCAPS8 caps = {};
 	dev->GetDeviceCaps(&caps);
 	if (!(caps.RasterCaps & D3DPRASTERCAPS_FOGRANGE))
@@ -2745,32 +2852,16 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 }
 
 //-----------------------------------------------------------------------------
-// Direct3D 11: the new material system
+// Direct3D 11: the check library (reproduction of Direct3D 8)
 //-----------------------------------------------------------------------------
 
-int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
+/// Textures are created and filled like the engine does it: TextureResource with
+/// lock / write / unlock per level, then partial locks (format translation inside).
+int createTexturesD3D11(rhi::Device& device, const Scene& scene, std::vector<std::unique_ptr<render::TextureResource>>& textures)
 {
-	rhi::DeviceDesc dd;
-	dd.windowHandle = hwnd;
-	dd.width = Width;
-	dd.height = Height;
-	std::string error;
-	std::unique_ptr<rhi::Device> device = rhi::createD3D11Device(dd, &error);
-	if (!device)
-		return fail("Geraet (D3D11)", error);
-
-	render::MaterialShaders shaders;
-	if (!render::createMaterialShaders(*device, shaders))
-		return fail("Material-Shader", device->lastError());
-
-	// Attributes a vertex format lacks are read from this buffer with stride 0.
-	const render::VertexDefaults defaults;
-	auto defaultsVB = device->createBuffer({ sizeof(defaults), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "VertexDefaults" }, &defaults);
-
-	// Textures are created and filled like the engine does it: TextureResource with
-	// lock / write / unlock per level, then partial locks (format translation inside).
-	const render::TextureFormatSupport formatSupport = render::queryTextureFormatSupport(*device);
-	std::vector<std::unique_ptr<render::TextureResource>> textures(scene.textures.size());
+	const render::TextureFormatSupport formatSupport = render::queryTextureFormatSupport(device);
+	textures.clear();
+	textures.resize(scene.textures.size());
 	for (size_t i = 0; i < scene.textures.size(); ++i)
 	{
 		const TestTexture& t = scene.textures[i];
@@ -2785,7 +2876,7 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		info.palette = t.palette.empty() ? nullptr : t.palette.data();
 		info.debugName = "MaterialTestTexture";
 		std::string error;
-		textures[i] = render::TextureResource::create(*device, info, support, &error);
+		textures[i] = render::TextureResource::create(device, info, support, &error);
 		if (!textures[i])
 			return fail("Textur", error);
 		for (uint32_t level = 0; level < info.mipLevels; ++level)
@@ -2809,6 +2900,48 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 			textures[i]->unlock(patch.level);
 		}
 	}
+	return 0;
+}
+
+/// Copies the back buffer into `pixels` as BGRX (the layout writeBmp takes).
+int readBackBufferD3D11(rhi::Device& device, std::vector<uint8_t>& pixels)
+{
+	rhi::Image image;
+	if (!device.captureBackBuffer(image))
+		return fail("Backbuffer lesen", device.lastError());
+	pixels.resize(size_t(image.width) * image.height * 4);
+	for (size_t i = 0; i < size_t(image.width) * image.height; ++i)
+	{
+		pixels[i * 4 + 0] = image.rgba[i * 4 + 2];
+		pixels[i * 4 + 1] = image.rgba[i * 4 + 1];
+		pixels[i * 4 + 2] = image.rgba[i * 4 + 0];
+		pixels[i * 4 + 3] = 255;
+	}
+	return 0;
+}
+
+int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
+{
+	rhi::DeviceDesc dd;
+	dd.windowHandle = hwnd;
+	dd.width = Width;
+	dd.height = Height;
+	std::string error;
+	std::unique_ptr<rhi::Device> device = rhi::createD3D11Device(dd, &error);
+	if (!device)
+		return fail("Geraet (D3D11)", error);
+
+	render::MaterialShaders shaders;
+	if (!render::createMaterialShaders(*device, shaders))
+		return fail("Material-Shader", device->lastError());
+
+	// Attributes a vertex format lacks are read from this buffer with stride 0.
+	const render::VertexDefaults defaults;
+	auto defaultsVB = device->createBuffer({ sizeof(defaults), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "VertexDefaults" }, &defaults);
+
+	std::vector<std::unique_ptr<render::TextureResource>> textures;
+	if (const int result = createTexturesD3D11(*device, scene, textures))
+		return result;
 	rhi::SamplerDesc sd;
 	sd.filter = rhi::Filter::Linear;
 	sd.mipFilter = scene.mipFilter ? rhi::MipFilter::Point : rhi::MipFilter::None;
@@ -2881,7 +3014,7 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		auto it = pipelines.find({ bits, format.code });
 		if (it != pipelines.end())
 			return it->second.get();
-		const render::MaterialPipelineState state = render::pipelineStateFromShaderBits(bits);
+		const render::MaterialPipelineState state = render::materialPipelineState(bits);
 		const render::VertexInputLayout layout = render::vertexInputLayout(format);
 		rhi::PipelineDesc pd;
 		pd.vertexShader = shaders.vertexShader.get();
@@ -3043,17 +3176,243 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 			return fail("Selbstpruefung", std::to_string(failures) + " Fehler");
 	}
 
-	rhi::Image image;
-	if (!device->captureBackBuffer(image))
-		return fail("Backbuffer lesen", device->lastError());
-	pixels.resize(size_t(image.width) * image.height * 4);
-	for (size_t i = 0; i < size_t(image.width) * image.height; ++i)
+	if (const int result = readBackBufferD3D11(*device, pixels))
+		return result;
+	device->present();
+	return 0;
+}
+
+//-----------------------------------------------------------------------------
+// Direct3D 11: the material shader in W3D terms (Render/W3DMaterial.h)
+//-----------------------------------------------------------------------------
+
+/// Whether a draw can be described in W3D terms at all. Settings the engine never
+/// makes have no counterpart in W3DMaterial (unreachable cases are not rebuilt):
+/// spot lights, local viewer off, specular colour from the vertex, texture transforms
+/// other than the mappers' COUNT2 and PROJECTED|COUNT3, pre-transformed vertices,
+/// raw Direct3D 8 state or shaders.
+bool w3dExpressible(const DrawItem& item)
+{
+	if (item.ff || item.pixelShader || item.vertexShader)
+		return false;
+	render::VertexFormat format;
+	if (!render::decodeVertexFormat(item.fvf != 0 ? item.fvf : StandardFvf, format) || format.pretransformed)
+		return false;
+	if (!item.lighting.localViewer || item.material.specularSource != render::ColorSource::Material)
+		return false;
+	for (uint32_t i = 0; i < item.lighting.lightCount && i < 4; ++i)
+		if (item.lighting.lights[i].type == render::LightType::Spot)
+			return false;
+	for (const render::TextureStageCoords& c : item.coords)
 	{
-		pixels[i * 4 + 0] = image.rgba[i * 4 + 2];
-		pixels[i * 4 + 1] = image.rgba[i * 4 + 1];
-		pixels[i * 4 + 2] = image.rgba[i * 4 + 0];
-		pixels[i * 4 + 3] = 255;
+		const uint32_t count = c.transform.count;
+		if (count == 1 || count == 4 || (c.transform.projected && count != 3))
+			return false;
+		if (c.source == render::TexCoordSource::VertexUV && c.uvIndex < format.texCoordSets && format.texCoordSize[c.uvIndex] != 2)
+			return false;
 	}
+	return true;
+}
+
+/// For the comparison with W3DMaterial (both sides): only draws in W3D terms, and
+/// fog by the distance to the camera as the engine sets it (D3DRS_RANGEFOGENABLE
+/// is on wherever the card supports it, which every current card does).
+void prepareW3DComparison(Scene& scene)
+{
+	std::vector<DrawItem> kept;
+	for (DrawItem& item : scene.items)
+		if (w3dExpressible(item))
+		{
+			item.rangeFog = true;
+			kept.push_back(std::move(item));
+		}
+	scene.items = std::move(kept);
+}
+
+float channel(uint32_t argb, int shift)
+{
+	return ((argb >> shift) & 0xff) / 255.0f;
+}
+
+/// The W3D description of a test draw (what the engine's DX11 backend will fill
+/// from ShaderClass, VertexMaterialClass, the light environment and the mappers).
+render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat& format, const Scene& scene, const float projection[4][4],
+	float fogEnd)
+{
+	render::W3DMaterialDraw d;
+	d.shaderBits = item.bits;
+	std::memcpy(d.world, item.world, sizeof(d.world));
+	std::memcpy(d.view, scene.view, sizeof(d.view));
+	std::memcpy(d.projection, projection, sizeof(d.projection));
+	d.normalizeNormals = item.lighting.normalizeNormals;
+	d.vertexHasColor1 = format.diffuseOffset >= 0;
+	d.vertexHasColor2 = format.specularOffset >= 0;
+
+	const render::VertexMaterial& m = item.material;
+	d.material.lighting = m.lighting;
+	std::memcpy(d.material.ambient, m.ambient, sizeof(d.material.ambient));
+	std::memcpy(d.material.diffuse, m.diffuse, sizeof(d.material.diffuse));
+	d.material.opacity = m.diffuse[3];
+	std::memcpy(d.material.specular, m.specular, sizeof(d.material.specular));
+	std::memcpy(d.material.emissive, m.emissive, sizeof(d.material.emissive));
+	d.material.shininess = m.power;
+	d.material.ambientSource = render::MaterialColorSource(int32_t(m.ambientSource));
+	d.material.diffuseSource = render::MaterialColorSource(int32_t(m.diffuseSource));
+	d.material.emissiveSource = render::MaterialColorSource(int32_t(m.emissiveSource));
+
+	const render::LightingState& s = item.lighting;
+	d.lights.sceneAmbient[0] = channel(s.globalAmbient, 16);
+	d.lights.sceneAmbient[1] = channel(s.globalAmbient, 8);
+	d.lights.sceneAmbient[2] = channel(s.globalAmbient, 0);
+	d.lights.count = std::min(s.lightCount, render::MaxMaterialLights);
+	for (uint32_t i = 0; i < d.lights.count; ++i)
+	{
+		const render::Light& l = s.lights[i];
+		render::RenderLight& o = d.lights.lights[i];
+		o.kind = l.type == render::LightType::Point ? render::RenderLightKind::Point : render::RenderLightKind::Directional;
+		std::memcpy(o.diffuse, l.diffuse, sizeof(o.diffuse));
+		std::memcpy(o.specular, l.specular, sizeof(o.specular));
+		std::memcpy(o.ambient, l.ambient, sizeof(o.ambient));
+		std::memcpy(o.position, l.position, sizeof(o.position));
+		std::memcpy(o.direction, l.direction, sizeof(o.direction));
+		o.range = l.range;
+		o.attenuation[0] = l.attenuation0;
+		o.attenuation[1] = l.attenuation1;
+		o.attenuation[2] = l.attenuation2;
+	}
+
+	for (int stage = 0; stage < 2; ++stage)
+	{
+		const render::TextureStageCoords& c = item.coords[stage];
+		render::TextureMapping& t = d.mapping[stage];
+		t.input = render::MappingInput(int32_t(c.source));
+		t.uvSet = c.uvIndex;
+		t.projected = c.transform.projected;
+		if (c.transform.count != 0)
+			std::memcpy(t.matrix, c.matrix, sizeof(t.matrix));
+	}
+	d.hasTexture[0] = item.texture0 >= 0;
+	d.hasTexture[1] = item.texture1 >= 0;
+
+	d.sceneFog = item.fog;
+	d.fogColor = FogColor;
+	d.fogStart = FogStart;
+	d.fogEnd = fogEnd;
+
+	std::memcpy(d.bumpMatrix, item.bump.matrix, sizeof(d.bumpMatrix));
+	d.bumpLuminance[0] = item.bump.luminanceScale;
+	d.bumpLuminance[1] = item.bump.luminanceOffset;
+	return d;
+}
+
+int renderW3D(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
+{
+	rhi::DeviceDesc dd;
+	dd.windowHandle = hwnd;
+	dd.width = Width;
+	dd.height = Height;
+	std::string error;
+	std::unique_ptr<rhi::Device> device = rhi::createD3D11Device(dd, &error);
+	if (!device)
+		return fail("Geraet (D3D11)", error);
+
+	render::W3DMaterialShaders shaders;
+	if (!render::createW3DMaterialShaders(*device, shaders))
+		return fail("W3DMaterial-Shader", device->lastError());
+
+	const render::VertexDefaults defaults;
+	auto defaultsVB = device->createBuffer({ sizeof(defaults), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "VertexDefaults" }, &defaults);
+	std::vector<std::unique_ptr<render::TextureResource>> textures;
+	if (const int result = createTexturesD3D11(*device, scene, textures))
+		return result;
+	rhi::SamplerDesc sd;
+	sd.filter = rhi::Filter::Linear;
+	sd.mipFilter = scene.mipFilter ? rhi::MipFilter::Point : rhi::MipFilter::None;
+	auto sampler = device->createSampler(sd);
+	rhi::TextureDesc dsd;
+	dsd.width = Width;
+	dsd.height = Height;
+	dsd.format = rhi::Format::D24_UNorm_S8_UInt;
+	dsd.bind = rhi::BindFlags::DepthStencil;
+	auto depth = device->createTexture(dsd);
+	auto vertexCB = device->createBuffer({ sizeof(render::W3DVertexConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "W3DVertex" });
+	auto pixelCB = device->createBuffer({ sizeof(render::W3DPixelConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "W3DPixel" });
+	if (!defaultsVB || !sampler || !depth || !vertexCB || !pixelCB)
+		return fail("Ressourcen", device->lastError());
+
+	std::map<std::pair<uint32_t, uint32_t>, std::unique_ptr<rhi::Pipeline>> pipelines;
+	auto pipelineFor = [&](uint32_t bits, const render::VertexFormat& format) -> const rhi::Pipeline* {
+		auto it = pipelines.find({ bits, format.code });
+		if (it != pipelines.end())
+			return it->second.get();
+		const render::MaterialPipelineState state = render::materialPipelineState(bits);
+		const render::VertexInputLayout layout = render::vertexInputLayout(format);
+		rhi::PipelineDesc pd;
+		pd.vertexShader = shaders.vertexShader.get();
+		pd.pixelShader = shaders.pixelShaderFor(bits);
+		pd.vertexLayout = layout.elements;
+		pd.blend = state.blend;
+		pd.depthStencil = state.depthStencil;
+		pd.raster = state.raster;
+		pd.debugName = "W3DMaterial";
+		auto p = device->createPipeline(pd);
+		const rhi::Pipeline* raw = p.get();
+		pipelines.emplace(std::make_pair(bits, format.code), std::move(p));
+		return raw;
+	};
+
+	rhi::CommandContext& ctx = device->context();
+	const float black[4] = { 0, 0, 0, 1 };
+	ctx.setRenderTargets(nullptr, depth.get());
+	ctx.clearColor(nullptr, black);
+	ctx.clearDepthStencil(depth.get(), rhi::ClearFlags::DepthStencil, 1.0f, 0);
+	// Pixel centres as in the original (on whole coordinates): the whole image moves by
+	// half a pixel, at this one place (Entscheidungen in the vault).
+	rhi::Viewport viewport;
+	viewport.x = 0.5f;
+	viewport.y = 0.5f;
+	viewport.width = float(Width);
+	viewport.height = float(Height);
+	ctx.setViewport(viewport);
+
+	float proj[4][4];
+	orthoProjection(proj, scene.centered, scene.zRange);
+	const float fogEnd = scene.centered ? scene.zRange * 0.4f : FogEnd;
+
+	for (const DrawItem& item : scene.items)
+	{
+		render::VertexFormat format;
+		render::decodeVertexFormat(item.fvf, format);
+		const rhi::Pipeline* pipeline = pipelineFor(item.bits, format);
+		if (!pipeline)
+			return fail("Pipeline", device->lastError());
+
+		render::W3DVertexConstants vc;
+		render::W3DPixelConstants pc;
+		render::w3dMaterialConstants(w3dDraw(item, format, scene, proj, fogEnd), vc, pc);
+		std::memcpy(ctx.map(vertexCB.get(), rhi::MapMode::WriteDiscard), &vc, sizeof(vc));
+		ctx.unmap(vertexCB.get());
+		std::memcpy(ctx.map(pixelCB.get(), rhi::MapMode::WriteDiscard), &pc, sizeof(pc));
+		ctx.unmap(pixelCB.get());
+
+		auto vb = device->createBuffer({ uint32_t(item.raw.size()), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "Vertices" }, item.raw.data());
+		if (!vb)
+			return fail("Vertexpuffer", device->lastError());
+		ctx.setVertexBuffer(0, vb.get(), format.stride, 0);
+		ctx.setVertexBuffer(render::VertexDefaultsSlot, defaultsVB.get(), 0, 0);
+		ctx.setConstantBuffer(rhi::ShaderStage::Vertex, render::w3dslot::VertexConstants, vertexCB.get());
+		ctx.setConstantBuffer(rhi::ShaderStage::Pixel, render::w3dslot::PixelConstants, pixelCB.get());
+		ctx.setTexture(rhi::ShaderStage::Pixel, render::w3dslot::Texture0, item.texture0 >= 0 ? textures[item.texture0]->gpuTexture() : nullptr);
+		ctx.setTexture(rhi::ShaderStage::Pixel, render::w3dslot::Texture1, item.texture1 >= 0 ? textures[item.texture1]->gpuTexture() : nullptr);
+		ctx.setSampler(rhi::ShaderStage::Pixel, render::w3dslot::Texture0, sampler.get());
+		ctx.setSampler(rhi::ShaderStage::Pixel, render::w3dslot::Texture1, sampler.get());
+		ctx.setPipeline(pipeline);
+		ctx.draw(uint32_t(item.raw.size() / format.stride), 0);
+	}
+	std::printf("W3DMaterial: %zu Pipelines\n", pipelines.size());
+
+	if (const int result = readBackBufferD3D11(*device, pixels))
+		return result;
 	device->present();
 	return 0;
 }
@@ -3113,13 +3472,17 @@ int main(int argc, char** argv)
 	std::string sceneName = "material";
 	const char* screenshot = nullptr;
 	bool list = false;
+	bool w3dComparison = false;
 	for (int i = 1; i < argc; ++i)
 	{
 		if (!std::strcmp(argv[i], "--api") && i + 1 < argc) api = argv[++i];
 		else if (!std::strcmp(argv[i], "--scene") && i + 1 < argc) sceneName = argv[++i];
 		else if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
 		else if (!std::strcmp(argv[i], "--list")) list = true;
+		else if (!std::strcmp(argv[i], "--w3d")) w3dComparison = true;
 	}
+	if (api == "w3d")
+		w3dComparison = true;
 
 	Scene scene;
 	if (sceneName == "material")
@@ -3128,6 +3491,8 @@ int main(int argc, char** argv)
 		scene = buildLightingScene(list);
 	else if (sceneName == "texcoord")
 		scene = buildTexCoordScene(list);
+	else if (sceneName == "w3d")
+		scene = buildW3DScene(list);
 	else if (sceneName == "vertexformat")
 		scene = buildVertexFormatScene(list);
 	else if (sceneName == "textureformat")
@@ -3143,6 +3508,12 @@ int main(int argc, char** argv)
 	if (list)
 		return 0;
 	packScene(scene.items);
+	if (w3dComparison)
+	{
+		const size_t before = scene.items.size();
+		prepareW3DComparison(scene);
+		std::printf("W3D-Vergleich: %zu von %zu Zeichenaufrufen in W3D-Begriffen\n", scene.items.size(), before);
+	}
 
 	WNDCLASSA wc = {};
 	wc.lpfnWndProc = windowProc;
@@ -3163,6 +3534,8 @@ int main(int argc, char** argv)
 		result = renderD3D8(hwnd, scene, pixels);
 	else if (api == "d3d11")
 		result = renderD3D11(hwnd, scene, pixels);
+	else if (api == "w3d")
+		result = renderW3D(hwnd, scene, pixels);
 	else
 		return fail("unbekannte API", api);
 	if (result != 0)

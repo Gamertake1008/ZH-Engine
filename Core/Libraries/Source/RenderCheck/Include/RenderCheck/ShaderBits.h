@@ -18,12 +18,12 @@
 
 // ShaderBits.h
 // Translation of the W3D material description (ShaderClass::ShaderBits, see
-// WW3D2/shader.h) into Direct3D 11 pipeline state and the constants of
-// FixedFunction.hlsl. The bit layout and enum values are identical to ShaderClass so
-// the 32-bit value can be passed through unchanged.
+// WW3D2/shader.h) into the texture stage constants of FixedFunction.hlsl. The bit
+// layout (Render/W3DMaterial.h) is identical to ShaderClass, so the 32-bit value can
+// be passed through unchanged.
 //
 // The behaviour reproduces ShaderClass::Apply() of the D3D8 renderer exactly,
-// including its quirks (see Plan/Materialsystem.md in the project vault):
+// including its quirks (see Plan/Material-Shader.md in the project vault):
 //  - source blend 3 ("ONE_MINUS_SRC_ALPHA") actually blends with DESTCOLOR
 //  - DETAILCOLOR_SUB/SUBR, BLEND are computed as the code does, not as the
 //    comments in shader.h describe
@@ -32,6 +32,7 @@
 #pragma once
 
 #include "RHI/RHI.h"
+#include "Render/W3DMaterial.h"
 #include "RenderCheck/TexCoords.h"
 
 #include <cstdint>
@@ -39,63 +40,9 @@
 namespace render
 {
 
-namespace sb
-{
-// Bit positions and masks (same as ShaderClass)
-constexpr uint32_t SHIFT_DEPTHCOMPARE = 0, MASK_DEPTHCOMPARE = 7u << 0;
-constexpr uint32_t SHIFT_DEPTHMASK = 3, MASK_DEPTHMASK = 1u << 3;
-constexpr uint32_t SHIFT_COLORMASK = 4, MASK_COLORMASK = 1u << 4;
-constexpr uint32_t SHIFT_DSTBLEND = 5, MASK_DSTBLEND = 7u << 5;
-constexpr uint32_t SHIFT_FOG = 8, MASK_FOG = 3u << 8;
-constexpr uint32_t SHIFT_PRIGRADIENT = 10, MASK_PRIGRADIENT = 7u << 10;
-constexpr uint32_t SHIFT_SECGRADIENT = 13, MASK_SECGRADIENT = 1u << 13;
-constexpr uint32_t SHIFT_SRCBLEND = 14, MASK_SRCBLEND = 3u << 14;
-constexpr uint32_t SHIFT_TEXTURING = 16, MASK_TEXTURING = 1u << 16;
-constexpr uint32_t SHIFT_NPATCHENABLE = 17, MASK_NPATCHENABLE = 1u << 17;
-constexpr uint32_t SHIFT_ALPHATEST = 18, MASK_ALPHATEST = 1u << 18;
-constexpr uint32_t SHIFT_CULLMODE = 19, MASK_CULLMODE = 1u << 19;
-constexpr uint32_t SHIFT_POSTDETAILCOLORFUNC = 20, MASK_POSTDETAILCOLORFUNC = 15u << 20;
-constexpr uint32_t SHIFT_POSTDETAILALPHAFUNC = 24, MASK_POSTDETAILALPHAFUNC = 7u << 24;
-
-enum DepthCompare { PASS_NEVER, PASS_LESS, PASS_EQUAL, PASS_LEQUAL, PASS_GREATER, PASS_NOTEQUAL, PASS_GEQUAL, PASS_ALWAYS };
-enum DstBlend { DSTBLEND_ZERO, DSTBLEND_ONE, DSTBLEND_SRC_COLOR, DSTBLEND_ONE_MINUS_SRC_COLOR, DSTBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, DSTBLEND_MAX };
-enum SrcBlend { SRCBLEND_ZERO, SRCBLEND_ONE, SRCBLEND_SRC_ALPHA, SRCBLEND_ONE_MINUS_SRC_ALPHA, SRCBLEND_MAX };
-enum Fog { FOG_DISABLE, FOG_ENABLE, FOG_SCALE_FRAGMENT, FOG_WHITE };
-enum PriGradient { GRADIENT_DISABLE, GRADIENT_MODULATE, GRADIENT_ADD, GRADIENT_BUMPENVMAP, GRADIENT_BUMPENVMAPLUMINANCE, GRADIENT_MODULATE2X };
-enum DetailColor
-{
-	DETAILCOLOR_DISABLE, DETAILCOLOR_DETAIL, DETAILCOLOR_SCALE, DETAILCOLOR_INVSCALE, DETAILCOLOR_ADD, DETAILCOLOR_SUB,
-	DETAILCOLOR_SUBR, DETAILCOLOR_BLEND, DETAILCOLOR_DETAILBLEND, DETAILCOLOR_ADDSIGNED, DETAILCOLOR_ADDSIGNED2X,
-	DETAILCOLOR_SCALE2X, DETAILCOLOR_MODALPHAADDCOLOR,
-};
-enum DetailAlpha { DETAILALPHA_DISABLE, DETAILALPHA_DETAIL, DETAILALPHA_SCALE, DETAILALPHA_INVSCALE };
-
-constexpr uint32_t make(uint32_t depthCompare, uint32_t depthMask, uint32_t colorMask, uint32_t srcBlend, uint32_t dstBlend,
-	uint32_t fog, uint32_t priGradient, uint32_t secGradient, uint32_t texturing, uint32_t alphaTest, uint32_t cullMode,
-	uint32_t detailColor, uint32_t detailAlpha)
-{
-	return depthCompare << SHIFT_DEPTHCOMPARE | depthMask << SHIFT_DEPTHMASK | colorMask << SHIFT_COLORMASK
-		| dstBlend << SHIFT_DSTBLEND | fog << SHIFT_FOG | priGradient << SHIFT_PRIGRADIENT | secGradient << SHIFT_SECGRADIENT
-		| srcBlend << SHIFT_SRCBLEND | texturing << SHIFT_TEXTURING | alphaTest << SHIFT_ALPHATEST | cullMode << SHIFT_CULLMODE
-		| detailColor << SHIFT_POSTDETAILCOLORFUNC | detailAlpha << SHIFT_POSTDETAILALPHAFUNC;
-}
-
-inline uint32_t field(uint32_t bits, uint32_t mask, uint32_t shift) { return (bits & mask) >> shift; }
-} // namespace sb
-
-/// Fixed alpha test reference of ShaderClass::Apply (best result with mip-mapped textures).
-constexpr uint32_t AlphaTestReference = 0x60;
-
-/// Fixed-function state that ends up in the D3D11 pipeline object.
-struct MaterialPipelineState
-{
-	rhi::BlendState blend;
-	rhi::DepthStencilState depthStencil;
-	rhi::RasterState raster;
-};
-
-/// invertCulling: ShaderClass::Invert_Backface_Culling (used for reflections).
-MaterialPipelineState pipelineStateFromShaderBits(uint32_t bits, bool invertCulling = false);
+/// The ShaderClass bit layout lives with the material shader (Render/W3DMaterial.h).
+namespace sb = w3d;
+using w3d::AlphaTestReference;
 
 // Operations of the texture stages, as evaluated in FixedFunction.hlsl. The values are
 // those of D3DTEXTUREOP, so raw Direct3D 8 texture stage states can be passed on

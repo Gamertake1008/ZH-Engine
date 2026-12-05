@@ -38,30 +38,6 @@ namespace
 
 using namespace sb;
 
-// srcBlendLUT / dstBlendLUT of shader.cpp. Note entry 3 of the source table:
-// SRCBLEND_ONE_MINUS_SRC_ALPHA really is DESTCOLOR in the original.
-constexpr rhi::BlendFactor SrcBlendTable[SRCBLEND_MAX] = {
-	rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendFactor::SrcAlpha, rhi::BlendFactor::DestColor,
-};
-constexpr rhi::BlendFactor DstBlendTable[DSTBLEND_MAX] = {
-	rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendFactor::SrcColor,
-	rhi::BlendFactor::InvSrcColor, rhi::BlendFactor::SrcAlpha, rhi::BlendFactor::InvSrcAlpha,
-};
-
-/// D3D8 has no separate alpha blend: the colour factors also apply to the alpha
-/// channel. D3D11 does not accept *Color factors for alpha, so use the alpha equivalent.
-rhi::BlendFactor alphaFactor(rhi::BlendFactor f)
-{
-	switch (f)
-	{
-	case rhi::BlendFactor::SrcColor: return rhi::BlendFactor::SrcAlpha;
-	case rhi::BlendFactor::InvSrcColor: return rhi::BlendFactor::InvSrcAlpha;
-	case rhi::BlendFactor::DestColor: return rhi::BlendFactor::DestAlpha;
-	case rhi::BlendFactor::InvDestColor: return rhi::BlendFactor::InvDestAlpha;
-	default: return f;
-	}
-}
-
 struct Stage
 {
 	StageOp colorOp;
@@ -97,40 +73,6 @@ void setAlpha(Stage& s, StageOp op, StageArg a1, StageArg a2)
 }
 
 } // namespace
-
-MaterialPipelineState pipelineStateFromShaderBits(uint32_t bits, bool invertCulling)
-{
-	MaterialPipelineState state;
-
-	// Blending. A disabled colour mask is done with ZERO/ONE blending, as in the original.
-	const bool colorWrite = field(bits, MASK_COLORMASK, SHIFT_COLORMASK) != 0;
-	rhi::BlendFactor sf = rhi::BlendFactor::Zero;
-	rhi::BlendFactor df = rhi::BlendFactor::One;
-	if (colorWrite)
-	{
-		const uint32_t src = field(bits, MASK_SRCBLEND, SHIFT_SRCBLEND);
-		const uint32_t dst = field(bits, MASK_DSTBLEND, SHIFT_DSTBLEND);
-		sf = src < SRCBLEND_MAX ? SrcBlendTable[src] : rhi::BlendFactor::One;
-		df = dst < DSTBLEND_MAX ? DstBlendTable[dst] : rhi::BlendFactor::Zero;
-	}
-	state.blend.enable = sf != rhi::BlendFactor::One || df != rhi::BlendFactor::Zero;
-	state.blend.srcColor = sf;
-	state.blend.dstColor = df;
-	state.blend.srcAlpha = alphaFactor(sf);
-	state.blend.dstAlpha = alphaFactor(df);
-
-	// Depth: the ShaderClass enum is D3DCMPFUNC - 1, which is exactly rhi::CompareFunc.
-	state.depthStencil.depthTest = true;
-	state.depthStencil.depthWrite = field(bits, MASK_DEPTHMASK, SHIFT_DEPTHMASK) != 0;
-	state.depthStencil.depthFunc = static_cast<rhi::CompareFunc>(field(bits, MASK_DEPTHCOMPARE, SHIFT_DEPTHCOMPARE));
-
-	// Culling: the engine culls clockwise triangles (D3DCULL_CW), i.e. counter-clockwise is the front.
-	// Invert_Backface_Culling switches to D3DCULL_CCW.
-	const bool cull = field(bits, MASK_CULLMODE, SHIFT_CULLMODE) != 0;
-	state.raster.cull = cull ? rhi::CullMode::Back : rhi::CullMode::None;
-	state.raster.frontCounterClockwise = !invertCulling;
-	return state;
-}
 
 MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialGlobals& globals, const BumpEnvironment& bump)
 {
