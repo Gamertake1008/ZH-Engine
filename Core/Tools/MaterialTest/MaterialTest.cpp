@@ -32,6 +32,7 @@
 #include "Render/ShaderBits.h"
 #include "Render/BufferResource.h"
 #include "Render/FixedFunction.h"
+#include "Render/FixedFunctionRenderer.h"
 #include "Render/LegacyShader.h"
 #include "RHI/ShaderCompiler.h"
 #include "GameShaders.h"
@@ -2896,59 +2897,21 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		return raw;
 	};
 
-	// Pipelines of the drawstates items: built per draw (no cache), kept until the frame is done.
-	std::vector<std::unique_ptr<rhi::Pipeline>> ffPipelines;
-	std::vector<std::unique_ptr<rhi::Sampler>> ffSamplers;
-
-	// shaders scene: Direct3D 8 bytecode translated and compiled once per shader (and FLAT variant)
-	struct CompiledLegacy
-	{
-		render::LegacyShader info;
-		std::unique_ptr<rhi::Shader> shader;
-	};
-	std::map<std::pair<const uint32_t*, bool>, CompiledLegacy> legacyShaders;
-	auto legacyShader = [&](const uint32_t* code, const uint32_t* declaration, bool flat) -> const CompiledLegacy* {
-		const auto key = std::make_pair(code, flat);
-		if (auto it = legacyShaders.find(key); it != legacyShaders.end())
-			return &it->second;
-		CompiledLegacy c;
-		std::string error;
-		std::vector<uint8_t> bytecode;
-		if (!render::translateLegacyShader({ code, render::legacyShaderLength(code) }, declaration, flat, c.info, &error)
-			|| !rhi::compileHlsl(c.info.hlsl, "main", c.info.profile, "Legacy", bytecode, &error))
+	// drawstates / shaders items: the raw D3D8 state through render::FixedFunctionRenderer
+	render::FixedFunctionRenderer ffRenderer;
+	if (!ffRenderer.init(*device, &error))
+		return fail("FixedFunctionRenderer", error);
+	std::map<const uint32_t*, std::unique_ptr<render::LegacyShaderObject>> legacyShaders;
+	auto legacyShader = [&](const uint32_t* code, const uint32_t* declaration) -> render::LegacyShaderObject* {
+		auto& slot = legacyShaders[code];
+		if (!slot)
 		{
-			std::fprintf(stderr, "Shader-Uebersetzung: %s\n", error.c_str());
-			return nullptr;
+			std::string shaderError;
+			slot = ffRenderer.createShader({ code, render::legacyShaderLength(code) }, declaration, &shaderError);
+			if (!slot)
+				std::fprintf(stderr, "%s\n", shaderError.c_str());
 		}
-		rhi::ShaderDesc sd;
-		sd.stage = c.info.pixel ? rhi::ShaderStage::Pixel : rhi::ShaderStage::Vertex;
-		sd.bytecode = bytecode;
-		sd.debugName = "Legacy";
-		c.shader = device->createShader(sd);
-		if (!c.shader)
-			return nullptr;
-		return &legacyShaders.emplace(key, std::move(c)).first->second;
-	};
-	auto legacyVertexCB = device->createBuffer({ sizeof(render::LegacyVertexConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "LegacyVS" });
-	auto legacyPixelCB = device->createBuffer({ sizeof(render::LegacyPixelConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "LegacyPS" });
-
-	auto ffPipelineFor = [&](const render::FixedFunctionPipeline& ff, const render::VertexFormat& format, const CompiledLegacy* vs,
-							 const CompiledLegacy* ps) -> const rhi::Pipeline* {
-		const render::MaterialPipelineState& state = ff.state;
-		const render::VertexInputLayout layout = render::vertexInputLayout(format);
-		rhi::PipelineDesc pd;
-		pd.vertexShader = vs ? vs->shader.get() : shaders.vertexShader.get();
-		pd.pixelShader = ps ? ps->shader.get() : ff.flatShading ? shaders.pixelShaderFlat.get() : shaders.pixelShader.get();
-		if (vs)
-			pd.vertexLayout = vs->info.inputLayout;
-		else
-			pd.vertexLayout = layout.elements;
-		pd.blend = state.blend;
-		pd.depthStencil = state.depthStencil;
-		pd.raster = state.raster;
-		pd.debugName = "FixedFunction";
-		ffPipelines.push_back(device->createPipeline(pd));
-		return ffPipelines.back().get();
+		return slot.get();
 	};
 
 	rhi::CommandContext& ctx = device->context();
@@ -2956,114 +2919,91 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	ctx.setRenderTargets(nullptr, depth.get());
 	ctx.clearColor(nullptr, black);
 	ctx.clearDepthStencil(depth.get(), rhi::ClearFlags::DepthStencil, 1.0f, 0);
-	ctx.setViewport({ 0, 0, float(Width), float(Height), 0, 1 });
+	ffRenderer.setViewport(ctx, 0, 0, float(Width), float(Height));
 
 	float proj[4][4];
 	orthoProjection(proj, scene.centered, scene.zRange);
 	const float fogEnd = scene.centered ? scene.zRange * 0.4f : FogEnd;
-
-	ctx.setVertexBuffer(render::VertexDefaultsSlot, defaultsVB.get(), 0, 0);
-	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 0, transformCB.get());
-	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 2, lightingCB.get());
-	ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 1, materialCB.get());
-	ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 3, texCoordCB.get());
-	ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 3, texCoordCB.get());
-	ctx.setSampler(rhi::ShaderStage::Pixel, 0, sampler.get());
-	ctx.setSampler(rhi::ShaderStage::Pixel, 1, sampler.get());
 
 	size_t itemIndex = 0;
 	for (const DrawItem& item : scene.items)
 	{
 		render::VertexFormat format;
 		render::decodeVertexFormat(item.fvf, format);
-		// drawstates items: the raw D3D8 state through the translator
-		render::FixedFunctionState ffState;
-		render::FixedFunctionPipeline ffPipeline;
+		const rhi::Texture* itemTextures[4] = {};
+		const int textureIndex[4] = { item.texture0, item.texture1, item.texture2, item.texture3 };
+		for (int stage = 0; stage < 4; ++stage)
+			itemTextures[stage] = textureIndex[stage] >= 0 ? textures[textureIndex[stage]]->gpuTexture() : nullptr;
+
 		if (item.ff)
 		{
-			ffState = *item.ff;
-			ffState.textureBound[0] = item.texture0 >= 0;
-			ffState.textureBound[1] = item.texture1 >= 0;
-			ffState.textureBound[2] = item.texture2 >= 0;
-			ffState.textureBound[3] = item.texture3 >= 0;
-			ffPipeline = render::pipelineFromFixedFunction(ffState);
-		}
-		const CompiledLegacy* legacyVS = item.vertexShader ? legacyShader(item.vertexShader, item.declaration, false) : nullptr;
-		const CompiledLegacy* legacyPS = item.pixelShader ? legacyShader(item.pixelShader, nullptr, ffPipeline.flatShading) : nullptr;
-		if ((item.vertexShader && !legacyVS) || (item.pixelShader && !legacyPS))
-			return fail("Legacy-Shader", device->lastError());
-		if (legacyVS)
-		{
-			const render::LegacyVertexConstants c = render::legacyVertexConstants(ffState, 0, 0, float(Width), float(Height), true);
-			std::memcpy(ctx.map(legacyVertexCB.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
-			ctx.unmap(legacyVertexCB.get());
-			ctx.setConstantBuffer(rhi::ShaderStage::Vertex, render::LegacyConstantsSlot, legacyVertexCB.get());
-		}
-		if (legacyPS)
-		{
-			const render::LegacyPixelConstants c = render::legacyPixelConstants(ffState);
-			std::memcpy(ctx.map(legacyPixelCB.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
-			ctx.unmap(legacyPixelCB.get());
-			ctx.setConstantBuffer(rhi::ShaderStage::Pixel, render::LegacyConstantsSlot, legacyPixelCB.get());
-		}
-		const rhi::Pipeline* pipeline = item.ff ? ffPipelineFor(ffPipeline, format, legacyVS, legacyPS) : pipelineFor(item.bits, format);
-		if (!pipeline)
-			return fail("Pipeline", device->lastError());
-
-		render::MaterialTransform transform;
-		render::computeTransform(transform, item.world, scene.view, proj, FogStart, fogEnd);
-		render::setViewport(transform, 0, 0, float(Width), float(Height), true);
-		render::setVertexFormat(transform, format);
-		transform.rangeFog = item.rangeFog;
-		std::memcpy(ctx.map(transformCB.get(), rhi::MapMode::WriteDiscard), &transform, sizeof(transform));
-		ctx.unmap(transformCB.get());
-
-		bool specularEnable = (item.bits & MASK_SECGRADIENT) != 0;
-		render::VertexMaterial material = item.material;
-		render::LightingState lightingState = item.lighting;
-		if (item.ff)
-		{
-			render::applyLightingStates(ffState, material, lightingState);
-			specularEnable = ffState.rs(render::d3d8::RS_SPECULARENABLE) != 0;
-		}
-		lightingState.vertexHasDiffuse = format.diffuseOffset >= 0;
-		lightingState.vertexHasSpecular = format.specularOffset >= 0;
-		const render::LightingConstants lighting = render::lightingConstants(material, lightingState, specularEnable, scene.view);
-		std::memcpy(ctx.map(lightingCB.get(), rhi::MapMode::WriteDiscard), &lighting, sizeof(lighting));
-		ctx.unmap(lightingCB.get());
-
-		render::MaterialGlobals globals;
-		globals.fogEnabled = item.fog;
-		globals.fogColor = FogColor;
-		const render::MaterialConstants constants = item.ff ? render::materialConstantsFromFixedFunction(ffState)
-			: render::materialConstantsFromShaderBits(item.bits, globals, item.bump);
-		std::memcpy(ctx.map(materialCB.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
-		ctx.unmap(materialCB.get());
-
-		const render::TexCoordConstants texCoords = item.ff ? render::texCoordConstantsFromFixedFunction(ffState, format.pretransformed)
-			: render::texCoordConstants(item.coords[0], item.coords[1], format.pretransformed);
-		std::memcpy(ctx.map(texCoordCB.get(), rhi::MapMode::WriteDiscard), &texCoords, sizeof(texCoords));
-		ctx.unmap(texCoordCB.get());
-
-		ctx.setTexture(rhi::ShaderStage::Pixel, 0, item.texture0 >= 0 ? textures[item.texture0]->gpuTexture() : nullptr);
-		ctx.setTexture(rhi::ShaderStage::Pixel, 1, item.texture1 >= 0 ? textures[item.texture1]->gpuTexture() : nullptr);
-		ctx.setTexture(rhi::ShaderStage::Pixel, 2, item.texture2 >= 0 ? textures[item.texture2]->gpuTexture() : nullptr);
-		ctx.setTexture(rhi::ShaderStage::Pixel, 3, item.texture3 >= 0 ? textures[item.texture3]->gpuTexture() : nullptr);
-		if (item.ff)
-		{
-			for (uint32_t stage = 0; stage < 4; ++stage)
-			{
-				ffSamplers.push_back(device->createSampler(render::samplerFromFixedFunction(ffState, stage)));
-				ctx.setSampler(rhi::ShaderStage::Pixel, stage, ffSamplers.back().get());
-			}
-			ctx.setStencilRef(ffPipeline.stencilRef);
+			render::FixedFunctionState ffState = *item.ff;
+			for (int stage = 0; stage < 4; ++stage)
+				ffState.textureBound[stage] = textureIndex[stage] >= 0;
+			// What the D3D8 side sets once for the whole scene
+			ffState.setRs(render::d3d8::RS_FOGSTART, std::bit_cast<uint32_t>(FogStart));
+			ffState.setRs(render::d3d8::RS_FOGEND, std::bit_cast<uint32_t>(fogEnd));
+			ffState.setRs(render::d3d8::RS_RANGEFOGENABLE, item.rangeFog);
+			render::FixedFunctionDraw draw;
+			draw.state = &ffState;
+			std::memcpy(draw.world, item.world, sizeof(draw.world));
+			std::memcpy(draw.view, scene.view, sizeof(draw.view));
+			std::memcpy(draw.projection, proj, sizeof(draw.projection));
+			draw.material = item.material;
+			draw.lighting = item.lighting;
+			draw.format = &format;
+			draw.vertexShader = item.vertexShader ? legacyShader(item.vertexShader, item.declaration) : nullptr;
+			draw.pixelShader = item.pixelShader ? legacyShader(item.pixelShader, nullptr) : nullptr;
+			if ((item.vertexShader && !draw.vertexShader) || (item.pixelShader && !draw.pixelShader))
+				return fail("Legacy-Shader");
+			std::copy(std::begin(itemTextures), std::end(itemTextures), draw.textures);
+			if (!ffRenderer.apply(ctx, draw))
+				return fail("FixedFunctionRenderer", ffRenderer.lastError());
 		}
 		else
 		{
+			const rhi::Pipeline* pipeline = pipelineFor(item.bits, format);
+			if (!pipeline)
+				return fail("Pipeline", device->lastError());
+
+			render::MaterialTransform transform;
+			render::computeTransform(transform, item.world, scene.view, proj, FogStart, fogEnd);
+			render::setViewport(transform, 0, 0, float(Width), float(Height), true);
+			render::setVertexFormat(transform, format);
+			transform.rangeFog = item.rangeFog;
+			std::memcpy(ctx.map(transformCB.get(), rhi::MapMode::WriteDiscard), &transform, sizeof(transform));
+			ctx.unmap(transformCB.get());
+
+			render::LightingState lightingState = item.lighting;
+			lightingState.vertexHasDiffuse = format.diffuseOffset >= 0;
+			lightingState.vertexHasSpecular = format.specularOffset >= 0;
+			const render::LightingConstants lighting = render::lightingConstants(item.material, lightingState, (item.bits & MASK_SECGRADIENT) != 0, scene.view);
+			std::memcpy(ctx.map(lightingCB.get(), rhi::MapMode::WriteDiscard), &lighting, sizeof(lighting));
+			ctx.unmap(lightingCB.get());
+
+			render::MaterialGlobals globals;
+			globals.fogEnabled = item.fog;
+			globals.fogColor = FogColor;
+			const render::MaterialConstants constants = render::materialConstantsFromShaderBits(item.bits, globals, item.bump);
+			std::memcpy(ctx.map(materialCB.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
+			ctx.unmap(materialCB.get());
+
+			const render::TexCoordConstants texCoords = render::texCoordConstants(item.coords[0], item.coords[1], format.pretransformed);
+			std::memcpy(ctx.map(texCoordCB.get(), rhi::MapMode::WriteDiscard), &texCoords, sizeof(texCoords));
+			ctx.unmap(texCoordCB.get());
+
+			ctx.setVertexBuffer(render::VertexDefaultsSlot, defaultsVB.get(), 0, 0);
+			ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 0, transformCB.get());
+			ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 2, lightingCB.get());
+			ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 1, materialCB.get());
+			ctx.setConstantBuffer(rhi::ShaderStage::Vertex, 3, texCoordCB.get());
+			ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 3, texCoordCB.get());
+			for (uint32_t stage = 0; stage < 4; ++stage)
+				ctx.setTexture(rhi::ShaderStage::Pixel, stage, itemTextures[stage]);
 			ctx.setSampler(rhi::ShaderStage::Pixel, 0, sampler.get());
 			ctx.setSampler(rhi::ShaderStage::Pixel, 1, sampler.get());
+			ctx.setPipeline(pipeline);
 		}
-		ctx.setPipeline(pipeline);
 		const uint32_t vertexCount = uint32_t(item.raw.size() / format.stride);
 		if (scene.staticBuffers)
 		{
@@ -3091,6 +3031,8 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		}
 		++itemIndex;
 	}
+	if (ffRenderer.pipelineCount())
+		std::printf("FixedFunctionRenderer: %zu Pipelines, %zu Sampler\n", ffRenderer.pipelineCount(), ffRenderer.samplerCount());
 	if (!scene.staticBuffers)
 		std::printf("Ringpuffer: %u Neuanfaenge\n", ringWraps);
 

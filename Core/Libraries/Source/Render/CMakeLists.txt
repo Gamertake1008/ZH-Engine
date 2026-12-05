@@ -7,6 +7,8 @@ add_library(core_render STATIC
     Source/FixedFunction.cpp
     Include/Render/LegacyShader.h
     Source/LegacyShader.cpp
+    Include/Render/FixedFunctionRenderer.h
+    Source/FixedFunctionRenderer.cpp
     Source/ShaderBits.cpp
     Include/Render/Lighting.h
     Source/Lighting.cpp
