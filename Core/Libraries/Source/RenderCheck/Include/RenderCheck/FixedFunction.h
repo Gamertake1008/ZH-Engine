@@ -23,16 +23,16 @@
 // DX8Wrapper (Set_DX8_Render_State, Set_DX8_Texture_Stage_State), partly from
 // ShaderClass::Apply, partly by hand (terrain, shadows, water, UI). The
 // Direct3D 11 renderer keeps the same values in a FixedFunctionState and turns
-// them into pipeline state and Material.hlsl constants at draw time. The values
+// them into pipeline state and FixedFunction.hlsl constants at draw time. The values
 // are those of d3d8types.h; this header does not need the Direct3D 8 SDK.
 //
 // Which combinations the game really uses: vault, Plan/Zeichenzustaende.
 
 #pragma once
 
-#include "Render/Lighting.h"
-#include "Render/ShaderBits.h"
-#include "Render/TexCoords.h"
+#include "RenderCheck/Lighting.h"
+#include "RenderCheck/ShaderBits.h"
+#include "RenderCheck/TexCoords.h"
 
 #include <cstdint>
 
@@ -130,7 +130,7 @@ FixedFunctionPipeline pipelineFromFixedFunction(const FixedFunctionState& state)
 /// Number of stages the fixed-function cascade uses (stop at the first COLOROP DISABLE).
 uint32_t activeStageCount(const FixedFunctionState& state);
 
-/// Material.hlsl constants. Stages without texture behave as measured on Direct3D 8
+/// FixedFunction.hlsl constants. Stages without texture behave as measured on Direct3D 8
 /// (materialtest --scene drawstates): a colour operation that reads the texture turns
 /// the stage off, an alpha operation reads 0.
 MaterialConstants materialConstantsFromFixedFunction(const FixedFunctionState& state);

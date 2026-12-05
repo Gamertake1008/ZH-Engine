@@ -20,7 +20,7 @@
 // ShaderCompiler.h
 // HLSL compilation at run time (d3dcompiler_47, part of Windows 8.1 and later).
 // Used for shaders that only exist at run time: the game's Direct3D 8 shaders,
-// translated by Render/LegacyShader. The renderer's own shaders are compiled at
+// translated by RenderCheck/LegacyShader. The renderer's own shaders are compiled at
 // build time (rhi_add_shader).
 
 #pragma once
@@ -30,7 +30,7 @@
 #include <string_view>
 #include <vector>
 
-namespace rhi
+namespace render
 {
 
 /// Compiles HLSL with the same settings as rhi_add_shader (/O3, row-major matrices).
@@ -38,4 +38,4 @@ namespace rhi
 bool compileHlsl(std::string_view source, const char* entry, const char* profile, const char* name, std::vector<uint8_t>& bytecode,
 	std::string* error);
 
-} // namespace rhi
+} // namespace render

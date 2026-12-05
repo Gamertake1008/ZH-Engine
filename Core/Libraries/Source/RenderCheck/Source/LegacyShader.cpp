@@ -21,8 +21,8 @@
 // d3d8types.h and the Direct3D 8 shader reference; every shader of the game is
 // compared with real Direct3D 8 in materialtest (scene "shaders").
 
-#include "Render/LegacyShader.h"
-#include "Render/FixedFunction.h"
+#include "RenderCheck/LegacyShader.h"
+#include "RenderCheck/FixedFunction.h"
 
 #include <bit>
 #include <cstdio>
@@ -723,7 +723,7 @@ VSOut main(VSIn input)
 )" + body + R"(
 	VSOut output;
 	output.position = oPos;
-	// Direct3D 8 samples pixels at integer coordinates (see Material.hlsl)
+	// Direct3D 8 samples pixels at integer coordinates (see FixedFunction.hlsl)
 	if (d3d8PixelCenters != 0)
 		output.position.xy += float2(1.0f / viewport.z, -1.0f / viewport.w) * output.position.w;
 	output.diffuse = saturate(oD0);

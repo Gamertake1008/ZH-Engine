@@ -19,12 +19,12 @@
 
 // ShaderCompiler.cpp
 
-#include "RHI/ShaderCompiler.h"
+#include "RenderCheck/ShaderCompiler.h"
 
 #include <windows.h>
 #include <d3dcompiler.h>
 
-namespace rhi
+namespace render
 {
 
 bool compileHlsl(std::string_view source, const char* entry, const char* profile, const char* name, std::vector<uint8_t>& bytecode,
@@ -58,4 +58,4 @@ bool compileHlsl(std::string_view source, const char* entry, const char* profile
 	return true;
 }
 
-} // namespace rhi
+} // namespace render

@@ -17,8 +17,8 @@
 */
 
 // MaterialTest.cpp
-// Proves that the Direct3D 11 material system (Render/ShaderBits + Material.hlsl)
-// produces the same picture as the original Direct3D 8 fixed-function renderer.
+// Proves that the Direct3D 8 reproduction of the check library (RenderCheck/ShaderBits +
+// FixedFunction.hlsl) produces the same picture as the original Direct3D 8 renderer.
 //
 // The same grid of test tiles - one W3D material setting per tile - is drawn
 //  --api d3d8   with real Direct3D 8 and the texture stage logic of the original
@@ -28,15 +28,15 @@
 //
 // Usage: materialtest --api d3d8|d3d11 [--scene material|lighting|texcoord|vertexformat|textureformat|resources] --screenshot file.bmp [--list]
 
-#include "Render/Lighting.h"
-#include "Render/ShaderBits.h"
+#include "RenderCheck/Lighting.h"
+#include "RenderCheck/ShaderBits.h"
 #include "Render/BufferResource.h"
-#include "Render/FixedFunction.h"
-#include "Render/FixedFunctionRenderer.h"
-#include "Render/LegacyShader.h"
-#include "RHI/ShaderCompiler.h"
+#include "RenderCheck/FixedFunction.h"
+#include "RenderCheck/FixedFunctionRenderer.h"
+#include "RenderCheck/LegacyShader.h"
+#include "RenderCheck/ShaderCompiler.h"
 #include "GameShaders.h"
-#include "Render/TexCoords.h"
+#include "RenderCheck/TexCoords.h"
 #include "Render/TextureFormat.h"
 #include "Render/TextureResource.h"
 #include "Render/VertexFormat.h"
@@ -1366,7 +1366,7 @@ Scene buildResourceScene(bool list)
 //-----------------------------------------------------------------------------
 // Draw state scene: raw Direct3D 8 fixed-function state (the combinations the game
 // uses, vault Plan/Zeichenzustaende). Direct3D 8 gets the states as they are,
-// Direct3D 11 goes through the translator (Render/FixedFunction.h).
+// Direct3D 11 goes through the translator (RenderCheck/FixedFunction.h).
 //-----------------------------------------------------------------------------
 
 namespace d8 = render::d3d8;
@@ -3095,7 +3095,7 @@ int translateShaders(const char* show)
 		const size_t length = render::legacyShaderLength(s.code);
 		std::vector<uint8_t> bytecode;
 		bool ok = render::translateLegacyShader({ s.code, length }, s.declaration, false, shader, &error)
-			&& rhi::compileHlsl(shader.hlsl, "main", shader.profile, s.name, bytecode, &error);
+			&& render::compileHlsl(shader.hlsl, "main", shader.profile, s.name, bytecode, &error);
 		std::printf("%-20s %s %s\n", s.name, ok ? "OK" : "FEHLER", error.c_str());
 		failures += !ok;
 		if (show && !std::strcmp(show, s.name))

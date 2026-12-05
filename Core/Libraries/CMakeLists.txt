@@ -20,3 +20,6 @@ add_subdirectory(Source/RHI)
 
 # Renderer on top of the RHI (material system)
 add_subdirectory(Source/Render)
+
+# Check tool only: reproduction of the Direct3D 8 renderer, for materialtest
+add_subdirectory(Source/RenderCheck)

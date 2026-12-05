@@ -53,7 +53,7 @@ struct TextureStageCoords
 	float matrix[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } }; ///< D3DTS_TEXTUREn, row-vector layout
 };
 
-/// Constant buffer of Material.hlsl (register b3, vertex shader).
+/// Constant buffer of FixedFunction.hlsl (register b3, vertex shader).
 struct TexCoordConstants
 {
 	int32_t stage0[4];    // source, uvIndex, count, projected

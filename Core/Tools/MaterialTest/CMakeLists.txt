@@ -3,7 +3,7 @@
 # the two pictures can be compared with imagediff.
 
 add_executable(core_materialtest MaterialTest.cpp)
-target_link_libraries(core_materialtest PRIVATE core_render d3d8lib)
+target_link_libraries(core_materialtest PRIVATE core_render core_render_check d3d8lib)
 set_target_properties(core_materialtest PROPERTIES OUTPUT_NAME materialtest)
 
 if(RTS_BUILD_OPTION_TESTS)

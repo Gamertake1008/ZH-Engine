@@ -18,9 +18,9 @@
 
 // FixedFunctionRenderer.cpp
 
-#include "Render/FixedFunctionRenderer.h"
-#include "Render/TexCoords.h"
-#include "RHI/ShaderCompiler.h"
+#include "RenderCheck/FixedFunctionRenderer.h"
+#include "RenderCheck/TexCoords.h"
+#include "RenderCheck/ShaderCompiler.h"
 
 #include <cstring>
 
@@ -123,7 +123,7 @@ const rhi::Shader* FixedFunctionRenderer::shaderVariant(LegacyShaderObject& shad
 	std::string error;
 	std::vector<uint8_t> bytecode;
 	if (!translateLegacyShader(shader.m_code, shader.m_declaration.empty() ? nullptr : shader.m_declaration.data(), flat, info, &error)
-		|| !rhi::compileHlsl(info.hlsl, "main", info.profile, "LegacyShader", bytecode, &error))
+		|| !render::compileHlsl(info.hlsl, "main", info.profile, "LegacyShader", bytecode, &error))
 	{
 		fail("Shader-Uebersetzung: " + error);
 		return nullptr;

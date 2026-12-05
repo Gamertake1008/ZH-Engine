@@ -25,7 +25,7 @@
 // pass that bytecode on; the Direct3D 11 renderer turns it into HLSL here and
 // compiles it at load time. So mod shaders work the same way.
 //
-// The translated pixel shaders read the same vertex output as Material.hlsl
+// The translated pixel shaders read the same vertex output as FixedFunction.hlsl
 // (VSOut), so they work after the fixed-function vertex shader as well as after a
 // translated vertex shader. Fog and alpha test, which Direct3D 8 applies after the
 // pixel shader, are part of the translation.

@@ -19,14 +19,16 @@
 // VertexFormat.h
 // The vertex formats of the engine are Direct3D 8 "flexible vertex format" codes
 // (FVF, see WW3D2/dx8fvf.h). This module decodes such a code into the byte layout
-// of one vertex and builds the matching Direct3D 11 input layout for Material.hlsl.
+// of one vertex and builds the matching Direct3D 11 input layout.
 //
-// Material.hlsl has one fixed input signature (position, normal, two colours,
+// The layout feeds one fixed input signature (position, normal, two colours,
 // eight texture coordinate sets). Attributes a format does not contain are read
 // from a second vertex buffer with stride 0 that holds the values Direct3D 8
 // uses for missing attributes (white diffuse, black specular, zero normal and
 // texture coordinates). So every format works with the same shader, without
-// copying or expanding vertex data.
+// copying or expanding vertex data. Today FixedFunction.hlsl of the check library
+// (RenderCheck) uses it; whether the native material shader keeps this signature
+// is decided when that shader is written.
 
 #pragma once
 
@@ -83,7 +85,7 @@ struct VertexFormat
 /// Decodes an FVF code. Returns false for codes Direct3D 8 rejects (no position).
 bool decodeVertexFormat(uint32_t code, VertexFormat& out);
 
-/// Input layout for Material.hlsl: slot 0 = vertex data, slot 1 = VertexDefaults (stride 0).
+/// Input layout of the fixed signature: slot 0 = vertex data, slot 1 = VertexDefaults (stride 0).
 constexpr uint32_t VertexInputElements = 12;
 struct VertexInputLayout
 {

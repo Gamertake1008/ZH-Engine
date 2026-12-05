@@ -19,7 +19,7 @@
 // Lighting.h
 // Per-vertex lighting of the D3D8 renderer (D3DRS_LIGHTING with up to four
 // lights, material colours from VertexMaterialClass), evaluated in
-// Material.hlsl. Lights are given in world space like D3DLIGHT8; they are
+// FixedFunction.hlsl. Lights are given in world space like D3DLIGHT8; they are
 // moved to camera space here, where Direct3D does its lighting.
 
 #pragma once
@@ -91,7 +91,7 @@ struct LightConstants
 	float attenuation[4]; // a0, a1, a2
 };
 
-/// Constant buffer of Material.hlsl (register b2, vertex shader).
+/// Constant buffer of FixedFunction.hlsl (register b2, vertex shader).
 struct LightingConstants
 {
 	int32_t flags[4];        // lighting, lightCount, normalizeNormals, specularEnable

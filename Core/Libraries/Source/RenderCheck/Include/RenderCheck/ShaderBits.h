@@ -19,7 +19,7 @@
 // ShaderBits.h
 // Translation of the W3D material description (ShaderClass::ShaderBits, see
 // WW3D2/shader.h) into Direct3D 11 pipeline state and the constants of
-// Material.hlsl. The bit layout and enum values are identical to ShaderClass so
+// FixedFunction.hlsl. The bit layout and enum values are identical to ShaderClass so
 // the 32-bit value can be passed through unchanged.
 //
 // The behaviour reproduces ShaderClass::Apply() of the D3D8 renderer exactly,
@@ -32,7 +32,7 @@
 #pragma once
 
 #include "RHI/RHI.h"
-#include "Render/TexCoords.h"
+#include "RenderCheck/TexCoords.h"
 
 #include <cstdint>
 
@@ -97,9 +97,9 @@ struct MaterialPipelineState
 /// invertCulling: ShaderClass::Invert_Backface_Culling (used for reflections).
 MaterialPipelineState pipelineStateFromShaderBits(uint32_t bits, bool invertCulling = false);
 
-// Operations of the texture stages, as evaluated in Material.hlsl. The values are
+// Operations of the texture stages, as evaluated in FixedFunction.hlsl. The values are
 // those of D3DTEXTUREOP, so raw Direct3D 8 texture stage states can be passed on
-// unchanged (FixedFunction.h). Values must match the constants in Material.hlsl.
+// unchanged (FixedFunction.h). Values must match the constants in FixedFunction.hlsl.
 enum class StageOp : int32_t
 {
 	Disable = 1,        ///< stage off (stage 0: result = diffuse; later stages end the cascade)
@@ -113,7 +113,7 @@ enum class StageArg : int32_t { Diffuse = 0, Current = 1, Texture = 2, TFactor =
 constexpr int32_t StageArgComplement = 0x10;     ///< D3DTA_COMPLEMENT: 1 - value
 constexpr int32_t StageArgAlphaReplicate = 0x20; ///< D3DTA_ALPHAREPLICATE: alpha into all channels
 
-/// Constant buffer of Material.hlsl (register b1). 16-byte aligned like HLSL.
+/// Constant buffer of FixedFunction.hlsl (register b1). 16-byte aligned like HLSL.
 struct MaterialConstants
 {
 	int32_t stage0[8];   // colorOp, colorArg1, colorArg2, colorArg0, alphaOp, alphaArg1, alphaArg2, alphaArg0
@@ -143,7 +143,7 @@ struct MaterialGlobals
 
 MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialGlobals& globals, const BumpEnvironment& bump = {});
 
-/// Vertex shader + pixel shader of Material.hlsl.
+/// Vertex shader + pixel shader of FixedFunction.hlsl.
 struct MaterialShaders
 {
 	std::unique_ptr<rhi::Shader> vertexShader;
@@ -151,7 +151,7 @@ struct MaterialShaders
 	std::unique_ptr<rhi::Shader> pixelShaderFlat; ///< D3DSHADE_FLAT: colours not interpolated
 };
 
-/// Constant buffer of Material.hlsl (register b0), per draw.
+/// Constant buffer of FixedFunction.hlsl (register b0), per draw.
 struct MaterialTransform
 {
 	float worldView[4][4];

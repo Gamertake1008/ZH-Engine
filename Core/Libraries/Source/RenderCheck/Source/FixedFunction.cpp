@@ -18,11 +18,11 @@
 
 // FixedFunction.cpp
 // Raw Direct3D 8 fixed-function state -> Direct3D 11 pipeline state and
-// Material.hlsl constants. The behaviour follows the Direct3D 8 documentation;
+// FixedFunction.hlsl constants. The behaviour follows the Direct3D 8 documentation;
 // every case the game uses is compared with real Direct3D 8 in materialtest
 // (scene "drawstates").
 
-#include "Render/FixedFunction.h"
+#include "RenderCheck/FixedFunction.h"
 
 #include <bit>
 #include <cstring>

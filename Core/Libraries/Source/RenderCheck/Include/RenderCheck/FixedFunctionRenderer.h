@@ -31,10 +31,10 @@
 #pragma once
 
 #include "RHI/RHI.h"
-#include "Render/FixedFunction.h"
-#include "Render/LegacyShader.h"
-#include "Render/Lighting.h"
-#include "Render/ShaderBits.h"
+#include "RenderCheck/FixedFunction.h"
+#include "RenderCheck/LegacyShader.h"
+#include "RenderCheck/Lighting.h"
+#include "RenderCheck/ShaderBits.h"
 #include "Render/VertexFormat.h"
 
 #include <memory>
@@ -87,7 +87,7 @@ public:
 	/// D3DVSD declaration. nullptr with a message in `error` if it cannot be translated.
 	std::unique_ptr<LegacyShaderObject> createShader(std::span<const uint32_t> code, const uint32_t* declaration, std::string* error);
 
-	/// Viewport in pixels; Direct3D 8 pixel centres are emulated (see Material.hlsl).
+	/// Viewport in pixels; Direct3D 8 pixel centres are emulated (see FixedFunction.hlsl).
 	void setViewport(rhi::CommandContext& ctx, float x, float y, float width, float height, float minZ = 0.0f, float maxZ = 1.0f);
 
 	/// Binds pipeline, constant buffers, textures and samplers of the draw.

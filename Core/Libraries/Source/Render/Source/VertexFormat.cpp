@@ -19,7 +19,6 @@
 // VertexFormat.cpp
 
 #include "Render/VertexFormat.h"
-#include "Render/ShaderBits.h"
 
 #include <cstddef>
 
@@ -114,22 +113,6 @@ VertexInputLayout vertexInputLayout(const VertexFormat& format)
 			: fromDefaults(semanticTexCoord, set, Format::R32G32_Float, offsetof(VertexDefaults, texCoord));
 	}
 	return layout;
-}
-
-void setViewport(MaterialTransform& out, float x, float y, float width, float height, bool d3d8PixelCenters)
-{
-	out.viewport[0] = x;
-	out.viewport[1] = y;
-	out.viewport[2] = width;
-	out.viewport[3] = height;
-	out.d3d8PixelCenters = d3d8PixelCenters;
-}
-
-void setVertexFormat(MaterialTransform& out, const VertexFormat& format)
-{
-	out.pretransformed = format.pretransformed;
-	for (uint32_t set = 0; set < MaxTexCoordSets; ++set)
-		out.texCoordSize[set] = int32_t(set < format.texCoordSets ? format.texCoordSize[set] : 2);
 }
 
 } // namespace render

@@ -18,7 +18,7 @@
 
 // TexCoords.cpp
 
-#include "Render/TexCoords.h"
+#include "RenderCheck/TexCoords.h"
 
 #include <cstring>
 

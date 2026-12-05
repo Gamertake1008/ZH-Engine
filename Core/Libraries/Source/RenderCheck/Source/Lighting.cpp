@@ -18,8 +18,8 @@
 
 // Lighting.cpp
 
-#include "Render/Lighting.h"
-#include "Render/ShaderBits.h"
+#include "RenderCheck/Lighting.h"
+#include "RenderCheck/ShaderBits.h"
 
 #include <cmath>
 #include <cstring>

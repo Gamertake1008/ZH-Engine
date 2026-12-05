@@ -22,13 +22,14 @@
 // the branch the original code takes on such hardware. The 3dfx Voodoo3 path
 // and N-patches are not reproduced: no current hardware has them.
 
-#include "Render/ShaderBits.h"
+#include "RenderCheck/ShaderBits.h"
+#include "Render/VertexFormat.h"
 
 // fxc output declares the bytecode as `const BYTE[]`.
 using BYTE = unsigned char;
-#include "g_Material_VS.h"
-#include "g_Material_PS.h"
-#include "g_Material_PS_Flat.h"
+#include "g_FixedFunction_VS.h"
+#include "g_FixedFunction_PS.h"
+#include "g_FixedFunction_PS_Flat.h"
 
 namespace render
 {
@@ -266,10 +267,26 @@ MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialG
 
 bool createMaterialShaders(rhi::Device& device, MaterialShaders& out)
 {
-	out.vertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Material_VS, sizeof(g_Material_VS) }, "Material_VS" });
-	out.pixelShader = device.createShader({ rhi::ShaderStage::Pixel, { g_Material_PS, sizeof(g_Material_PS) }, "Material_PS" });
-	out.pixelShaderFlat = device.createShader({ rhi::ShaderStage::Pixel, { g_Material_PS_Flat, sizeof(g_Material_PS_Flat) }, "Material_PS_Flat" });
+	out.vertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_FixedFunction_VS, sizeof(g_FixedFunction_VS) }, "FixedFunction_VS" });
+	out.pixelShader = device.createShader({ rhi::ShaderStage::Pixel, { g_FixedFunction_PS, sizeof(g_FixedFunction_PS) }, "FixedFunction_PS" });
+	out.pixelShaderFlat = device.createShader({ rhi::ShaderStage::Pixel, { g_FixedFunction_PS_Flat, sizeof(g_FixedFunction_PS_Flat) }, "FixedFunction_PS_Flat" });
 	return out.vertexShader && out.pixelShader && out.pixelShaderFlat;
+}
+
+void setViewport(MaterialTransform& out, float x, float y, float width, float height, bool d3d8PixelCenters)
+{
+	out.viewport[0] = x;
+	out.viewport[1] = y;
+	out.viewport[2] = width;
+	out.viewport[3] = height;
+	out.d3d8PixelCenters = d3d8PixelCenters;
+}
+
+void setVertexFormat(MaterialTransform& out, const VertexFormat& format)
+{
+	out.pretransformed = format.pretransformed;
+	for (uint32_t set = 0; set < MaxTexCoordSets; ++set)
+		out.texCoordSize[set] = int32_t(set < format.texCoordSets ? format.texCoordSize[set] : 2);
 }
 
 } // namespace render

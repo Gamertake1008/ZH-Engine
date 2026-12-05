@@ -1,4 +1,8 @@
-// Material.hlsl
+// FixedFunction.hlsl
+// CHECK TOOL ONLY (core_render_check), never used by the game: a reproduction of the
+// Direct3D 8 fixed-function pipeline. It shows exactly what the old picture looked
+// like; the real Direct3D 11 renderer uses hand-written shaders in W3D terms instead.
+//
 // The W3D material pipeline of the D3D8 renderer, written out as shader code:
 // two texture stages with the Direct3D texture-stage operations that
 // ShaderClass::Apply() selects, vertex specular, linear vertex fog and the

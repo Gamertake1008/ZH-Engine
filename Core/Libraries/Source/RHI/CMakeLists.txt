@@ -4,13 +4,11 @@
 add_library(core_rhi STATIC
     Include/RHI/RHI.h
     Source/D3D11Device.cpp
-    Include/RHI/ShaderCompiler.h
-    Source/ShaderCompiler.cpp
 )
 
 target_include_directories(core_rhi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_compile_features(core_rhi PUBLIC cxx_std_20)
-target_link_libraries(core_rhi PUBLIC d3d11 dxgi d3dcompiler)
+target_link_libraries(core_rhi PUBLIC d3d11 dxgi)
 
 #------------------------------------------------------------------------------
 # HLSL shaders are compiled at build time with fxc into C headers containing
