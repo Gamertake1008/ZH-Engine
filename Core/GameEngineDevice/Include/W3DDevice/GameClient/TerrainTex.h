@@ -28,8 +28,6 @@
 
 #pragma once
 
-//#define DO_8STAGE_TERRAIN_PASS		//optimized terrain rendering for Nvidia based cards
-
 #include "WW3D2/texture.h"
 #include "WWMath/matrix3d.h"
 #include "Common/AsciiString.h"
@@ -42,8 +40,6 @@ class WorldHeightMap;
 class TerrainTextureClass : public TextureClass
 {
 	W3DMPO_CODE(TerrainTextureClass)
-protected:
-	virtual void Apply(unsigned int stage) override;
 
 public:
 		/// Create texture for a height map.
@@ -60,11 +56,12 @@ public:
 };
 
 
+/// The terrain's tile atlas for the three-way blended tiles (HeightMap::renderExtraBlendTiles):
+/// shares the image of the TerrainTextureClass. The road effect sets it up as the terrain's
+/// tiles (RenderRoadDesc::terrain_tiles).
 class AlphaTerrainTextureClass : public TextureClass
 {
 	W3DMPO_CODE(AlphaTerrainTextureClass)
-protected:
-		virtual void Apply(unsigned int stage) override;
 public:
 		// Create texture for a height map.
 		AlphaTerrainTextureClass(TextureClass *pBaseTex );
@@ -79,9 +76,6 @@ public:
 class AlphaEdgeTextureClass : public TextureClass
 {
 	W3DMPO_CODE(AlphaEdgeTextureClass)
-protected:
-	virtual void Apply(unsigned int stage) override;
-	int update256(WorldHeightMap *htMap);///< Sets the pixels, and returns the actual height of the texture.
 
 public:
 		/// Create texture for a height map.
@@ -96,8 +90,6 @@ public:
 class LightMapTerrainTextureClass : public TextureClass
 {
 	W3DMPO_CODE(LightMapTerrainTextureClass)
-protected:
-		virtual void Apply(unsigned int stage) override;
 
 public:
 		// Create texture from a height map.
@@ -109,8 +101,6 @@ public:
 class ScorchTextureClass : public TextureClass
 {
 	W3DMPO_CODE(ScorchTextureClass)
-protected:
-		virtual void Apply(unsigned int stage) override;
 
 public:
 		// Create texture.
@@ -122,16 +112,6 @@ public:
 class CloudMapTerrainTextureClass : public TextureClass
 {
 	W3DMPO_CODE(CloudMapTerrainTextureClass)
-protected:
-		virtual void Apply(unsigned int stage) override;
-
-protected:
-		float m_xSlidePerSecond ;	 ///< How far the clouds move per second.
-		float m_ySlidePerSecond ;	 ///< How far the clouds move per second.
-		int	  m_curTick;
-		float m_xOffset;
-		float m_yOffset;
-
 
 public:
 		// Create texture from a height map.
@@ -139,5 +119,5 @@ public:
 
 		// just use default destructor. ~TerrainTextureClass();
 
-		void restore();
+		void restore();	///< the stages back after the terrain (Renderer::Reset_Terrain_Stages)
 };

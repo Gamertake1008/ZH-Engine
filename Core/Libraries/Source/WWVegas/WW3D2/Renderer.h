@@ -336,6 +336,14 @@ public:
     // shader set before (applied here).
     static void Begin_Road(const RenderRoadDesc & road);
     static void End_Road();
+    // The scorch marks (rendereffect.h) for the next draw: sets W3D's alpha shader and the
+    // texture and applies them. There is no end.
+    static void Begin_Scorches(const RenderScorchDesc & scorches);
+    // After the terrain, roads, bridges and scorch marks were drawn: stage 0 and 1 back
+    // to W3D's defaults (texture * diffuse, wrap, uv set 0, untransformed), blending off.
+    // all_stages (MultiPassTerrain = No in GameData.ini; the game's has Yes) also turns off all
+    // 8 stages, empties them and sets each stage to its own uv set.
+    static void Reset_Terrain_Stages(bool all_stages);
 
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.

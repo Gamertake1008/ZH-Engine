@@ -62,6 +62,7 @@
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "W3DDevice/GameClient/HeightMap.h"
+#include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "GameClient/View.h"
@@ -1182,6 +1183,16 @@ W3DShaderInterface *FlatTerrainShaderList[]=
 	nullptr
 };
 
+///The filter of the terrain's textures (GameData bilinear / trilinear terrain textures).
+static RenderTerrainFilter getTerrainFilter()
+{
+	if (TheGlobalData && TheGlobalData->m_trilinearTerrainTex)
+		return RenderTerrainFilter_Trilinear;
+	if (TheGlobalData && TheGlobalData->m_bilinearTerrainTex)
+		return RenderTerrainFilter_Bilinear;
+	return RenderTerrainFilter_Point;
+}
+
 void TerrainNoiseLayers::init()
 {
 	//initialize settings for uv animated clouds
@@ -1257,11 +1268,7 @@ Int TerrainShaderPixelShader::set(Int pass)
 	terrain.tiles[0] = W3DShaderManager::getShaderTexture(0);
 	terrain.tiles[1] = W3DShaderManager::getShaderTexture(1);
 
-	terrain.filter = RenderTerrainFilter_Point;
-	if (TheGlobalData && TheGlobalData->m_trilinearTerrainTex)
-		terrain.filter = RenderTerrainFilter_Trilinear;
-	else if (TheGlobalData && TheGlobalData->m_bilinearTerrainTex)
-		terrain.filter = RenderTerrainFilter_Bilinear;
+	terrain.filter = getTerrainFilter();
 
 	terrain.use_clouds = shader == W3DShaderManager::ST_TERRAIN_BASE_NOISE1 || shader == W3DShaderManager::ST_TERRAIN_BASE_NOISE12;
 	terrain.use_light_map = shader == W3DShaderManager::ST_TERRAIN_BASE_NOISE2 || shader == W3DShaderManager::ST_TERRAIN_BASE_NOISE12;
@@ -1361,7 +1368,9 @@ Int RoadShader::set(Int pass)
 
 	RenderRoadDesc road;
 	road.texture = W3DShaderManager::getShaderTexture(0);
-	road.trilinear = TheGlobalData && TheGlobalData->m_trilinearTerrainTex;
+	//the terrain's tile atlas (the three-way tiles): what its texture's Apply set up
+	road.terrain_tiles = dynamic_cast<AlphaTerrainTextureClass*>(road.texture) != nullptr;
+	road.filter = getTerrainFilter();
 	road.use_clouds = shader == W3DShaderManager::ST_ROAD_BASE_NOISE1 || shader == W3DShaderManager::ST_ROAD_BASE_NOISE12;
 	road.use_light_map = shader == W3DShaderManager::ST_ROAD_BASE_NOISE2 || shader == W3DShaderManager::ST_ROAD_BASE_NOISE12;
 	terrainNoiseLayers.getCloudLayer(road.clouds, W3DShaderManager::getShaderTexture(1));
@@ -2037,11 +2046,7 @@ Int FlatTerrainShaderPixelShader::set(Int pass)
 	const W3DShaderManager::ShaderTypes shader = W3DShaderManager::getCurrentShader();
 
 	RenderFlatTerrainDesc terrain;
-	terrain.filter = RenderTerrainFilter_Point;
-	if (TheGlobalData && TheGlobalData->m_trilinearTerrainTex)
-		terrain.filter = RenderTerrainFilter_Trilinear;
-	else if (TheGlobalData && TheGlobalData->m_bilinearTerrainTex)
-		terrain.filter = RenderTerrainFilter_Bilinear;
+	terrain.filter = getTerrainFilter();
 
 	W3DShroud *shroud = TheTerrainRenderObject->getShroud();
 	terrain.use_shroud = shroud != nullptr;

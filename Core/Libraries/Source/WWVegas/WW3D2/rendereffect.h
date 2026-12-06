@@ -134,21 +134,47 @@ struct RenderFlatTerrainDesc
 //   colour = texture * clouds * light map * vertex.rgba
 //
 //   Blended over by alpha, depth tested (less or equal) but not written, unlit. The
-//   texture uses its own filter and address settings, mip levels linear with trilinear,
-//   else point. The clouds and the light map are projected layers (only the ones in use)
-//   that repeat (wrap); the light map point when made smaller and linear when made
-//   larger, the clouds linear. Their textures may set their own filters when applied.
+//   texture uses its own filter and address settings, mip levels linear with trilinear
+//   (filter), else point. The clouds and the light map are projected layers (only the
+//   ones in use) that repeat (wrap); the light map point when made smaller and linear
+//   when made larger, the clouds linear. Their textures may set their own filters when
+//   applied.
+//
+//   terrain_tiles: the texture is the tile atlas of the terrain (the three-way tiles).
+//   It then clamps and is filtered as the terrain's tiles (filter: point, or linear), and
+//   the stages are first set up as the game's alpha terrain texture did when applied
+//   (texture * vertex colour, uv set 1, stage 1 off), which the road then sets over.
 //
 // ----------------------------------------------------------------------------
 
 struct RenderRoadDesc
 {
 	TextureClass * texture;
-	bool trilinear;
+	bool terrain_tiles;
+	RenderTerrainFilter filter;
 	bool use_clouds;                  // the layers in use
 	RenderProjectedLayer clouds;
 	bool use_light_map;
 	RenderProjectedLayer light_map;
+};
+
+// ----------------------------------------------------------------------------
+//
+// Scorch marks (W3DScorch, Renderer::Begin_Scorches, then the caller draws): the scorch
+// texture with uv set 0 over the terrain, with the vertex buffers the caller set and the
+// material set before:
+//
+//   colour = texture * vertex.rgb,  alpha = texture.a
+//
+//   Blended over by alpha (W3D's alpha shader), stage 1 off. The texture clamps and is
+//   filtered as the terrain's tiles. Nothing is reset afterwards (the game did not).
+//
+// ----------------------------------------------------------------------------
+
+struct RenderScorchDesc
+{
+	TextureClass * texture;
+	RenderTerrainFilter filter;
 };
 
 // ----------------------------------------------------------------------------

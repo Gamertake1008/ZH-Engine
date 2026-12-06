@@ -955,18 +955,51 @@ void Set_Modulate(unsigned stage, DWORD arg2)
 	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
 }
 
-// RoadShaderPixelShader::set: both layers.
-void Begin_Road_Pixel_Shader(const RenderRoadDesc & road)
+// The terrain's filter on a stage, as the game's terrain textures set it when applied.
+void Set_Terrain_Texture_Filter(unsigned stage, RenderTerrainFilter filter)
+{
+	if (filter != RenderTerrainFilter_Point)
+		Set_Filter(stage, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+	else
+		Set_Filter(stage, D3DTEXF_POINT, D3DTEXF_POINT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MIPFILTER,
+		filter == RenderTerrainFilter_Trilinear ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+}
+
+// The road texture on stage 0, applied. For the terrain's tile atlas also what the
+// game's alpha terrain texture (AlphaTerrainTextureClass::Apply on stage 0) set up:
+// the game applied it each time (measured), and the road then set most of it over.
+void Set_Road_Texture(const RenderRoadDesc & road)
 {
 	Renderer::Set_Texture(0, road.texture);
 	Renderer::Apply_Render_State_Changes();
+	if (!road.terrain_tiles)
+		return;
+
+	Set_Terrain_Texture_Filter(0, road.filter);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 1);
+	Set_Road_Blending();
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+}
+
+// RoadShaderPixelShader::set: both layers.
+void Begin_Road_Pixel_Shader(const RenderRoadDesc & road)
+{
+	Set_Road_Texture(road);
 
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
 
 	Set_Road_States();
 	Set_Road_Blending();
 
-	const D3DTEXTUREFILTERTYPE mip = road.trilinear ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+	const D3DTEXTUREFILTERTYPE mip = road.filter == RenderTerrainFilter_Trilinear ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, mip);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, mip);
 
@@ -991,8 +1024,7 @@ void Begin_Road_Pixel_Shader(const RenderRoadDesc & road)
 // RoadShader2Stage::set: no or one layer.
 void Begin_Road_Stages(const RenderRoadDesc & road)
 {
-	Renderer::Set_Texture(0, road.texture);
-	Renderer::Apply_Render_State_Changes();
+	Set_Road_Texture(road);
 
 	Set_Road_States();
 
@@ -1004,7 +1036,7 @@ void Begin_Road_Stages(const RenderRoadDesc & road)
 
 	if (road.use_clouds || road.use_light_map)
 	{
-		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, road.trilinear ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, road.filter == RenderTerrainFilter_Trilinear ? D3DTEXF_LINEAR : D3DTEXF_POINT);
 
 		Set_Projected_Coordinates(1);
 		Set_Wrap(1);
@@ -1069,6 +1101,74 @@ void Renderer::End_Road()
 		ShaderClass::Invalidate();
 		Reset_Texture_Coordinates(0);
 		Reset_Texture_Coordinates(1);
+	}
+}
+
+// ----------------------------------------------------------------------------
+//
+// Scorch marks: W3DScorch set W3D's alpha shader and the scorch texture, whose Apply
+// (ScorchTextureClass) set up stage 0 after the shader (measured: applied once for
+// every draw).
+//
+// ----------------------------------------------------------------------------
+
+void Renderer::Begin_Scorches(const RenderScorchDesc & scorches)
+{
+	Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
+	Renderer::Set_Texture(0, scorches.texture);
+	Renderer::Apply_Render_State_Changes();
+
+	Set_Terrain_Texture_Filter(0, scorches.filter);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+	Set_Road_Blending();
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+}
+
+// ----------------------------------------------------------------------------
+//
+// After the terrain: what CloudMapTerrainTextureClass::restore set.
+//
+// ----------------------------------------------------------------------------
+
+void Renderer::Reset_Terrain_Stages(bool all_stages)
+{
+	for (unsigned stage = 0; stage < 2; ++stage)
+	{
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLOROP, D3DTOP_MODULATE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+
+		Set_Wrap(stage);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXCOORDINDEX, 0);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+	}
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, false);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+
+	if (all_stages)
+	{
+		for (unsigned stage = 0; stage < 8; ++stage)
+		{
+			DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLOROP, D3DTOP_DISABLE);
+			DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXCOORDINDEX, stage);
+			DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+			DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+			DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+			DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+			DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+
+			DX8Wrapper::Set_DX8_Texture(stage, nullptr);
+		}
 	}
 }
 

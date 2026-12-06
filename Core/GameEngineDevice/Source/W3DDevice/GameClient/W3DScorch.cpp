@@ -28,7 +28,6 @@
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/packedcolor.h"
-#include "WW3D2/shader.h"
 #include "WW3D2/Renderer.h"
 
 W3DScorch::W3DScorch(bool deduplicateScorches)
@@ -129,9 +128,14 @@ void W3DScorch::drawScorches(WorldHeightMap& map)
 	}
 	Renderer::Set_Index_Buffer(m_indexScorch, 0);
 	Renderer::Set_Vertex_Buffer(m_vertexScorch);
-	Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
-
-	Renderer::Set_Texture(0, m_scorchTexture);
+	RenderScorchDesc scorches;
+	scorches.texture = m_scorchTexture;
+	scorches.filter = RenderTerrainFilter_Point;
+	if (TheGlobalData && TheGlobalData->m_trilinearTerrainTex)
+		scorches.filter = RenderTerrainFilter_Trilinear;
+	else if (TheGlobalData && TheGlobalData->m_bilinearTerrainTex)
+		scorches.filter = RenderTerrainFilter_Bilinear;
+	Renderer::Begin_Scorches(scorches);
 	Renderer::Draw_Triangles(0, m_curNumScorchIndices / 3, 0, m_curNumScorchVertices);
 }
 
