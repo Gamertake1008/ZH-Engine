@@ -118,7 +118,7 @@ public:
 	Bool m_useFpsLimit;
 	Bool m_dumpAssetUsage;
 	Int m_framesPerSecondLimit;
-	Int	m_chipSetType;	///<See W3DShaderManager::ChipsetType for options
+	Int	m_chipSetType;	///<ChipsetType in the INI: still read, no effect (the old graphics card versions of the shaders are gone)
 
 	// TheSuperHackers @feature helmutbuhler 11/04/2025
 	// Run game without graphics, input or audio.

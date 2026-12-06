@@ -870,13 +870,6 @@ Int parseNoShellMap(char *args[], int)
 	return 1;
 }
 
-Int parseNoShaders(char *args[], int)
-{
-	TheWritableGlobalData->m_chipSetType = 1;	//force to a voodoo card which uses least amount of features.
-
-	return 1;
-}
-
 Int parseNoLogo(char *args[], int)
 {
 	TheWritableGlobalData->m_playIntro = FALSE;
@@ -1256,7 +1249,6 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-scriptDebug", parseScriptDebug },
 	{ "-playStats", parsePlayStats },
 	{ "-mod", parseMod },
-	{ "-noshaders", parseNoShaders },
 	{ "-quickstart", parseQuickStart },
 	{ "-useWaveEditor", parseUseWaveEditor },
 
