@@ -326,6 +326,11 @@ public:
     static void Begin_Mask_Pass(const RenderProjectedLayer & mask);
     static void End_Mask_Pass();
 
+    // The terrain (rendereffect.h) for the draws until End_Terrain, over the material and
+    // shader set before (applied here). End_Terrain leaves the stages it used empty.
+    static void Begin_Terrain(const RenderTerrainDesc & terrain);
+    static void End_Terrain();
+
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.
     // Slow (waits for the GPU): for one-time hardware tests only.

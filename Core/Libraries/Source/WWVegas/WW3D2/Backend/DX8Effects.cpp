@@ -524,6 +524,201 @@ void Renderer::End_Mask_Pass()
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 }
 
+// ----------------------------------------------------------------------------
+//
+// Terrain: as W3DShaderManager's terrain shader set up the stages and reset them.
+//
+// ----------------------------------------------------------------------------
+
+namespace
+{
+
+// The game's terrain pixel shaders (ps.1.1), assembled from terrain.nvp, terrainnoise.nvp
+// and terrainnoise2.nvp (word for word the files in ShadersZH.big). t0/t1 tiles, t2/t3
+// layers, v0 vertex colour.
+static const DWORD terrainShader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                         // tex t0
+	0x00000042, 0xb00f0001,                         // tex t1
+	0x00000012, 0x800f0000, 0x90ff0000, 0xb0e40001, 0xb0e40000, // lrp r0, v0.a, t1, t0 ; alpha blend between 2 textures
+	0x00000005, 0x800f0000, 0x80e40000, 0x90e40000, // mul r0, r0, v0 ; apply diffuse lighting
+	D3DPS_END(),
+};
+
+static const DWORD terrainNoise1Shader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                         // tex t0
+	0x00000042, 0xb00f0001,                         // tex t1
+	0x00000042, 0xb00f0002,                         // tex t2
+	0x00000012, 0x800f0000, 0x90ff0000, 0xb0e40001, 0xb0e40000, // lrp r0, v0.a, t1, t0
+	0x00000005, 0x800f0000, 0x80e40000, 0x90e40000, // mul r0, r0, v0
+	0x00000005, 0x800f0000, 0x80e40000, 0xb0e40002, // mul r0, r0, t2 ; modulate with texture 2
+	D3DPS_END(),
+};
+
+static const DWORD terrainNoise2Shader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                         // tex t0
+	0x00000042, 0xb00f0001,                         // tex t1
+	0x00000042, 0xb00f0002,                         // tex t2
+	0x00000042, 0xb00f0003,                         // tex t3
+	0x00000012, 0x800f0000, 0x90ff0000, 0xb0e40001, 0xb0e40000, // lrp r0, v0.a, t1, t0
+	0x00000005, 0x800f0000, 0x80e40000, 0x90e40000, // mul r0, r0, v0
+	0x00000005, 0x800f0000, 0x80e40000, 0xb0e40002, // mul r0, r0, t2
+	0x00000005, 0x800f0000, 0x80e40000, 0xb0e40003, // mul r0, r0, t3 ; modulate with texture 3
+	D3DPS_END(),
+};
+
+bool TerrainShadersCreated = false;
+RenderPixelShader TerrainShader = 0;
+RenderPixelShader TerrainNoise1Shader = 0;
+RenderPixelShader TerrainNoise2Shader = 0;
+
+bool Create_Terrain_Shaders()
+{
+	if (!TerrainShadersCreated)
+	{
+		TerrainShader = Renderer::Create_Pixel_Shader("Terrain", terrainShader);
+		TerrainNoise1Shader = Renderer::Create_Pixel_Shader("TerrainNoise1", terrainNoise1Shader);
+		TerrainNoise2Shader = Renderer::Create_Pixel_Shader("TerrainNoise2", terrainNoise2Shader);
+		TerrainShadersCreated = true;
+		WWASSERT(TerrainShader != 0 && TerrainNoise1Shader != 0 && TerrainNoise2Shader != 0);
+	}
+	return TerrainShader != 0 && TerrainNoise1Shader != 0 && TerrainNoise2Shader != 0;
+}
+
+void Release_Terrain_Shaders()
+{
+	Renderer::Release_Pixel_Shader(TerrainShader);
+	Renderer::Release_Pixel_Shader(TerrainNoise1Shader);
+	Renderer::Release_Pixel_Shader(TerrainNoise2Shader);
+	TerrainShader = 0;
+	TerrainNoise1Shader = 0;
+	TerrainNoise2Shader = 0;
+	TerrainShadersCreated = false;
+}
+
+void Set_Filter(unsigned stage, D3DTEXTUREFILTERTYPE min, D3DTEXTUREFILTERTYPE mag)
+{
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MINFILTER, min);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MAGFILTER, mag);
+}
+
+void Set_Wrap(unsigned stage)
+{
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+}
+
+} // namespace
+
+// TerrainShaderPixelShader::set. The texture matrices of the layers come last per stage,
+// where the game set them.
+void Renderer::Begin_Terrain(const RenderTerrainDesc & terrain)
+{
+	if (!Create_Terrain_Shaders())
+		return;
+
+	Renderer::Apply_Render_State_Changes();
+
+	Renderer::Bind_Texture(0, terrain.tiles[0]);
+	Renderer::Bind_Texture(1, terrain.tiles[1]);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 1);
+
+	if (terrain.filter != RenderTerrainFilter_Point)
+	{
+		Set_Filter(0, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+		Set_Filter(1, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+	}
+	else
+	{
+		Set_Filter(0, D3DTEXF_POINT, D3DTEXF_POINT);
+		Set_Filter(1, D3DTEXF_POINT, D3DTEXF_POINT);
+	}
+	if (terrain.filter == RenderTerrainFilter_Trilinear)
+	{
+		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+	}
+	else
+	{
+		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+	}
+
+	if (!terrain.use_clouds && !terrain.use_light_map)
+	{
+		Renderer::Set_Pixel_Shader(TerrainShader);
+		return;
+	}
+
+	Set_Projected_Coordinates(2);
+	Set_Wrap(2);
+
+	if (terrain.use_clouds && terrain.use_light_map)
+	{
+		// clouds on stage 2, light map on stage 3
+		Set_Wrap(3);
+		Renderer::Bind_Texture(2, terrain.clouds.texture);
+		Renderer::Bind_Texture(3, terrain.light_map.texture);
+		Renderer::Set_Pixel_Shader(TerrainNoise2Shader);
+
+		Set_Filter(2, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+		Set_Filter(3, D3DTEXF_POINT, D3DTEXF_LINEAR);
+
+		Set_Projected_Layer_Transform(2, terrain.clouds);
+		Set_Projected_Layer_Transform(3, terrain.light_map);
+		Set_Projected_Coordinates(3);
+	}
+	else
+	{
+		// the one layer on stage 2
+		Renderer::Set_Pixel_Shader(TerrainNoise1Shader);
+		if (terrain.use_clouds)
+		{
+			Renderer::Bind_Texture(2, terrain.clouds.texture);
+			Set_Filter(2, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+			Set_Projected_Layer_Transform(2, terrain.clouds);
+		}
+		else
+		{
+			Renderer::Bind_Texture(2, terrain.light_map.texture);
+			Set_Filter(2, D3DTEXF_POINT, D3DTEXF_LINEAR);
+			Set_Projected_Layer_Transform(2, terrain.light_map);
+		}
+	}
+}
+
+// TerrainShaderPixelShader::reset.
+void Renderer::End_Terrain()
+{
+	Renderer::Bind_Texture(2, nullptr);
+	Renderer::Bind_Texture(3, nullptr);
+
+	Renderer::Set_Pixel_Shader(0);
+
+	Renderer::Bind_Texture(0, nullptr);
+	Renderer::Bind_Texture(1, nullptr);
+
+	for (unsigned stage = 0; stage < 4; ++stage)
+	{
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU | stage);
+	}
+
+	Renderer::Invalidate_Cached_Render_States();
+}
+
 void DX8Effects_Release_Device_Resources()
 {
 	Renderer::Release_Pixel_Shader(RiverShader);
@@ -531,6 +726,7 @@ void DX8Effects_Release_Device_Resources()
 	RiverShader = 0;
 	AreaShader = 0;
 	WaterShadersCreated = false;
+	Release_Terrain_Shaders();
 }
 
 void DX8Effects_Shutdown()

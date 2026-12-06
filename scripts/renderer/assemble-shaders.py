@@ -268,10 +268,11 @@ def main():
             shaders.append((name, file + ' ' + ' '.join(defines), assemble(f.read(), defines)))
     for name, text in TEST_SHADERS.items():
         shaders.append((name, '(Test)', assemble(text)))
-    # token arrays written directly in the code (the water effect of the Direct3D 8 renderer)
-    water = open(EFFECTS_FILE, encoding='latin-1').read()
-    for array, name in (('riverWaterShader', 'WaterRiver_pso'), ('trapezoidWaterShader', 'WaterTrapezoid_pso')):
-        m = re.search(r'static const DWORD ' + array + r'\[\]\s*=\s*\{(.*?)\};', water, re.S)
+    # token arrays written directly in the code (the effects of the Direct3D 8 renderer)
+    effects = open(EFFECTS_FILE, encoding='latin-1').read()
+
+    def effect_words(array):
+        m = re.search(r'static const DWORD ' + array + r'\[\]\s*=\s*\{(.*?)\};', effects, re.S)
         body = re.sub(r'//[^\n]*', '', m.group(1))
         words = []
         for v in re.finditer(r'D3DPS_VERSION\((\d+),\s*(\d+)\)|D3DPS_END\(\)|0x[0-9A-Fa-f]+', body):
@@ -281,7 +282,21 @@ def main():
                 words.append(0x0000ffff)
             else:
                 words.append(int(v.group(0), 16))
-        shaders.append((name, 'DX8Effects.cpp ' + array, words))
+        return words
+
+    # the water shaders exist only there
+    for array, name in (('riverWaterShader', 'WaterRiver_pso'), ('trapezoidWaterShader', 'WaterTrapezoid_pso')):
+        shaders.append((name, 'DX8Effects.cpp ' + array, effect_words(array)))
+    # the terrain shaders there are copies of the game's files: they must stay the same
+    assembled = {file: words for name, file, words in shaders}
+    copies_bad = 0
+    for array, file in (('terrainShader', 'terrain.nvp'), ('terrainNoise1Shader', 'terrainnoise.nvp'),
+                        ('terrainNoise2Shader', 'terrainnoise2.nvp')):
+        ok = effect_words(array) == assembled[file]
+        copies_bad += not ok
+        print(f'DX8Effects.cpp {array} = {file}: {"gleich" if ok else "VERSCHIEDEN"}')
+    if copies_bad:
+        sys.exit(1)
 
     if len(sys.argv) > 2 and sys.argv[1] == '--check':
         bad = 0

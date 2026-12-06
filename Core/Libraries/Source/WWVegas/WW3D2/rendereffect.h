@@ -67,6 +67,40 @@ struct RenderProjectedLayer
 
 // ----------------------------------------------------------------------------
 //
+// Terrain (HeightMap, Renderer::Begin_Terrain ... End_Terrain): the tiles of the map,
+// drawn with the W3D material and shader the caller set (lighting, depth, blending)
+// and a pixel shader for the colour. The vertices carry the colour (light, alpha =
+// weight of the second texture) and two uv sets into the same tile atlas:
+//
+//   colour = lerp(tile0, tile1, vertex.a) * vertex.rgba * clouds * light map
+//
+//   tile0 uses uv set 0, tile1 uv set 1; both clamp at the edges. Filter: point, or
+//   linear (bilinear and trilinear); mip levels linear with trilinear, else tile0 point
+//   and tile1 linear (as the game set it). The clouds and the light map are projected
+//   layers (only the ones in use): the clouds linear, the light map point when made
+//   smaller and linear when made larger; both repeat (wrap).
+//
+// ----------------------------------------------------------------------------
+
+enum RenderTerrainFilter
+{
+	RenderTerrainFilter_Point,
+	RenderTerrainFilter_Bilinear,
+	RenderTerrainFilter_Trilinear,
+};
+
+struct RenderTerrainDesc
+{
+	TextureClass * tiles[2];          // the atlas for uv set 0 and 1 (the terrain passes the same twice)
+	RenderTerrainFilter filter;
+	bool use_clouds;                  // the layers in use; their textures are bound as they are
+	RenderProjectedLayer clouds;
+	bool use_light_map;
+	RenderProjectedLayer light_map;
+};
+
+// ----------------------------------------------------------------------------
+//
 // Water (W3DWater): rivers and water areas of the map, and the water grid of a few
 // maps. The vertices carry the world position, the colour (map light times water
 // colour, alpha = opacity) and two uv sets. Not culled (seen from both sides), depth
