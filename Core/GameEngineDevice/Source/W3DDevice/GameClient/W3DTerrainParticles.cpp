@@ -25,6 +25,7 @@
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/packedcolor.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/statistics.h"
 #include "WW3D2/texture.h"
@@ -88,7 +89,7 @@ W3DTerrainParticles::W3DTerrainParticles()
   , m_defaultPointAlpha(1.0f)
   , m_defaultPointOrientation(0)
 {
-	m_defaultDiffuse = DX8Wrapper::Convert_Color_Clamp(Vector4(m_defaultPointColor.X, m_defaultPointColor.Y, m_defaultPointColor.Z, m_defaultPointAlpha));
+	m_defaultDiffuse = Pack_Color_Clamp(Vector4(m_defaultPointColor.X, m_defaultPointColor.Y, m_defaultPointColor.Z, m_defaultPointAlpha));
 }
 
 void W3DTerrainParticles::render()
@@ -119,7 +120,7 @@ void W3DTerrainParticles::render()
 		if (bounds.width() < 2 || bounds.height() < 2)
 			continue;
 		
-		const UnsignedInt diffuse = m_pointDiffuse ? DX8Wrapper::Convert_Color_Clamp(m_pointDiffuse->Get_Array()[p]) : m_defaultDiffuse;
+		const UnsignedInt diffuse = m_pointDiffuse ? Pack_Color_Clamp(m_pointDiffuse->Get_Array()[p]) : m_defaultDiffuse;
 
 		ParticleContext particle;
 		particle.loc = loc;

@@ -439,7 +439,7 @@ void ShaderClass::Apply()
 		if (DX8Wrapper::Get_Current_Caps()->Is_Fog_Allowed() && DX8Wrapper::Get_Fog_Enable()) {
 
 			BOOL fm = FALSE;
-			D3DCOLOR fogColor = DX8Wrapper::Get_Fog_Color();
+			uint32_t fogColor = DX8Wrapper::Get_Fog_Color();
 
 			switch(Get_Fog_Func())
 			{

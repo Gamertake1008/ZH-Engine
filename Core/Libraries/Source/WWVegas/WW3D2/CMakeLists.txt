@@ -134,6 +134,7 @@ set(WW3D2_SRC
     #nullrobj.h
     #part_buf.cpp
     #part_buf.h
+    packedcolor.h
     part_emt.cpp
     part_emt.h
     part_ldr.cpp
