@@ -88,7 +88,6 @@ enum
 #include "WW3D2/matinfo.h"
 #include "WW3D2/mesh.h"
 #include "WW3D2/meshmdl.h"
-#include "d3dx8tex.h"
 
 
 // If TEST_AND_BLEND is defined, it will do an alpha test and blend.  Otherwise just alpha test. jba. [5/30/2003]
@@ -1649,16 +1648,15 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 	Renderer::Apply_Render_State_Changes();
 
 	if (m_dwTreeVertexShader) {
-		D3DXMATRIX matProj, matView, matWorld;
-		DX8Wrapper::_Get_DX8_Transform(D3DTS_WORLD, matWorld);
-		DX8Wrapper::_Get_DX8_Transform(D3DTS_VIEW, matView);
-		DX8Wrapper::_Get_DX8_Transform(D3DTS_PROJECTION, matProj);
-		D3DXMATRIX mat;
-		D3DXMatrixMultiply( &mat, &matView, &matProj );
-		D3DXMatrixMultiply( &mat, &matWorld, &mat );
-		D3DXMatrixTranspose( &mat, &mat );
-
-		// c4  - Composite World-View-Projection Matrix
+		// c4 - c7: composite world-view-projection matrix, one row per register (the shader
+		// takes four dot products). The products are grouped as the original did them with
+		// D3DX (view * projection first), so the bits are the same.
+		Matrix4x4 matWorld, matView, matProj;
+		Renderer::Get_Transform(RenderTransform_World, matWorld);
+		Renderer::Get_Transform(RenderTransform_View, matView);
+		Renderer::Get_Transform(RenderTransform_Projection, matProj);
+		const Matrix4x4 viewProj = matProj * matView;
+		const Matrix4x4 mat = viewProj * matWorld;
 		Renderer::Set_Vertex_Shader_Constant(4, (const float *)&mat, 4);
 		Vector4 noSway(0,0,0,0);
 		Renderer::Set_Vertex_Shader_Constant(8, (const float *)&noSway, 1);

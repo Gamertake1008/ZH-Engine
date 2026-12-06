@@ -59,6 +59,16 @@
 #include "WW3D2/Renderer.h"
 #include "WW3D2/packedcolor.h"
 
+// TheSuperHackers @info Always convert Matrix3D/Matrix4x4 to D3DMATRIX or vice versa with the conversion
+// functions below. Reason being, D3DMATRIX is row-major, and Matrix3D/Matrix4x4 are column-major and therefore
+// copying one matrix to the other will always require a transpose. Only the Direct3D 8 core uses them.
+void To_D3DMATRIX(D3DMATRIX& dxm, const Matrix3D& m);
+D3DMATRIX To_D3DMATRIX(const Matrix3D& m);
+void To_D3DMATRIX(D3DMATRIX& dxm, const Matrix4x4& m);
+D3DMATRIX To_D3DMATRIX(const Matrix4x4& m);
+void To_Matrix4x4(Matrix4x4& m, const D3DMATRIX& dxm);
+Matrix4x4 To_Matrix4x4(const D3DMATRIX& dxm);
+
 /*
 ** Registry value names
 */
