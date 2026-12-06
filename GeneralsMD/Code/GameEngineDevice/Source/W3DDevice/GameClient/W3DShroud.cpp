@@ -32,6 +32,7 @@
 #include "WWLib/simplevec.h"
 #include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
+#include "WW3D2/rendereffect.h"
 #include "WWMath/vector2i.h"
 #include "Common/MapObject.h"
 #include "Common/PerfTimer.h"
@@ -236,6 +237,31 @@ Bool W3DShroud::ReAcquireResources()
 		m_clearDstTexture = TRUE;	//force clearing of destination texture first time it's used.
 
 		return TRUE;
+}
+
+//-----------------------------------------------------------------------------
+void W3DShroud::getProjectedLayer(RenderProjectedLayer &layer)
+{
+	// The same calculation as ShroudTextureShader::set.
+	float xoffset = 0;
+	float yoffset = 0;
+	Real width=getCellWidth();
+	Real height=getCellHeight();
+
+	if (TheTerrainRenderObject->getMap())
+	{
+		//subtract origin position from all coordinates.  Origin is shifted by 1 cell width/height to allow for unused border texels.
+		xoffset = -(float)getDrawOriginX() + width;
+		yoffset = -(float)getDrawOriginY() + height;
+	}
+
+	layer.texture = getShroudTexture();
+	layer.origin[0] = xoffset;
+	layer.origin[1] = yoffset;
+	layer.scale[0] = 1.0f/(width*getTextureWidth());
+	layer.scale[1] = 1.0f/(height*getTextureHeight());
+	layer.offset[0] = 0.0f;
+	layer.offset[1] = 0.0f;
 }
 
 //-----------------------------------------------------------------------------

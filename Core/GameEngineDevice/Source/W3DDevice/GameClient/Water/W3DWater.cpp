@@ -24,8 +24,9 @@
 
 // FILE: W3DWater.cpp /////////////////////////////////////////////////////////////////////////////
 // Created:   Mark Wilczynski, June 2001
-// Desc:      Draw reflective water surface.  Also handles drawing of waves/ripples
-//			  on the surface.
+// Desc:      Draws the water of the map: water areas and rivers (polygon triggers marked as
+//			  water) and the water grid, with the water effect of the renderer
+//			  (Renderer::Draw_Water). Also the water wakes and the skybox.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #define SCROLL_UV
@@ -42,10 +43,7 @@
 #include "WW3D2/rinfo.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/scene.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
-#include "d3dx8math.h"
-#include "WWLib/simplevec.h"
 #include "WW3D2/mesh.h"
 #include "WW3D2/matinfo.h"
 
@@ -63,7 +61,6 @@
 #include "GameLogic/ScriptEngine.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
-#include "W3DDevice/GameClient/W3DPoly.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 
@@ -71,37 +68,9 @@
 
 
 // DEFINES ////////////////////////////////////////////////////////////////////////////////////////
-#define SKYPLANE_SIZE	(384.0f*MAP_XY_FACTOR)
-#define SKYPLANE_HEIGHT	(30.0f)
-
-#define SKYBODY_TEXTURE	"TSMoonLarg.tga"
-#define SKYBODY_SIZE	45.0f		//extent or radius of sky body
-
-#define SKYBODY_X	150.0f	//location of skybody
-#define SKYBODY_Y	550.0f	//location of skybody
-
-/* in the bay
-#define SKYBODY_X	120.0f			//location of skybody
-#define SKYBODY_Y	75.0f			//location of skybody
-*/
-
-#define SKYBODY_HEIGHT	SKYPLANE_HEIGHT	//altitude of sky body (z-buffer disabled, so can equal sky height).
-
-//GeForce3 water system defines
-#define PATCH_SIZE 15		//number of vertices on patch edge.  Large patches may waste vertices off edge of screen.
-#define PATCH_UV_TILES	42	//number of times the bump map texture is tiled across patch (must be integer!).
-#define PATCH_SCALE (4.0f * MAP_XY_FACTOR)	//horizontal scale factor. Adjust this and size to get desired vertex density.
-#define SEA_REFLECTION_SIZE 256		//dimensions of reflection texture
-
-#define SEA_BUMP_SCALE		(0.06f)		//scales the du/dv offsets stored in bump map (~ amount to perturb)
 #define BUMP_SIZE (50.f)
-#define REFLECTION_FACTOR 0.1f
-
-#define PATCH_WIDTH (PATCH_SIZE-1)	//internal defines
-#define PATCH_UV_SCALE	((Real)PATCH_UV_TILES/(Real)PATCH_WIDTH)
 
 //3D Grid Mesh Water defines.
-#define WATER_MESH_OPACITY		0.5f
 #define WATER_MESH_X_VERTICES	128
 #define WATER_MESH_Y_VERTICES	128
 #define WATER_MESH_SPACING	MAP_XY_FACTOR	//same as terrain
@@ -115,50 +84,8 @@ typedef VertexFormatXYZDUV2 MaterMeshVertexFormat;
 #endif
 
 #define DRAW_WATER_WAKES
-/// @todo: Fix clipping of objects that intersect the mirror surface
-//#define CLIP_GEOMETRY_TO_PLANE	// this enables clipping of objects that intersect the mirror surfaces
 
-// Some shader combinations that can be useful in rendering water:
-
-// Modulate stage0 with stage1 texture.  Also modulate stage 0 with vertex color.
-#define SC_DETAIL_BLEND ( SHADE_CNST(ShaderClass::PASS_LEQUAL, ShaderClass::DEPTH_WRITE_ENABLE, ShaderClass::COLOR_WRITE_ENABLE,\
-	ShaderClass::SRCBLEND_SRC_ALPHA,ShaderClass::DSTBLEND_ONE_MINUS_SRC_ALPHA, ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_MODULATE, ShaderClass::SECONDARY_GRADIENT_DISABLE, \
-	ShaderClass::TEXTURING_ENABLE, 	ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_ENABLE, ShaderClass::DETAILCOLOR_DETAILBLEND, ShaderClass::DETAILALPHA_DISABLE) )
-
-// Just a z-buffer fill, nothing is written to the color buffer.
-#define SC_ZFILL_BLEND ( SHADE_CNST(ShaderClass::PASS_LEQUAL, ShaderClass::DEPTH_WRITE_ENABLE, ShaderClass::COLOR_WRITE_DISABLE, ShaderClass::SRCBLEND_ZERO, \
-	ShaderClass::DSTBLEND_ONE, ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_MODULATE, ShaderClass::SECONDARY_GRADIENT_DISABLE, ShaderClass::TEXTURING_ENABLE, \
-	ShaderClass::DETAILCOLOR_SCALE, ShaderClass::DETAILALPHA_DISABLE, ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_ENABLE, \
-	ShaderClass::DETAILCOLOR_SCALE, ShaderClass::DETAILALPHA_DISABLE) )
-
-// No texturing, just vertex color with vertex alpha
-#define SC_ZFILL_BLENDx ( SHADE_CNST(ShaderClass::PASS_LEQUAL, ShaderClass::DEPTH_WRITE_ENABLE, ShaderClass::COLOR_WRITE_ENABLE, \
-	ShaderClass::SRCBLEND_ZERO, ShaderClass::DSTBLEND_SRC_COLOR, ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_MODULATE, ShaderClass::SECONDARY_GRADIENT_DISABLE, \
-	ShaderClass::TEXTURING_DISABLE, ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE, ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_ENABLE, \
-	ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE) )
-
-// Modulate blended with vertex alpha modulation
-#define SC_ZFILL_MODULATE_TEX ( SHADE_CNST(ShaderClass::PASS_LEQUAL, ShaderClass::DEPTH_WRITE_ENABLE, ShaderClass::COLOR_WRITE_ENABLE,\
-	ShaderClass::SRCBLEND_ZERO, ShaderClass::DSTBLEND_SRC_COLOR, ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_MODULATE, ShaderClass::SECONDARY_GRADIENT_DISABLE, \
-	ShaderClass::TEXTURING_ENABLE, ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_DISABLE, ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE) )
-
-// Alpha blended with vertex alpha modulation
-#define SC_ZFILL_ALPHA_TEX ( SHADE_CNST(ShaderClass::PASS_LEQUAL, ShaderClass::DEPTH_WRITE_ENABLE, ShaderClass::COLOR_WRITE_ENABLE,\
-	ShaderClass::SRCBLEND_SRC_ALPHA, ShaderClass::DSTBLEND_ONE_MINUS_SRC_ALPHA, ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_DISABLE, ShaderClass::SECONDARY_GRADIENT_DISABLE, \
-	ShaderClass::TEXTURING_ENABLE, ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_DISABLE, ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE) )
-
-// Alpha blended with vertex alpha modulation
-#define SC_OPAQUE_TEXONLY ( SHADE_CNST(ShaderClass::PASS_LEQUAL, ShaderClass::DEPTH_WRITE_ENABLE, ShaderClass::COLOR_WRITE_ENABLE,\
-	ShaderClass::SRCBLEND_ONE, ShaderClass::DSTBLEND_ZERO, ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_DISABLE, ShaderClass::SECONDARY_GRADIENT_DISABLE, \
-	ShaderClass::TEXTURING_ENABLE, ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_DISABLE, ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE) )
-
-// Alpha blended with vertex alpha modulation
-#define SC_ZFILL_BLEND3 ( SHADE_CNST(ShaderClass::PASS_LEQUAL, ShaderClass::DEPTH_WRITE_ENABLE, ShaderClass::COLOR_WRITE_ENABLE,\
-	ShaderClass::SRCBLEND_SRC_ALPHA, ShaderClass::DSTBLEND_ONE_MINUS_SRC_ALPHA, ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_MODULATE, ShaderClass::SECONDARY_GRADIENT_DISABLE, \
-	ShaderClass::TEXTURING_ENABLE, ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_DISABLE, ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE) )
-
-static ShaderClass zFillAlphaShader(SC_ZFILL_BLEND3);
-static ShaderClass blendStagesShader(SC_DETAIL_BLEND);
+#define NOISE_REPEAT_FACTOR ((float)(1.0f/(16.0f)))
 
 WaterRenderObjClass *TheWaterRenderObj=nullptr; ///<global water rendering object
 
@@ -184,133 +111,58 @@ void doSkyBoxSet(Bool startDraw)
 		TheWritableGlobalData->m_drawSkyBox = startDraw;
 }
 
-
-#define DONUT_SIDES	90
-#define INNER_RADIUS 200.0f
-#define OUTER_RADIUS 250.0f
-#define TEXTURE_REPEAT_COUNT 16
-#define DONUT_HEIGHT	15.0f
-//#define DO_FLAT_DONUT
-#define AMP_SCALE	(30.0f/120.0f)
-#define WAVE_FREQ	0.3f
-#define AMP_SCALE2	(10.0f/120.0f)
-#define NOISE_FREQ	(2.0f*PI/WAVE_FREQ)
-
-#define NOISE_REPEAT_FACTOR ((float)(1.0f/(16.0f)))
-
-
-static Bool wireframeForDebug = 0;
-
-void WaterRenderObjClass::setupJbaWaterShader()
+//-------------------------------------------------------------------------------------------------
+/** What the water effect needs to draw a river, a water area or the water grid. */
+//-------------------------------------------------------------------------------------------------
+void WaterRenderObjClass::getWaterDesc(RenderWaterDesc &desc, RenderWaterKind kind)
 {
-	if (!TheWaterTransparency->m_additiveBlend)
-		Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
-	else
-		Renderer::Set_Shader(ShaderClass::_PresetAdditiveShader);
-
-	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	Renderer::Set_Material(vmat);
-	REF_PTR_RELEASE(vmat);
 	m_riverTexture->Get_Filter().Set_Mag_Filter(TextureFilterClass::FILTER_TYPE_BEST);
 	m_riverTexture->Get_Filter().Set_Min_Filter(TextureFilterClass::FILTER_TYPE_BEST);
 	m_riverTexture->Get_Filter().Set_Mip_Mapping(TextureFilterClass::FILTER_TYPE_BEST);
 
+	desc.kind = kind;
+	desc.water = m_riverTexture;
+	desc.sparkles = m_waterSparklesTexture;
 
-//	Setting *setting=&m_settings[m_tod];
+	//noise moving with the water, repeating every 16 world units
+	desc.noise.texture = m_waterNoiseTexture;
+	desc.noise.origin[0] = 0.0f;
+	desc.noise.origin[1] = 0.0f;
+	desc.noise.scale[0] = NOISE_REPEAT_FACTOR;
+	desc.noise.scale[1] = NOISE_REPEAT_FACTOR;
+	desc.noise.offset[0] = m_riverVOrigin;
+	desc.noise.offset[1] = m_riverVOrigin;
 
+	desc.alpha_edge = (kind == RenderWater_River) ? m_riverAlphaEdge : nullptr;
+	desc.shroud = RenderProjectedLayer();
+	desc.additive = TheWaterTransparency->m_additiveBlend;
+	desc.soft_edge = false;
 
-	Renderer::Apply_Render_State_Changes();	//force update of view and projection matrices
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_ADD );
-	if (!m_riverAlphaEdge->Is_Initialized())
-		m_riverAlphaEdge->Init();
-	Renderer::Bind_Texture(3,m_riverAlphaEdge);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(3,  D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(3,  D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(0,  D3DTSS_TEXCOORDINDEX, 0);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_TEXCOORDINDEX, 0);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(3,  D3DTSS_TEXCOORDINDEX, 1);
-
-	Bool doSparkles = true;
-
-	if (m_riverWaterPixelShader && doSparkles) {
-		if (!m_waterSparklesTexture->Is_Initialized())
-			m_waterSparklesTexture->Init();
-		Renderer::Bind_Texture(1,m_waterSparklesTexture);
-
-		if (!m_waterNoiseTexture->Is_Initialized())
-			m_waterNoiseTexture->Init();
-		Renderer::Bind_Texture(2,m_waterNoiseTexture);
-
-		DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-
-		DX8Wrapper::Set_DX8_Texture_Stage_State(2,  D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
-		// Two output coordinates are used.
-		DX8Wrapper::Set_DX8_Texture_Stage_State(2,  D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(2,  D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(2,  D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-
-		D3DXMATRIX curView;
-		DX8Wrapper::_Get_DX8_Transform(D3DTS_VIEW, curView);
-		D3DXMATRIX inv;
-		float det;
-		D3DXMatrixInverse(&inv, &det, &curView);
-		D3DXMATRIX scale;
-		D3DXMatrixScaling(&scale, NOISE_REPEAT_FACTOR, NOISE_REPEAT_FACTOR,1);
-		D3DXMATRIX destMatrix = inv * scale;
-		D3DXMatrixTranslation(&scale, m_riverVOrigin, m_riverVOrigin,0);
-		destMatrix = destMatrix*scale;
-		DX8Wrapper::_Set_DX8_Transform(D3DTS_TEXTURE2, destMatrix);
-
-	}
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-	if (m_riverWaterPixelShader){
+	//A river has the shroud in its vertex colors, water areas apply it in the same pass.
+	if (kind == RenderWater_Area)
+	{
+		W3DShroud *shroud = TheTerrainRenderObject->getShroud();
+		if (shroud)
 		{
-			const float reflection[4] = { REFLECTION_FACTOR, REFLECTION_FACTOR, REFLECTION_FACTOR, 1.0f };
-			Renderer::Set_Pixel_Shader_Constant(0, reflection, 1);
+			W3DShaderManager::setTexture(0,shroud->getShroudTexture());
+			shroud->getProjectedLayer(desc.shroud);
 		}
-		Renderer::Set_Pixel_Shader(m_riverWaterPixelShader);
 	}
 }
-
-
-
 
 //-------------------------------------------------------------------------------------------------
 /** Destructor. Releases w3d assets. */
 //-------------------------------------------------------------------------------------------------
 WaterRenderObjClass::~WaterRenderObjClass()
 {
-	REF_PTR_RELEASE(m_meshVertexMaterialClass);
-	REF_PTR_RELEASE(m_vertexMaterialClass);
-	REF_PTR_RELEASE(m_alphaClippingTexture);
 	REF_PTR_RELEASE (m_skyBox);
 
 	REF_PTR_RELEASE (m_riverTexture);
-	REF_PTR_RELEASE (m_whiteTexture);
 	REF_PTR_RELEASE (m_waterNoiseTexture);
 	REF_PTR_RELEASE (m_riverAlphaEdge);
 	REF_PTR_RELEASE (m_waterSparklesTexture);
 
 	Int i;
-
-	for(i=0; i<TIME_OF_DAY_COUNT; i++)
-	{	REF_PTR_RELEASE(m_settings[i].skyTexture);
-		REF_PTR_RELEASE(m_settings[i].waterTexture);
-	}
-
-	i=NUM_BUMP_FRAMES;
-	while (i--)
-	{	REF_PTR_RELEASE( m_pBumpTexture[i]);
-		REF_PTR_RELEASE( m_pBumpTexture2[i]);
-	}
 
 	delete [] m_meshData;
 	m_meshData = nullptr;
@@ -336,23 +188,13 @@ WaterRenderObjClass::WaterRenderObjClass()
 	memset( &m_settings, 0, sizeof( m_settings ) );
 	m_dx=0;
 	m_dy=0;
-	m_indexBuffer=nullptr;
 	m_waterTrackSystem = nullptr;
 	m_doWaterGrid = FALSE;
-	m_meshVertexMaterialClass=nullptr;
-	m_vertexMaterialClass=nullptr;
-	m_alphaClippingTexture=nullptr;
-	m_useCloudLayer=true;
-	m_waterType = WATER_TYPE_0_TRANSLUCENT;
 	m_tod=TIME_OF_DAY_AFTERNOON;
-	m_pReflectionTexture=nullptr;
 	m_skyBox=nullptr;
-	m_vertexBufferD3D=nullptr;
-	m_indexBufferD3D=nullptr;
-	m_vertexBufferD3DOffset=0;
+	m_gridVertexBuffer=nullptr;
+	m_gridIndexBuffer=nullptr;
 
-	m_dwWavePixelShader=0;
-	m_dwWaveVertexShader=0;
 	m_meshData=nullptr;
 	m_meshDataSize = 0;
 	m_meshInMotion = FALSE;
@@ -366,23 +208,11 @@ WaterRenderObjClass::WaterRenderObjClass()
 	m_gridWidth = m_gridCellsX * m_gridCellSize;
 	m_gridHeight = m_gridCellsY * m_gridCellSize;
 
-	Int i=NUM_BUMP_FRAMES;
-	while (i--)
-	{	m_pBumpTexture[i]=nullptr;
-		m_pBumpTexture2[i]=nullptr;
-	}
-
 	m_riverVOrigin=0;
 	m_riverTexture=nullptr;
-	m_whiteTexture=nullptr;
 	m_waterNoiseTexture=nullptr;
 	m_riverAlphaEdge=nullptr;
-	m_waterPixelShader=0;		///<D3D handle to pixel shader.
-	m_riverWaterPixelShader=0;		///<D3D handle to pixel shader.
-	m_trapezoidWaterPixelShader=0;		///<D3D handle to pixel shader.
 	m_waterSparklesTexture=nullptr;
-	m_riverXOffset=0;
-	m_riverYOffset=0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -431,191 +261,31 @@ RenderObjClass *	 WaterRenderObjClass::Clone() const
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Copies raw bits from pBumpSrc (a regular grayscale texture) into a D3D
-	*   bump-map format. */
+/** Create the dynamic vertex buffer of the water grid (written every frame) */
 //-------------------------------------------------------------------------------------------------
-HRESULT WaterRenderObjClass::initBumpMap(TextureClass **pTex, TextureClass *pBumpSource)
-{
-    SurfaceClass::SurfaceDescription    d3dsd;
-	SurfaceClass * surf;
-	DWORD dwSrcPitch;
-	BYTE* pSrc;
-	Int numLevels;
-
-
-	pBumpSource->Get_Level_Description(d3dsd);
-
-	if (Get_Bytes_Per_Pixel(d3dsd.Format) != 4)
-	{
-		// LORENZEN WAS BUGGED BY THIS,
-		//		DEBUG_CRASH(("WaterRenderObjClass::Invalid BumpMap format - Was it compressed?") );
-		return S_OK;
-	}
-
-	if (!pBumpSource->Has_Image())
-		return S_OK;
-	numLevels=pBumpSource->Get_Level_Count();
-
-	pTex[0]=NEW_REF(TextureClass,(d3dsd.Width,d3dsd.Height,WW3D_FORMAT_U8V8,MIP_LEVELS_ALL,TextureBaseClass::POOL_MANAGED,false));
-
-	for (Int level=0; level < numLevels; level++)
-	{
-		surf=pBumpSource->Get_Surface_Level(level);
-		surf->Get_Description(d3dsd);
-		pSrc=(unsigned char *)surf->Lock((int *)&dwSrcPitch);
-
-		SurfaceClass *dstSurf=pTex[0]->Get_Surface_Level(level);
-		int dstPitch;
-		BYTE* pDst       = (BYTE*)dstSurf->Lock(&dstPitch);
-		DWORD dwDstPitch = (DWORD)dstPitch;
-
-		for( DWORD y=0; y<d3dsd.Height; y++ )
-		{
-			BYTE* pDstT  = pDst;
-			BYTE* pSrcB0 = (BYTE*)pSrc;
-			BYTE* pSrcB1 = ( pSrcB0 + dwSrcPitch );
-			BYTE* pSrcB2 = ( pSrcB0 - dwSrcPitch );
-
-			if( y == d3dsd.Height-1 )  // Don't go past the last line
-				pSrcB1 = pSrcB0;
-			if( y == 0 )               // Don't go before first line
-				pSrcB2 = pSrcB0;
-
-			for( DWORD x=0; x<d3dsd.Width; x++ )
-			{
-				LONG v00 = 256-*(pSrcB0+0); // Get the current pixel
-				LONG v01 = 256-*(pSrcB0+4); // and the pixel to the right
-				LONG vM1 = 256-*(pSrcB0-4); // and the pixel to the left
-				LONG v10 = 256-*(pSrcB1+0); // and the pixel one line below.
-				LONG v1M = 256-*(pSrcB2+0); // and the pixel one line above.
-
-				LONG iDu = (vM1-v01); // The delta-u bump value
-				LONG iDv = (v1M-v10); // The delta-v bump value
-
-				if( (v00 < vM1) && (v00 < v01) )  // If we are at valley
-				{
-					iDu = vM1-v00;                 // Choose greater of 1st order diffs
-					if( iDu < v00-v01 )
-						iDu = v00-v01;
-				}
-
-				// The luminance bump value (land masses are less shiny)
-				WORD uL = ( v00>1 ) ? 63 : 127;
-
-				switch( D3DFMT_V8U8)//m_BumpMapFormat )
-				{
-					case D3DFMT_V8U8:
-						*pDstT++ = (BYTE)iDu;
-						*pDstT++ = (BYTE)iDv;
-						break;
-
-					case D3DFMT_L6V5U5:
-						*(WORD*)pDstT  = (WORD)( ( (iDu>>3) & 0x1f ) <<  0 );
-						*(WORD*)pDstT |= (WORD)( ( (iDv>>3) & 0x1f ) <<  5 );
-						*(WORD*)pDstT |= (WORD)( ( ( uL>>2) & 0x3f ) << 10 );
-						pDstT += 2;
-						break;
-
-					case D3DFMT_X8L8V8U8:
-						*pDstT++ = (BYTE)iDu;
-						*pDstT++ = (BYTE)iDv;
-						*pDstT++ = (BYTE)uL;
-						*pDstT++ = (BYTE)0L;
-						break;
-				}
-
-				// Move one pixel to the left (src is 32-bpp)
-				pSrcB0+=4;   pSrcB1+=4;   pSrcB2+=4;
-			}
-
-			// Move to the next line
-			pSrc += dwSrcPitch;    pDst += dwDstPitch;
-		}
-
-		dstSurf->Unlock();
-		REF_PTR_RELEASE(dstSurf);
-		surf->Unlock();
-		REF_PTR_RELEASE (surf);
-	}
-
-
-
-    return S_OK;
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Create and fill a D3D vertex buffer with water surface vertices */
-//-------------------------------------------------------------------------------------------------
-HRESULT WaterRenderObjClass::generateVertexBuffer( Int sizeX, Int sizeY, Int vertexSize, Bool doStatic)
+Bool WaterRenderObjClass::generateVertexBuffer( Int sizeX, Int sizeY, Int vertexSize)
 {
 	m_numVertices=sizeX*sizeY;
-	//Assuming dynamic vertex buffer, allocate maximum multiple of required size to allow rendering from
-	//different parts of the buffer. 5-15-03: Disabled this since we use DISCARD mode instead to avoid Nvidia Runtime bug. -MW
-	//m_numVertices=(65536 / (sizeX*sizeY))*sizeX*sizeY;
-
-	SEA_PATCH_VERTEX* pVertices;
-
-	Setting *setting=&m_settings[m_tod];
-
-	//default setting for a dynamic vertex buffer (water mesh, written every frame)
-	DX8VertexBufferClass::UsageType usage = DX8VertexBufferClass::USAGE_DYNAMIC;
-	RenderVertexFormat format = WATER_MESH_FORMAT;
-
-	if (doStatic)
-	{
-		//static vertex buffer of the sea patch. The sea draws it with its own vertex shader;
-		//the shroud pass draws it with this vertex format (same layout as SEA_PATCH_VERTEX).
-		usage = DX8VertexBufferClass::USAGE_DEFAULT;
-		format = RenderVertex_XYZDUV1;
-		m_numVertices=sizeX*sizeY;
-	}
 
 	if (m_numVertices > 0xffff)
 	{
 		DEBUG_CRASH(("Water grid of %d vertices does not fit 16 bit indices", m_numVertices));
-		return E_FAIL;
+		return FALSE;
 	}
 
-	if (m_vertexBufferD3D == nullptr)
+	if (m_gridVertexBuffer == nullptr)
 	{
-		m_vertexBufferD3D = NEW_REF(DX8VertexBufferClass,(format,m_numVertices,usage));
-		DEBUG_ASSERTCRASH(m_vertexBufferD3D->Format_Info().Get_Vertex_Size() == (unsigned)vertexSize, ("Water vertex size does not match its vertex format"));
+		m_gridVertexBuffer = NEW_REF(DX8VertexBufferClass,(WATER_MESH_FORMAT,m_numVertices,DX8VertexBufferClass::USAGE_DYNAMIC));
+		DEBUG_ASSERTCRASH(m_gridVertexBuffer->Format_Info().Get_Vertex_Size() == (unsigned)vertexSize, ("Water vertex size does not match its vertex format"));
 	}
 
-	m_vertexBufferD3DOffset=0;
-
-	if (!doStatic)
-		return S_OK;	//only create the buffer, other code will fill it.
-
-	// load results into buffer
-	if ((pVertices=(SEA_PATCH_VERTEX*)m_vertexBufferD3D->Lock_Vertices(0,m_numVertices,0)) == nullptr)
-		return E_FAIL;
-
-	Int x,z;
-	for (z=0; z<sizeY; z++)
-	{
-		for (x=0; x<sizeX; x++)
-		{
-			pVertices->x=(float)x;
-			pVertices->y=m_level;
-			pVertices->z=(float)z;
-
-			pVertices->tu=(float)x*PATCH_UV_SCALE;
-			pVertices->tv=(float)z*PATCH_UV_SCALE;
-			pVertices->c=setting->transparentWaterDiffuse;	//vertex alpha/color
-			pVertices++;
-		}
-	}
-
-	m_vertexBufferD3D->Unlock_Vertices();
-
-	return S_OK;
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Create and fill a D3D index buffer with water surface strip indices */
+/** Create and fill the index buffer with the water grid strip indices */
 //-------------------------------------------------------------------------------------------------
-HRESULT WaterRenderObjClass::generateIndexBuffer(Int sizeX, Int sizeY)
+Bool WaterRenderObjClass::generateIndexBuffer(Int sizeX, Int sizeY)
 {
 
 	//Will need SizeY-1 strips, each of length SizeX*2 (2 indices per strip segment).
@@ -624,22 +294,19 @@ HRESULT WaterRenderObjClass::generateIndexBuffer(Int sizeX, Int sizeY)
 
 	m_numIndices=(sizeY-1)*(sizeX*2+2) - 2;
 
-	//old way
-
 	// Create index buffer
-	WORD* pIndices;
+	UnsignedShort* pIndices;
 
-	if (m_numIndices+2 > 0xffff)
+	if (m_numIndices > 0xffff)
 	{
 		DEBUG_CRASH(("Water grid of %d indices is too large", m_numIndices));
-		return E_FAIL;
+		return FALSE;
 	}
 
-	//2 spare indices: the sea draws m_numIndices primitives from this strip.
-	m_indexBufferD3D = NEW_REF(DX8IndexBufferClass,(m_numIndices+2));
+	m_gridIndexBuffer = NEW_REF(DX8IndexBufferClass,(m_numIndices));
 
-	if ((pIndices=m_indexBufferD3D->Lock_Indices(0,m_numIndices,0)) == nullptr)
-		return E_FAIL;
+	if ((pIndices=m_gridIndexBuffer->Lock_Indices(0,m_numIndices,0)) == nullptr)
+		return FALSE;
 
 	Int i,j,k;
 
@@ -661,49 +328,9 @@ HRESULT WaterRenderObjClass::generateIndexBuffer(Int sizeX, Int sizeY)
 		}
 	}
 
-	/*Old way
-	Int step=1;
-	Int psize=(size-1)/step;
+	m_gridIndexBuffer->Unlock_Indices();
 
-	m_numIndices=psize*((psize+1)*2)+(psize*2)-2;
-
-
-	Int x,z,s_toggle=1;
-	for (z=step; z<size; z+=step)
-	{
-		if (s_toggle)
-		{
-			for (x=0; x<(size-step); x+=step)
-			{
-				*pIndices++=(WORD)((z-0)*size+(x));
-				*pIndices++=(WORD)((z-step)*size+(x));
-			}
-				*pIndices++=(WORD)((z-0)*size+(size-1));
-			*pIndices++=(WORD)((z-step)*size+(size-1));
-			// insert additional degenerate to start next row
-			*pIndices++=pIndices[-2];
-			*pIndices++=pIndices[-1];
-		}
-		else
-		{
-			*pIndices++=(WORD)((z-step)*size+(size-1));
-			*pIndices++=(WORD)((z-0)*size+(size-1));
-			for (x=size-1; x>0; x-=step)
-			{
-				*pIndices++=(WORD)((z-step)*size+(x-step));
-				*pIndices++=(WORD)((z-0)*size+(x-step));
-			}
-			// insert additional degenerate to start next row
-			*pIndices++=pIndices[-1];
-			*pIndices++=pIndices[-1];
-		}
-
-		s_toggle=!s_toggle;
-	}
-*/
-	m_indexBufferD3D->Unlock_Indices();
-
-	return S_OK;
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -711,30 +338,11 @@ HRESULT WaterRenderObjClass::generateIndexBuffer(Int sizeX, Int sizeY)
 //-------------------------------------------------------------------------------------------------
 void WaterRenderObjClass::ReleaseResources()
 {
-
-	REF_PTR_RELEASE(m_indexBuffer);
-
-	REF_PTR_RELEASE(m_pReflectionTexture);
-	REF_PTR_RELEASE(m_vertexBufferD3D);
-	REF_PTR_RELEASE(m_indexBufferD3D);
+	REF_PTR_RELEASE(m_gridVertexBuffer);
+	REF_PTR_RELEASE(m_gridIndexBuffer);
 
 	if (m_waterTrackSystem)
 		m_waterTrackSystem->ReleaseResources();
-
-	Renderer::Release_Pixel_Shader(m_dwWavePixelShader);
-	Renderer::Release_Vertex_Shader(m_dwWaveVertexShader);
-
-	Renderer::Release_Pixel_Shader(m_waterPixelShader);
-
-	Renderer::Release_Pixel_Shader(m_trapezoidWaterPixelShader);
-
-	Renderer::Release_Pixel_Shader(m_riverWaterPixelShader);
-
-	m_dwWavePixelShader=0;
-	m_dwWaveVertexShader=0;
-	m_waterPixelShader = 0;
-	m_trapezoidWaterPixelShader=0;
-	m_riverWaterPixelShader=0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -742,119 +350,17 @@ void WaterRenderObjClass::ReleaseResources()
 //-------------------------------------------------------------------------------------------------
 void WaterRenderObjClass::ReAcquireResources()
 {
-	HRESULT hr;
-
-	m_indexBuffer=NEW_REF(DX8IndexBufferClass,(6));
-	// Fill up the IB
-	{
-		DX8IndexBufferClass::WriteLockClass lockIdxBuffer(m_indexBuffer);
-		UnsignedShort *ib=lockIdxBuffer.Get_Index_Array();
-		//quad of 2 triangles:
-		//	3-----2
-		//  |    /|
-		//  |  /  |
-		//	|/    |
-		//  0-----1
-		ib[0]=3;
-		ib[1]=0;
-		ib[2]=2;
-		ib[3]=2;
-		ib[4]=0;
-		ib[5]=1;
-	}
-
-	//We're using the same grid for either 3D Water Mesh or Pixel/Vertex shader.  Just
-	//allocate the right size depending on usage
 	if (m_meshData)
 	{
 		//Create new grid data
-		if (FAILED(generateIndexBuffer(m_gridCellsX+1,m_gridCellsY+1)))
+		if (!generateIndexBuffer(m_gridCellsX+1,m_gridCellsY+1))
 			return;
-		if (FAILED(generateVertexBuffer(m_gridCellsX+1,m_gridCellsY+1,sizeof(MaterMeshVertexFormat),false)))
+		if (!generateVertexBuffer(m_gridCellsX+1,m_gridCellsY+1,sizeof(MaterMeshVertexFormat)))
 			return;
-	}
-	else
-	if (m_waterType == WATER_TYPE_2_PVSHADER)
-	{
-		//pixel/vertex shader based water assets.
-		if (FAILED(hr=generateIndexBuffer(PATCH_SIZE,PATCH_SIZE)))
-			return;
-
-		if (FAILED(hr=generateVertexBuffer(PATCH_SIZE,PATCH_SIZE,sizeof(SEA_PATCH_VERTEX),true)))
-			return;
-
-		//shader decleration
-		DWORD Declaration[]=
-		{
-			(D3DVSD_STREAM(0)),
-			(D3DVSD_REG(0, D3DVSDT_FLOAT3)), // Position
-			(D3DVSD_REG(1, D3DVSDT_D3DCOLOR)), // Diffuse
-			(D3DVSD_REG(2, D3DVSDT_FLOAT2)), // Bump map texture
-			(D3DVSD_END())
-		};
-
-		hr = W3DShaderManager::LoadAndCreateD3DShader("shaders\\wave.pso", &Declaration[0], 0, false, &m_dwWavePixelShader);
-		if (FAILED(hr))
-			return;
-
-		hr = W3DShaderManager::LoadAndCreateD3DShader("shaders\\wave.vso", &Declaration[0], 0, true, &m_dwWaveVertexShader);
-		if (FAILED(hr))
-			return;
-
-		// Create reflection texture
-		m_pReflectionTexture = DX8Wrapper::Create_Render_Target (SEA_REFLECTION_SIZE, SEA_REFLECTION_SIZE);
 	}
 
 	if (m_waterTrackSystem)
 		m_waterTrackSystem->ReAcquireResources();
-
-	if (W3DShaderManager::getChipset() >= DC_GENERIC_PIXEL_SHADER_1_1)
-	{
-		static const DWORD riverWaterShader[] =
-		{
-			D3DPS_VERSION(1, 1),
-			0x00000042, 0xb00f0000,                         // tex t0
-			0x00000042, 0xb00f0001,                         // tex t1
-			0x00000042, 0xb00f0002,                         // tex t2
-			0x00000042, 0xb00f0003,                         // tex t3
-			0x00000005, 0x80070000, 0x90e40000, 0xb0e40000, // mul r0.rgb, v0, t0 ; blend vertex color into t0.
-			0x00000001, 0x80080000, 0xb0e40000,             // mov r0.a, t0 ; keep vertex alpha from fading the base water.
-			0x00000005, 0x800f0001, 0xb0e40001, 0xb0e40002, // mul r1, t1, t2
-			0x00000002, 0x80070001, 0x80e40001, 0xb0e40003, // add r1.rgb, r1, t3
-			0x00000005, 0x80070001, 0x80e40001, 0x90ff0000, // mul r1.rgb, r1, v0.a
-			0x40000005, 0x80080000, 0x80e40000, 0xb0e40003, // +mul r0.a, r0, t3
-			0x00000002, 0x80070000, 0x80e40000, 0x80e40001, // add r0.rgb, r0, r1
-			D3DPS_END(),
-		};
-		m_riverWaterPixelShader = Renderer::Create_Pixel_Shader("WaterRiver", riverWaterShader);
-
-		static const DWORD waterShader[] =
-		{
-			D3DPS_VERSION(1, 1),
-			0x00000042, 0xb00f0000,                         // tex t0
-			0x00000042, 0xb00f0001,                         // tex t1
-			0x00000043, 0xb00f0002, 0xb0e40001,             // texbem t2, t1 ; use t1 as env map adjustment on t2.
-			0x00000005, 0x800f0000, 0x90e40000, 0xb0e40000, // mul r0, v0, t0 ; blend vertex color into t0.
-			0x00000005, 0x80070001, 0xb0e40002, 0xa0e40000, // mul r1.rgb, t2, c0 ; reduce t2 (environment mapped reflection) by constant
-			0x00000002, 0x80070000, 0x80e40000, 0x80e40001, // add r0.rgb, r0, r1
-			D3DPS_END(),
-		};
-		m_waterPixelShader = Renderer::Create_Pixel_Shader("WaterReflection", waterShader);
-
-		static const DWORD trapezoidWaterShader[] =
-		{
-			D3DPS_VERSION(1, 1),
-			0x00000042, 0xb00f0000,                                     // tex t0 ; get water texture
-			0x00000042, 0xb00f0001,                                     // tex t1 ; get white highlights on black background
-			0x00000042, 0xb00f0002,                                     // tex t2 ; get white highlights with more tiling
-			0x00000042, 0xb00f0003,                                     // tex t3 ; get black shroud
-			0x00000005, 0x800f0000, 0x90e40000, 0xb0e40000,             // mul r0, v0, t0 ; blend vertex color and alpha into base texture.
-			0x00000004, 0x80070000, 0xb0e40001, 0xb0e40002, 0x80e40000, // mad r0.rgb, t1, t2, r0 ; blend sparkles and noise
-			0x00000005, 0x80070000, 0x80e40000, 0xb0e40003,             // mul r0.rgb, r0, t3 ; blend in black shroud
-			D3DPS_END(),
-		};
-		m_trapezoidWaterPixelShader = Renderer::Create_Pixel_Shader("WaterTrapezoid", trapezoidWaterShader);
-	}
 
 	//W3D Invalidate textures after losing the device and since we peek at the textures directly, it won't
 	//know to reinit them for us.  Do it here manually:
@@ -866,16 +372,6 @@ void WaterRenderObjClass::ReAcquireResources()
 		m_riverAlphaEdge->Init();
 	if (m_waterSparklesTexture && !m_waterSparklesTexture->Is_Initialized())
 		m_waterSparklesTexture->Init();
-	if (m_whiteTexture && !m_whiteTexture->Is_Initialized())
-	{	m_whiteTexture->Init();
-		SurfaceClass *surface=m_whiteTexture->Get_Surface_Level();
-		int pitch;
-		void *pBits = surface->Lock(&pitch);
-		const unsigned int bytesPerPixel = surface->Get_Bytes_Per_Pixel();
-		surface->Draw_Pixel(0, 0, 0xffffffff, bytesPerPixel, pBits, pitch);
-		surface->Unlock();
-		REF_PTR_RELEASE(surface);
-	}
 }
 
 void WaterRenderObjClass::load()
@@ -885,44 +381,12 @@ void WaterRenderObjClass::load()
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Initializes water with dimensions and parent scene.
-	* During rendering, we will render a water surface of given dimensions
-	* and reflect the parent scene in its surface.  For now, waters are
-	* forced to be rectangles. */
+/** Initializes water with dimensions. */
 //-------------------------------------------------------------------------------------------------
-Int WaterRenderObjClass::init(Real waterLevel, Real dx, Real dy, SceneClass *parentScene, WaterType type)
+Int WaterRenderObjClass::init(Real dx, Real dy)
 {
-
-	m_fBumpFrame=0;
-	m_fBumpScale=SEA_BUMP_SCALE;
-
 	m_dx=dx;
 	m_dy=dy;
-	m_level=waterLevel;
-
-	m_uScrollPerMs=0.001f;
-	m_vScrollPerMs=0.001f;
-	m_uOffset=0;
-	m_vOffset=0;
-
-	m_parentScene=parentScene;
-	m_waterType = type;
-
-	/// Hack for now
-	//m_waterType = WATER_TYPE_0_TRANSLUCENT;
-
-	///@todo: calculate a real normal/distance for arbitrary planes.
-	m_planeNormal=Vector3(0,0,1);		//water plane normal
-	m_planeDistance=m_level;	//water plane distance(always at zero for now)
-
-	//Setup material for 3D Mesh water.
-	m_meshVertexMaterialClass=NEW_REF(VertexMaterialClass,());
-	m_meshVertexMaterialClass->Set_Shininess(20.0);
-	m_meshVertexMaterialClass->Set_Ambient(1.0f,1.0f,1.0f);
-	m_meshVertexMaterialClass->Set_Diffuse(1.0f,1.0f,1.0f);
-	m_meshVertexMaterialClass->Set_Specular(0.5,0.5,0.5);
-	m_meshVertexMaterialClass->Set_Opacity(WATER_MESH_OPACITY);
-	m_meshVertexMaterialClass->Set_Lighting(true);
 
 	//
 	// assign the data from the WaterSettings[] global to the data for this
@@ -937,53 +401,6 @@ Int WaterRenderObjClass::init(Real waterLevel, Real dx, Real dy, SceneClass *par
 	Set_Force_Visible(TRUE);	//water is always visible since it's a composite object made of multiple planes all over the map.
 
 	ReAcquireResources();
-#if 0	//MD does not support the old bump-mapped water at all so no point loading textures. -MW 8-11-03
-	if (type == WATER_TYPE_2_PVSHADER || (W3DShaderManager::getChipset() >= DC_GENERIC_PIXEL_SHADER_1_1))
-	{
-		//geforce3 specific water requires some extra D3D assets
-		//save previous thumbnail mode
-		bool thumbnails_enabled = WW3D::Get_Thumbnail_Enabled();
-		WW3D::Set_Thumbnail_Enabled(false);
-
-		//load bump map textures off disk
-		TextureClass *pBumpSource;	//temporary textures in a format W3D understands
-		TextureClass *pBumpSource2;	//temporary textures in a format W3D understands
-		Int i;
-		i=NUM_BUMP_FRAMES;
-		while (i--)
-		{
-			char bump_name[128];
-
-			sprintf(bump_name,"caust%.2d.tga",i);
-			pBumpSource=WW3DAssetManager::Get_Instance()->Get_Texture(bump_name);
-			sprintf(bump_name,"caustS%.2d.tga",i);
-			pBumpSource2=WW3DAssetManager::Get_Instance()->Get_Texture(bump_name);
-			initBumpMap(m_pBumpTexture+i, pBumpSource);
-			initBumpMap(m_pBumpTexture2+i, pBumpSource2);
-			WW3DAssetManager::Get_Instance()->Release_Texture(pBumpSource);
-			WW3DAssetManager::Get_Instance()->Release_Texture(pBumpSource2);
-			REF_PTR_RELEASE(pBumpSource);
-			REF_PTR_RELEASE(pBumpSource2);
-		}
-		//restore previous thumpnail mode
-		WW3D::Set_Thumbnail_Enabled(thumbnails_enabled);
-	}
-#endif
-
-	//Setup material for regular water
-	m_vertexMaterialClass=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-
-
-
-	m_shaderClass = zFillAlphaShader;//ShaderClass::_PresetAlphaShader;ShaderClass::_PresetOpaqueShader;//detailOpaqueShader;
-	m_shaderClass.Set_Cull_Mode(ShaderClass::CULL_MODE_DISABLE);	//water should be visible from both sides
-
-	//Assets used for all types of water
-	m_alphaClippingTexture=WW3DAssetManager::Get_Instance()->Get_Texture(SKYBODY_TEXTURE);
-
-#ifdef CLIP_GEOMETRY_TO_PLANE
-	m_alphaClippingTexture=WW3DAssetManager::Get_Instance()->Get_Texture("alphaclip.tga");
-#endif
 
 	m_skyBox = ((W3DAssetManager*)W3DAssetManager::Get_Instance())->Create_Render_Obj( "new_skybox", TheGlobalData->m_skyBoxScale, 0);
 
@@ -1006,16 +423,6 @@ Int WaterRenderObjClass::init(Real waterLevel, Real dx, Real dy, SceneClass *par
 	}
 
 	m_riverTexture=WW3DAssetManager::Get_Instance()->Get_Texture(TheWaterTransparency->m_standingWaterTexture.str());
-
-	//For some reason setting a null texture does not result in 0xffffffff for pixel shaders so using explicit "white" texture.
-	m_whiteTexture=MSGNEW("TextureClass") TextureClass(1,1,WW3D_FORMAT_A4R4G4B4,MIP_LEVELS_1);
-	SurfaceClass *surface=m_whiteTexture->Get_Surface_Level();
-	int pitch;
-	void *pBits = surface->Lock(&pitch);
-	const unsigned int bytesPerPixel = surface->Get_Bytes_Per_Pixel();
-	surface->Draw_Pixel(0, 0, 0xffffffff, bytesPerPixel, pBits, pitch);
-	surface->Unlock();
-	REF_PTR_RELEASE(surface);
 
 	m_waterNoiseTexture=WW3DAssetManager::Get_Instance()->Get_Texture("Noise0000.tga");
 	m_riverAlphaEdge=WW3DAssetManager::Get_Instance()->Get_Texture("TWAlphaEdge.tga");
@@ -1097,13 +504,13 @@ void WaterRenderObjClass::enableWaterGrid(Bool state)
 		reset();
 
 		//Release existing grid data
-		REF_PTR_RELEASE(m_vertexBufferD3D);
-		REF_PTR_RELEASE(m_indexBufferD3D);
+		REF_PTR_RELEASE(m_gridVertexBuffer);
+		REF_PTR_RELEASE(m_gridIndexBuffer);
 
 		//Create new grid data
-		if (FAILED(generateIndexBuffer(m_gridCellsX+1,m_gridCellsY+1)))
+		if (!generateIndexBuffer(m_gridCellsX+1,m_gridCellsY+1))
 			return;
-		if (FAILED(generateVertexBuffer(m_gridCellsX+1,m_gridCellsY+1,sizeof(MaterMeshVertexFormat),false)))
+		if (!generateVertexBuffer(m_gridCellsX+1,m_gridCellsY+1,sizeof(MaterMeshVertexFormat)))
 			return;
 	}
 }
@@ -1117,19 +524,7 @@ void WaterRenderObjClass::update()
 	const Real timeScale = TheFramePacer->getActualLogicTimeScaleOverFpsRatio();
 
 	{
-		constexpr const Real MagicOffset = 0.0125f * 33 / 5000; ///< the work of top Munkees; do not question it
-
 		m_riverVOrigin += 0.002f * timeScale;
-		m_riverXOffset += (Real)(MagicOffset * timeScale);
-		m_riverYOffset += (Real)(2 * MagicOffset * timeScale);
-
-		// This moves offsets towards zero when smaller -1.0 or larger 1.0
-		m_riverXOffset -= (Int)m_riverXOffset;
-		m_riverYOffset -= (Int)m_riverYOffset;
-
-		m_fBumpFrame += timeScale;
-		if (m_fBumpFrame >= NUM_BUMP_FRAMES)
-			m_fBumpFrame = 0.0f;
 
 		// for vertex animated water we need to update the vector field
 		if( m_doWaterGrid && m_meshInMotion == TRUE )
@@ -1235,61 +630,24 @@ void WaterRenderObjClass::replaceSkyboxTexture(const AsciiString& oldTexName, co
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Adjusts various water/sky rendering settings that depend on time of day. */
+/** Adjusts the water settings that depend on time of day. */
 //-------------------------------------------------------------------------------------------------
 void WaterRenderObjClass::setTimeOfDay(TimeOfDay tod)
 {
 	m_tod=tod;
-	if (m_waterType == WATER_TYPE_2_PVSHADER)
-		generateVertexBuffer(PATCH_SIZE,PATCH_SIZE,sizeof(SEA_PATCH_VERTEX),true);	//update the water mesh with new lighting/alpha
 }
 
 //-------------------------------------------------------------------------------------------------
 /**Copies GDF settings dealing with a particular time of day into our own
-	* structures.  Also allocates any required W3D assets (textures). */
+	* structures. */
 //-------------------------------------------------------------------------------------------------
 void WaterRenderObjClass::loadSetting( Setting *setting, TimeOfDay timeOfDay )
 {
-	SurfaceClass::SurfaceDescription surfaceDesc;
-
 	// sanity
 	DEBUG_ASSERTCRASH( setting, ("WaterRenderObjClass::loadSetting, null setting") );
 
-	// textures
-	setting->skyTexture = WW3DAssetManager::Get_Instance()->Get_Texture( WaterSettings[ timeOfDay ].m_skyTextureFile.str() );
-	setting->waterTexture = WW3DAssetManager::Get_Instance()->Get_Texture( WaterSettings[ timeOfDay ].m_waterTextureFile.str() );
-
-	// texelss per unit
-	setting->skyTexelsPerUnit = WaterSettings[ timeOfDay ].m_skyTexelsPerUnit;
-	setting->waterTexture->Get_Level_Description( surfaceDesc, 0 );
-	setting->skyTexelsPerUnit /= (Real)surfaceDesc.Width;
-
 	// water repeat
 	setting->waterRepeatCount = WaterSettings[ timeOfDay ].m_waterRepeatCount;
-
-	// U and V scroll per ms
-	setting->uScrollPerMs = WaterSettings[ timeOfDay ].m_uScrollPerMs;
-	setting->vScrollPerMs = WaterSettings[ timeOfDay ].m_vScrollPerMs;
-
-	//
-	// vertex colors
-	//
-	// bottom left
-	setting->vertex00Diffuse = (WaterSettings[ timeOfDay ].m_vertex00Diffuse.red << 16) |
-														 (WaterSettings[ timeOfDay ].m_vertex00Diffuse.green << 8) |
-														  WaterSettings[ timeOfDay ].m_vertex00Diffuse.blue;
-	// top left
-	setting->vertex01Diffuse = (WaterSettings[ timeOfDay ].m_vertex01Diffuse.red << 16) |
-														 (WaterSettings[ timeOfDay ].m_vertex01Diffuse.green << 8) |
-														  WaterSettings[ timeOfDay ].m_vertex01Diffuse.blue;
-	// bottom right
-	setting->vertex10Diffuse = (WaterSettings[ timeOfDay ].m_vertex10Diffuse.red << 16) |
-														 (WaterSettings[ timeOfDay ].m_vertex10Diffuse.green << 8) |
-														  WaterSettings[ timeOfDay ].m_vertex10Diffuse.blue;
-	// top right
-	setting->vertex11Diffuse = (WaterSettings[ timeOfDay ].m_vertex11Diffuse.red << 16) |
-														 (WaterSettings[ timeOfDay ].m_vertex11Diffuse.green << 8) |
-														  WaterSettings[ timeOfDay ].m_vertex11Diffuse.blue;
 
 	// diffuse water color
 	setting->waterDiffuse = (WaterSettings[ timeOfDay ].m_waterDiffuseColor.alpha << 24) |
@@ -1297,114 +655,11 @@ void WaterRenderObjClass::loadSetting( Setting *setting, TimeOfDay timeOfDay )
 													(WaterSettings[ timeOfDay ].m_waterDiffuseColor.green << 8) |
 												   WaterSettings[ timeOfDay ].m_waterDiffuseColor.blue;
 
-	// transparent water color
-	setting->transparentWaterDiffuse = (WaterSettings[ timeOfDay ].m_transparentWaterDiffuse.alpha << 24) |
-																		 (WaterSettings[ timeOfDay ].m_transparentWaterDiffuse.red	 << 16) |
-																		 (WaterSettings[ timeOfDay ].m_transparentWaterDiffuse.green << 8) |
-																		  WaterSettings[ timeOfDay ].m_transparentWaterDiffuse.blue;
-
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Our water may use effects that require run-time rendered textures.  These
-	*	textures need to be updated before we start rendering to the main screen
-	* render target because D3D doesn't multiple render targets. */
-//-------------------------------------------------------------------------------------------------
-void WaterRenderObjClass::updateRenderTargetTextures(CameraClass *cam)
-{
-	if (m_waterType == WATER_TYPE_2_PVSHADER && getClippedWaterPlane(cam, nullptr) &&
-		TheTerrainRenderObject && TheTerrainRenderObject->getMap())
-		renderMirror(cam);	//generate texture containing reflected scene
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Reflects a point or direction across the horizontal plane at the given height. */
-//-------------------------------------------------------------------------------------------------
-static Vector3 reflectAcrossWaterPlane(const Vector3& point, Real planeHeight)
-{
-	const Vector3 waterNormal(0.0f, 0.0f, 1.0f);
-	const Real distance = Vector3::Dot_Product(point, waterNormal) - planeHeight;
-	return point - (2.0f * distance * waterNormal);
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Reflects a camera transform across the water plane at the given height. */
-//-------------------------------------------------------------------------------------------------
-static Matrix3D reflectCameraTransform(const Matrix3D& transform, Real waterLevel)
-{
-	// The axes are directions, so they reflect across the plane through the origin.
-	return Matrix3D(
-		reflectAcrossWaterPlane(transform.Get_X_Vector(), 0.0f),
-		reflectAcrossWaterPlane(transform.Get_Y_Vector(), 0.0f),
-		reflectAcrossWaterPlane(transform.Get_Z_Vector(), 0.0f),
-		reflectAcrossWaterPlane(transform.Get_Translation(), waterLevel));
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Renders the reflected scene into an offscreen texture. */
-//-------------------------------------------------------------------------------------------------
-void WaterRenderObjClass::renderMirror(CameraClass *cam)
-{
-#ifdef EXTENDED_STATS
-	if (DX8Wrapper::stats.m_disableWater) {
-		return;
-	}
-#endif
-	Matrix3D	OldCameraMatrix=cam->Get_Transform();
-
-
-	Renderer::Set_Render_Target_With_Z((TextureClass*)m_pReflectionTexture);
-
-	// Clear the backbuffer
-	if (WW3D::Begin_Render(false,true,Vector3(0.0f,0.0f,0.0f)) == WW3D_ERROR_OK)	//clearing only z-buffer since background always filled with clouds
-	{
-		Matrix3D	reflectedTransform(reflectCameraTransform(OldCameraMatrix,m_level));
-		cam->Set_Transform( reflectedTransform );
-
-		//Force reflected image to be drawn into full texture size - not a viewport inside texture.
-		Vector2 vMin,vMax,vOldMax,vOldMin;
-		cam->Get_Viewport(vOldMin,vOldMax);
-		vMax.X=vMax.Y=1.0f;
-		vMin.X=vMin.Y=0.0f;
-		cam->Set_Viewport(vMin,vMax);
-
-		cam->Apply();	//force an update of all the camera dependent parameters like frustum clip planes
-
-		//flip the winding order of polygons to draw the reflected back sides.
-		ShaderClass::Invert_Backface_Culling(true);
-
-		// Render the scene
-		renderSky();
-		if (m_tod == TIME_OF_DAY_NIGHT)
-			renderSkyBody(&reflectedTransform);
-
-		WW3D::Render(m_parentScene,cam);
-
-		cam->Set_Transform(OldCameraMatrix);	//restore original non-reflected matrix
-		cam->Set_Viewport(vOldMin,vOldMax);
-
-		cam->Apply();	//force an update of all the camera dependent parameters like frustum clip planes
-
-		ShaderClass::Invert_Backface_Culling(false);
-
-		WW3D::End_Render(false);
-	}
-
-	// Change the rendertarget back to the main backbuffer
-	Renderer::Set_Default_Render_Target();
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Renders (draws) the water.
-	*	Algorithm:
-	*	Draw reflected scene.
-	*	Draw reflected sky layer(s) and bodies.
-	*	Clear Zbuffer
-	*	Fill Zbuffer by drawing water surface (allows proper sorting into regular scene).
-	*	Draw non-reflected scene (done in regular app render loop).
-	*
-	*	This algorithm doesn't apply to translucent water, which is rendered into a
-	*   texture and rendered at end of scene. */
+/** Renders (draws) the water. It is drawn after all other non translucent objects of
+	* the scene (sort level 2). */
 //-------------------------------------------------------------------------------------------------
 //DECLARE_PERF_TIMER(Water)
 void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
@@ -1417,13 +672,6 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 		((SceneClass *)rinfo.Camera.Get_User_Data())->Get_Extra_Pass_Polygon_Mode() == SceneClass::EXTRA_PASS_CLEAR_LINE)
 		return;	//water is not drawn in wireframe or custom scene passes
 
-#ifdef EXTENDED_STATS
-	if (DX8Wrapper::stats.m_disableWater) {
-		return;
-	}
-#endif
-	if (ShaderClass::Is_Backface_Culling_Inverted())
-		return;	//the water object will not reflect in itself, so don't do anything if rendering a mirror.
 
 	//this water type needs to rendered after the rest of scene, so buffer it up for later
 
@@ -1437,154 +685,10 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 		return;
 	}
 
-	switch(m_waterType)
-	{
-		case WATER_TYPE_0_TRANSLUCENT:
-		case WATER_TYPE_3_GRIDMESH:
-			//Draw the water surface as a bunch of alpha blended tiles covering areas where water is visible
-			renderWater();
-			if (!m_drawingRiver || m_disableRiver) {
-				renderWaterMesh();	//Draw water surface as 3D deforming mesh if it's enabled on this map.
-			}
-			break;
-
-		case WATER_TYPE_2_PVSHADER:
-			//Pixel/Vertex Shader based water which uses an off-screen rendered reflection texture
-			drawSea(rinfo);	//draw water surface
-			break;
-
-		case WATER_TYPE_1_FB_REFLECTION:
-			{
-				//Normal frame buffer reflection water type. Non translucent.  Legacy code we're not using anymore.
-				Matrix3D	OldCameraMatrix=rinfo.Camera.Get_Transform();
-				Vector3		WaterNormal(0,0,1);	//normal of plane used for reflection
-				Vector4		WaterPlane(WaterNormal.X,WaterNormal.Y,WaterNormal.Z,m_level);	//assume distance to origin 0
-
-				//flip the winding order of polygons to draw the reflected back sides.
-				ShaderClass::Invert_Backface_Culling(true);
-
-			#ifdef CLIP_GEOMETRY_TO_PLANE
-			  // Set a clip plane, so that only objects above the water are reflected
-				WaterPlane.W *= -1.0f;	//flip sign of plane distance for D3D use.
-
-			//	DX8Wrapper::Set_DX8_Clip_Plane( 0, &WaterPlane.X );
-			//	DX8Wrapper::Set_DX8_Render_State(D3DRS_CLIPPLANEENABLE, D3DCLIPPLANE0 );	//turn on first clip plane
-
-				// Alternate Clipping Method using alpha testing hack!
-				/**************************************************************************************/
-
-				//get current view matrix
-				D3DXMATRIX curView;
-				DX8Wrapper::_Get_DX8_Transform(D3DTS_VIEW, curView);
-
-				//get inverse of view matrix(= view to world matrix)
-				D3DXMATRIX inv;
-				Real det;
-				D3DXMatrixInverse(&inv, &det, &curView);
-
-				//create clipping matrix by inserting our plane equation into the 1st column
-				D3DXMATRIX clipMatrix;
-				D3DXMatrixIdentity(&clipMatrix);
-				clipMatrix(0,0)=WaterNormal.X;
-				clipMatrix(1,0)=WaterNormal.Y;
-				clipMatrix(2,0)=WaterNormal.Z;
-				clipMatrix(3,0)=WaterPlane.W+0.5f;
-				inv *=clipMatrix;
-
-				// Change texture wrapping mode to 'clamp' for texture stage 1
-				DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-				DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-
-				// Use CameraSpace vertices as input to matrix and use texture wrap mode from stage 1
-				DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION|1);
-				// Two output coordinates are used.
-				DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
-
-				// Set texture generation matrix for stage 1
-				DX8Wrapper::_Set_DX8_Transform(D3DTS_TEXTURE1, inv);
-
-				// Disable bilinear filtering
-				DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MINFILTER, D3DTEXF_POINT);
-				DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-
-				// Pass stage 0 texture data untouched(by modulating with white)
-				DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG1, D3DTA_TEXTURE );	//stage 1 texture
-				DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG2, D3DTA_CURRENT );	//previous stage texture
-				DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_MODULATE );	//module with white => does nothing
-
-				DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE );	//stage 1 texture
-				DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAARG2, D3DTA_CURRENT );	//previous stage texture
-				DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_MODULATE );	//modulate with clipping texture
-
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHAREF,0x00);
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHAFUNC,D3DCMP_NOTEQUAL);	//pass pixels who's alpha is not zero
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHATESTENABLE, true);	//test pixels if transparent(clipped) before rendering.
-
-				// Set clipping texture
-				m_alphaClippingTexture->Set_U_Addr_Mode(TextureClass::TEXTURE_ADDRESS_CLAMP);
-				m_alphaClippingTexture->Set_V_Addr_Mode(TextureClass::TEXTURE_ADDRESS_CLAMP);
-				m_alphaClippingTexture->Set_Min_Filter(TextureClass::FILTER_TYPE_NONE);
-				m_alphaClippingTexture->Set_Mag_Filter(TextureClass::FILTER_TYPE_NONE);
-				m_alphaClippingTexture->Set_Mip_Mapping(TextureClass::FILTER_TYPE_NONE);
-
-				Renderer::Set_Texture(0,m_alphaClippingTexture);
-
-				//TODO: Will have to make sure that the shader system is not resetting my stage 1 setup
-				//while rendering the scene
-
-				/*************************************************************************************/
-			#endif
-
-			#if 0	// No longer do simple rendering.
-				if (TheGlobalData->m_useWaterPlane)
-				{
-					Matrix3D	reflectedTransform(reflectCameraTransform(OldCameraMatrix,m_level));
-					//@todo : Would it be better to create a new camera or change the transform of the
-					//existing one?
-					rinfo.Camera.Set_Transform( reflectedTransform );
-					rinfo.Camera.Apply();	//force an update of all the camera dependent parameters like frustum clip planes
-
-					if(m_useCloudLayer)
-					{
-						if (TheGlobalData && TheGlobalData->m_drawEntireTerrain)
-							m_skyBox->Render(rinfo);
-						else
-						{
-							renderSky();
-							if (m_tod == TIME_OF_DAY_NIGHT)
-								renderSkyBody(&reflectedTransform);
-						}
-					}
-
-					WW3D::Render(m_parentScene,&rinfo.Camera);
-
-					rinfo.Camera.Set_Transform(OldCameraMatrix);	//restore original non-reflected matrix
-					rinfo.Camera.Apply();	//force an update of all the camera dependent parameters like frustum clip planes
-
-					//clear the z-buffer to remove changes made by objects inside mirror
-					Renderer::Clear(false,true,Vector3(0.1f,0.1f,0.1f));
-				}
-			#endif
-
-			#ifdef CLIP_GEOMETRY_TO_PLANE
-				//restore default culling mode
-			//	DX8Wrapper::Set_DX8_Render_State(D3DRS_CLIPPLANEENABLE, 0 );	//turn off first clip plane
-
-				//disable texture coordinate generation
-				DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHATESTENABLE, false);	//disable alpha testing
-			#endif
-
-				ShaderClass::Invert_Backface_Culling(false);	//return culling back to normal
-
-				ShaderClass::Invalidate();	//reset shading system so it forces full state set.
-
-				renderWater();
-			}
-			break;
-
-		default:
-			break;
+	//Draw the water surface as a bunch of alpha blended tiles covering areas where water is visible
+	renderWater();
+	if (!m_drawingRiver || m_disableRiver) {
+		renderWaterMesh();	//Draw water surface as 3D deforming mesh if it's enabled on this map.
 	}
 
 	if (TheGlobalData && TheGlobalData->m_drawSkyBox)
@@ -1607,257 +711,6 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 //	renderWaterMesh();
 //	renderWaterWave();
 }
-
-//-------------------------------------------------------------------------------------------------
-/** Clips the water plane to the current camera frustum and returns a bounding
-	* box enclosing the clipped plane.  Returns false if water plane is not visible. */
-//-------------------------------------------------------------------------------------------------
-Bool WaterRenderObjClass::getClippedWaterPlane(CameraClass *cam, AABoxClass *box)
-{
-	const FrustumClass & frustum = cam->Get_Frustum();
-
-	ClipPolyClass	ClippedPoly0;
-	ClipPolyClass	ClippedPoly1;
-
-	///@todo: generate proper sized polygon
-	ClippedPoly0.Reset();
-	ClippedPoly0.Add_Vertex(Vector3(0,0,m_level));
-	ClippedPoly0.Add_Vertex(Vector3(0,m_dy,m_level));
-	ClippedPoly0.Add_Vertex(Vector3(m_dx,m_dy,m_level));
-	ClippedPoly0.Add_Vertex(Vector3(m_dx,0,m_level));
-
-	//clip against all 6 frustum planes
-	ClippedPoly0.Clip(frustum.Planes[0],ClippedPoly1);
-	ClippedPoly1.Clip(frustum.Planes[1],ClippedPoly0);
-	ClippedPoly0.Clip(frustum.Planes[2],ClippedPoly1);
-	ClippedPoly1.Clip(frustum.Planes[3],ClippedPoly0);
-	ClippedPoly0.Clip(frustum.Planes[4],ClippedPoly1);
-	ClippedPoly1.Clip(frustum.Planes[5],ClippedPoly0);
-
-	Int final_vcount = ClippedPoly0.Verts.Count();
-
-	//make sure the polygon is visible
-	if (final_vcount >= 3)
-	{
-		//find axis aligned bounding box around visible polygon
-		if (box)
-  			box->Init(&(ClippedPoly0.Verts[0]),final_vcount);
-		return TRUE;
-	}
-
-	return FALSE;	//water plane is not visible
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Draws the water surface using a custom D3D vertex/pixel shader and a
-	* reflection texture.  Only tested to work on GeForce3. */
-//-------------------------------------------------------------------------------------------------
-void WaterRenderObjClass::drawSea(RenderInfoClass & rinfo)
-{
-	AABoxClass	seaBox;
-
-	if (!getClippedWaterPlane(&rinfo.Camera,&seaBox))
-		return;	//the sea is not visible
-
-	D3DXMATRIX matProj, matView, matWW3D;
-
-	//create a transform which will flip the y and z coordinates to fit our system
-	memset(&matWW3D,0,sizeof(D3DMATRIX));
-	matWW3D._11=1.0f;
-	matWW3D._32=1.0f;
-	matWW3D._23=1.0f;
-	matWW3D._44=1.0f;
-
-	Renderer::Set_Transform(RenderTransform_World,Transform);	//position the water surface
-	Renderer::Set_Texture(0,nullptr);	//we'll be setting our own textures, so reset W3D
-	Renderer::Set_Texture(1,nullptr);	//we'll be setting our own textures, so reset W3D
-
-
-	Renderer::Apply_Render_State_Changes();	//force update of view and projection matrices
-
-	Vector3 camTran;
-
-	rinfo.Camera.Get_Transform().Get_Translation(&camTran);
-
-	DX8Wrapper::_Get_DX8_Transform(D3DTS_VIEW, matView);
-	DX8Wrapper::_Get_DX8_Transform(D3DTS_PROJECTION, matProj);
-
-	//default setup from Kenny's demo
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG1, D3DTA_TEXTURE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP,   D3DTOP_MODULATE);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, 0 );
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG1, D3DTA_TEXTURE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG2, D3DTA_CURRENT );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_MODULATE);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_TEXCOORDINDEX, 1 );
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|2);
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|3);
-
-//	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-//	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-//	m_pDev->SetTextureStageState( 0, D3DTSS_MIPFILTER, D3DTEXF_POINT );
-
-//	m_pDev->SetTextureStageState( 1, D3DTSS_MINFILTER, D3DTEXF_POINT );
-//	m_pDev->SetTextureStageState( 1, D3DTSS_MAGFILTER, D3DTEXF_POINT );
-//	m_pDev->SetTextureStageState( 1, D3DTSS_MIPFILTER, D3DTEXF_NONE );
-	//end of default setup
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-	DX8Wrapper::Set_DX8_Render_State( D3DRS_WRAP0, D3DWRAP_U | D3DWRAP_V);
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-
-	Renderer::Bind_Texture( 0, m_pBumpTexture[(Int)m_fBumpFrame]);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MIPFILTER, D3DTEXF_POINT );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_BUMPENVMAT00, F2DW(m_fBumpScale) );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_BUMPENVMAT01, F2DW(0.0f) );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_BUMPENVMAT10, F2DW(0.0f) );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_BUMPENVMAT11, F2DW(m_fBumpScale) );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_BUMPENVLSCALE, F2DW(1.0f) );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_BUMPENVLOFFSET, F2DW(0.0f) );
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_COLOROP,   D3DTOP_DISABLE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
-
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZWRITEENABLE , FALSE);
-
-	D3DXMATRIX mat;
-	memset(&mat,0,sizeof(D3DXMATRIX));
-
-	mat._11 = 0.5f; mat._12 = -0.5f; mat._13 = 0.5f;   mat._14=0.5f;
-	mat._21 = 0.5f; mat._22 = 0.5f; mat._23 = 0.0f;   mat._24=0.0f;
-	mat._31 = 0.0f; mat._32 = 0.0f; mat._33 = 0.0f;   mat._34=1.0f;
-	mat._41 = 0.0f; mat._42 = 0.0f; mat._43 = 0.0f;   mat._44=1.0f;
-
-	Renderer::Set_Vertex_Shader_Constant(CV_TEXPROJ_0, (const float *)&mat, 4);
-
-	// Setup constants
-	{
-		const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-		const float one[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-		Renderer::Set_Vertex_Shader_Constant(CV_ZERO, zero, 1);
-		Renderer::Set_Vertex_Shader_Constant(CV_ONE, one, 1);
-	}
-
-	// The patch buffers first: setting a vertex buffer brings back its vertex format.
-	Renderer::Set_Index_Buffer(m_indexBufferD3D,0);
-	Renderer::Set_Vertex_Buffer(m_vertexBufferD3D);
-	Renderer::Apply_Render_State_Changes();
-	Renderer::Set_Vertex_Shader(m_dwWaveVertexShader);
-	Renderer::Set_Pixel_Shader(m_dwWavePixelShader);
-
-//	Make reflection brighter to compensate for darker coloring on sea floor
-//	m_pDev->SetRenderState( D3DRS_SRCBLEND, D3DBLEND_ONE );
-//	m_pDev->SetRenderState( D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR );
-
-	DX8Wrapper::Set_DX8_Render_State( D3DRS_SRCBLEND, D3DBLEND_SRCALPHA );
-	DX8Wrapper::Set_DX8_Render_State( D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA );
-
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE , TRUE);
-	Renderer::Bind_Texture( 1, m_pReflectionTexture);
-
-//	m_pDev->SetRenderState(D3DRS_FILLMODE,D3DFILL_WIREFRAME);//LORENZEN
-
-	Int patchX,patchY,startX,startY;
-
-	D3DXMATRIX patchMatrix;
-	memset(&patchMatrix,0,sizeof(D3DXMATRIX));
-	patchMatrix._11=PATCH_SCALE;
-	patchMatrix._22=1.0f;
-	patchMatrix._33=PATCH_SCALE;
-	patchMatrix._44=1.0f;
-
-	for (startY=patchY=(seaBox.Center.Y-seaBox.Extent.Y)/(PATCH_WIDTH*PATCH_SCALE); (patchY*PATCH_WIDTH*PATCH_SCALE)<(seaBox.Center.Y+seaBox.Extent.Y); patchY++)
-	{
-		for (startX=patchX=(seaBox.Center.X-seaBox.Extent.X)/(PATCH_WIDTH*PATCH_SCALE); (patchX*PATCH_WIDTH*PATCH_SCALE)<(seaBox.Center.X+seaBox.Extent.X); patchX++)
-		{
-			D3DXMATRIX matWorldViewProj, matTemp, matTempWorld;
-			patchMatrix._41=(float)(patchX*PATCH_WIDTH*PATCH_SCALE );
-			patchMatrix._43=(float)(patchY*PATCH_WIDTH*PATCH_SCALE );
-			//convert the default D3D coordinate system into ours
-			D3DXMatrixMultiply(&matTempWorld, &patchMatrix, &matWW3D);
-
-			D3DXMatrixMultiply(&matTemp, &matTempWorld, &matView);
-			D3DXMatrixMultiply(&matWorldViewProj, &matTemp, &matProj);
-			//matrices must be transposed before loading into vertex shader registers
-			D3DXMatrixTranspose(&matWorldViewProj, &matWorldViewProj);
-			Renderer::Set_Vertex_Shader_Constant(CV_WORLDVIEWPROJ_0, (const float *)&matWorldViewProj, 4);	//pass transform matrix into shader
-
-			Renderer::Draw_Strip(0,m_numIndices,0,m_numVertices);	//the index buffer has 2 spare indices for this count
-		}
-	}
-//	m_pDev->SetRenderState(D3DRS_FILLMODE,D3DFILL_SOLID);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE , FALSE);
-	Renderer::Bind_Texture( 0, nullptr);	//release reference to bump texture
-	Renderer::Bind_Texture( 1, nullptr);	//release reference to reflection texture
-	Renderer::Bind_Texture( 2, nullptr);	//release reference to reflection texture
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|0);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|1);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZWRITEENABLE , TRUE);
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-
-	DX8Wrapper::Set_DX8_Render_State( D3DRS_WRAP0, 0);	//turn off texture wrapping
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP,   D3DTOP_DISABLE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_DISABLE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_COLOROP,   D3DTOP_DISABLE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
-
-	//Restore old transforms
-	DX8Wrapper::_Set_DX8_Transform(D3DTS_VIEW, matView);
-	DX8Wrapper::_Set_DX8_Transform(D3DTS_PROJECTION, matProj);
-
-	Renderer::Set_Pixel_Shader(0);	//turn off pixel shader
-	Renderer::Set_Vertex_Shader(0);	//turn off custom vertex shader; the shroud pass sets the patch buffer (RenderVertex_XYZDUV1) again
-
-	Renderer::Invalidate_Cached_Render_States();
-
-	if (TheTerrainRenderObject->getShroud())
-	{
-		//do second pass to apply the shroud on water plane
-		W3DShaderManager::setTexture(0,TheTerrainRenderObject->getShroud()->getShroudTexture());
-		W3DShaderManager::setShader(W3DShaderManager::ST_SHROUD_TEXTURE, 0);
-		Renderer::Set_Index_Buffer(m_indexBufferD3D,0);
-		Renderer::Set_Vertex_Buffer(m_vertexBufferD3D);
-		for (startY=patchY=(seaBox.Center.Y-seaBox.Extent.Y)/(PATCH_WIDTH*PATCH_SCALE); (patchY*PATCH_WIDTH*PATCH_SCALE)<(seaBox.Center.Y+seaBox.Extent.Y); patchY++)
-		{
-			for (startX=patchX=(seaBox.Center.X-seaBox.Extent.X)/(PATCH_WIDTH*PATCH_SCALE); (patchX*PATCH_WIDTH*PATCH_SCALE)<(seaBox.Center.X+seaBox.Extent.X); patchX++)
-			{
-				D3DXMATRIX matTemp;
-				patchMatrix._41=(float)(patchX*PATCH_WIDTH*PATCH_SCALE);
-				patchMatrix._43=(float)(patchY*PATCH_WIDTH*PATCH_SCALE);
-
-				D3DXMatrixMultiply(&matTemp, &patchMatrix, &matWW3D);
-
-				DX8Wrapper::_Set_DX8_Transform(D3DTS_WORLD, matTemp);
-
-				Renderer::Draw_Strip(0,m_numIndices,0,m_numVertices);
-			}
-		}
-		W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
-	}
-
-}
-
 
 #define FEATHER_LAYER_COUNT (5.0f)
 #define FEATHER_THICKNESS   (4.0f)
@@ -1909,192 +762,6 @@ void WaterRenderObjClass::renderWater()
 
 }
 
-//-------------------------------------------------------------------------------------------------
-/** Renders (draws) the sky plane.  Will apply current time-of-day settings including
-	* some simple UV scrolling animation. */
-//-------------------------------------------------------------------------------------------------
-void WaterRenderObjClass::renderSky()
-{
-	Real timeDiff;
-	Real fu,fv;
-
-	Setting *setting=&m_settings[m_tod];
-
-	// The time of the frame from the frame pacer instead of the wall clock: the same
-	// in a normal game, and fixed with -captureFrames, so captured pictures repeat.
-	timeDiff=TheFramePacer->getUpdateTime()*1000.0f;
-
-	m_uOffset += timeDiff * setting->uScrollPerMs * setting->skyTexelsPerUnit;
-	m_vOffset += timeDiff * setting->vScrollPerMs * setting->skyTexelsPerUnit;
-
-	//clamp uv coordinate into 0,1 range
-	m_uOffset = m_uOffset - (Real)((Int) m_uOffset);
-	m_vOffset = m_vOffset - (Real)((Int) m_vOffset);
-
-	fu= m_uOffset + (SKYPLANE_SIZE * 2) * setting->skyTexelsPerUnit;
-	fv= m_vOffset + (SKYPLANE_SIZE * 2) * setting->skyTexelsPerUnit;
-
-
-	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	Renderer::Set_Material(vmat);
-	REF_PTR_RELEASE(vmat);
-
-	ShaderClass m_shader2=ShaderClass::_PresetOpaqueShader;
-	m_shader2.Set_Cull_Mode(ShaderClass::CULL_MODE_DISABLE);
-	m_shader2.Set_Depth_Compare(ShaderClass::PASS_ALWAYS);	//no need to check against z-buffer, sky always rendered first.
-	m_shader2.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);	//sky is always behind everything so no need to update z-buffer
-
-	Renderer::Set_Shader(m_shader2);
-
-	Renderer::Set_Texture(0,setting->skyTexture);
-
-	//draw an infinite sky plane
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,4);
-	{
-		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
-		VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
-		if(verts)
-		{
-			verts[0].x=-SKYPLANE_SIZE;
-			verts[0].y=SKYPLANE_SIZE;
-			verts[0].z=SKYPLANE_HEIGHT;
-			verts[0].u1=m_uOffset;
-			verts[0].v1=fv;
-			verts[0].diffuse=setting->vertex01Diffuse;
-
-			verts[1].x=SKYPLANE_SIZE;
-			verts[1].y=SKYPLANE_SIZE;
-			verts[1].z=SKYPLANE_HEIGHT;
-			verts[1].u1=fu;
-			verts[1].v1=fv;
-			verts[1].diffuse=setting->vertex11Diffuse;
-
-			verts[2].x=SKYPLANE_SIZE;
-			verts[2].y=-SKYPLANE_SIZE;
-			verts[2].z=SKYPLANE_HEIGHT;
-			verts[2].u1=fu;
-			verts[2].v1=m_vOffset;
-			verts[2].diffuse=setting->vertex10Diffuse;
-
-			verts[3].x=-SKYPLANE_SIZE;
-			verts[3].y=-SKYPLANE_SIZE;
-			verts[3].z=SKYPLANE_HEIGHT;
-			verts[3].u1=m_uOffset;
-			verts[3].v1=m_vOffset;
-			verts[3].diffuse=setting->vertex00Diffuse;
-		}
-	}
-
-	Renderer::Set_Index_Buffer(m_indexBuffer,0);
-	Renderer::Set_Vertex_Buffer(vb_access);
-
-	Matrix3D tm(1);
-	tm.Set_Translation(Vector3(0,0,0));
-	Renderer::Set_Transform(RenderTransform_World,tm);
-
-	Renderer::Draw_Triangles(	0,2, 0,	4);	//draw a quad, 2 triangles, 4 verts
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Renders (draws) the sky body.  Used for moon and sun.  We rotate the image
-	* so that it always faces the camera.  This removes perspective and helps hide that
-	* it's a flat image. */
-//-------------------------------------------------------------------------------------------------
-///	@todo: Add code to render properly sorted sun sky body.
-void WaterRenderObjClass::renderSkyBody(Matrix3D *mat)
-{
-	Vector3 cPos;
-
-	Vector3 pView,pRight,pUp,pPos(SKYBODY_X,SKYBODY_Y,SKYBODY_HEIGHT);
-
-	mat->Get_Translation(&cPos);
-
-	pView=cPos-pPos;	//billboard to camera
-	pView.Normalize();	//particle view direction
-
-	Vector3 WorldUp(0,0,-1);	///@todo: hacked so only works for reflections across xy plane
-
-#ifdef ALLOW_TEMPORARIES
-	Vector3 rotAxis=Vector3::Cross_Product(WorldUp,pView);	//get axis of rotation.
-	rotAxis.Normalize();
-#else
-	Vector3 rotAxis;
-	Vector3::Normalized_Cross_Product(WorldUp, pView, &rotAxis);
-#endif
-
-	Real angle=Vector3::Dot_Product(WorldUp,pView);
-
-	angle = acos(angle);
-
-
-	Matrix3D tm(1);
-	tm.Set(rotAxis,angle);
-	tm.Adjust_Translation(Vector3(SKYBODY_X,SKYBODY_Y,SKYBODY_HEIGHT));
-
-
-	Renderer::Set_Transform(RenderTransform_World,tm);
-
-
-	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	Renderer::Set_Material(vmat);
-	REF_PTR_RELEASE(vmat);
-
-	ShaderClass m_shader2=ShaderClass::_PresetAlphaShader;
-	m_shader2.Set_Cull_Mode(ShaderClass::CULL_MODE_DISABLE);
-	m_shader2.Set_Depth_Compare(ShaderClass::PASS_ALWAYS);	//no need to check against z-buffer, sky always rendered first.
-	m_shader2.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);	//sky is always behind everything so no need to update z-buffer
-
-	Renderer::Set_Shader(m_shader2);
-
-
-//	DX8Wrapper::Set_Shader(ShaderClass::/*_PresetAdditiveShader*//*_PresetOpaqueShader*/_PresetAlphaShader);
-//	DX8Wrapper::Set_Texture(0,setting->skyBodyTexture);
-
-	Renderer::Set_Texture(0,m_alphaClippingTexture);
-
-	//draw an infinite sky plane
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,4);
-	{
-		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
-		VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
-		if(verts)
-		{
-			verts[0].x=-SKYBODY_SIZE;
-			verts[0].y=SKYBODY_SIZE;
-			verts[0].z=0;
-			verts[0].u2=0;
-			verts[0].v2=1;
-			verts[0].diffuse=0xffffffff;
-
-			verts[1].x=SKYBODY_SIZE;
-			verts[1].y=SKYBODY_SIZE;
-			verts[1].z=0;
-			verts[1].u2=1;
-			verts[1].v2=1;
-			verts[1].diffuse=0xffffffff;
-
-			verts[2].x=SKYBODY_SIZE;
-			verts[2].y=-SKYBODY_SIZE;
-			verts[2].z=0;
-			verts[2].u2=1;
-			verts[2].v2=0;
-			verts[2].diffuse=0xffffffff;
-
-			verts[3].x=-SKYBODY_SIZE;
-			verts[3].y=-SKYBODY_SIZE;
-			verts[3].z=0;
-			verts[3].u2=0;
-			verts[3].v2=0;
-			verts[3].diffuse=0xffffffff;
-		}
-	}
-
-	Renderer::Set_Index_Buffer(m_indexBuffer,0);
-	Renderer::Set_Vertex_Buffer(vb_access);
-
-	Renderer::Draw_Triangles(	0,2, 0,	4);	//draw a quad, 2 triangles, 4 verts
-}
-
 //Defines for procedural water animation.
 #define WATER_FREQ	(2.0*3.2831/4.0)	//2pi (full cycle) cover 4 units
 #define WATER_AMP	(1.0f)
@@ -2111,8 +778,7 @@ void WaterRenderObjClass::renderWaterMesh()
 		return;	//the water grid is disabled.
 
 	//According to Nvidia there's a D3D bug that happens if you don't start with a
-	//new dynamic VB each frame - so we force a DISCARD by overflowing the counter.
-	m_vertexBufferD3DOffset = 0xffff;
+	//new dynamic VB each frame - so the grid is written with DISCARD every frame.
 
 	Setting *setting=&m_settings[m_tod];
 
@@ -2162,19 +828,8 @@ void WaterRenderObjClass::renderWaterMesh()
 #endif
 
 	MaterMeshVertexFormat *vb;
-	if (m_vertexBufferD3DOffset < m_numVertices)
-	{
-		//we have room in current VB, append new verts
-		if((vb=(MaterMeshVertexFormat*)m_vertexBufferD3D->Lock_Vertices(m_vertexBufferD3DOffset,mx*my,RenderLock_NoOverwrite)) == nullptr)
-			return;
-	}
-	else
-	{
-		//ran out of room in last VB, request a substitute VB.
-		if((vb=(MaterMeshVertexFormat*)m_vertexBufferD3D->Lock_Vertices(0,mx*my,RenderLock_Discard)) == nullptr)
-			return;
-		m_vertexBufferD3DOffset=0;	//reset start of page to first vertex
-	}
+	if((vb=(MaterMeshVertexFormat*)m_gridVertexBuffer->Lock_Vertices(0,mx*my,RenderLock_Discard)) == nullptr)
+		return;
 	Int diffuse;
 	diffuse = setting->waterDiffuse&0x00ffffff;
 	Int alpha = (setting->waterDiffuse & 0xff000000)>>24;
@@ -2239,69 +894,13 @@ void WaterRenderObjClass::renderWaterMesh()
 		}
 	}
 
-	m_vertexBufferD3D->Unlock_Vertices();
+	m_gridVertexBuffer->Unlock_Vertices();
 
-	Renderer::Set_Transform(RenderTransform_World,Transform);	//position the water surface
-	Renderer::Set_Material(m_meshVertexMaterialClass);
-
-	ShaderClass::CullModeType oldCullMode=m_shaderClass.Get_Cull_Mode();
-
-	ShaderClass::DepthMaskType oldDepthMask=m_shaderClass.Get_Depth_Mask();
-	m_shaderClass.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);	//disable writing to z-buffer to prevent particle clipping.
-
-	m_shaderClass.Set_Cull_Mode(ShaderClass::CULL_MODE_ENABLE);	//water should be visible from both sides
-
-	Renderer::Set_Shader(m_shaderClass);
-	setupFlatWaterShader();
-
-
-//	m_pDev->SetRenderState(D3DRS_ZFUNC,D3DCMP_ALWAYS);	//used to display grid under map.
-
-	Renderer::Set_Index_Buffer(m_indexBufferD3D,m_vertexBufferD3DOffset);
-	Renderer::Set_Vertex_Buffer(m_vertexBufferD3D);	//its vertex format is WATER_MESH_FORMAT
-	Renderer::Apply_Render_State_Changes();
-
-
-	if (TheTerrainRenderObject->getShroud() && !m_trapezoidWaterPixelShader)
-	{
-		//we have a shroud to apply and can't do it inside the pixel shader.
-		//so do it in stage1
-		W3DShaderManager::setTexture(0,TheTerrainRenderObject->getShroud()->getShroudTexture());
-		W3DShaderManager::setShader(W3DShaderManager::ST_SHROUD_TEXTURE, 1);
-
-		//modulate with shroud texture
-		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG1, D3DTA_TEXTURE );	//stage 1 texture
-		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG2, D3DTA_CURRENT );	//previous stage texture
-		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_MODULATE );
-		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_MODULATE );
-
-		//Shroud shader uses z-compare of EQUAL which wouldn't work on water because it doesn't
-		//write to the zbuffer.  Change to LESSEQUAL.
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-		Renderer::Draw_Strip(0,m_numIndices-2,0,mx*my);
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_EQUAL);
-		W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
-	}
-	else
-		Renderer::Draw_Strip(0,m_numIndices-2,0,mx*my);
-
-
-//	m_pDev->SetRenderState(D3DRS_FILLMODE,D3DFILL_SOLID);
-
-	if (m_trapezoidWaterPixelShader) Renderer::Set_Pixel_Shader(0);
-
-	m_vertexBufferD3DOffset += mx*my;	//advance past vertices already in buffer
-
-	Renderer::Set_Texture(0,nullptr);
-	Renderer::Set_Texture(1,nullptr);
-	ShaderClass::Invalidate();
-	m_shaderClass.Set_Cull_Mode(oldCullMode);	//water should be visible from both sides
-
-	// restore shader to old mask
-	m_shaderClass.Set_Depth_Mask(oldDepthMask);
-
-	//W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
-
+	RenderWaterDesc desc;
+	getWaterDesc(desc, RenderWater_Area);
+	Renderer::Draw_Water_Grid(desc, Transform, m_gridVertexBuffer, m_gridIndexBuffer, m_numIndices-2, mx*my);
+	if (desc.shroud.texture)
+		W3DShaderManager::noteShroudSetByEffect(3, FALSE);	//the grid leaves the shroud set up
 }
 
 inline void WaterRenderObjClass::setGridVertexHeight(Int x, Int y, Real value)
@@ -2510,13 +1109,6 @@ void WaterRenderObjClass::getGridResolution( Real *gridCellsX, Real *gridCellsY,
 	if( cellSize )
 		*cellSize = m_gridCellSize;
 
-}
-
-static Real wobble(Real baseV, Real offset, Bool wobble)
-{
-	if (!wobble) return 0;
-	offset = sin(2*PI*baseV - 3*offset);
-	return offset/22;
 }
 
 /**Utility function used to query water heights in a manner that works in both RTS and WB.*/
@@ -2751,145 +1343,9 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 		}
 	}
 
-	Matrix3D tm(1);
-
-	Renderer::Set_Transform(RenderTransform_World,tm);	//position the water surface
-	Renderer::Set_Index_Buffer(ib_access,0);
-	Renderer::Set_Vertex_Buffer(vb_access);
-	Renderer::Set_Texture(0,m_riverTexture);	//set to blue
-
-	setupJbaWaterShader();
-
-	//In additive blending we need to use the alpha at the edges of river to darken
-	//rgb instead.
-	if (TheWaterTransparency->m_additiveBlend)
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA );
-
-	if (m_riverWaterPixelShader) Renderer::Set_Pixel_Shader(m_riverWaterPixelShader);
- 	const unsigned cull = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_CULLMODE);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
-
-
-
-	if (wireframeForDebug) {
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-	}
-	Renderer::Draw_Triangles(	0,rectangleCount*2, 0,	(rectangleCount+1)*2);
-	if (wireframeForDebug) {
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_SOLID);
-	}
-
-	if (m_riverWaterPixelShader) Renderer::Set_Pixel_Shader(0);
-
-	//restore blend mode to what W3D expects.
-	if (TheWaterTransparency->m_additiveBlend)
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE );
-
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, cull);
-
-
-}
-
-void WaterRenderObjClass::setupFlatWaterShader()
-{
-
-	Renderer::Set_Texture(0,m_riverTexture);
-	if (!TheWaterTransparency->m_additiveBlend)
-		Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
-	else
-		Renderer::Set_Shader(ShaderClass::_PresetAdditiveShader);
-
-	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	Renderer::Set_Material(vmat);
-	REF_PTR_RELEASE(vmat);
-	m_riverTexture->Get_Filter().Set_Mag_Filter(TextureFilterClass::FILTER_TYPE_BEST);
-	m_riverTexture->Get_Filter().Set_Min_Filter(TextureFilterClass::FILTER_TYPE_BEST);
-	m_riverTexture->Get_Filter().Set_Mip_Mapping(TextureFilterClass::FILTER_TYPE_BEST);
-
-	Renderer::Apply_Render_State_Changes();	//force update of view and projection matrices
-
-	//Setup shroud to render in same pass as water
-	if (m_trapezoidWaterPixelShader)
-	{	if (TheTerrainRenderObject->getShroud())
-		{
-			W3DShaderManager::setTexture(0,TheTerrainRenderObject->getShroud()->getShroudTexture());
-			//Use stage 3 to apply the shroud
-			W3DShaderManager::setShader(W3DShaderManager::ST_SHROUD_TEXTURE, 3);
-			//Shroud shader uses z-compare of EQUAL which wouldn't work on water because it doesn't
-			//write to the zbuffer.  Change to LESSEQUAL.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-		}
-		else
-		{
-			//Assume no shroud, so stage 3 will be null texture but using actual white because
-			//pixel shader on GF4 generates random colors with SetTexture(3,nullptr).
-			if (!m_whiteTexture->Is_Initialized())
-			{	m_whiteTexture->Init();
-				SurfaceClass *surface=m_whiteTexture->Get_Surface_Level();
-				int pitch;
-				void *pBits = surface->Lock(&pitch);
-				const unsigned int bytesPerPixel = surface->Get_Bytes_Per_Pixel();
-				surface->Draw_Pixel(0, 0, 0xffffffff, bytesPerPixel, pBits, pitch);
-				surface->Unlock();
-				REF_PTR_RELEASE(surface);
-			}
-			Renderer::Bind_Texture(3,m_whiteTexture);
-		}
-	}
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_ADD );
-	DX8Wrapper::Set_DX8_Texture_Stage_State(0,  D3DTSS_TEXCOORDINDEX, 0);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_TEXCOORDINDEX, 0);
-
-	Bool doSparkles = true;
-
-	if (m_trapezoidWaterPixelShader && doSparkles) {
-
-		if (!m_waterSparklesTexture->Is_Initialized())
-			m_waterSparklesTexture->Init();
-
-		Renderer::Bind_Texture(1,m_waterSparklesTexture);
-
-		if (!m_waterNoiseTexture->Is_Initialized())
-			m_waterNoiseTexture->Init();
-
-		Renderer::Bind_Texture(2,m_waterNoiseTexture);
-
-		DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-
-		DX8Wrapper::Set_DX8_Texture_Stage_State(2,  D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
-		// Two output coordinates are used.
-		DX8Wrapper::Set_DX8_Texture_Stage_State(2,  D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(2,  D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(2,  D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-
-		D3DXMATRIX curView;
-		DX8Wrapper::_Get_DX8_Transform(D3DTS_VIEW, curView);
-		D3DXMATRIX inv;
-		float det;
-		D3DXMatrixInverse(&inv, &det, &curView);
-		D3DXMATRIX scale;
-		D3DXMatrixScaling(&scale, NOISE_REPEAT_FACTOR, NOISE_REPEAT_FACTOR,1);
-		D3DXMATRIX destMatrix = inv * scale;
-		D3DXMatrixTranslation(&scale, m_riverVOrigin, m_riverVOrigin,0);
-		destMatrix = destMatrix*scale;
-		DX8Wrapper::_Set_DX8_Transform(D3DTS_TEXTURE2, destMatrix);
-
-	}
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_MINFILTER, D3DTEXF_LINEAR );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR );
-	if (m_trapezoidWaterPixelShader){
-		{
-			const float reflection[4] = { REFLECTION_FACTOR, REFLECTION_FACTOR, REFLECTION_FACTOR, 1.0f };
-			Renderer::Set_Pixel_Shader_Constant(0, reflection, 1);
-		}
-		Renderer::Set_Pixel_Shader(m_trapezoidWaterPixelShader);
-	}
+	RenderWaterDesc desc;
+	getWaterDesc(desc, RenderWater_River);
+	Renderer::Draw_Water(desc, vb_access, ib_access, 0, rectangleCount*2, 0, (rectangleCount+1)*2);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3117,177 +1573,16 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 
 
 
-	Matrix3D tm(1);
-
-	Renderer::Set_Transform(RenderTransform_World,tm);	//position the water surface
-	Renderer::Set_Index_Buffer(ib_access,0);
-	Renderer::Set_Vertex_Buffer(vb_access);
-
-	setupFlatWaterShader();// lorenzen sez use the alpha shader
+	RenderWaterDesc desc;
+	getWaterDesc(desc, RenderWater_Area);
 
 	//If video card supports it and it's enabled, feather the water edge using destination alpha
-	if (Renderer::Get_Back_Buffer_Format() == WW3D_FORMAT_A8R8G8B8 && TheGlobalData->m_showSoftWaterEdge && TheWaterTransparency->m_transparentWaterDepth !=0)
-	{		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_DESTALPHA );
-			if (!TheWaterTransparency->m_additiveBlend)
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVDESTALPHA );
-	}
+	desc.soft_edge = Renderer::Get_Back_Buffer_Format() == WW3D_FORMAT_A8R8G8B8 && TheGlobalData->m_showSoftWaterEdge && TheWaterTransparency->m_transparentWaterDepth !=0;
 
-
- 	const unsigned cull = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_CULLMODE);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
-
-
-
-//#ifdef FEATHER_WATER // the NEW WATER a'la LORENZEN
-
-//	int layer = 0;//LORENZEN
-//	for (layer = 0; layer < FEATHER_LAYER_COUNT; ++layer)//LORENZEN
-//#endif // FEATHER_WATER
-	{
-//#ifdef WAVY_WATER // the NEW WATER a'la LORENZEN
-
-		//increment the depth of the water's surface for every vert in the buffer
-//#ifdef  FEATHER_WATER
-//		VertexFormatXYZNDUV2 *vertBuf = vertexBufferStart;
-//		while (vertBuf < vertexBufferStart + vCount * uCount)
-//		{
-//			vertBuf->z *= FEATHER_LAYER_THICKNESS;
-//			++vertBuf;
-//		}
-//#endif // FEATHER_WATER
-//#endif //WAVY_WATER
-		Renderer::Draw_Triangles(	0,rectangleCount*2, 0,	(rectangleCount+1)*2);//lorenzen thinks this is where to itereate the soft shoreline effect
-	}
-
-
-
-
-	if (false) {
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE , false);
-		Renderer::Draw_Triangles(	0,rectangleCount*2, 0,	(rectangleCount+1)*2);
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE , true);
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_SOLID);
-	}
-
-	if (m_riverWaterPixelShader) Renderer::Set_Pixel_Shader(0);
-	//Restore alpha blend to default values since we may have changed them to feather edges.
-	if (!TheWaterTransparency->m_additiveBlend)
-	{	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA );
-	}
-	else
-	{
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE );
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ONE );
-	}
-
-	if (TheTerrainRenderObject->getShroud())
-	{
-		if (m_trapezoidWaterPixelShader)
-		{
-			//shroud was applied in stage3 of main pass so just need to restore state here.
-			W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
-			Renderer::Bind_Texture(3,nullptr);	//free possible reference to shroud texture
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_EQUAL);
-		}
-		else
-		{
-			//do second pass to apply the shroud on water plane for cards that can't do it in main pass.
-			W3DShaderManager::setTexture(0,TheTerrainRenderObject->getShroud()->getShroudTexture());
-			W3DShaderManager::setShader(W3DShaderManager::ST_SHROUD_TEXTURE, 0);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
-			//Shroud shader uses z-compare of EQUAL which wouldn't work on water because it doesn't
-			//write to the zbuffer.  Change to LESSEQUAL.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-			Renderer::Draw_Triangles(	0,rectangleCount*2, 0,	(rectangleCount+1)*2);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_EQUAL);
-			W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
-		}
-	}
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, cull);
+	Renderer::Draw_Water(desc, vb_access, ib_access, 0, rectangleCount*2, 0, (rectangleCount+1)*2);
+	if (desc.shroud.texture)
+		W3DShaderManager::noteShroudSetByEffect(3, TRUE);
 }
-
-
-
-//-------------------------------------------------------------------------------------------------
-//debug version where moon rotates with the camera	(always upright on screen)
-//-------------------------------------------------------------------------------------------------
-#if 0
-void WaterRenderObjClass::renderSkyBody(Matrix3D *mat)
-{
-	Vector3 vRight,vUp,V0,V1,V2,V3;
-
-	mat->Get_X_Vector(&vRight);
-	mat->Get_Y_Vector(&vUp);
-
-	//calculate offsets from quad center to each of the 4 corners
-	//	0-----1
-	//  |    /|
-	//  |  /  |
-	//	|/    |
-	//  3-----2
-	V0=-vRight+vUp;
-	V2=vRight+vUp;
-	V2=vRight-vUp;
-	V3=-vRight-vUp;
-
-	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	Renderer::Set_Material(vmat);
-	REF_PTR_RELEASE(vmat);
-	Renderer::Set_Shader(ShaderClass::/*_PresetAdditiveShader*//*_PresetOpaqueShader*/_PresetAlphaShader);
-//	DX8Wrapper::Set_Texture(0,setting->skyBodyTexture);
-
-	Renderer::Set_Texture(0,m_alphaClippingTexture);
-
-	//draw an infinite sky plane
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,4);
-	{
-		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
-		VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
-		if(verts)
-		{
-			verts[0].x=SKYBODY_SIZE*V0.X;
-			verts[0].y=SKYBODY_SIZE*V0.Y;
-			verts[0].z=SKYBODY_SIZE*V0.Z;
-			verts[0].u2=0;
-			verts[0].v2=1;
-			verts[0].diffuse=0xffffffff;
-
-			verts[1].x=SKYBODY_SIZE*V1.X;
-			verts[1].y=SKYBODY_SIZE*V1.Y;
-			verts[1].z=SKYBODY_SIZE*V1.Z;
-			verts[1].u2=1;
-			verts[1].v2=1;
-			verts[1].diffuse=0xffffffff;
-
-			verts[2].x=SKYBODY_SIZE*V2.X;
-			verts[2].y=SKYBODY_SIZE*V2.Y;
-			verts[2].z=SKYBODY_SIZE*V2.Z;
-			verts[2].u2=1;
-			verts[2].v2=0;
-			verts[2].diffuse=0xffffffff;
-
-			verts[3].x=SKYBODY_SIZE*V3.X;
-			verts[3].y=SKYBODY_SIZE*V3.Y;
-			verts[3].z=SKYBODY_SIZE*V3.Z;
-			verts[3].u2=0;
-			verts[3].v2=0;
-			verts[3].diffuse=0xffffffff;
-		}
-	}
-
-	Renderer::Set_Index_Buffer(m_indexBuffer,0);
-	Renderer::Set_Vertex_Buffer(vb_access);
-
-	Matrix3D tm(1);
-	//set position of skybody in world
-//	tm.Set_Translation(Vector3(40,0,0));
-	Renderer::Set_Transform(RenderTransform_World,tm);
-
-	Renderer::Draw_Triangles(	0,2, 0,	4);	//draw a quad, 2 triangles, 4 verts
-}
-#endif
 
 // ------------------------------------------------------------------------------------------------
 /** CRC */

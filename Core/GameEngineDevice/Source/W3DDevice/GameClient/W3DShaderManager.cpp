@@ -1180,6 +1180,7 @@ class ShroudTextureShader : public W3DShaderInterface
 	virtual Int init() override;			///<perform any one time initialization and validation
 	virtual void reset() override;		///<do any custom resetting necessary to bring W3D in sync.
 	Int m_stageOfSet;
+	friend class W3DShaderManager;
 } shroudTextureShader;
 
 ///List of different shroud shader implementations in order of preference
@@ -2718,6 +2719,14 @@ void W3DShaderManager::resetShader(ShaderTypes shader)
 	if (W3DShaders[shader])
 		W3DShaders[shader]->reset();
 	m_currentShader = ST_INVALID;
+}
+
+//=============================================================================
+void W3DShaderManager::noteShroudSetByEffect(Int stage, Bool reset)
+{
+	m_currentShader = reset ? ST_INVALID : ST_SHROUD_TEXTURE;
+	m_currentShaderPass = stage;
+	shroudTextureShader.m_stageOfSet = stage;
 }
 // W3DShaderManager::filterPreRender =======================================================
 /** Call to view filter shaders before rendering starts.

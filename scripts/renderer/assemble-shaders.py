@@ -18,22 +18,20 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SHADER_DIRS = [
     os.path.join(ROOT, 'GeneralsMD', 'Code', 'GameEngineDevice', 'Source', 'W3DDevice', 'GameClient', 'Shaders'),
     os.path.join(ROOT, 'Generals', 'Code', 'GameEngineDevice', 'Source', 'W3DDevice', 'GameClient', 'Shaders'),
-    os.path.join(ROOT, 'Core', 'GameEngineDevice', 'Source', 'W3DDevice', 'GameClient', 'Water'),
 ]
-# (array name, file) - Zero Hour's copy first (GeneralsMD), then Generals, then Core
+# the water shaders, written as token arrays in the water effect of the Direct3D 8 renderer
+EFFECTS_FILE = os.path.join(ROOT, 'Core', 'Libraries', 'Source', 'WWVegas', 'WW3D2', 'Backend', 'DX8Effects.cpp')
+# (array name, file) - Zero Hour's copy first (GeneralsMD), then Generals
 GAME_SHADERS = [
     ('terrain_pso', 'terrain.nvp'), ('terrainnoise_pso', 'terrainnoise.nvp'), ('terrainnoise2_pso', 'terrainnoise2.nvp'),
     ('roadnoise2_pso', 'roadnoise2.nvp'), ('fterrain_pso', 'fterrain.nvp'), ('fterrain0_pso', 'fterrain0.nvp'),
     ('fterrainnoise_pso', 'fterrainnoise.nvp'), ('fterrainnoise2_pso', 'fterrainnoise2.nvp'),
     ('monochrome_pso', 'monochrome.nvp'), ('invmonochrome_pso', 'invmonochrome.nvp'), ('motionblur_pso', 'motionblur.nvp'),
-    ('Trees_pso', 'Trees.nvp'), ('wave_pso', 'wave.nvp'),
-    ('Trees_vso', 'Trees.nvv'), ('MotionBlur_vso', 'MotionBlur.nvv'), ('wave_vso', 'wave.nvv'),
+    ('Trees_pso', 'Trees.nvp'),
+    ('Trees_vso', 'Trees.nvv'), ('MotionBlur_vso', 'MotionBlur.nvv'),
 ]
 # variants with preprocessor symbols (not in the shipped files): (array name, file, defines)
-GAME_VARIANTS = [
-    ('wave_alpha_pso', 'wave.nvp', ['DO_WATER_ALPHA_TEXTURE']),
-    ('wave_alpha_vso', 'wave.nvv', ['DO_WATER_ALPHA_TEXTURE']),
-]
+GAME_VARIANTS = []
 
 # Test shaders (not from the game): what the game's shaders leave out.
 TEST_SHADERS = {
@@ -270,10 +268,9 @@ def main():
             shaders.append((name, file + ' ' + ' '.join(defines), assemble(f.read(), defines)))
     for name, text in TEST_SHADERS.items():
         shaders.append((name, '(Test)', assemble(text)))
-    # token arrays written directly in the code (W3DWater.cpp)
-    water = open(os.path.join(SHADER_DIRS[2], 'W3DWater.cpp'), encoding='latin-1').read()
-    for array, name in (('riverWaterShader', 'WaterRiver_pso'), ('waterShader', 'WaterReflection_pso'),
-                        ('trapezoidWaterShader', 'WaterTrapezoid_pso')):
+    # token arrays written directly in the code (the water effect of the Direct3D 8 renderer)
+    water = open(EFFECTS_FILE, encoding='latin-1').read()
+    for array, name in (('riverWaterShader', 'WaterRiver_pso'), ('trapezoidWaterShader', 'WaterTrapezoid_pso')):
         m = re.search(r'static const DWORD ' + array + r'\[\]\s*=\s*\{(.*?)\};', water, re.S)
         body = re.sub(r'//[^\n]*', '', m.group(1))
         words = []
@@ -284,7 +281,7 @@ def main():
                 words.append(0x0000ffff)
             else:
                 words.append(int(v.group(0), 16))
-        shaders.append((name, 'W3DWater.cpp ' + array, words))
+        shaders.append((name, 'DX8Effects.cpp ' + array, words))
 
     if len(sys.argv) > 2 and sys.argv[1] == '--check':
         bad = 0

@@ -225,7 +225,7 @@ void W3DTerrainVisual::init()
 
 		// create a water plane render object
 		TheWaterRenderObj=m_waterRenderObject = NEW_REF( WaterRenderObjClass, () );
-		m_waterRenderObject->init(TheGlobalData->m_waterPositionZ, TheGlobalData->m_waterExtentX, TheGlobalData->m_waterExtentY, W3DDisplay::m_3DScene, (WaterRenderObjClass::WaterType)TheGlobalData->m_waterType);	//create a water plane that's 128x128 units
+		m_waterRenderObject->init(TheGlobalData->m_waterExtentX, TheGlobalData->m_waterExtentY);
 		m_waterRenderObject->Set_Position(Vector3(TheGlobalData->m_waterPositionX,TheGlobalData->m_waterPositionY,TheGlobalData->m_waterPositionZ));	//place water in world
 
 		// create smudge rendering system.
@@ -235,21 +235,9 @@ void W3DTerrainVisual::init()
 #ifdef DO_UNIT_TIMINGS
 #pragma MESSAGE("********************* WARNING- Doing UNIT TIMINGS. ")
 #else
-		if (TheGlobalData->m_waterType == WaterRenderObjClass::WATER_TYPE_1_FB_REFLECTION)
-		{
- 			// add water render object to the pre-pass scene (to be rendered before main scene)
- 			//W3DDisplay::m_prePass3DScene->Add_Render_Object( m_waterRenderObject);
-		}
-		else
-		{
-			// add water render object to the post-pass scene (to be rendered after main scene)
-			W3DDisplay::m_3DScene->Add_Render_Object( m_waterRenderObject);
-		}
+		// add water render object to the post-pass scene (to be rendered after main scene)
+		W3DDisplay::m_3DScene->Add_Render_Object( m_waterRenderObject);
 #endif
-		if (TheGlobalData->m_useCloudPlane)
-			m_waterRenderObject->toggleCloudLayer(true);
-		else
-			m_waterRenderObject->toggleCloudLayer(false);
 	}
 
 	// set the vertex animated water properties

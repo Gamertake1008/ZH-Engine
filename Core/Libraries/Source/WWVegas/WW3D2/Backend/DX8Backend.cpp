@@ -25,6 +25,7 @@
 #include "WW3D2/dx8wrapper.h"
 #include "WW3D2/dx8caps.h"
 #include "WW3D2/drawstatelog.h"
+#include "WW3D2/Backend/DX8Effects.h"
 #include "WW3D2/formconv.h"
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/texture.h"
@@ -107,6 +108,7 @@ void Renderer::Shutdown()
 {
     if (Initialized && !Lite)
     {
+        DX8Effects_Shutdown();
         DX8Wrapper::Shutdown();
     }
     Initialized = false;

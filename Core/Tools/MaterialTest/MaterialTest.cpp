@@ -1886,9 +1886,9 @@ Scene buildDrawStateScene(bool list)
 	return scene;
 }
 
-/// Declarations of the game's vertex shaders (W3DTreeBuffer, W3DWater, W3DShaderManager).
+/// Declarations of the game's vertex shaders (W3DTreeBuffer, W3DShaderManager).
 const uint32_t TreesDeclaration[] = { 0x20000000, 0x40020000, 0x40020001, 0x40040002, 0x40010007, 0xFFFFFFFF };
-const uint32_t WaveDeclaration[] = { 0x20000000, 0x40020000, 0x40040001, 0x40010002, 0xFFFFFFFF };
+const uint32_t MotionBlurDeclaration[] = { 0x20000000, 0x40020000, 0x40040001, 0x40010002, 0xFFFFFFFF };
 
 /// Fixed-function state around a pixel shader: 4 stages with linear filters, stage 2 reads
 /// set 0 scaled by a texture matrix, stage 3 the camera-space position (like the game's
@@ -1985,9 +1985,7 @@ Scene buildShaderScene(bool list)
 		{ "fterrainnoise.pso", gameshaders::fterrainnoise_pso, -1 }, { "fterrainnoise2.pso", gameshaders::fterrainnoise2_pso, -1 },
 		{ "monochrome.pso", gameshaders::monochrome_pso, -1 }, { "invmonochrome.pso", gameshaders::invmonochrome_pso, -1 },
 		{ "motionblur.pso", gameshaders::motionblur_pso, 1 }, { "Trees.pso", gameshaders::Trees_pso, -1 },
-		{ "wave.pso", gameshaders::wave_pso, 0 }, { "wave_alpha.pso", gameshaders::wave_alpha_pso, 0 },
-		{ "WaterRiver", gameshaders::WaterRiver_pso, -1 }, { "WaterReflection", gameshaders::WaterReflection_pso, 1 },
-		{ "WaterTrapezoid", gameshaders::WaterTrapezoid_pso, -1 },
+		{ "WaterRiver", gameshaders::WaterRiver_pso, -1 }, { "WaterTrapezoid", gameshaders::WaterTrapezoid_pso, -1 },
 		{ "range.pso (Wertebereich)", gameshaders::range_pso, -1 }, { "range4.pso (Wertebereich x4)", gameshaders::range4_pso, -1 },
 		{ "modifiers.pso", gameshaders::modifiers_pso, -1 }, { "cnd.pso", gameshaders::cnd_pso, -1 },
 		{ "coissue.pso", gameshaders::coissue_pso, -1 }, { "texcoord.pso", gameshaders::texcoord_pso, -1 },
@@ -2024,12 +2022,6 @@ Scene buildShaderScene(bool list)
 		auto s = shaderState();
 		s->setRs(d8::RS_SHADEMODE, d8::SHADE_FLAT);
 		items.push_back(psItem(s, gameshaders::terrain_pso, x0, y0, x1, y1, 20.0f, 20.0f, standard));
-	});
-	add("wave_alpha.pso + Alpha-Blending", [&](auto& items, float x0, float y0, float x1, float y1) {
-		auto s = shaderState();
-		setBlend(*s, d8::BLEND_SRCALPHA, d8::BLEND_INVSRCALPHA);
-		const int t[4] = { BumpTexture, 0, 1, 0 };
-		items.push_back(psItem(s, gameshaders::wave_alpha_pso, x0, y0, x1, y1, 20.0f, 20.0f, t));
 	});
 
 	// Vertex shaders. The vertex data is packed in the vertex format with the declaration's layout.
@@ -2086,33 +2078,6 @@ Scene buildShaderScene(bool list)
 		treeQuad(quad, x0, y0, x1, y1, index);
 		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, nullptr, XYZ | Normal | Diffuse | uv(1), quad, standard));
 	});
-	// wave.vso: c2-5 WVP, c6 projected texture scale/offset, c10 alpha texture scale/offset
-	auto waveState = [] {
-		auto s = shaderState();
-		setProjectionConstants(*s, 2);
-		const float texProj[4] = { 0.5f, -0.5f, 0.5f, 0.5f }, patch[4] = { 0.1f, 0.2f, 1.0f / 64.0f, 1.0f / 32.0f };
-		std::memcpy(s->vertexShaderConstants[6], texProj, sizeof(texProj));
-		std::memcpy(s->vertexShaderConstants[10], patch, sizeof(patch));
-		return s;
-	};
-	const int waveTextures[4] = { BumpTexture, 0, 1, 0 };
-	add("wave.vso + wave.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
-		Vertex quad[6];
-		makeQuad(quad, x0, y0, x1, y1, 20.0f, 30.0f, false, false);
-		items.push_back(vsItem(waveState(), gameshaders::wave_vso, WaveDeclaration, gameshaders::wave_pso, XYZ | Diffuse | uv(1), quad, waveTextures));
-	});
-	add("wave_alpha.vso + wave_alpha.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
-		Vertex quad[6];
-		makeQuad(quad, x0, y0, x1, y1, 20.0f, 30.0f, false, false);
-		items.push_back(vsItem(waveState(), gameshaders::wave_alpha_vso, WaveDeclaration, gameshaders::wave_alpha_pso, XYZ | Diffuse | uv(1), quad, waveTextures));
-	});
-	add("wave.vso + Nebel (oFog nicht geschrieben)", [&](auto& items, float x0, float y0, float x1, float y1) {
-		Vertex quad[6];
-		makeQuad(quad, x0, y0, x1, y1, 20.0f, 80.0f, false, false);
-		auto s = waveState();
-		s->setRs(d8::RS_FOGENABLE, 1);
-		items.push_back(vsItem(s, gameshaders::wave_vso, WaveDeclaration, gameshaders::wave_pso, XYZ | Diffuse | uv(1), quad, waveTextures));
-	});
 	add("MotionBlur.vso (Clip-Raum) + motionblur.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
 		Vertex quad[6];
 		makeQuad(quad, x0, y0, x1, y1, 0.3f, 0.3f, false, false);
@@ -2122,7 +2087,7 @@ Scene buildShaderScene(bool list)
 			v.position[1] = 1.0f - v.position[1] / Height * 2.0f;
 		}
 		const int t[4] = { 0, BumpTexture, 0, 1 };
-		items.push_back(vsItem(shaderState(), gameshaders::MotionBlur_vso, WaveDeclaration, gameshaders::motionblur_pso, XYZ | Diffuse | uv(1), quad, t));
+		items.push_back(vsItem(shaderState(), gameshaders::MotionBlur_vso, MotionBlurDeclaration, gameshaders::motionblur_pso, XYZ | Diffuse | uv(1), quad, t));
 	});
 	return scene;
 }
@@ -3413,14 +3378,11 @@ const NamedShader AllShaders[] = {
 	{ "fterrainnoise.pso", gameshaders::fterrainnoise_pso, nullptr }, { "fterrainnoise2.pso", gameshaders::fterrainnoise2_pso, nullptr },
 	{ "monochrome.pso", gameshaders::monochrome_pso, nullptr }, { "invmonochrome.pso", gameshaders::invmonochrome_pso, nullptr },
 	{ "motionblur.pso", gameshaders::motionblur_pso, nullptr }, { "Trees.pso", gameshaders::Trees_pso, nullptr },
-	{ "wave.pso", gameshaders::wave_pso, nullptr }, { "wave_alpha.pso", gameshaders::wave_alpha_pso, nullptr },
-	{ "Trees.vso", gameshaders::Trees_vso, TreesDeclaration }, { "MotionBlur.vso", gameshaders::MotionBlur_vso, WaveDeclaration },
-	{ "wave.vso", gameshaders::wave_vso, WaveDeclaration }, { "wave_alpha.vso", gameshaders::wave_alpha_vso, WaveDeclaration },
+	{ "Trees.vso", gameshaders::Trees_vso, TreesDeclaration }, { "MotionBlur.vso", gameshaders::MotionBlur_vso, MotionBlurDeclaration },
 	{ "range.pso", gameshaders::range_pso, nullptr }, { "range4.pso", gameshaders::range4_pso, nullptr },
 	{ "modifiers.pso", gameshaders::modifiers_pso, nullptr }, { "cnd.pso", gameshaders::cnd_pso, nullptr },
 	{ "coissue.pso", gameshaders::coissue_pso, nullptr }, { "texcoord.pso", gameshaders::texcoord_pso, nullptr },
-	{ "WaterRiver", gameshaders::WaterRiver_pso, nullptr }, { "WaterReflection", gameshaders::WaterReflection_pso, nullptr },
-	{ "WaterTrapezoid", gameshaders::WaterTrapezoid_pso, nullptr },
+	{ "WaterRiver", gameshaders::WaterRiver_pso, nullptr }, { "WaterTrapezoid", gameshaders::WaterTrapezoid_pso, nullptr },
 };
 
 /// --translate-shaders [name]: translates and compiles every shader, prints the HLSL of `name`.

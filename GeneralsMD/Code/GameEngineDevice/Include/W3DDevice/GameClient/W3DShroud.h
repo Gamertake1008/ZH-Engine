@@ -29,6 +29,7 @@
 
 class AABoxClass;
 class WorldHeightMap;
+struct RenderProjectedLayer;
 
 typedef UnsignedByte W3DShroudLevel;
 // In Global Data now
@@ -97,6 +98,9 @@ public:
 	void setBorderShroudLevel(W3DShroudLevel level);	///<color that will appear in unused border terrain.
 	Real	getDrawOriginX()	{return m_drawOriginX;}	///<returns ws origin of first pixel in shroud texture.
 	Real	getDrawOriginY()	{return m_drawOriginY;}	///<returns ws origin of first pixel in shroud texture.
+	/// The shroud as a layer laid over the world (rendereffect.h), as ShroudTextureShader projects it:
+	/// one texel per shroud cell, counted from the draw origin less the unused border cell.
+	void getProjectedLayer(RenderProjectedLayer &layer);
 
 protected:
 	Int m_numCellsX;						///<number of cells covering entire map

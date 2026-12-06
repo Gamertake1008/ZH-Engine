@@ -1,0 +1,88 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// rendereffect.h
+// Effects: things the game draws with a shader of their own instead of a W3D material
+// (water, terrain, screen filters ...). An effect is drawn by one Renderer call that
+// sets everything the effect needs for that draw; the caller only describes what to
+// draw with one of the structures below. Each renderer implements the effect once:
+// the Direct3D 8 renderer as the game drew it before, the Direct3D 11 renderer with
+// a hand written HLSL shader.
+
+#pragma once
+
+class TextureClass;
+
+// A texture laid over the world from above. Its coordinates come from the world
+// position of each pixel (z does not count):
+//   u = (x + origin[0]) * scale[0] + offset[0]
+//   v = (y + origin[1]) * scale[1] + offset[1]
+// The effect decides what the layer does (multiply, add ...) and how it is filtered.
+struct RenderProjectedLayer
+{
+	TextureClass * texture;   // nullptr = no layer
+	float origin[2];
+	float scale[2];
+	float offset[2];
+};
+
+// ----------------------------------------------------------------------------
+//
+// Water (W3DWater): rivers and water areas of the map, and the water grid of a few
+// maps. The vertices carry the world position, the colour (map light times water
+// colour, alpha = opacity) and two uv sets. Not culled (seen from both sides), depth
+// tested against the scene (less or equal) but not written.
+//
+//   River (RenderWater_River):
+//     colour = vertex.rgb * water.rgb + (sparkles.rgb * noise.rgb + edge.rgb) * vertex.a
+//     alpha  = water.a * edge.a
+//     water and sparkles use uv set 0, the alpha edge uv set 1. The shroud is already
+//     in the vertex colour.
+//     Blended over the screen with alpha; additive: colour * alpha added to the screen.
+//
+//   Area (RenderWater_Area) and grid:
+//     colour = (vertex.rgb * water.rgb + sparkles.rgb * noise.rgb) * shroud.rgb
+//     alpha  = vertex.a * water.a
+//     water and sparkles use uv set 0; without a shroud the shroud factor is 1.
+//     Blended over the screen with alpha; additive: colour added to the screen.
+//     Soft edge: the weight is the alpha already on the screen instead (the terrain
+//     writes how deep the water is there), so the water fades out at the shore.
+//
+//   The water texture is filtered as its own filter settings say. Sparkles, noise and
+//   alpha edge are filtered linearly and repeat (wrap). The shroud layer uses the
+//   filter and address settings of the shroud texture.
+//
+// ----------------------------------------------------------------------------
+
+enum RenderWaterKind
+{
+	RenderWater_River,
+	RenderWater_Area,
+};
+
+struct RenderWaterDesc
+{
+	RenderWaterKind kind;
+	TextureClass * water;            // base texture
+	TextureClass * sparkles;         // white highlights on black
+	RenderProjectedLayer noise;      // multiplies the sparkles
+	TextureClass * alpha_edge;       // river only: fades the river out at its banks
+	RenderProjectedLayer shroud;     // area only: texture nullptr = no shroud
+	bool additive;
+	bool soft_edge;                  // area only
+};

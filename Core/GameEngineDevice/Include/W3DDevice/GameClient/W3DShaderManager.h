@@ -87,6 +87,10 @@ public:
 	static Int setShader(ShaderTypes shader, Int pass);	///<enable specific shader pass.
 	static Int setShroudTex(Int stage);	///<Set shroud in a texture stage.
 	static void resetShader(ShaderTypes shader);	///<make sure W3D2 gets restored to normal
+	/// The water effect (Renderer::Draw_Water) puts the shroud on a texture stage itself, as ST_SHROUD_TEXTURE
+	/// did on that stage (pass). Records it as setShader did, and as resetShader did if it was reset after the
+	/// draw, so that later setShader and resetShader calls act as before.
+	static void noteShroudSetByEffect(Int stage, Bool reset);
 	///Specify all textures (up to 8) which can be accessed by the shaders.
 	static void setTexture(Int stage,TextureClass* texture) {m_Textures[stage]=texture;}
 	///Return current texture available to shaders.

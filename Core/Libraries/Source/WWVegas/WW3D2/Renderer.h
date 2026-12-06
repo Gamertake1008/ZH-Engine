@@ -25,6 +25,7 @@
 
 #include "WW3D2/ww3dformat.h"
 #include "WW3D2/vertexformat.h"
+#include "WW3D2/rendereffect.h"
 
 // Forward declarations keep this header includable without pulling in the full
 // WW3D2 header graph. All W3D classes below are passed by pointer or reference.
@@ -290,6 +291,19 @@ public:
     // vertices without a vertex buffer (screen quads, debug lines).
     static void Draw_User_Primitives(RenderPrimitive type, unsigned int primitive_count,
                                      RenderVertexFormat format, const void * vertices, unsigned int stride);
+
+    // Effects (rendereffect.h). Each call draws with everything its effect needs and
+    // takes the camera's view and projection as they are set.
+
+    // Water: indexed triangles from the dynamic buffers, placed in the world as they are
+    // (counts as in Draw_Triangles).
+    static void Draw_Water(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
+                           const DynamicIBAccessClass & indices, unsigned int start_index,
+                           unsigned int polygon_count, unsigned int min_vertex_index, unsigned int vertex_count);
+    // The water grid: an indexed triangle strip from its own buffers, placed by world.
+    static void Draw_Water_Grid(const RenderWaterDesc & water, const Matrix3D & world,
+                                const VertexBufferClass * vertices, const IndexBufferClass * indices,
+                                unsigned int polygon_count, unsigned int vertex_count);
 
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.

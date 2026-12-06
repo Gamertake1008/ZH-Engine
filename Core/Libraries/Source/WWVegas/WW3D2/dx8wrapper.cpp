@@ -82,6 +82,7 @@
 
 #include "shdlib.h"
 #include "drawstatelog.h"
+#include "Backend/DX8Effects.h"
 
 const int DEFAULT_RESOLUTION_WIDTH = 640;
 const int DEFAULT_RESOLUTION_HEIGHT = 480;
@@ -644,6 +645,7 @@ bool DX8Wrapper::Reset_Device(bool reload_assets)
 		if (m_pCleanupHook) {
 			m_pCleanupHook->ReleaseResources();
 		}
+		DX8Effects_Release_Device_Resources();
 		DynamicVBAccessClass::_Deinit();
 		DynamicIBAccessClass::_Deinit();
 		DX8TextureManagerClass::Release_Textures();

@@ -1,0 +1,436 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// DX8Effects.cpp
+// The effects (rendereffect.h) in the Direct3D 8 renderer. Each one does exactly what
+// the game code did before, call for call and in the same order, so that the pictures
+// stay the same: this renderer is the reference the Direct3D 11 renderer is compared
+// with. That includes what an effect leaves set behind it and what it takes over from
+// the draw before (the next draw of the game may depend on it).
+
+#include "WW3D2/Renderer.h"
+#include "WW3D2/Backend/DX8Effects.h"
+
+#include "WW3D2/dx8wrapper.h"
+#include "WW3D2/dx8vertexbuffer.h"
+#include "WW3D2/dx8indexbuffer.h"
+#include "WW3D2/shader.h"
+#include "WW3D2/surfaceclass.h"
+#include "WW3D2/texture.h"
+#include "WW3D2/vertmaterial.h"
+#include "WWDebug/wwdebug.h"
+#include "WWMath/matrix3d.h"
+#include "WWMath/matrix4.h"
+
+namespace
+{
+
+// ----------------------------------------------------------------------------
+//
+// Common parts
+//
+// ----------------------------------------------------------------------------
+
+// Textures loaded by the asset manager come to the device only when first applied. A
+// texture bound with Bind_Texture is not applied, so load it here.
+void Ensure_Initialized(TextureClass * texture)
+{
+	if (!texture->Is_Initialized())
+		texture->Init();
+}
+
+// The texture matrix of a projected layer on a stage that takes the camera space
+// position as its coordinates: the inverse view matrix (back to world space), then the
+// layer's translation and scale. The game computed it with D3DX, one D3DXMatrixMultiply
+// per step, in one of two orders:
+//   Origin_Then_Scale  inverse * T(origin) * S   (the shroud, ShroudTextureShader::set)
+//   Scale_Then_Offset  inverse * S * T(offset)   (the water noise)
+// A translation by 0 is multiplied all the same, as it can turn a -0 into +0. Matrix4x4
+// holds the transpose of the Direct3D layout, so each D3DX product is the product the
+// other way round; Inverse_SSE and the product give the same bits as D3DX
+// (d3dxmathtest).
+enum ProjectedLayerOrder
+{
+	Origin_Then_Scale,
+	Scale_Then_Offset,
+};
+
+Matrix4x4 Translation(const float t[2])
+{
+	return Matrix4x4(
+		1.0f, 0.0f, 0.0f, t[0],
+		0.0f, 1.0f, 0.0f, t[1],
+		0.0f, 0.0f, 1.0f, 0.0f,
+		0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+void Set_Projected_Layer_Transform(unsigned stage, const RenderProjectedLayer & layer, ProjectedLayerOrder order)
+{
+	D3DMATRIX view;
+	DX8Wrapper::_Get_DX8_Transform(D3DTS_VIEW, view);
+	Matrix4x4 m;
+	float det;
+	Matrix4x4::Inverse_SSE(&m, &det, To_Matrix4x4(view));
+
+	const Matrix4x4 scale(
+		layer.scale[0], 0.0f, 0.0f, 0.0f,
+		0.0f, layer.scale[1], 0.0f, 0.0f,
+		0.0f, 0.0f, 1.0f, 0.0f,
+		0.0f, 0.0f, 0.0f, 1.0f);
+	if (order == Origin_Then_Scale)
+	{
+		WWASSERT(layer.offset[0] == 0.0f && layer.offset[1] == 0.0f);
+		m = Translation(layer.origin) * m;
+		m = scale * m;
+	}
+	else
+	{
+		WWASSERT(layer.origin[0] == 0.0f && layer.origin[1] == 0.0f);
+		m = scale * m;
+		m = Translation(layer.offset) * m;
+	}
+	DX8Wrapper::_Set_DX8_Transform((D3DTRANSFORMSTATETYPE)(D3DTS_TEXTURE0 + stage), To_D3DMATRIX(m));
+}
+
+// ----------------------------------------------------------------------------
+//
+// Water
+//
+// ----------------------------------------------------------------------------
+
+// The pixel shaders the game wrote for its water (ps.1.1). t0 water texture, t1 sparkles,
+// t2 noise, t3 the alpha edge of a river or the shroud of an area; v0 vertex colour.
+static const DWORD riverWaterShader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                         // tex t0
+	0x00000042, 0xb00f0001,                         // tex t1
+	0x00000042, 0xb00f0002,                         // tex t2
+	0x00000042, 0xb00f0003,                         // tex t3
+	0x00000005, 0x80070000, 0x90e40000, 0xb0e40000, // mul r0.rgb, v0, t0 ; blend vertex color into t0.
+	0x00000001, 0x80080000, 0xb0e40000,             // mov r0.a, t0 ; keep vertex alpha from fading the base water.
+	0x00000005, 0x800f0001, 0xb0e40001, 0xb0e40002, // mul r1, t1, t2
+	0x00000002, 0x80070001, 0x80e40001, 0xb0e40003, // add r1.rgb, r1, t3
+	0x00000005, 0x80070001, 0x80e40001, 0x90ff0000, // mul r1.rgb, r1, v0.a
+	0x40000005, 0x80080000, 0x80e40000, 0xb0e40003, // +mul r0.a, r0, t3
+	0x00000002, 0x80070000, 0x80e40000, 0x80e40001, // add r0.rgb, r0, r1
+	D3DPS_END(),
+};
+
+static const DWORD trapezoidWaterShader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                                     // tex t0 ; get water texture
+	0x00000042, 0xb00f0001,                                     // tex t1 ; get white highlights on black background
+	0x00000042, 0xb00f0002,                                     // tex t2 ; get white highlights with more tiling
+	0x00000042, 0xb00f0003,                                     // tex t3 ; get black shroud
+	0x00000005, 0x800f0000, 0x90e40000, 0xb0e40000,             // mul r0, v0, t0 ; blend vertex color and alpha into base texture.
+	0x00000004, 0x80070000, 0xb0e40001, 0xb0e40002, 0x80e40000, // mad r0.rgb, t1, t2, r0 ; blend sparkles and noise
+	0x00000005, 0x80070000, 0x80e40000, 0xb0e40003,             // mul r0.rgb, r0, t3 ; blend in black shroud
+	D3DPS_END(),
+};
+
+// The game sets c0 for its water shaders; neither reads it.
+const float WaterConstant[4] = { 0.1f, 0.1f, 0.1f, 1.0f };
+
+bool WaterShadersCreated = false;
+RenderPixelShader RiverShader = 0;
+RenderPixelShader AreaShader = 0;
+
+// Stage 3 of an area without shroud: white, as a pixel shader reads no texture as
+// undefined colours on some cards.
+TextureClass * WhiteTexture = nullptr;
+
+bool Create_Water_Shaders()
+{
+	if (!WaterShadersCreated)
+	{
+		RiverShader = Renderer::Create_Pixel_Shader("WaterRiver", riverWaterShader);
+		AreaShader = Renderer::Create_Pixel_Shader("WaterTrapezoid", trapezoidWaterShader);
+		WaterShadersCreated = true;
+		// Every card with Direct3D 8 drivers today runs pixel shader 1.1; the ways the
+		// game had for cards without them are gone.
+		WWASSERT(RiverShader != 0 && AreaShader != 0);
+	}
+	return RiverShader != 0 && AreaShader != 0;
+}
+
+void Fill_White_Texture()
+{
+	SurfaceClass * surface = WhiteTexture->Get_Surface_Level();
+	int pitch;
+	void * bits = surface->Lock(&pitch);
+	const unsigned int bytes_per_pixel = surface->Get_Bytes_Per_Pixel();
+	surface->Draw_Pixel(0, 0, 0xffffffff, bytes_per_pixel, bits, pitch);
+	surface->Unlock();
+	REF_PTR_RELEASE(surface);
+}
+
+TextureClass * White_Texture()
+{
+	if (WhiteTexture == nullptr)
+	{
+		WhiteTexture = W3DNEW TextureClass(1, 1, WW3D_FORMAT_A4R4G4B4, MIP_LEVELS_1);
+		Fill_White_Texture();
+	}
+	else if (!WhiteTexture->Is_Initialized())
+	{
+		WhiteTexture->Init();
+		Fill_White_Texture();
+	}
+	return WhiteTexture;
+}
+
+void Set_Prelit_Material()
+{
+	VertexMaterialClass * material = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+	Renderer::Set_Material(material);
+	REF_PTR_RELEASE(material);
+}
+
+void Set_Water_Shader(const RenderWaterDesc & water)
+{
+	Renderer::Set_Shader(water.additive ? ShaderClass::_PresetAdditiveShader : ShaderClass::_PresetAlphaShader);
+	Set_Prelit_Material();
+}
+
+// Sparkles on stage 1 and noise on stage 2, both from uv set 0 / the world position.
+void Set_Sparkles_And_Noise(const RenderWaterDesc & water)
+{
+	Ensure_Initialized(water.sparkles);
+	Renderer::Bind_Texture(1, water.sparkles);
+
+	Ensure_Initialized(water.noise.texture);
+	Renderer::Bind_Texture(2, water.noise.texture);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+	Set_Projected_Layer_Transform(2, water.noise, Scale_Then_Offset);
+}
+
+// The shroud of an area on stage 3, as W3DShaderManager's shroud shader set it up on a
+// stage (ShroudTextureShader::set), then with the depth test the water needs.
+void Set_Area_Shroud(const RenderProjectedLayer & shroud)
+{
+	Set_Prelit_Material();
+	Renderer::Set_Texture(3, shroud.texture);
+	Renderer::Apply_Render_State_Changes();
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_EQUAL);
+	Set_Projected_Layer_Transform(3, shroud, Origin_Then_Scale);
+
+	// The shroud shader compares depth for EQUAL; the water writes no depth, so LESSEQUAL.
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+}
+
+// ...and what W3DShaderManager's resetShader did with it after the draw.
+void Reset_Area_Shroud()
+{
+	Renderer::Set_Texture(3, nullptr);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXCOORDINDEX, 3);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+}
+
+// Everything an area and the grid set before their draw.
+void Setup_Area(const RenderWaterDesc & water)
+{
+	Renderer::Set_Texture(0, water.water);
+	Set_Water_Shader(water);
+	Renderer::Apply_Render_State_Changes();
+
+	if (water.shroud.texture != nullptr)
+	{
+		Set_Area_Shroud(water.shroud);
+	}
+	else
+	{
+		Renderer::Bind_Texture(3, White_Texture());
+	}
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_ADD);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 0);
+
+	Set_Sparkles_And_Noise(water);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+
+	Renderer::Set_Pixel_Shader_Constant(0, WaterConstant, 1);
+	Renderer::Set_Pixel_Shader(AreaShader);
+}
+
+void Draw_River(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
+	const DynamicIBAccessClass & indices, unsigned int start_index, unsigned int polygon_count,
+	unsigned int min_vertex_index, unsigned int vertex_count)
+{
+	Renderer::Set_Transform(RenderTransform_World, Matrix3D(1));
+	Renderer::Set_Index_Buffer(indices, 0);
+	Renderer::Set_Vertex_Buffer(vertices);
+	Renderer::Set_Texture(0, water.water);
+
+	Set_Water_Shader(water);
+	Renderer::Apply_Render_State_Changes();
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_ADD);
+	Ensure_Initialized(water.alpha_edge);
+	Renderer::Bind_Texture(3, water.alpha_edge);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 0);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXCOORDINDEX, 1);
+
+	Set_Sparkles_And_Noise(water);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	Renderer::Set_Pixel_Shader_Constant(0, WaterConstant, 1);
+	Renderer::Set_Pixel_Shader(RiverShader);
+
+	// Additive: the colour times alpha, so the alpha edge darkens the banks.
+	if (water.additive)
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+
+	Renderer::Set_Pixel_Shader(RiverShader);
+	const unsigned cull = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_CULLMODE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
+
+	Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+
+	Renderer::Set_Pixel_Shader(0);
+	if (water.additive)
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, cull);
+}
+
+void Draw_Area(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
+	const DynamicIBAccessClass & indices, unsigned int start_index, unsigned int polygon_count,
+	unsigned int min_vertex_index, unsigned int vertex_count)
+{
+	Renderer::Set_Transform(RenderTransform_World, Matrix3D(1));
+	Renderer::Set_Index_Buffer(indices, 0);
+	Renderer::Set_Vertex_Buffer(vertices);
+
+	Setup_Area(water);
+
+	if (water.soft_edge)
+	{
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_DESTALPHA);
+		if (!water.additive)
+			DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVDESTALPHA);
+	}
+
+	const unsigned cull = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_CULLMODE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
+
+	Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+
+	Renderer::Set_Pixel_Shader(0);
+	// Blending back as the W3D shader set it.
+	if (!water.additive)
+	{
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+	}
+	else
+	{
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE);
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ONE);
+	}
+
+	if (water.shroud.texture != nullptr)
+	{
+		Reset_Area_Shroud();
+		Renderer::Bind_Texture(3, nullptr);
+		// The game left EQUAL here, as the shroud shader works with it.
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_EQUAL);
+	}
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, cull);
+}
+
+} // namespace
+
+void Renderer::Draw_Water(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
+	const DynamicIBAccessClass & indices, unsigned int start_index, unsigned int polygon_count,
+	unsigned int min_vertex_index, unsigned int vertex_count)
+{
+	if (!Create_Water_Shaders())
+		return;
+
+	if (water.kind == RenderWater_River)
+		Draw_River(water, vertices, indices, start_index, polygon_count, min_vertex_index, vertex_count);
+	else
+		Draw_Area(water, vertices, indices, start_index, polygon_count, min_vertex_index, vertex_count);
+}
+
+void Renderer::Draw_Water_Grid(const RenderWaterDesc & water, const Matrix3D & world,
+	const VertexBufferClass * vertices, const IndexBufferClass * indices,
+	unsigned int polygon_count, unsigned int vertex_count)
+{
+	WWASSERT(water.kind == RenderWater_Area);
+	if (!Create_Water_Shaders())
+		return;
+
+	Renderer::Set_Transform(RenderTransform_World, world);
+	Setup_Area(water);
+
+	Renderer::Set_Index_Buffer(indices, 0);
+	Renderer::Set_Vertex_Buffer(vertices);
+	Renderer::Apply_Render_State_Changes();
+
+	// The grid leaves the shroud on stage 3 and the depth test as they are.
+	Renderer::Draw_Strip(0, polygon_count, 0, vertex_count);
+
+	Renderer::Set_Pixel_Shader(0);
+	Renderer::Set_Texture(0, nullptr);
+	Renderer::Set_Texture(1, nullptr);
+	ShaderClass::Invalidate();
+}
+
+void DX8Effects_Release_Device_Resources()
+{
+	Renderer::Release_Pixel_Shader(RiverShader);
+	Renderer::Release_Pixel_Shader(AreaShader);
+	RiverShader = 0;
+	AreaShader = 0;
+	WaterShadersCreated = false;
+}
+
+void DX8Effects_Shutdown()
+{
+	DX8Effects_Release_Device_Resources();
+	REF_PTR_RELEASE(WhiteTexture);
+}

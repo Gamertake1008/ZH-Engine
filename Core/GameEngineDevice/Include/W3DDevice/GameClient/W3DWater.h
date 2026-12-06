@@ -28,48 +28,28 @@
 
 #include "WWLib/always.h"
 #include "WW3D2/rendobj.h"
-#include "WW3D2/w3d_file.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/dx8indexbuffer.h"
-#include "WW3D2/shader.h"
-#include "WW3D2/vertmaterial.h"
 #include "WW3D2/Renderer.h"
 #include "Common/GameType.h"
 #include "Common/Snapshot.h"
 
 #define INVALID_WATER_HEIGHT 0.0f	///water height guaranteed to be below all terrain.
 
-#define NUM_BUMP_FRAMES 32	///number of animation frames in bump map
-//Offsets in constant register file to Vertex shader constants
-#define CV_ZERO 0
-#define CV_ONE 1
-#define CV_WORLDVIEWPROJ_0 2
-#define CV_TEXPROJ_0 6
-#define CV_PATCH_SCALE_OFFSET 10
-
 class PolygonTrigger;
 class WaterTracksRenderSystem;
 class Xfer;
-/// Custom render object that draws mirrors, water, and skies.
+/// Custom render object that draws the water of the map.
 /**
-This render object handles drawing reflected W3D scenes.  It will only work
-with rectangular planar surfaces and was tuned with an emphasis on water.
-Since skies are only visible in reflections, this code will also
-render clouds and sky bodies.
+Draws the water areas and rivers of the map (polygon triggers marked as water), the
+water grid of maps with a "WaveGuide1" waypoint, the water wakes and the skybox.
+The water itself is the water effect of the renderer (Renderer::Draw_Water).
 */
 class WaterRenderObjClass : public Snapshot,
 														public RenderObjClass
 {
 
 public:
-
-	enum WaterType
-	{
-		WATER_TYPE_0_TRANSLUCENT = 0,	//translucent water, no reflection
-		WATER_TYPE_1_FB_REFLECTION,		//legacy frame buffer reflection (non translucent)
-		WATER_TYPE_2_PVSHADER,		//pixel/vertex shader, texture reflection
-		WATER_TYPE_3_GRIDMESH,		//3D Mesh based water
-	};
 
 	WaterRenderObjClass();
 	virtual ~WaterRenderObjClass() override;
@@ -95,15 +75,13 @@ public:
 
 	///allocate W3D resources needed to render water
 	void renderWater();				///<draw the water surface (flat)
-	Int init(Real waterLevel, Real dx, Real dy, SceneClass *parentScene, WaterType type);
+	Int init(Real dx, Real dy);
 	void reset();  ///< reset any resources we need to
 	void load();	///< load/setup any map dependent features
 	void update(); ///< update phase of the water
 	void enableWaterGrid(Bool state);	///< used to active custom water for special maps. (i.e DAM).
 	void updateMapOverrides();	///< used to update any map specific map overrides for water appearance.
-	void setTimeOfDay(TimeOfDay tod); ///<change sky/water for time of day
-	void toggleCloudLayer(Bool state)	{	m_useCloudLayer=state;}	///<enables/disables the cloud layer
-	void updateRenderTargetTextures(CameraClass *cam);	///< renders into any required textures.
+	void setTimeOfDay(TimeOfDay tod); ///<change water for time of day
 	void ReleaseResources();	///< Release all dx8 resources so the device can be reset.
 	void ReAcquireResources();  ///< Reacquire all resources after device reset.
 	Real getWaterHeight(Real x, Real y);	///<return water height at given point - for use by WB.
@@ -124,46 +102,14 @@ public:
 	void replaceSkyboxTexture(const AsciiString& oldTexName, const AsciiString& newTextName);
 
 protected:
-	DX8IndexBufferClass			*m_indexBuffer;	///<indices defining quad
-	SceneClass							*m_parentScene;	///<scene to be reflected
-	ShaderClass m_shaderClass; ///<shader or rendering state for heightmap
-	VertexMaterialClass	  		*m_vertexMaterialClass;	///<vertex lighting material
-	VertexMaterialClass			*m_meshVertexMaterialClass; ///<vertex lighting marial for 3D water.
-	TextureClass *m_alphaClippingTexture;	///<used for faked clipping using alpha
 	Real	m_dx;	///<x extent of water surface (offset from local center)
 	Real	m_dy;	///<y extent of water surface (offset from local center)
-	Vector3 m_planeNormal;		///<water plane normal
-	Real		m_planeDistance;	///<water plane distance
-	Real		m_level;			///<level of water (hack for water)
-	Real		m_uOffset;			///<current texture offset on u axis
-	Real		m_vOffset;			///<current texture offset on v axis
-	Real		m_uScrollPerMs;		///<texels per/ms scroll rate in u direction
-	Real		m_vScrollPerMs;		///<texels per/ms scroll rate in v direction
-	Bool		m_useCloudLayer;	///<flag if clouds are on/off
-	WaterType	m_waterType;		///<type of water being used
 	Int			m_sortLevel;		///<sort order after main scene is rendered
 
-	//Data used in GeForce3 bump-mapped water (uses direct D3D resources for better
-	//performance and compatibility (most of these featues are not supported by W3D).
-	struct SEA_PATCH_VERTEX	//vertex structure passed to D3D
-	{
-		float x,y,z;
-		unsigned int c;
-		float tu, tv;
-	};
-
-	DX8VertexBufferClass	*m_vertexBufferD3D;		///<vertices of the sea patch (type 2) or the water mesh (type 3)
-	DX8IndexBufferClass		*m_indexBufferD3D;	///<strip indices of the same grid
-	Int						m_vertexBufferD3DOffset;	///<location to start writing vertices
-	RenderPixelShader		m_dwWavePixelShader;	///<pixel shader of the sea (type 2)
-	RenderVertexShader		m_dwWaveVertexShader;	///<vertex shader of the sea (type 2)
-	Int	m_numVertices;				///<number of vertices in D3D vertex buffer
-	Int m_numIndices;				///<number of indices in D3D index buffer
-	TextureClass *m_pBumpTexture[NUM_BUMP_FRAMES]; ///<animation frames (U8V8 bump map)
-	TextureClass *m_pBumpTexture2[NUM_BUMP_FRAMES]; ///<animation frames (U8V8 bump map)
-	Real				m_fBumpFrame;	///<current animation frame
-	Real				m_fBumpScale;	///<scales bump map uv perturbation
-	TextureClass * m_pReflectionTexture;	///<render target for reflection
+	DX8VertexBufferClass	*m_gridVertexBuffer;	///<vertices of the water grid, written every frame
+	DX8IndexBufferClass		*m_gridIndexBuffer;		///<strip indices of the water grid
+	Int	m_numVertices;				///<number of vertices in the water grid
+	Int m_numIndices;				///<number of indices in the water grid strip
 	RenderObjClass	*m_skyBox;		///<box around level
 	WaterTracksRenderSystem *m_waterTrackSystem;	///<object responsible for rendering water wakes
 
@@ -201,57 +147,32 @@ protected:
 
 	Real m_riverVOrigin;
 	TextureClass *m_riverTexture;
-	TextureClass *m_whiteTexture;		///< a texture containing only white used for null pixel shader stages.
 	TextureClass *m_waterNoiseTexture;
-	RenderPixelShader	m_waterPixelShader;		///<pixel shader of the reflection water (WATER_TYPE_1).
-	RenderPixelShader	m_riverWaterPixelShader;		///<pixel shader of rivers.
-	RenderPixelShader	m_trapezoidWaterPixelShader;	///<pixel shader of lakes and seas (water areas).
 	TextureClass *m_waterSparklesTexture;
-	Real m_riverXOffset;
-	Real m_riverYOffset;
 	Bool m_drawingRiver;
 	Bool m_disableRiver;
 	TextureClass *m_riverAlphaEdge;
 
-	TimeOfDay m_tod;	///<time of day setting for reflected cloud layer
+	TimeOfDay m_tod;	///<time of day setting for the water color
 
 	struct Setting
 	{
-		TextureClass	*skyTexture;
-		TextureClass	*waterTexture;
 		Int				waterRepeatCount;
-		Real			skyTexelsPerUnit;	//texel density of sky plane (higher value repeats texture more).
-		DWORD			vertex00Diffuse;
-		DWORD			vertex10Diffuse;
-		DWORD			vertex11Diffuse;
-		DWORD			vertex01Diffuse;
 		DWORD			waterDiffuse;
-		DWORD			transparentWaterDiffuse;
-		Real			uScrollPerMs;
-		Real			vScrollPerMs;
 	};
 
 	Setting m_settings[ TIME_OF_DAY_COUNT ];	///< settings for each time of day
 	void drawRiverWater(PolygonTrigger *pTrig);
 	void drawTrapezoidWater(Vector3 points[4]);
-	void loadSetting ( Setting *skySetting, TimeOfDay timeOfDay );	///<init sky/water settings from GDF
-	void renderSky();	///<draw the sky layer (clouds, stars, etc.)
-	void testCurvedWater();	///<draw the sky layer (clouds, stars, etc.)
-	void renderSkyBody(Matrix3D *mat);	///<draw the sky body (sun, moon, etc.)
+	void loadSetting ( Setting *setting, TimeOfDay timeOfDay );	///<init water settings from GDF
 	void renderWaterMesh();			///<draw the water surface mesh (deformed 3d mesh).
-	HRESULT initBumpMap(TextureClass **pTex, TextureClass *pBumpSource);	///<copies data into bump-map format.
-	void renderMirror(CameraClass *cam);	///< Draw reflected scene into texture
-	void drawSea(RenderInfoClass & rinfo);	///< Draw the surface of the water
-	///bounding box of frustum clipped polygon plane
-	Bool getClippedWaterPlane(CameraClass *cam, AABoxClass *box);
 
-	void setupFlatWaterShader();
-	void setupJbaWaterShader();
-	void cleanupJbaWaterShader();
+	/// What the water effect needs to draw a river or a water area (and the grid): textures,
+	/// layers, blending; for an area the shroud of the map, if there is one.
+	void getWaterDesc(RenderWaterDesc &desc, RenderWaterKind kind);
 
-	//Methods used for GeForce3 specific water
-	HRESULT generateIndexBuffer(int sizeX, int sizeY);	///<Generate static index buufer
-	HRESULT generateVertexBuffer( Int sizeX, Int sizeY, Int vertexSize, Bool doFill);///<Generate static vertex buffer
+	Bool generateIndexBuffer(int sizeX, int sizeY);	///<Generate the strip indices of the water grid
+	Bool generateVertexBuffer( Int sizeX, Int sizeY, Int vertexSize);///<Generate the dynamic vertex buffer of the water grid
 
 	// snapshot methods for save/load
 	virtual void crc( Xfer *xfer ) override;
