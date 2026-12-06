@@ -719,6 +719,196 @@ void Renderer::End_Terrain()
 	Renderer::Invalidate_Cached_Render_States();
 }
 
+// ----------------------------------------------------------------------------
+//
+// Roads: as W3DShaderManager's road shaders set up the stages and reset them. With
+// both layers the game drew them with a pixel shader, else with the texture stages.
+//
+// ----------------------------------------------------------------------------
+
+namespace
+{
+
+// The game's road pixel shader (ps.1.1), assembled from roadnoise2.nvp (word for word
+// the file in ShadersZH.big). t0 road, t1 clouds, t2 light map, v0 vertex colour.
+static const DWORD roadNoise2Shader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                         // tex t0 ; get road texture
+	0x00000042, 0xb00f0001,                         // tex t1 ; get cloud shadow texture
+	0x00000042, 0xb00f0002,                         // tex t2 ; get noise texture
+	0x00000005, 0x800f0000, 0xb0e40000, 0xb0e40001, // mul r0, t0, t1 ; modulate with cloud
+	0x00000005, 0x800f0000, 0x80e40000, 0xb0e40002, // mul r0, r0, t2 ; modulate with noise
+	0x00000005, 0x800f0000, 0x80e40000, 0x90e40000, // mul r0, r0, v0 ; apply diffuse lighting
+	D3DPS_END(),
+};
+
+bool RoadShaderCreated = false;
+RenderPixelShader RoadNoise2Shader = 0;
+
+// What Begin_Road drew with, for End_Road.
+bool RoadWithPixelShader = false;
+
+bool Create_Road_Shader()
+{
+	if (!RoadShaderCreated)
+	{
+		RoadNoise2Shader = Renderer::Create_Pixel_Shader("RoadNoise2", roadNoise2Shader);
+		RoadShaderCreated = true;
+		WWASSERT(RoadNoise2Shader != 0);
+	}
+	return RoadNoise2Shader != 0;
+}
+
+void Release_Road_Shader()
+{
+	Renderer::Release_Pixel_Shader(RoadNoise2Shader);
+	RoadNoise2Shader = 0;
+	RoadShaderCreated = false;
+}
+
+// Depth, lighting and blending of every road.
+void Set_Road_States()
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZWRITEENABLE, FALSE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, FALSE);
+}
+
+void Set_Road_Blending()
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, true);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+}
+
+void Set_Modulate(unsigned stage, DWORD arg2)
+{
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG2, arg2);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAARG2, arg2);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+}
+
+// RoadShaderPixelShader::set: both layers.
+void Begin_Road_Pixel_Shader(const RenderRoadDesc & road)
+{
+	Renderer::Set_Texture(0, road.texture);
+	Renderer::Apply_Render_State_Changes();
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+
+	Set_Road_States();
+	Set_Road_Blending();
+
+	const D3DTEXTUREFILTERTYPE mip = road.trilinear ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, mip);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, mip);
+
+	Set_Projected_Coordinates(1);
+	Set_Wrap(1);
+	Set_Wrap(2);
+
+	Renderer::Set_Texture(1, road.clouds.texture);
+	Renderer::Set_Texture(2, road.light_map.texture);
+
+	Renderer::Set_Pixel_Shader(RoadNoise2Shader);
+
+	Set_Filter(1, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+	Set_Filter(2, D3DTEXF_POINT, D3DTEXF_LINEAR);
+
+	Set_Projected_Layer_Transform(1, road.clouds);
+	Set_Projected_Layer_Transform(2, road.light_map);
+
+	Set_Projected_Coordinates(2);
+}
+
+// RoadShader2Stage::set: no or one layer.
+void Begin_Road_Stages(const RenderRoadDesc & road)
+{
+	Renderer::Set_Texture(0, road.texture);
+	Renderer::Apply_Render_State_Changes();
+
+	Set_Road_States();
+
+	// lighting comes from the vertex colour
+	Set_Modulate(0, D3DTA_DIFFUSE);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+	Set_Road_Blending();
+
+	if (road.use_clouds || road.use_light_map)
+	{
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, road.trilinear ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+
+		Set_Projected_Coordinates(1);
+		Set_Wrap(1);
+
+		Set_Modulate(1, D3DTA_CURRENT);
+
+		if (road.use_clouds)
+		{
+			Renderer::Set_Texture(1, road.clouds.texture);
+			Set_Filter(1, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+			Set_Projected_Layer_Transform(1, road.clouds);
+		}
+		else
+		{
+			Renderer::Set_Texture(1, road.light_map.texture);
+			Set_Filter(1, D3DTEXF_POINT, D3DTEXF_LINEAR);
+			Set_Projected_Layer_Transform(1, road.light_map);
+		}
+	}
+	else
+	{
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+	}
+}
+
+void Reset_Texture_Coordinates(unsigned stage)
+{
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU | stage);
+}
+
+} // namespace
+
+void Renderer::Begin_Road(const RenderRoadDesc & road)
+{
+	RoadWithPixelShader = road.use_clouds && road.use_light_map;
+	if (RoadWithPixelShader)
+	{
+		if (!Create_Road_Shader())
+			return;
+		Begin_Road_Pixel_Shader(road);
+	}
+	else
+	{
+		Begin_Road_Stages(road);
+	}
+}
+
+// RoadShaderPixelShader::reset / RoadShader2Stage::reset.
+void Renderer::End_Road()
+{
+	if (RoadWithPixelShader)
+	{
+		Renderer::Set_Pixel_Shader(0);
+		for (unsigned stage = 0; stage < 4; ++stage)
+			Reset_Texture_Coordinates(stage);
+		Renderer::Invalidate_Cached_Render_States();
+	}
+	else
+	{
+		ShaderClass::Invalidate();
+		Reset_Texture_Coordinates(0);
+		Reset_Texture_Coordinates(1);
+	}
+}
+
 void DX8Effects_Release_Device_Resources()
 {
 	Renderer::Release_Pixel_Shader(RiverShader);
@@ -727,6 +917,7 @@ void DX8Effects_Release_Device_Resources()
 	AreaShader = 0;
 	WaterShadersCreated = false;
 	Release_Terrain_Shaders();
+	Release_Road_Shader();
 }
 
 void DX8Effects_Shutdown()

@@ -101,6 +101,32 @@ struct RenderTerrainDesc
 
 // ----------------------------------------------------------------------------
 //
+// Roads (W3DRoadBuffer, Renderer::Begin_Road ... End_Road), also the tiles of the terrain
+// that blend three textures (HeightMap::renderExtraBlendTiles): the texture with uv set
+// 0 over the terrain, over the material and shader the caller set:
+//
+//   colour = texture * clouds * light map * vertex.rgba
+//
+//   Blended over by alpha, depth tested (less or equal) but not written, unlit. The
+//   texture uses its own filter and address settings, mip levels linear with trilinear,
+//   else point. The clouds and the light map are projected layers (only the ones in use)
+//   that repeat (wrap); the light map point when made smaller and linear when made
+//   larger, the clouds linear. Their textures may set their own filters when applied.
+//
+// ----------------------------------------------------------------------------
+
+struct RenderRoadDesc
+{
+	TextureClass * texture;
+	bool trilinear;
+	bool use_clouds;                  // the layers in use
+	RenderProjectedLayer clouds;
+	bool use_light_map;
+	RenderProjectedLayer light_map;
+};
+
+// ----------------------------------------------------------------------------
+//
 // Water (W3DWater): rivers and water areas of the map, and the water grid of a few
 // maps. The vertices carry the world position, the colour (map light times water
 // colour, alpha = opacity) and two uv sets. Not culled (seen from both sides), depth

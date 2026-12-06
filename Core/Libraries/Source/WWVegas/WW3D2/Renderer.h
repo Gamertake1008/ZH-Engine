@@ -330,6 +330,10 @@ public:
     // shader set before (applied here). End_Terrain leaves the stages it used empty.
     static void Begin_Terrain(const RenderTerrainDesc & terrain);
     static void End_Terrain();
+    // The roads (rendereffect.h) for the draws until End_Road, over the material and
+    // shader set before (applied here).
+    static void Begin_Road(const RenderRoadDesc & road);
+    static void End_Road();
 
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.
