@@ -305,6 +305,27 @@ public:
                                 const VertexBufferClass * vertices, const IndexBufferClass * indices,
                                 unsigned int polygon_count, unsigned int vertex_count);
 
+    // Layers on W3D materials (rendereffect.h). Set after the material, shader and
+    // textures of the draws they are for (and Apply_Render_State_Changes); they last for
+    // the draws until their end.
+    //
+    // The shroud pass on stage 0, for the draws until End_Shroud(0). It sets the prelit
+    // material, the shroud on stage 0 and the shader of the pass itself. debug_alpha:
+    // blended by the shroud's alpha (debug builds with fog of war).
+    static void Begin_Shroud_Pass(const RenderProjectedLayer & shroud, bool debug_alpha);
+    // The shroud layer on a stage above 0, until End_Shroud(stage). It sets the prelit
+    // material as the game did (its only user, the shore waves, draws with it anyway).
+    static void Set_Shroud_Layer(unsigned stage, const RenderProjectedLayer & shroud);
+    static void End_Shroud(unsigned stage);
+    // The shroud colour layer: stays until the next draws set their stage states again.
+    static void Set_Shroud_Colour_Layer(unsigned stage, const RenderProjectedLayer & shroud);
+    static void Set_Cloud_Layer(unsigned stage, const RenderProjectedLayer & clouds);
+    static void End_Cloud_Layer(unsigned stage);
+    // The mask pass on stage 0, for the draws until End_Mask_Pass. Sets the prelit
+    // material, the mask on stage 0 and the shader of the pass itself.
+    static void Begin_Mask_Pass(const RenderProjectedLayer & mask);
+    static void End_Mask_Pass();
+
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.
     // Slow (waits for the GPU): for one-time hardware tests only.

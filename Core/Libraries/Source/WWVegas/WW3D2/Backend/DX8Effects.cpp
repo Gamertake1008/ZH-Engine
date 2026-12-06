@@ -56,20 +56,13 @@ void Ensure_Initialized(TextureClass * texture)
 
 // The texture matrix of a projected layer on a stage that takes the camera space
 // position as its coordinates: the inverse view matrix (back to world space), then the
-// layer's translation and scale. The game computed it with D3DX, one D3DXMatrixMultiply
-// per step, in one of two orders:
-//   Origin_Then_Scale  inverse * T(origin) * S   (the shroud, ShroudTextureShader::set)
-//   Scale_Then_Offset  inverse * S * T(offset)   (the water noise)
-// A translation by 0 is multiplied all the same, as it can turn a -0 into +0. Matrix4x4
-// holds the transpose of the Direct3D layout, so each D3DX product is the product the
-// other way round; Inverse_SSE and the product give the same bits as D3DX
-// (d3dxmathtest).
-enum ProjectedLayerOrder
-{
-	Origin_Then_Scale,
-	Scale_Then_Offset,
-};
-
+// layer's steps, one D3DXMatrixMultiply each as the game computed them with D3DX:
+//   inverse * T(origin) * S * T(offset), the translations only where the layer uses them
+// The shroud has the origin only, clouds and the water noise the offset only, the mask
+// both (or the origin only, when it scales to 0). A translation by 0 is not the same:
+// it can turn a -0 into +0. Matrix4x4 holds the transpose of the Direct3D layout, so each
+// D3DX product is the product the other way round; Inverse_SSE and the product give the
+// same bits as D3DX (d3dxmathtest).
 Matrix4x4 Translation(const float t[2])
 {
 	return Matrix4x4(
@@ -79,8 +72,11 @@ Matrix4x4 Translation(const float t[2])
 		0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-void Set_Projected_Layer_Transform(unsigned stage, const RenderProjectedLayer & layer, ProjectedLayerOrder order)
+void Set_Projected_Layer_Transform(unsigned stage, const RenderProjectedLayer & layer)
 {
+	WWASSERT(layer.use_origin || (layer.origin[0] == 0.0f && layer.origin[1] == 0.0f));
+	WWASSERT(layer.use_offset || (layer.offset[0] == 0.0f && layer.offset[1] == 0.0f));
+
 	D3DMATRIX view;
 	DX8Wrapper::_Get_DX8_Transform(D3DTS_VIEW, view);
 	Matrix4x4 m;
@@ -92,19 +88,52 @@ void Set_Projected_Layer_Transform(unsigned stage, const RenderProjectedLayer & 
 		0.0f, layer.scale[1], 0.0f, 0.0f,
 		0.0f, 0.0f, 1.0f, 0.0f,
 		0.0f, 0.0f, 0.0f, 1.0f);
-	if (order == Origin_Then_Scale)
-	{
-		WWASSERT(layer.offset[0] == 0.0f && layer.offset[1] == 0.0f);
+	if (layer.use_origin)
 		m = Translation(layer.origin) * m;
-		m = scale * m;
-	}
-	else
-	{
-		WWASSERT(layer.origin[0] == 0.0f && layer.origin[1] == 0.0f);
-		m = scale * m;
+	m = scale * m;
+	if (layer.use_offset)
 		m = Translation(layer.offset) * m;
-	}
 	DX8Wrapper::_Set_DX8_Transform((D3DTRANSFORMSTATETYPE)(D3DTS_TEXTURE0 + stage), To_D3DMATRIX(m));
+}
+
+// The stage takes the camera space position as its coordinates, through the layer's
+// texture matrix.
+void Set_Projected_Coordinates(unsigned stage)
+{
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+}
+
+void Set_Prelit_Material()
+{
+	VertexMaterialClass * material = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+	Renderer::Set_Material(material);
+	REF_PTR_RELEASE(material);
+}
+
+// The shroud on a stage as W3DShaderManager's shroud shader set it up
+// (ShroudTextureShader::set): on stage 0 with the shader of the shroud pass, and always
+// with the depth compared for equal.
+void Set_Shroud_Stage(unsigned stage, const RenderProjectedLayer & shroud, bool debug_alpha)
+{
+	Set_Prelit_Material();
+	Renderer::Set_Texture(stage, shroud.texture);
+	if (stage == 0)
+		Renderer::Set_Shader(debug_alpha ? ShaderClass::_PresetAlphaSpriteShader : ShaderClass::_PresetMultiplicativeSpriteShader);
+	Renderer::Apply_Render_State_Changes();
+
+	Set_Projected_Coordinates(stage);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_EQUAL);
+	Set_Projected_Layer_Transform(stage, shroud);
+}
+
+// ...and what the shroud shader's reset did with it.
+void Reset_Shroud_Stage(unsigned stage)
+{
+	Renderer::Set_Texture(stage, nullptr);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXCOORDINDEX, stage);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 }
 
 // ----------------------------------------------------------------------------
@@ -196,13 +225,6 @@ TextureClass * White_Texture()
 	return WhiteTexture;
 }
 
-void Set_Prelit_Material()
-{
-	VertexMaterialClass * material = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	Renderer::Set_Material(material);
-	REF_PTR_RELEASE(material);
-}
-
 void Set_Water_Shader(const RenderWaterDesc & water)
 {
 	Renderer::Set_Shader(water.additive ? ShaderClass::_PresetAdditiveShader : ShaderClass::_PresetAlphaShader);
@@ -225,33 +247,15 @@ void Set_Sparkles_And_Noise(const RenderWaterDesc & water)
 	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-	Set_Projected_Layer_Transform(2, water.noise, Scale_Then_Offset);
+	Set_Projected_Layer_Transform(2, water.noise);
 }
 
-// The shroud of an area on stage 3, as W3DShaderManager's shroud shader set it up on a
-// stage (ShroudTextureShader::set), then with the depth test the water needs.
+// The shroud of an area on stage 3: the depth test the water needs after it, as the
+// shroud shader compares depth for EQUAL and the water writes no depth.
 void Set_Area_Shroud(const RenderProjectedLayer & shroud)
 {
-	Set_Prelit_Material();
-	Renderer::Set_Texture(3, shroud.texture);
-	Renderer::Apply_Render_State_Changes();
-
-	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_EQUAL);
-	Set_Projected_Layer_Transform(3, shroud, Origin_Then_Scale);
-
-	// The shroud shader compares depth for EQUAL; the water writes no depth, so LESSEQUAL.
+	Set_Shroud_Stage(3, shroud, false);
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-}
-
-// ...and what W3DShaderManager's resetShader did with it after the draw.
-void Reset_Area_Shroud()
-{
-	Renderer::Set_Texture(3, nullptr);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXCOORDINDEX, 3);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(3, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 }
 
 // Everything an area and the grid set before their draw.
@@ -373,7 +377,7 @@ void Draw_Area(const RenderWaterDesc & water, const DynamicVBAccessClass & verti
 
 	if (water.shroud.texture != nullptr)
 	{
-		Reset_Area_Shroud();
+		Reset_Shroud_Stage(3);
 		Renderer::Bind_Texture(3, nullptr);
 		// The game left EQUAL here, as the shroud shader works with it.
 		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_EQUAL);
@@ -418,6 +422,106 @@ void Renderer::Draw_Water_Grid(const RenderWaterDesc & water, const Matrix3D & w
 	Renderer::Set_Texture(0, nullptr);
 	Renderer::Set_Texture(1, nullptr);
 	ShaderClass::Invalidate();
+}
+
+// ----------------------------------------------------------------------------
+//
+// Layers on W3D materials: as W3DShaderManager's shroud, cloud and mask shaders and
+// the places that used them set up the texture stages.
+//
+// ----------------------------------------------------------------------------
+
+void Renderer::Begin_Shroud_Pass(const RenderProjectedLayer & shroud, bool debug_alpha)
+{
+	Set_Shroud_Stage(0, shroud, debug_alpha);
+}
+
+// The shore waves (W3DWaterTracks): the shroud stage, then the waves changed its
+// colour and alpha to multiply and the depth test back to less or equal, as they write
+// no depth.
+void Renderer::Set_Shroud_Layer(unsigned stage, const RenderProjectedLayer & shroud)
+{
+	WWASSERT(stage > 0);
+	Set_Shroud_Stage(stage, shroud, false);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG2, D3DTA_CURRENT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+}
+
+void Renderer::End_Shroud(unsigned stage)
+{
+	Reset_Shroud_Stage(stage);
+}
+
+// W3DShaderManager::setShroudTex: the alpha is the stage before's (SELECTARG2).
+void Renderer::Set_Shroud_Colour_Layer(unsigned stage, const RenderProjectedLayer & shroud)
+{
+	Renderer::Set_Texture(stage, shroud.texture);
+
+	Set_Projected_Coordinates(stage);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG2, D3DTA_CURRENT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAARG2, D3DTA_CURRENT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
+
+	Set_Projected_Layer_Transform(stage, shroud);
+}
+
+// CloudTextureShader. The texture is bound as it is: the game did not load it here.
+void Renderer::Set_Cloud_Layer(unsigned stage, const RenderProjectedLayer & clouds)
+{
+	Set_Projected_Coordinates(stage);
+	Set_Projected_Layer_Transform(stage, clouds);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLORARG2, D3DTA_CURRENT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAARG2, D3DTA_CURRENT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+
+	Renderer::Bind_Texture(stage, clouds.texture);
+}
+
+void Renderer::End_Cloud_Layer(unsigned stage)
+{
+	Renderer::Bind_Texture(stage, nullptr);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU | stage);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+}
+
+// MaskTextureShader.
+void Renderer::Begin_Mask_Pass(const RenderProjectedLayer & mask)
+{
+	Set_Prelit_Material();
+	Renderer::Set_Texture(0, mask.texture);
+	ShaderClass shader = ShaderClass::_PresetOpaqueShader;
+	shader.Set_Primary_Gradient(ShaderClass::GRADIENT_DISABLE);
+	Renderer::Set_Shader(shader);
+	Renderer::Apply_Render_State_Changes();
+
+	Set_Projected_Coordinates(0);
+	Set_Projected_Layer_Transform(0, mask);
+}
+
+void Renderer::End_Mask_Pass()
+{
+	Renderer::Set_Texture(0, nullptr);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 }
 
 void DX8Effects_Release_Device_Resources()

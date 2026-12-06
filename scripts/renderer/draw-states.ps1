@@ -26,7 +26,9 @@ foreach ($run in $runs) {
     $env:ZH_DRAWSTATE_LOG = $log
     $a = @('-win', '-xres', 1280, '-yres', 720, '-noaudio', '-nomusic', '-noFPSLimit',
            '-captureFrames', $run[2], '-captureDir', (Join-Path $OutDir "shots-$($run[0])"))
-    if ($run[1] -ne '') { $a += @('-replay', $run[1]) }
+    # The menu without the intro videos: how far they get by the last frame depends on the
+    # speed of the machine, and only the shell map behind the menu is of interest.
+    if ($run[1] -ne '') { $a += @('-replay', $run[1]) } else { $a += '-nologo' }
     $p = Start-Process -FilePath (Join-Path $GameDir $Exe) -ArgumentList $a -WorkingDirectory $GameDir -PassThru
     if (-not $p.WaitForExit($TimeoutSeconds * 1000)) { $p.Kill(); Write-Host "$($run[0]): Zeit abgelaufen, abgebrochen" }
     $head = if (Test-Path $log) { Get-Content $log -TotalCount 1 } else { 'kein Protokoll' }

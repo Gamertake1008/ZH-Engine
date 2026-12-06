@@ -242,7 +242,7 @@ Bool W3DShroud::ReAcquireResources()
 //-----------------------------------------------------------------------------
 void W3DShroud::getProjectedLayer(RenderProjectedLayer &layer)
 {
-	// The same calculation as ShroudTextureShader::set.
+	// Origin of the map plus one cell (the unused border texels), one texel per cell.
 	float xoffset = 0;
 	float yoffset = 0;
 	Real width=getCellWidth();
@@ -262,6 +262,8 @@ void W3DShroud::getProjectedLayer(RenderProjectedLayer &layer)
 	layer.scale[1] = 1.0f/(height*getTextureHeight());
 	layer.offset[0] = 0.0f;
 	layer.offset[1] = 0.0f;
+	layer.use_origin = true;
+	layer.use_offset = false;
 }
 
 //-----------------------------------------------------------------------------

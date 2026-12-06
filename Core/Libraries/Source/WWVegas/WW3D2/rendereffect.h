@@ -33,13 +33,37 @@ class TextureClass;
 //   u = (x + origin[0]) * scale[0] + offset[0]
 //   v = (y + origin[1]) * scale[1] + offset[1]
 // The effect decides what the layer does (multiply, add ...) and how it is filtered.
+// use_origin and use_offset say which of the two additions the game made: false = the
+// value is 0 and was left out. The Direct3D 8 renderer builds the layer's texture matrix
+// step by step as the game did, and adding a 0 can turn a -0 into +0 there.
 struct RenderProjectedLayer
 {
 	TextureClass * texture;   // nullptr = no layer
 	float origin[2];
 	float scale[2];
 	float offset[2];
+	bool use_origin;
+	bool use_offset;
 };
+
+// ----------------------------------------------------------------------------
+//
+// Layers on W3D materials (Renderer::Begin_Shroud_Pass ...): the game lays the shroud,
+// the clouds and the cross-fade mask over things drawn with a W3D material. A layer sits
+// on one texture stage of the material: that stage takes the layer's texture and its
+// coordinates from the world position, everything else of the material stays.
+//
+//   Shroud pass (stage 0): the draws are made once more over what they drew before
+//     (depth compared for equal), unlit, the screen colour multiplied by the shroud.
+//     Debug builds with fog of war: the shroud blended over by its alpha instead.
+//   Shroud layer (shore waves): colour and alpha times the shroud.
+//   Shroud colour layer (trees): colour times the shroud, alpha as before.
+//   Cloud layer (bridges): colour and alpha times the clouds; linear, repeating.
+//   Mask pass (cross-fade): the colour is the mask, opaque and unlit.
+//
+// The shroud and the mask use the filter and address settings of their textures.
+//
+// ----------------------------------------------------------------------------
 
 // ----------------------------------------------------------------------------
 //

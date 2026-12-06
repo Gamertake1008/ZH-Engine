@@ -132,6 +132,8 @@ void WaterRenderObjClass::getWaterDesc(RenderWaterDesc &desc, RenderWaterKind ki
 	desc.noise.scale[1] = NOISE_REPEAT_FACTOR;
 	desc.noise.offset[0] = m_riverVOrigin;
 	desc.noise.offset[1] = m_riverVOrigin;
+	desc.noise.use_origin = false;
+	desc.noise.use_offset = true;
 
 	desc.alpha_edge = (kind == RenderWater_River) ? m_riverAlphaEdge : nullptr;
 	desc.shroud = RenderProjectedLayer();
