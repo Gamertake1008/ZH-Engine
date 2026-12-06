@@ -50,7 +50,7 @@
 #include "dx8indexbuffer.h"
 #include "rinfo.h"
 #include "camera.h"
-#include "dx8fvf.h"
+#include "vertexformat.h"
 #include "sortingrenderer.h"
 
 // Upgraded to DX8 2/2/01 HY
@@ -575,14 +575,14 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 	while (current<vnum)
 	{
 		delta=MIN(vnum-current,MAX_VB_SIZE);
-		DynamicVBAccessClass PointVerts (sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, delta);
+		DynamicVBAccessClass PointVerts (sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DX8, dynamic_vertex_format, delta);
 
 		// Copy in the data to the VB
 		{
 			DynamicVBAccessClass::WriteLockClass Lock(&PointVerts);
 			int i;
 			unsigned char *vb=(unsigned char*)Lock.Get_Formatted_Vertex_Array();
-			const FVFInfoClass& fvfinfo=PointVerts.FVF_Info();
+			const VertexFormatInfoClass& fvfinfo=PointVerts.Format_Info();
 
 			for (i = current; i < current + delta; i++)
 			{
@@ -598,8 +598,8 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 				else
 					*(unsigned int*)(vb+fvfinfo.Get_Diffuse_Offset())=
 						Pack_Color_Clamp(Vector4(DefaultPointColor[0],DefaultPointColor[1],DefaultPointColor[2],DefaultPointAlpha));
-				*(Vector2*)(vb+fvfinfo.Get_Tex_Offset(0))=VertexUV[i];
-				vb+=fvfinfo.Get_FVF_Size();
+				*(Vector2*)(vb+fvfinfo.Get_UV_Offset(0))=VertexUV[i];
+				vb+=fvfinfo.Get_Vertex_Size();
 			}
 		}
 
@@ -1457,14 +1457,14 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 		while (current<vnum)
 		{
 			delta=MIN(vnum-current,MAX_VB_SIZE);
-			DynamicVBAccessClass PointVerts (sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, delta);
+			DynamicVBAccessClass PointVerts (sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DX8, dynamic_vertex_format, delta);
 
 			// Copy in the data to the VB
 			{
 				DynamicVBAccessClass::WriteLockClass Lock(&PointVerts);
 				int i;
 				unsigned char *vb=(unsigned char*)Lock.Get_Formatted_Vertex_Array();
-				const FVFInfoClass& fvfinfo = PointVerts.FVF_Info();
+				const VertexFormatInfoClass& fvfinfo = PointVerts.Format_Info();
 
 
 				for (i = current; i < current + delta; i++)
@@ -1482,8 +1482,8 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 					else
 						*(unsigned int*)(vb+fvfinfo.Get_Diffuse_Offset())=
 							Pack_Color_Clamp(Vector4(DefaultPointColor[0],DefaultPointColor[1],DefaultPointColor[2],DefaultPointAlpha));
-					*(Vector2*)(vb+fvfinfo.Get_Tex_Offset(0))=VertexUV[i];
-					vb+=fvfinfo.Get_FVF_Size();
+					*(Vector2*)(vb+fvfinfo.Get_UV_Offset(0))=VertexUV[i];
+					vb+=fvfinfo.Get_Vertex_Size();
 				}
 			}
 

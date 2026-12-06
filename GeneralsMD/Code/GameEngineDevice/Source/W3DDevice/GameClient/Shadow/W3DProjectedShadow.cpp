@@ -96,7 +96,7 @@ struct SHADOW_DECAL_VERTEX	//vertex structure passed to D3D
 		float u,v;
 };
 
-#define SHADOW_DECAL_FVF	D3DFVF_XYZ|D3DFVF_TEX1|D3DFVF_DIFFUSE
+#define SHADOW_DECAL_FORMAT	RenderVertex_XYZ|RenderVertex_UV1|RenderVertex_Diffuse
 
 DX8VertexBufferClass *shadowDecalVertexBuffer=nullptr;	///<dynamic vertex buffer (ring, refilled every frame)
 DX8IndexBufferClass *shadowDecalIndexBuffer=nullptr;	///<dynamic index buffer (ring, refilled every frame)
@@ -281,7 +281,7 @@ Bool W3DProjectedShadowManager::ReAcquireResources()
 	if (shadowDecalVertexBuffer == nullptr)
 	{
 		// Create vertex buffer
-		shadowDecalVertexBuffer=NEW_REF(DX8VertexBufferClass,(SHADOW_DECAL_FVF,SHADOW_DECAL_VERTEX_SIZE,DX8VertexBufferClass::USAGE_DYNAMIC));
+		shadowDecalVertexBuffer=NEW_REF(DX8VertexBufferClass,(SHADOW_DECAL_FORMAT,SHADOW_DECAL_VERTEX_SIZE,DX8VertexBufferClass::USAGE_DYNAMIC));
 	}
 
 	return TRUE;
@@ -338,7 +338,7 @@ Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *
 	Bool flipForBlend;
 
 
-	#define SHADOW_VOLUME_FVF	D3DFVF_XYZ
+	#define SHADOW_VOLUME_FORMAT	RenderVertex_XYZ
 
 	if (TheTerrainRenderObject)
 	{
@@ -550,7 +550,7 @@ DWORD BDToVA[9][4]=
 
 static void RenderVBTile(TextureClass *text, Real ox, Real oy, Real ou, Real ov, BlendDirection bd=B_A)
 {
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,DX8_FVF_XYZNDUV2,4);
+	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,RenderVertex_XYZNDUV2,4);
 	DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DX8,6);
 
 	DynamicVBAccessClass::WriteLockClass lock(&vb_access);

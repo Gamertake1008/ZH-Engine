@@ -44,7 +44,7 @@
 #include "dx8polygonrenderer.h"
 #include "dx8vertexbuffer.h"
 #include "dx8indexbuffer.h"
-#include "dx8fvf.h"
+#include "vertexformat.h"
 #include "dx8caps.h"
 #include "dx8rendererdebugger.h"
 #include "WWDebug/wwdebug.h"
@@ -420,27 +420,19 @@ void DX8TextureCategoryClass::Log(bool only_visible)
 
 // ----------------------------------------------------------------------------
 
-DX8FVFCategoryContainer::DX8FVFCategoryContainer(unsigned FVF_,bool sorting_)
+DX8FVFCategoryContainer::DX8FVFCategoryContainer(RenderVertexFormat format,bool sorting_)
 	:
-	FVF(FVF_),
+	VertexFormat(format),
 	sorting(sorting_),
 	visible_matpass_head(nullptr),
 	visible_matpass_tail(nullptr),
 	index_buffer(nullptr),
 	used_indices(0),
 	passes(MAX_PASSES),
-	uv_coordinate_channels(0),
+	uv_coordinate_channels(Get_Vertex_UV_Count(format)),
 	AnythingToRender(false),
 	AnyDelayedPassesToRender(false)
 {
-	if ((FVF&D3DFVF_TEX1)==D3DFVF_TEX1) uv_coordinate_channels=1;
-	if ((FVF&D3DFVF_TEX2)==D3DFVF_TEX2) uv_coordinate_channels=2;
-	if ((FVF&D3DFVF_TEX3)==D3DFVF_TEX3) uv_coordinate_channels=3;
-	if ((FVF&D3DFVF_TEX4)==D3DFVF_TEX4) uv_coordinate_channels=4;
-	if ((FVF&D3DFVF_TEX5)==D3DFVF_TEX5) uv_coordinate_channels=5;
-	if ((FVF&D3DFVF_TEX6)==D3DFVF_TEX6) uv_coordinate_channels=6;
-	if ((FVF&D3DFVF_TEX7)==D3DFVF_TEX7) uv_coordinate_channels=7;
-	if ((FVF&D3DFVF_TEX8)==D3DFVF_TEX8) uv_coordinate_channels=8;
 }
 
 // ----------------------------------------------------------------------------
@@ -699,51 +691,41 @@ void DX8FVFCategoryContainer::Change_Polygon_Renderer_Material(
 
 // ----------------------------------------------------------------------------
 
-unsigned DX8FVFCategoryContainer::Define_FVF(MeshModelClass* mmc,bool enable_lighting)
+RenderVertexFormat DX8FVFCategoryContainer::Define_Vertex_Format(MeshModelClass* mmc,bool enable_lighting)
 {
 	if ((!!mmc->Get_Flag(MeshGeometryClass::SORT)) && WW3D::Is_Sorting_Enabled()) {
-		return dynamic_fvf_type;
+		return dynamic_vertex_format;
 	}
 
-	unsigned fvf=D3DFVF_XYZ;
-
-	int tex_coord_count=mmc->Get_UV_Array_Count();
+	RenderVertexFormat format=RenderVertex_XYZ;
 
 	if (mmc->Get_Color_Array(0,false)) {
-		fvf|=D3DFVF_DIFFUSE;
+		format|=RenderVertex_Diffuse;
 	}
 	if (mmc->Get_Color_Array(1,false)) {
-		fvf|=D3DFVF_SPECULAR;
+		format|=RenderVertex_Specular;
 	}
 
-	switch (tex_coord_count) {
-	default:
-	case 0:
-		break;
-	case 1: fvf|=D3DFVF_TEX1; break;
-	case 2: fvf|=D3DFVF_TEX2; break;
-	case 3: fvf|=D3DFVF_TEX3; break;
-	case 4: fvf|=D3DFVF_TEX4; break;
-	case 5: fvf|=D3DFVF_TEX5; break;
-	case 6: fvf|=D3DFVF_TEX6; break;
-	case 7: fvf|=D3DFVF_TEX7; break;
-	case 8: fvf|=D3DFVF_TEX8; break;
+	// More than 8 uv arrays: no uv sets at all (as the original).
+	const int tex_coord_count=mmc->Get_UV_Array_Count();
+	if (tex_coord_count>=1 && tex_coord_count<=(int)MAX_VERTEX_UV_SETS) {
+		format|=Vertex_Format_UV(tex_coord_count);
 	}
 
 	if (!mmc->Needs_Vertex_Normals()) {
 		//enable_lighting || mmc->Get_Flag(MeshModelClass::PRELIT_MASK)) {
-		return fvf;
+		return format;
 	}
 
-	fvf|=D3DFVF_NORMAL;	// Realtime-lit
-	return fvf;
+	format|=RenderVertex_Normal;	// Realtime-lit
+	return format;
 }
 
 // ----------------------------------------------------------------------------
 
-DX8RigidFVFCategoryContainer::DX8RigidFVFCategoryContainer(unsigned FVF,bool sorting_)
+DX8RigidFVFCategoryContainer::DX8RigidFVFCategoryContainer(RenderVertexFormat format,bool sorting_)
 	:
-	DX8FVFCategoryContainer(FVF,sorting_),
+	DX8FVFCategoryContainer(format,sorting_),
 	vertex_buffer(nullptr),
 	used_vertices(0),
 	delayed_matpass_head(nullptr),
@@ -765,9 +747,9 @@ void DX8RigidFVFCategoryContainer::Log(bool only_visible)
 #ifdef ENABLE_CATEGORY_LOG
 	WWDEBUG_SAY(("DX8RigidFVFCategoryContainer --------------"));
 	if (vertex_buffer) {
-		StringClass fvfname(255,true);
-		vertex_buffer->FVF_Info().Get_FVF_Name(fvfname);
-		WWDEBUG_SAY(("VB size (used/total): %d/%d FVF: %s",used_vertices,vertex_buffer->Get_Vertex_Count(),fvfname.str()));
+		StringClass format_name(255,true);
+		vertex_buffer->Format_Info().Get_Format_Name(format_name);
+		WWDEBUG_SAY(("VB size (used/total): %d/%d format: %s",used_vertices,vertex_buffer->Get_Vertex_Count(),format_name.str()));
 	}
 	else {
 		WWDEBUG_SAY(("EMPTY VB"));
@@ -1003,11 +985,11 @@ void DX8RigidFVFCategoryContainer::Add_Mesh(MeshModelClass* mmc_)
 		if (vb_size<needed_vertices) vb_size=needed_vertices;
 		if (sorting) {
 			vertex_buffer=NEW_REF(SortingVertexBufferClass,(vb_size));
-			WWASSERT(vertex_buffer->FVF_Info().Get_FVF()==FVF);	// Only one sorting FVF type!
+			WWASSERT(vertex_buffer->Format_Info().Get_Format()==VertexFormat);	// Only one sorting vertex format!
 		}
 		else {
 			vertex_buffer=NEW_REF(DX8VertexBufferClass,(
-				FVF,
+				VertexFormat,
 				vb_size,
 				(Renderer::Supports_NPatches() && WW3D::Get_NPatches_Level()>1) ? DX8VertexBufferClass::USAGE_NPATCHES : DX8VertexBufferClass::USAGE_DEFAULT));
 		}
@@ -1018,7 +1000,7 @@ void DX8RigidFVFCategoryContainer::Add_Mesh(MeshModelClass* mmc_)
 	*/
 
 	VertexBufferClass::AppendLockClass l(vertex_buffer,used_vertices,split_table.Get_Vertex_Count());
-	const FVFInfoClass fi=vertex_buffer->FVF_Info();
+	const VertexFormatInfoClass fi=vertex_buffer->Format_Info();
 	unsigned char *vb=(unsigned char*) l.Get_Vertex_Array();
 	unsigned int i;
 	const Vector3 *locs=split_table.Get_Vertex_Array();
@@ -1029,11 +1011,11 @@ void DX8RigidFVFCategoryContainer::Add_Mesh(MeshModelClass* mmc_)
 	{
 		*(Vector3*)(vb+fi.Get_Location_Offset())=locs[i];
 
-		if ((FVF&D3DFVF_NORMAL)==D3DFVF_NORMAL && norms) {
+		if ((VertexFormat&RenderVertex_Normal) && norms) {
 			*(Vector3*)(vb+fi.Get_Normal_Offset())=norms[i];
 		}
 
-		if ((FVF&D3DFVF_DIFFUSE)==D3DFVF_DIFFUSE) {
+		if (VertexFormat&RenderVertex_Diffuse) {
 			if (diffuse) {
 				*(unsigned int*)(vb+fi.Get_Diffuse_Offset())=diffuse[i];
 			} else {
@@ -1041,7 +1023,7 @@ void DX8RigidFVFCategoryContainer::Add_Mesh(MeshModelClass* mmc_)
 			}
 		}
 
-		if ((FVF&D3DFVF_SPECULAR)==D3DFVF_SPECULAR) {
+		if (VertexFormat&RenderVertex_Specular) {
 			if (specular) {
 				*(unsigned int*)(vb+fi.Get_Specular_Offset())=specular[i];
 			} else {
@@ -1049,38 +1031,14 @@ void DX8RigidFVFCategoryContainer::Add_Mesh(MeshModelClass* mmc_)
 			}
 		}
 
-		vb+=fi.Get_FVF_Size();
+		vb+=fi.Get_Vertex_Size();
 	}
 
 
 	/*
 	** Append the UV coordinates to the vertex buffer
 	*/
-	int uvcount = 0;
-	if ((FVF&D3DFVF_TEX1) == D3DFVF_TEX1) {
-		uvcount = 1;
-	}
-	if ((FVF&D3DFVF_TEX2) == D3DFVF_TEX2) {
-		uvcount = 2;
-	}
-	if ((FVF&D3DFVF_TEX3) == D3DFVF_TEX3) {
-		uvcount = 3;
-	}
-	if ((FVF&D3DFVF_TEX4) == D3DFVF_TEX4) {
-		uvcount = 4;
-	}
-	if ((FVF&D3DFVF_TEX5) == D3DFVF_TEX5) {
-		uvcount = 5;
-	}
-	if ((FVF&D3DFVF_TEX6) == D3DFVF_TEX6) {
-		uvcount = 6;
-	}
-	if ((FVF&D3DFVF_TEX7) == D3DFVF_TEX7) {
-		uvcount = 7;
-	}
-	if ((FVF&D3DFVF_TEX8) == D3DFVF_TEX8) {
-		uvcount = 8;
-	}
+	const int uvcount = Get_Vertex_UV_Count(VertexFormat);
 
 	for (int j=0; j<uvcount; j++) {
 		unsigned char *vb=(unsigned char*) l.Get_Vertex_Array();
@@ -1088,8 +1046,8 @@ void DX8RigidFVFCategoryContainer::Add_Mesh(MeshModelClass* mmc_)
 		if (uvs) {
 			for (i=0; i<split_table.Get_Vertex_Count(); i++)
 			{
-				*(Vector2*)(vb+fi.Get_Tex_Offset(j))=uvs[i];
-				vb+=fi.Get_FVF_Size();
+				*(Vector2*)(vb+fi.Get_UV_Offset(j))=uvs[i];
+				vb+=fi.Get_Vertex_Size();
 			}
 		}
 	}
@@ -1244,7 +1202,7 @@ void DX8FVFCategoryContainer::Generate_Texture_Categories(Vertex_Split_Table& sp
 
 DX8SkinFVFCategoryContainer::DX8SkinFVFCategoryContainer(bool sorting)
 	:
-	DX8FVFCategoryContainer(DX8_FVF_XYZNUV1,sorting),
+	DX8FVFCategoryContainer(RenderVertex_XYZNUV1,sorting),
 	VisibleVertexCount(0),
 	VisibleSkinHead(nullptr),
 	VisibleSkinTail(nullptr)
@@ -1305,7 +1263,7 @@ void DX8SkinFVFCategoryContainer::Render()
 
 	DynamicVBAccessClass vb(
 		sorting ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DX8,
-		dynamic_fvf_type,
+		dynamic_vertex_format,
 		maxVertexCount);
 	SNAPSHOT_SAY(("DynamicVBAccess - %s - %d vertices",sorting ? "sorting" : "non-sorting",VisibleVertexCount));
 
@@ -1398,7 +1356,7 @@ void DX8SkinFVFCategoryContainer::Render()
 			}
 		}
 
-		SNAPSHOT_SAY(("Set vb: %x ib: %x",&vb.FVF_Info(),index_buffer));
+		SNAPSHOT_SAY(("Set vb: %x ib: %x",&vb.Format_Info(),index_buffer));
 
 		Renderer::Set_Vertex_Buffer(vb);
 		Renderer::Set_Index_Buffer(index_buffer,0);
@@ -2017,7 +1975,7 @@ void DX8MeshRendererClass::Clear_Pending_Delete_Lists()
 
 // ----------------------------------------------------------------------------
 
-static void Add_Rigid_Mesh_To_Container(FVFCategoryList* container_list,unsigned fvf,MeshModelClass* mmc)
+static void Add_Rigid_Mesh_To_Container(FVFCategoryList* container_list,RenderVertexFormat format,MeshModelClass* mmc)
 {
 	WWASSERT(container_list);
 	DX8FVFCategoryContainer * container = nullptr;
@@ -2033,7 +1991,7 @@ static void Add_Rigid_Mesh_To_Container(FVFCategoryList* container_list,unsigned
 		it.Next();
 	}
 
-	container=W3DNEW DX8RigidFVFCategoryContainer(fvf,sorting);
+	container=W3DNEW DX8RigidFVFCategoryContainer(format,sorting);
 	container_list->Add_Tail(container);
 	container->Add_Mesh(mmc);
 }
@@ -2099,7 +2057,7 @@ void DX8MeshRendererClass::Register_Mesh_Type(MeshModelClass* mmc)
 		*/
 		if (!_RegisteredMeshList.Contains(mmc)) {
 
-			unsigned fvf=DX8FVFCategoryContainer::Define_FVF(mmc,enable_lighting);
+			RenderVertexFormat format=DX8FVFCategoryContainer::Define_Vertex_Format(mmc,enable_lighting);
 
 			/*
 			** Search for an existing FVF Category Container that matches this mesh
@@ -2109,9 +2067,9 @@ void DX8MeshRendererClass::Register_Mesh_Type(MeshModelClass* mmc)
 				FVFCategoryList * list=texture_category_container_lists_rigid[i];
 				WWASSERT(list);
 				DX8FVFCategoryContainer * container=list->Peek_Head();
-				if (container && container->Get_FVF()!=fvf) continue;
+				if (container && container->Get_Vertex_Format()!=format) continue;
 
-				Add_Rigid_Mesh_To_Container(list,fvf,mmc);
+				Add_Rigid_Mesh_To_Container(list,format,mmc);
 				break;
 			}
 
@@ -2123,7 +2081,7 @@ void DX8MeshRendererClass::Register_Mesh_Type(MeshModelClass* mmc)
 				*/
 				FVFCategoryList * new_fvf_category = W3DNEW FVFCategoryList();
 				texture_category_container_lists_rigid.Add(new_fvf_category);
-				Add_Rigid_Mesh_To_Container(new_fvf_category,fvf,mmc);
+				Add_Rigid_Mesh_To_Container(new_fvf_category,format,mmc);
 			}
 
 			/*

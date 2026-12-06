@@ -40,7 +40,7 @@
 #include "sortingrenderer.h"
 #include "rinfo.h"
 #include "camera.h"
-#include "dx8fvf.h"
+#include "vertexformat.h"
 
 
 
@@ -185,8 +185,8 @@ void DynamicMeshModel::Render(RenderInfoClass & rinfo)
 	** one texture channel, and the diffuse color channel (color0). If it does not contain all
 	** these components, the code will fail.
 	*/
-	DynamicVBAccessClass dynamic_vb(buffer_type,dynamic_fvf_type,DynamicMeshVNum);
-	const FVFInfoClass &fvf_info = dynamic_vb.FVF_Info();
+	DynamicVBAccessClass dynamic_vb(buffer_type,dynamic_vertex_format,DynamicMeshVNum);
+	const VertexFormatInfoClass &fvf_info = dynamic_vb.Format_Info();
 
 	{
 		// scope for lock
@@ -206,14 +206,14 @@ void DynamicMeshModel::Render(RenderInfoClass & rinfo)
 			*(Vector3 *)(vertices + fvf_info.Get_Location_Offset()) = locs[i];
 			*(Vector3 *)(vertices + fvf_info.Get_Normal_Offset()) = normals[i];
 			if (uvs) {
-				*(Vector2 *)(vertices + fvf_info.Get_Tex_Offset(0)) = uvs[i];
+				*(Vector2 *)(vertices + fvf_info.Get_UV_Offset(0)) = uvs[i];
 			} else {
-				*(Vector2 *)(vertices + fvf_info.Get_Tex_Offset(0)) = default_uv;
+				*(Vector2 *)(vertices + fvf_info.Get_UV_Offset(0)) = default_uv;
 			}
 			if (uv1s) {
-				*(Vector2 *)(vertices + fvf_info.Get_Tex_Offset(1)) = uv1s[i];
+				*(Vector2 *)(vertices + fvf_info.Get_UV_Offset(1)) = uv1s[i];
 			} else {
-				*(Vector2 *)(vertices + fvf_info.Get_Tex_Offset(1)) = default_uv;
+				*(Vector2 *)(vertices + fvf_info.Get_UV_Offset(1)) = default_uv;
 			}
 
 			if (colors) {
@@ -221,7 +221,7 @@ void DynamicMeshModel::Render(RenderInfoClass & rinfo)
 			} else {
 				*(unsigned int *)(vertices + fvf_info.Get_Diffuse_Offset()) = default_color;
 			}
-			vertices += fvf_info.Get_FVF_Size();
+			vertices += fvf_info.Get_Vertex_Size();
 		}
 
 	}

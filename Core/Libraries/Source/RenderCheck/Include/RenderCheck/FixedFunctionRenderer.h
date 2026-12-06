@@ -71,7 +71,7 @@ struct FixedFunctionDraw
 	float projection[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	VertexMaterial material; ///< D3DMATERIAL8 (colour sources come from the render states)
 	LightingState lighting;  ///< D3DLIGHT8 / LightEnable
-	const VertexFormat* format = nullptr;        ///< FVF of the vertices; not used with a vertex shader
+	const VertexFormat* format = nullptr;        ///< vertex format of the vertices; not used with a vertex shader
 	LegacyShaderObject* vertexShader = nullptr;  ///< nullptr = fixed-function vertex processing
 	LegacyShaderObject* pixelShader = nullptr;   ///< nullptr = texture stage cascade
 	const rhi::Texture* textures[LegacyPixelTextures] = {};

@@ -220,7 +220,7 @@ Bool ScreenDefaultFilter::postRender(FilterModes mode, Coord2D &scrollDelta,Bool
 	//draw polygons like this is very inefficient but for only 2 triangles, it's
 	//not worth bothering with index/vertex buffers.
 
-	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 
 	reset();
 	return true;
@@ -357,7 +357,7 @@ Bool ScreenBWFilter::postRender(FilterModes mode, Coord2D &scrollDelta,Bool &doE
 	//draw polygons like this is very inefficient but for only 2 triangles, it's
 	//not worth bothering with index/vertex buffers.
 
-	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 
 	reset();
 	return true;
@@ -572,7 +572,7 @@ Bool ScreenBWFilterDOT3::postRender(FilterModes mode, Coord2D &scrollDelta,Bool 
 
 	Renderer::Bind_Texture(0,tex);	//previously rendered frame inside this texture
 
-	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 
 	//Draw normal view blended by current fade level
 	ShaderClass::Invalidate();	//reset DOT3 blend from above.
@@ -583,7 +583,7 @@ Bool ScreenBWFilterDOT3::postRender(FilterModes mode, Coord2D &scrollDelta,Bool 
 	//replace texture alpha with vertex alpha
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
 
-	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 
 	reset();
 	return true;
@@ -842,7 +842,7 @@ Bool ScreenCrossFadeFilter::postRender(FilterModes mode, Coord2D &scrollDelta,Bo
 //		m_pDev->SetTextureStageState(0,D3DTSS_MAGFILTER,D3DTEXF_POINT);
 //		m_pDev->SetTextureStageState(0,D3DTSS_MINFILTER,D3DTEXF_POINT);
 
-	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX2, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV2, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 
 	reset();
 	return true;
@@ -1059,7 +1059,7 @@ Bool ScreenMotionBlurFilter::postRender(FilterModes mode, Coord2D &scrollDelta,B
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_ALPHAARG1, D3DTA_CURRENT);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_ALPHAARG2, D3DTA_TEXTURE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0,D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
-	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE,true);
 
 	Renderer::Apply_Render_State_Changes();
@@ -1087,7 +1087,7 @@ Bool ScreenMotionBlurFilter::postRender(FilterModes mode, Coord2D &scrollDelta,B
 					v[i].v = ((v[i].v-center.y)*factor) + center.y;
 				}
 			}
-			Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+			Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 
 		}
 	}
@@ -2796,7 +2796,7 @@ void W3DShaderManager::drawViewport(Int color)
 	//draw polygons like this is very inefficient but for only 2 triangles, it's
 	//not worth bothering with index/vertex buffers.
 
-	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 }
 
 // W3DShaderManager::startRenderToTexture =======================================================

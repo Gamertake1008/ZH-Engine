@@ -23,7 +23,7 @@
 
 #include "Common/MapObject.h"
 #include "Lib/BaseType.h"
-#include "WW3D2/dx8fvf.h"
+#include "WW3D2/vertexformat.h"
 #include "WW3D2/shader.h"
 #include "WWLib/sharebuf.h"
 #include "WWMath/vector3.h"

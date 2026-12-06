@@ -166,8 +166,8 @@ Int W3DStatusCircle::initData()
 		ib+=3;	//skip the 3 indices we just filled
 	}
 
-	m_vertexBufferCircle=NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZDUV1,m_numTriangles*3,DX8VertexBufferClass::USAGE_DEFAULT));
-	m_vertexBufferScreen=NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZDUV1,2*3,DX8VertexBufferClass::USAGE_DEFAULT));
+	m_vertexBufferCircle=NEW_REF(DX8VertexBufferClass,(RenderVertex_XYZDUV1,m_numTriangles*3,DX8VertexBufferClass::USAGE_DEFAULT));
+	m_vertexBufferScreen=NEW_REF(DX8VertexBufferClass,(RenderVertex_XYZDUV1,2*3,DX8VertexBufferClass::USAGE_DEFAULT));
 
 	//go with a preset material for now.
 	m_vertexMaterialClass=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);

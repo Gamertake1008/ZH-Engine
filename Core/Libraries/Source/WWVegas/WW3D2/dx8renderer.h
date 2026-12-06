@@ -141,7 +141,7 @@ protected:
 
 	IndexBufferClass *									index_buffer;
 	int														used_indices;
-	unsigned													FVF;
+	RenderVertexFormat									VertexFormat;
 	unsigned													passes;
 	unsigned													uv_coordinate_channels;
 	bool														sorting;
@@ -175,10 +175,10 @@ protected:
 
 public:
 
-	DX8FVFCategoryContainer(unsigned FVF,bool sorting);
+	DX8FVFCategoryContainer(RenderVertexFormat format,bool sorting);
 	virtual ~DX8FVFCategoryContainer() override;
 
-	static unsigned Define_FVF(MeshModelClass* mmc,bool enable_lighting);
+	static RenderVertexFormat Define_Vertex_Format(MeshModelClass* mmc,bool enable_lighting);
 	bool Is_Sorting() const { return sorting; }
 
 	void Change_Polygon_Renderer_Texture(
@@ -201,7 +201,7 @@ public:
 	virtual void Log(bool only_visible)=0;
 	virtual bool Check_If_Mesh_Fits(MeshModelClass* mmc)=0;
 
-	unsigned Get_FVF() const { return FVF; }
+	RenderVertexFormat Get_Vertex_Format() const { return VertexFormat; }
 
 	void Add_Visible_Texture_Category(DX8TextureCategoryClass * tex_category,int pass)
 	{
@@ -232,7 +232,7 @@ public:
 class DX8RigidFVFCategoryContainer : public DX8FVFCategoryContainer
 {
 public:
-	DX8RigidFVFCategoryContainer(unsigned FVF,bool sorting);
+	DX8RigidFVFCategoryContainer(RenderVertexFormat format,bool sorting);
 	virtual ~DX8RigidFVFCategoryContainer() override;
 
 	virtual void Add_Mesh(MeshModelClass* mmc) override;

@@ -39,10 +39,11 @@
 
 #include "WWLib/always.h"
 #include "WWDebug/wwdebug.h"
-#include "dx8fvf.h"
+#include "vertexformat.h"
 #include "WW3D2/Renderer.h"
 
-const unsigned dynamic_fvf_type=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX2|D3DFVF_DIFFUSE;
+// The format of the dynamic and sorting vertex buffers (VertexFormatXYZNDUV2).
+const RenderVertexFormat dynamic_vertex_format=RenderVertex_XYZNDUV2;
 
 class DX8Wrapper;
 class SortingRendererClass;
@@ -51,7 +52,7 @@ class Vector3;
 class Vector4;
 class StringClass;
 class DX8VertexBufferClass;
-class FVFInfoClass;
+class VertexFormatInfoClass;
 struct RenderBufferHandle;
 class VertexBufferClass;
 struct VertexFormatXYZNDUV2;
@@ -75,11 +76,11 @@ public:
 class VertexBufferClass : public RefCountClass
 {
 protected:
-	VertexBufferClass(unsigned type, unsigned FVF, unsigned short VertexCount);
+	VertexBufferClass(unsigned type, RenderVertexFormat format, unsigned short VertexCount);
 	virtual ~VertexBufferClass() override;
 public:
 
-	const FVFInfoClass& FVF_Info() const { return *fvf_info; }
+	const VertexFormatInfoClass& Format_Info() const { return *format_info; }
 	unsigned short Get_Vertex_Count() const { return VertexCount; }
 	unsigned Type() const { return type; }
 
@@ -109,7 +110,7 @@ protected:
 	unsigned							type;
 	unsigned short					VertexCount;
 	mutable int						engine_refs;
-	FVFInfoClass*					fvf_info;
+	VertexFormatInfoClass*			format_info;
 };
 
 
@@ -120,7 +121,7 @@ protected:
 ** DynamicVBAccess gains an access to the dynamic vertex buffer and only
 ** only of these are allowed at any one time.
 **
-** The dynamic fvf buffers are always of the same type.
+** The dynamic vertex buffers are always of the same format.
 **
 ** NOTE: Dynamic vertex buffers accessors should only be used locally!
 **
@@ -131,7 +132,7 @@ class DynamicVBAccessClass
 	friend DX8Wrapper;
 	friend SortingRendererClass;
 
-	const FVFInfoClass& FVFInfo;
+	const VertexFormatInfoClass& FormatInfo;
 	unsigned Type;
 	unsigned short VertexCount;
 	unsigned short VertexBufferOffset;
@@ -143,14 +144,14 @@ class DynamicVBAccessClass
 public:
 	// Type parameter can be either BUFFER_TYPE_DYNAMIC_DX8 or BUFFER_TYPE_DYNAMIC_SORTING.
 
-	// Note: Even though the constructor takes fvf as a parameter, currently the
-	// only acceptable parameter is "dynamic_fvf_type". Any other type will
+	// Note: Even though the constructor takes a format as a parameter, currently the
+	// only acceptable parameter is "dynamic_vertex_format". Any other type will
 	// result to an assert.
-	DynamicVBAccessClass(unsigned type,unsigned fvf,unsigned short vertex_count);
+	DynamicVBAccessClass(unsigned type,RenderVertexFormat format,unsigned short vertex_count);
 	~DynamicVBAccessClass();
 
-	// Access fvf
-	const FVFInfoClass& FVF_Info() const { return FVFInfo; }
+	// Access the vertex format
+	const VertexFormatInfoClass& Format_Info() const { return FormatInfo; }
 	unsigned Get_Type() const { return Type; }
 	unsigned short Get_Vertex_Count() const { return VertexCount; }
 
@@ -184,7 +185,7 @@ public:
 inline VertexFormatXYZNDUV2 * DynamicVBAccessClass::WriteLockClass::Get_Formatted_Vertex_Array()
 {
 	// assert that the format of the dynamic vertex buffer is still what we think it is.
-	WWASSERT(DynamicVBAccess->VertexBuffer->FVF_Info().Get_FVF() == (D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX2|D3DFVF_DIFFUSE));
+	WWASSERT(DynamicVBAccess->VertexBuffer->Format_Info().Get_Format() == RenderVertex_XYZNDUV2);
 	return Vertices;
 }
 
@@ -208,7 +209,7 @@ public:
 		USAGE_POINTS=8	// point sprites (drawn with Renderer::Draw_Points)
 	};
 
-	DX8VertexBufferClass(unsigned FVF, unsigned short VertexCount, UsageType usage=USAGE_DEFAULT);
+	DX8VertexBufferClass(RenderVertexFormat format, unsigned short VertexCount, UsageType usage=USAGE_DEFAULT);
 	DX8VertexBufferClass(const Vector3* vertices, const Vector3* normals, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);
 	DX8VertexBufferClass(const Vector3* vertices, const Vector3* normals, const Vector4* diffuse, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);
 	DX8VertexBufferClass(const Vector3* vertices, const Vector4* diffuse, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);

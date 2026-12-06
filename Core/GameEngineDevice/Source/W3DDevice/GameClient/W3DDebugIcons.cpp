@@ -233,7 +233,7 @@ void W3DDebugIcons::Render(RenderInfoClass & rinfo)
 	for (k=0; k<m_numDebugIcons;) {
 		Int curIndex = 0;
 		Int	numVertex = 0;
-		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,DX8_FVF_XYZNDUV2,numRect*4);
+		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,RenderVertex_XYZNDUV2,numRect*4);
 		DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DX8,numRect*6);
 		{
 		DynamicVBAccessClass::WriteLockClass lock(&vb_access);

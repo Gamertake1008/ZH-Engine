@@ -17,18 +17,16 @@
 */
 
 // VertexFormat.h
-// The vertex formats of the engine are Direct3D 8 "flexible vertex format" codes
-// (FVF, see WW3D2/dx8fvf.h). This module decodes such a code into the byte layout
-// of one vertex and builds the matching Direct3D 11 input layout.
+// The vertex formats of the engine (WW3D2/vertexformat.h, RenderVertexFormat): which parts
+// a vertex has. This module decodes such a format into the byte layout of one vertex and
+// builds the matching Direct3D 11 input layout.
 //
 // The layout feeds one fixed input signature (position, normal, two colours,
 // eight texture coordinate sets). Attributes a format does not contain are read
-// from a second vertex buffer with stride 0 that holds the values Direct3D 8
-// uses for missing attributes (white diffuse, black specular, zero normal and
-// texture coordinates). So every format works with the same shader, without
-// copying or expanding vertex data. Today FixedFunction.hlsl of the check library
-// (RenderCheck) uses it; whether the native material shader keeps this signature
-// is decided when that shader is written.
+// from a second vertex buffer with stride 0 that holds the values the game expects
+// for missing attributes (white diffuse, black specular, zero normal and texture
+// coordinates). So every format works with the same shader, without copying or
+// expanding vertex data.
 
 #pragma once
 
@@ -39,50 +37,38 @@
 namespace render
 {
 
-/// D3DFVF_* bit values (d3d8types.h), so callers need no Direct3D headers.
-namespace fvf
+/// The bits of RenderVertexFormat (WW3D2/vertexformat.h), same values.
+namespace vertex
 {
-constexpr uint32_t XYZ = 0x002;
-constexpr uint32_t XYZRHW = 0x004;
-constexpr uint32_t XYZB1 = 0x006;
-constexpr uint32_t XYZB2 = 0x008;
-constexpr uint32_t XYZB3 = 0x00a;
-constexpr uint32_t XYZB4 = 0x00c;
-constexpr uint32_t XYZB5 = 0x00e;
-constexpr uint32_t PositionMask = 0x00e;
-constexpr uint32_t Normal = 0x010;
-constexpr uint32_t PSize = 0x020;
-constexpr uint32_t Diffuse = 0x040;
-constexpr uint32_t Specular = 0x080;
-constexpr uint32_t TexCountMask = 0xf00;
-constexpr uint32_t TexCountShift = 8;
-constexpr uint32_t LastBetaUByte4 = 0x1000;
-constexpr uint32_t tex(uint32_t count) { return count << TexCountShift; }
-/// D3DFVF_TEXCOORDSIZEn(set): 2 components need no bits.
-constexpr uint32_t texCoordSize1(uint32_t set) { return 3u << (set * 2 + 16); }
-constexpr uint32_t texCoordSize3(uint32_t set) { return 1u << (set * 2 + 16); }
-constexpr uint32_t texCoordSize4(uint32_t set) { return 2u << (set * 2 + 16); }
-} // namespace fvf
+constexpr uint32_t XYZ = 1u << 0;      ///< x y z, transformed by world, view and projection
+constexpr uint32_t XYZRHW = 1u << 4;   ///< x y z rhw in screen pixels: no transform, no lighting
+constexpr uint32_t Normal = 1u << 5;
+constexpr uint32_t Diffuse = 1u << 6;
+constexpr uint32_t Specular = 1u << 7;
+constexpr uint32_t UVShift = 8;
+constexpr uint32_t UVMask = 0xFu << UVShift;
+/// n uv sets of 2 floats each
+constexpr uint32_t uv(uint32_t count) { return count << UVShift; }
+} // namespace vertex
 
 constexpr uint32_t MaxTexCoordSets = 8;
 
-/// Decoded FVF code. Offsets are in bytes, -1 when the attribute is absent.
+/// Decoded vertex format. Offsets are in bytes, -1 when the attribute is absent.
+/// Every texture coordinate set has 2 components.
 struct VertexFormat
 {
 	uint32_t code = 0;
 	uint32_t stride = 0;
 	bool pretransformed = false;   ///< XYZRHW: screen-space position, no transform, no lighting
-	uint32_t blendValues = 0;      ///< floats after the position (XYZB1..5), not used by the shader
 	int32_t normalOffset = -1;
-	int32_t pointSizeOffset = -1;
 	int32_t diffuseOffset = -1;
 	int32_t specularOffset = -1;
 	uint32_t texCoordSets = 0;
 	int32_t texCoordOffset[MaxTexCoordSets] = { -1, -1, -1, -1, -1, -1, -1, -1 };
-	uint32_t texCoordSize[MaxTexCoordSets] = {}; ///< components per set (1..4), 0 when absent
 };
 
-/// Decodes an FVF code. Returns false for codes Direct3D 8 rejects (no position).
+/// Decodes a vertex format. Returns false for invalid codes (as Is_Valid_Vertex_Format):
+/// not exactly one position, a normal on screen positions, more than 8 uv sets, unknown bits.
 bool decodeVertexFormat(uint32_t code, VertexFormat& out);
 
 /// Input layout of the fixed signature: slot 0 = vertex data, slot 1 = VertexDefaults (stride 0).
@@ -95,7 +81,7 @@ VertexInputLayout vertexInputLayout(const VertexFormat& format);
 
 constexpr uint32_t VertexDefaultsSlot = 1;
 
-/// Content of the defaults vertex buffer: what Direct3D 8 feeds for missing attributes.
+/// Content of the defaults vertex buffer: the values of missing attributes (as Direct3D 8).
 struct VertexDefaults
 {
 	float normal[3] = { 0.0f, 0.0f, 0.0f };

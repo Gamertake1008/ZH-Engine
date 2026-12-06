@@ -278,21 +278,34 @@ struct DrawItem
 	render::TextureStageCoords coords[2] = { {}, { render::TexCoordSource::VertexUV, 1 } };
 	render::BumpEnvironment bump;
 	bool rangeFog = false;           // D3DRS_RANGEFOGENABLE
-	uint32_t fvf = 0;                // vertex format of `raw`; 0 = `vertices` in the standard format
-	std::vector<uint8_t> raw;        // vertex data in format `fvf`
+	uint32_t format = 0;             // vertex format of `raw` (render::vertex bits); 0 = `vertices` in the standard format
+	std::vector<uint8_t> raw;        // vertex data in format `format`
 	std::shared_ptr<render::FixedFunctionState> ff; // raw D3D8 state instead of `bits` (drawstates scene)
 	// shaders scene (needs `ff`): Direct3D 8 bytecode; vertex data of a vertex shader is
-	// `raw`, packed in the FVF `fvf` that has the declaration's layout
+	// `raw`, packed in the vertex format `format` that has the declaration's layout
 	const uint32_t* pixelShader = nullptr;
 	const uint32_t* vertexShader = nullptr;
 	const uint32_t* declaration = nullptr;
 	int texture2 = -1, texture3 = -1;
 };
 
-constexpr uint32_t StandardFvf = render::fvf::XYZ | render::fvf::Normal | render::fvf::Diffuse | render::fvf::Specular | render::fvf::tex(2);
+constexpr uint32_t StandardFormat = render::vertex::XYZ | render::vertex::Normal | render::vertex::Diffuse | render::vertex::Specular | render::vertex::uv(2);
 
-/// Packs test vertices into any FVF layout. Texture coordinate set k takes uv0 (even k)
-/// or uv1 (odd k); its third and fourth components are derived from u and v.
+/// Direct3D 8 FVF code of a vertex format (as To_D3D_FVF in WW3D2/dx8wrapper.h).
+DWORD toD3DFvf(uint32_t format)
+{
+	DWORD fvf = (format & render::vertex::XYZRHW) ? D3DFVF_XYZRHW : D3DFVF_XYZ;
+	if (format & render::vertex::Normal)
+		fvf |= D3DFVF_NORMAL;
+	if (format & render::vertex::Diffuse)
+		fvf |= D3DFVF_DIFFUSE;
+	if (format & render::vertex::Specular)
+		fvf |= D3DFVF_SPECULAR;
+	return fvf | (((format & render::vertex::UVMask) >> render::vertex::UVShift) << D3DFVF_TEXCOUNT_SHIFT);
+}
+
+/// Packs test vertices into any vertex format. Texture coordinate set k takes uv0 (even k)
+/// or uv1 (odd k).
 /// rhw: per-vertex 1/w for XYZRHW formats (default 1).
 std::vector<uint8_t> pack(uint32_t code, const std::vector<Vertex>& src, const std::vector<float>& rhw = {})
 {
@@ -306,23 +319,8 @@ std::vector<uint8_t> pack(uint32_t code, const std::vector<Vertex>& src, const s
 		const Vertex& v = src[i];
 		const float pos[4] = { v.position[0], v.position[1], v.position[2], rhw.empty() ? 1.0f : rhw[i] };
 		std::memcpy(d, pos, f.pretransformed ? 16 : 12);
-		if (f.blendValues)
-		{
-			const float weights[5] = { 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f };
-			std::memcpy(d + 12, weights, f.blendValues * 4);
-			if (code & render::fvf::LastBetaUByte4)
-			{
-				const uint32_t indices = 0x03020100;
-				std::memcpy(d + 12 + (f.blendValues - 1) * 4, &indices, 4);
-			}
-		}
 		if (f.normalOffset >= 0)
 			std::memcpy(d + f.normalOffset, v.normal, 12);
-		if (f.pointSizeOffset >= 0)
-		{
-			const float size = 1.0f;
-			std::memcpy(d + f.pointSizeOffset, &size, 4);
-		}
 		if (f.diffuseOffset >= 0)
 			std::memcpy(d + f.diffuseOffset, &v.diffuse, 4);
 		if (f.specularOffset >= 0)
@@ -330,8 +328,7 @@ std::vector<uint8_t> pack(uint32_t code, const std::vector<Vertex>& src, const s
 		for (uint32_t set = 0; set < f.texCoordSets; ++set)
 		{
 			const float* uv = (set & 1) ? v.uv1 : v.uv0;
-			const float c[4] = { uv[0], uv[1], 0.25f + 0.5f * uv[0], 1.0f + 0.5f * uv[1] };
-			std::memcpy(d + f.texCoordOffset[set], c, f.texCoordSize[set] * 4);
+			std::memcpy(d + f.texCoordOffset[set], uv, 8);
 		}
 	}
 	return out;
@@ -341,10 +338,10 @@ std::vector<uint8_t> pack(uint32_t code, const std::vector<Vertex>& src, const s
 void packScene(std::vector<DrawItem>& items)
 {
 	for (DrawItem& item : items)
-		if (item.fvf == 0)
+		if (item.format == 0)
 		{
-			item.fvf = StandardFvf;
-			item.raw = pack(StandardFvf, item.vertices);
+			item.format = StandardFormat;
+			item.raw = pack(StandardFormat, item.vertices);
 		}
 }
 
@@ -1005,12 +1002,12 @@ Scene buildTexCoordScene(bool list)
 }
 
 //-----------------------------------------------------------------------------
-// Vertex format scene: the FVF layouts of the engine (dx8fvf.h, W3DDevice)
+// Vertex format scene: the vertex formats of the engine (WW3D2/vertexformat.h)
 //-----------------------------------------------------------------------------
 
 Scene buildVertexFormatScene(bool list)
 {
-	using namespace render::fvf;
+	using namespace render::vertex;
 	Scene scene;
 	scene.centered = true;
 	scene.zRange = 1000.0f;
@@ -1037,7 +1034,7 @@ Scene buildVertexFormatScene(bool list)
 		item.bits = bits;
 		item.texture0 = 0;
 		item.texture1 = 1;
-		item.fvf = code;
+		item.format = code;
 		const float cx = (index % columns + 0.5f) * cellW, cy = (index / columns + 0.5f) * cellH;
 		std::vector<Vertex> vertices;
 		std::vector<float> rhw;
@@ -1074,10 +1071,10 @@ Scene buildVertexFormatScene(bool list)
 
 	add("XYZ (white default diffuse)", QuadShape, XYZ, Untextured, none);
 	add("XYZ | DIFFUSE", QuadShape, XYZ | Diffuse, Untextured, none);
-	add("XYZ | TEX1", QuadShape, XYZ | tex(1), TexModulate, none);
-	add("XYZDUV1", QuadShape, XYZ | Diffuse | tex(1), TexModulate, none);
-	add("XYZDUV2 detail", QuadShape, XYZ | Diffuse | tex(2), Detail, none);
-	add("XYZ | DIFFUSE | SPECULAR | TEX1", QuadShape, XYZ | Diffuse | Specular | tex(1), bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, 0, 0, FOG_DISABLE, 0, 1), none);
+	add("XYZ | UV1", QuadShape, XYZ | uv(1), TexModulate, none);
+	add("XYZDUV1", QuadShape, XYZ | Diffuse | uv(1), TexModulate, none);
+	add("XYZDUV2 detail", QuadShape, XYZ | Diffuse | uv(2), Detail, none);
+	add("XYZ | DIFFUSE | SPECULAR | UV1", QuadShape, XYZ | Diffuse | Specular | uv(1), bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, 0, 0, FOG_DISABLE, 0, 1), none);
 	add("XYZN lit (material colour)", SphereShape, XYZ | Normal, Untextured, none);
 	add("XYZN lit, source COLOR1 missing -> material", SphereShape, XYZ | Normal, Untextured, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
 		it.material.diffuseSource = render::ColorSource::Color1;
@@ -1085,54 +1082,32 @@ Scene buildVertexFormatScene(bool list)
 		setColor(it.material.diffuse, 0.3f, 0.9f, 0.4f);
 		setColor(it.material.ambient, 0.3f, 0.9f, 0.4f);
 	});
-	add("XYZNUV1 lit", SphereShape, XYZ | Normal | tex(1), Untextured, spheresWithTexture);
-	add("XYZNDUV1 lit, COLOR1", SphereShape, XYZ | Normal | Diffuse | tex(1), Untextured, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+	add("XYZNUV1 lit", SphereShape, XYZ | Normal | uv(1), Untextured, spheresWithTexture);
+	add("XYZNDUV1 lit, COLOR1", SphereShape, XYZ | Normal | Diffuse | uv(1), Untextured, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
 		it.bits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1);
 		it.material.diffuseSource = render::ColorSource::Color1;
 	});
-	add("XYZNDUV1TG3 (sizes 2,3,3,3), stage 1 = set 2 count 3", QuadShape,
-		XYZ | Normal | Diffuse | tex(4) | texCoordSize3(1) | texCoordSize3(2) | texCoordSize3(3), Detail, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
-			it.coords[1].uvIndex = 2;
-			it.coords[1].transform.count = 3;
-			setMatrix(it.coords[1].matrix, { 1, 0, 0, 0, 0, 1, 0, 0, 0.8f, 0.6f, 1, 0, 0, 0, 0, 1 });
-		});
-	add("XYZNUV2DMAP (sizes 1,4,2), stage 0 = set 1 count 4 projected", QuadShape,
-		XYZ | Normal | tex(3) | texCoordSize1(0) | texCoordSize4(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
-			it.coords[0].uvIndex = 1;
-			it.coords[0].transform.count = 4;
-			it.coords[0].transform.projected = true;
-			setMatrix(it.coords[0].matrix, { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 });
-		});
-	add("1-component set: (u, 1, 0, 0) padding", QuadShape, XYZ | tex(1) | texCoordSize1(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
-		it.coords[0].transform.count = 2;
-		setMatrix(it.coords[0].matrix, { 1, 0.3f, 0, 0, 0.2f, 0.7f, 0, 0, 0.5f, 0.1f, 1, 0, 0.9f, 0.9f, 0, 1 });
-	});
-	add("3-component set: (u, v, w, 1) padding", QuadShape, XYZ | tex(1) | texCoordSize3(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
-		it.coords[0].transform.count = 2;
-		setMatrix(it.coords[0].matrix, { 1, 0, 0, 0, 0, 1, 0, 0, 0.6f, 0.4f, 1, 0, 0.2f, 0.3f, 0, 1 });
-	});
-	add("XYZ | PSIZE | DIFFUSE | TEX1", QuadShape, XYZ | PSize | Diffuse | tex(1), TexModulate, none);
-	add("XYZB2 | NORMAL | TEX1 (weights skipped)", SphereShape, XYZB2 | Normal | tex(1), Untextured, spheresWithTexture);
-	add("XYZB4 | LASTBETA_UBYTE4 | NORMAL | DIFFUSE | TEX1", SphereShape, XYZB4 | LastBetaUByte4 | Normal | Diffuse | tex(1), Untextured, spheresWithTexture);
+	add("XYZ | NORMAL | DIFFUSE | SPECULAR | UV8 (most a model can have), stage 1 = set 7", QuadShape,
+		XYZ | Normal | Diffuse | Specular | uv(8), Detail, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) { it.coords[1].uvIndex = 7; });
 	add("range fog on lit sphere", SphereShape, XYZ | Normal | Diffuse, Untextured, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
 		it.bits = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 0, 0, 0, FOG_ENABLE);
 		it.fog = true;
 		it.rangeFog = true;
 	});
 	add("XYZRHW | DIFFUSE (2D)", ScreenQuad, XYZRHW | Diffuse, Untextured, none);
-	add("XYZRHW | DIFFUSE | TEX1 alpha blended (2D UI)", ScreenQuad, XYZRHW | Diffuse | tex(1), AlphaBlend, none);
-	add("XYZRHW | DIFFUSE | SPECULAR | TEX1, fog from specular alpha", ScreenQuad, XYZRHW | Diffuse | Specular | tex(1),
+	add("XYZRHW | DIFFUSE | UV1 alpha blended (2D UI)", ScreenQuad, XYZRHW | Diffuse | uv(1), AlphaBlend, none);
+	add("XYZRHW | DIFFUSE | SPECULAR | UV1, fog from specular alpha", ScreenQuad, XYZRHW | Diffuse | Specular | uv(1),
 		bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1, 0, 0, FOG_ENABLE, 0, 1), [](DrawItem& it, std::vector<Vertex>& v, std::vector<float>&) {
 			it.fog = true;
 			const uint32_t fogAlpha[4] = { 0xFF000000, 0x80000000, 0x20000000, 0x00000000 };
 			for (size_t i = 0; i < v.size(); ++i)
 				v[i].specular = (v[i].specular & 0x00FFFFFF) | fogAlpha[(v[i].uv0[0] > 0.5f ? 1 : 0) + (v[i].uv0[1] > 0.5f ? 2 : 0)];
 		});
-	add("XYZRHW | TEX1 with texture matrix", ScreenQuad, XYZRHW | tex(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+	add("XYZRHW | UV1 with texture matrix", ScreenQuad, XYZRHW | uv(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
 		it.coords[0].transform.count = 2;
 		setMatrix(it.coords[0].matrix, { 2, 0, 0, 0, 0, 2, 0, 0, 0.25f, 0.25f, 1, 0, 0, 0, 0, 1 });
 	});
-	add("XYZRHW perspective (rhw 1 / 0.25)", ScreenQuad, XYZRHW | Diffuse | tex(1), TexModulate, [](DrawItem&, std::vector<Vertex>& v, std::vector<float>& rhw) {
+	add("XYZRHW perspective (rhw 1 / 0.25)", ScreenQuad, XYZRHW | Diffuse | uv(1), TexModulate, [](DrawItem&, std::vector<Vertex>& v, std::vector<float>& rhw) {
 		for (Vertex& x : v)
 		{
 			rhw.push_back(x.uv0[0] > 0.5f ? 0.25f : 1.0f);
@@ -1140,25 +1115,13 @@ Scene buildVertexFormatScene(bool list)
 			x.uv0[1] *= 3.0f;
 		}
 	});
-	add("XYZRHW | DIFFUSE | TEX2 detail", ScreenQuad, XYZRHW | Diffuse | tex(2), Detail, none);
-	add("XYZRHW | TEX1 size 3, count 3 projected", ScreenQuad, XYZRHW | tex(1) | texCoordSize3(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
-		it.coords[0].transform.count = 3;
-		it.coords[0].transform.projected = true;
-	});
-	add("XYZRHW | TEX1 count 2 projected", ScreenQuad, XYZRHW | tex(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+	add("XYZRHW | DIFFUSE | UV2 detail", ScreenQuad, XYZRHW | Diffuse | uv(2), Detail, none);
+	add("XYZRHW | UV1 count 2 projected", ScreenQuad, XYZRHW | uv(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
 		it.coords[0].transform.count = 2;
 		it.coords[0].transform.projected = true;
 	});
-	add("XYZ TEX1 count 2 projected, identity", QuadShape, XYZ | tex(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
+	add("XYZ UV1 count 2 projected, identity", QuadShape, XYZ | uv(1), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
 		it.coords[0].transform.count = 2;
-		it.coords[0].transform.projected = true;
-	});
-	add("XYZRHW | TEX1 size 4, count 4 projected", ScreenQuad, XYZRHW | tex(1) | texCoordSize4(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
-		it.coords[0].transform.count = 4;
-		it.coords[0].transform.projected = true;
-	});
-	add("XYZ TEX1 size 3, count 3 projected, identity", QuadShape, XYZ | tex(1) | texCoordSize3(0), TexOnly, [](DrawItem& it, std::vector<Vertex>&, std::vector<float>&) {
-		it.coords[0].transform.count = 3;
 		it.coords[0].transform.projected = true;
 	});
 	return scene;
@@ -2069,8 +2032,8 @@ Scene buildShaderScene(bool list)
 		items.push_back(psItem(s, gameshaders::wave_alpha_pso, x0, y0, x1, y1, 20.0f, 20.0f, t));
 	});
 
-	// Vertex shaders. The vertex data is packed in the FVF with the declaration's layout.
-	auto vsItem = [](std::shared_ptr<FFState> s, const uint32_t* vs, const uint32_t* declaration, const uint32_t* ps, uint32_t fvf,
+	// Vertex shaders. The vertex data is packed in the vertex format with the declaration's layout.
+	auto vsItem = [](std::shared_ptr<FFState> s, const uint32_t* vs, const uint32_t* declaration, const uint32_t* ps, uint32_t format,
 					  const Vertex quad[6], const int t[4]) {
 		DrawItem item = quadItem(0, false, quad, t[0], t[1]);
 		item.texture2 = t[2];
@@ -2079,11 +2042,11 @@ Scene buildShaderScene(bool list)
 		item.vertexShader = vs;
 		item.declaration = declaration;
 		item.pixelShader = ps;
-		item.fvf = fvf;
-		item.raw = pack(fvf, item.vertices);
+		item.format = format;
+		item.raw = pack(format, item.vertices);
 		return item;
 	};
-	using namespace render::fvf;
+	using namespace render::vertex;
 	// Trees.vso: v1 = (wave index, colour scale, base z); c4-7 WVP, c8+ wave entries, c32/c33 shroud
 	auto treeState = [] {
 		auto s = shaderState();
@@ -2109,19 +2072,19 @@ Scene buildShaderScene(bool list)
 		Vertex quad[6];
 		const float index[4] = { 0.0f, 1.0f, 2.0f, 3.0f };
 		treeQuad(quad, x0, y0, x1, y1, index);
-		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, gameshaders::Trees_pso, XYZ | Normal | Diffuse | tex(1), quad, standard));
+		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, gameshaders::Trees_pso, XYZ | Normal | Diffuse | uv(1), quad, standard));
 	});
 	add("Trees.vso a0-Rundung (0.4 / 0.6 / 1.5 / 2.5)", [&](auto& items, float x0, float y0, float x1, float y1) {
 		Vertex quad[6];
 		const float index[4] = { 0.4f, 0.6f, 1.5f, 2.5f };
 		treeQuad(quad, x0, y0, x1, y1, index);
-		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, gameshaders::Trees_pso, XYZ | Normal | Diffuse | tex(1), quad, standard));
+		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, gameshaders::Trees_pso, XYZ | Normal | Diffuse | uv(1), quad, standard));
 	});
 	add("Trees.vso ohne Pixel-Shader", [&](auto& items, float x0, float y0, float x1, float y1) {
 		Vertex quad[6];
 		const float index[4] = { 0.0f, 1.0f, 2.0f, 3.0f };
 		treeQuad(quad, x0, y0, x1, y1, index);
-		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, nullptr, XYZ | Normal | Diffuse | tex(1), quad, standard));
+		items.push_back(vsItem(treeState(), gameshaders::Trees_vso, TreesDeclaration, nullptr, XYZ | Normal | Diffuse | uv(1), quad, standard));
 	});
 	// wave.vso: c2-5 WVP, c6 projected texture scale/offset, c10 alpha texture scale/offset
 	auto waveState = [] {
@@ -2136,19 +2099,19 @@ Scene buildShaderScene(bool list)
 	add("wave.vso + wave.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
 		Vertex quad[6];
 		makeQuad(quad, x0, y0, x1, y1, 20.0f, 30.0f, false, false);
-		items.push_back(vsItem(waveState(), gameshaders::wave_vso, WaveDeclaration, gameshaders::wave_pso, XYZ | Diffuse | tex(1), quad, waveTextures));
+		items.push_back(vsItem(waveState(), gameshaders::wave_vso, WaveDeclaration, gameshaders::wave_pso, XYZ | Diffuse | uv(1), quad, waveTextures));
 	});
 	add("wave_alpha.vso + wave_alpha.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
 		Vertex quad[6];
 		makeQuad(quad, x0, y0, x1, y1, 20.0f, 30.0f, false, false);
-		items.push_back(vsItem(waveState(), gameshaders::wave_alpha_vso, WaveDeclaration, gameshaders::wave_alpha_pso, XYZ | Diffuse | tex(1), quad, waveTextures));
+		items.push_back(vsItem(waveState(), gameshaders::wave_alpha_vso, WaveDeclaration, gameshaders::wave_alpha_pso, XYZ | Diffuse | uv(1), quad, waveTextures));
 	});
 	add("wave.vso + Nebel (oFog nicht geschrieben)", [&](auto& items, float x0, float y0, float x1, float y1) {
 		Vertex quad[6];
 		makeQuad(quad, x0, y0, x1, y1, 20.0f, 80.0f, false, false);
 		auto s = waveState();
 		s->setRs(d8::RS_FOGENABLE, 1);
-		items.push_back(vsItem(s, gameshaders::wave_vso, WaveDeclaration, gameshaders::wave_pso, XYZ | Diffuse | tex(1), quad, waveTextures));
+		items.push_back(vsItem(s, gameshaders::wave_vso, WaveDeclaration, gameshaders::wave_pso, XYZ | Diffuse | uv(1), quad, waveTextures));
 	});
 	add("MotionBlur.vso (Clip-Raum) + motionblur.pso", [&](auto& items, float x0, float y0, float x1, float y1) {
 		Vertex quad[6];
@@ -2159,7 +2122,7 @@ Scene buildShaderScene(bool list)
 			v.position[1] = 1.0f - v.position[1] / Height * 2.0f;
 		}
 		const int t[4] = { 0, BumpTexture, 0, 1 };
-		items.push_back(vsItem(shaderState(), gameshaders::MotionBlur_vso, WaveDeclaration, gameshaders::motionblur_pso, XYZ | Diffuse | tex(1), quad, t));
+		items.push_back(vsItem(shaderState(), gameshaders::MotionBlur_vso, WaveDeclaration, gameshaders::motionblur_pso, XYZ | Diffuse | uv(1), quad, t));
 	});
 	return scene;
 }
@@ -2761,7 +2724,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		for (const DrawItem& item : scene.items)
 		{
 			render::VertexFormat f;
-			render::decodeVertexFormat(item.fvf, f);
+			render::decodeVertexFormat(item.format, f);
 			vertexBytes += uint32_t(item.raw.size());
 			indexCount += uint32_t(item.raw.size() / f.stride);
 		}
@@ -2772,7 +2735,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		for (const DrawItem& item : scene.items)
 		{
 			render::VertexFormat f;
-			render::decodeVertexFormat(item.fvf, f);
+			render::decodeVertexFormat(item.format, f);
 			const uint32_t count = uint32_t(item.raw.size() / f.stride);
 			BYTE* p = nullptr;
 			staticVB->Lock(vbOffset, UINT(item.raw.size()), &p, 0);
@@ -2811,7 +2774,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		dev->SetTexture(3, item.texture3 >= 0 ? textures[item.texture3] : nullptr);
 		dev->SetRenderState(D3DRS_RANGEFOGENABLE, item.rangeFog);
 		render::VertexFormat format;
-		render::decodeVertexFormat(item.fvf, format);
+		render::decodeVertexFormat(item.format, format);
 		if ((item.pixelShader && !pixelShaders.count(item.pixelShader)) || (item.vertexShader && !vertexShaders.count(item.vertexShader)))
 		{
 			++itemIndex;
@@ -2826,7 +2789,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 			dev->SetVertexShaderConstant(0, item.ff->vertexShaderConstants, 96);
 		}
 		else
-			dev->SetVertexShader(item.fvf);
+			dev->SetVertexShader(toD3DFvf(item.format));
 		const UINT vertexCount = UINT(item.raw.size() / format.stride);
 		if (scene.staticBuffers)
 		{
@@ -2978,7 +2941,7 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	for (const DrawItem& item : scene.items)
 	{
 		render::VertexFormat f;
-		render::decodeVertexFormat(item.fvf, f);
+		render::decodeVertexFormat(item.format, f);
 		maxBytes = std::max(maxBytes, item.raw.size());
 		totalBytes += item.raw.size();
 		totalVertices += item.raw.size() / f.stride;
@@ -2996,7 +2959,7 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		for (const DrawItem& item : scene.items)
 		{
 			render::VertexFormat f;
-			render::decodeVertexFormat(item.fvf, f);
+			render::decodeVertexFormat(item.format, f);
 			const uint32_t count = uint32_t(item.raw.size() / f.stride);
 			std::memcpy(vb->lock(vbOffset, uint32_t(item.raw.size())), item.raw.data(), item.raw.size());
 			vb->unlock();
@@ -3078,7 +3041,7 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	for (const DrawItem& item : scene.items)
 	{
 		render::VertexFormat format;
-		render::decodeVertexFormat(item.fvf, format);
+		render::decodeVertexFormat(item.format, format);
 		const rhi::Texture* itemTextures[4] = {};
 		const int textureIndex[4] = { item.texture0, item.texture1, item.texture2, item.texture3 };
 		for (int stage = 0; stage < 4; ++stage)
@@ -3214,7 +3177,7 @@ bool w3dExpressible(const DrawItem& item)
 	if (item.ff || item.pixelShader || item.vertexShader)
 		return false;
 	render::VertexFormat format;
-	if (!render::decodeVertexFormat(item.fvf != 0 ? item.fvf : StandardFvf, format) || format.pretransformed)
+	if (!render::decodeVertexFormat(item.format != 0 ? item.format : StandardFormat, format) || format.pretransformed)
 		return false;
 	if (!item.lighting.localViewer || item.material.specularSource != render::ColorSource::Material)
 		return false;
@@ -3225,8 +3188,6 @@ bool w3dExpressible(const DrawItem& item)
 	{
 		const uint32_t count = c.transform.count;
 		if (count == 1 || count == 4 || (c.transform.projected && count != 3))
-			return false;
-		if (c.source == render::TexCoordSource::VertexUV && c.uvIndex < format.texCoordSets && format.texCoordSize[c.uvIndex] != 2)
 			return false;
 	}
 	return true;
@@ -3401,7 +3362,7 @@ int renderW3D(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	for (const DrawItem& item : scene.items)
 	{
 		render::VertexFormat format;
-		render::decodeVertexFormat(item.fvf, format);
+		render::decodeVertexFormat(item.format, format);
 		const rhi::Pipeline* pipeline = pipelineFor(item.bits, format);
 		if (!pipeline)
 			return fail("Pipeline", device->lastError());

@@ -46,7 +46,7 @@
 #include "Renderer.h"
 #include "dx8indexbuffer.h"
 #include "dx8vertexbuffer.h"
-#include "dx8fvf.h"
+#include "vertexformat.h"
 #include "sortingrenderer.h"
 #include "visrasterizer.h"
 #include "meshgeometry.h"
@@ -251,7 +251,7 @@ void BoxRenderObjClass::render_box(RenderInfoClass & rinfo,const Vector3 & cente
 
 		int buffer_type = BUFFER_TYPE_DYNAMIC_DX8;
 
-		DynamicVBAccessClass vbaccess(buffer_type,dynamic_fvf_type,NUM_BOX_VERTS);
+		DynamicVBAccessClass vbaccess(buffer_type,dynamic_vertex_format,NUM_BOX_VERTS);
 		{
 			DynamicVBAccessClass::WriteLockClass lock(&vbaccess);
 			//unsigned char *vb=(unsigned char *) lock.Get_Vertex_Array();

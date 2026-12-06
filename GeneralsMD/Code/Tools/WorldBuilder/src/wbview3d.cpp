@@ -37,7 +37,7 @@
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/dx8renderer.h"
-#include "WW3D2/dx8fvf.h"
+#include "WW3D2/vertexformat.h"
 #include "WW3D2/vertmaterial.h"
 #include "WW3D2/font3d.h"
 #include "WW3D2/render2d.h"

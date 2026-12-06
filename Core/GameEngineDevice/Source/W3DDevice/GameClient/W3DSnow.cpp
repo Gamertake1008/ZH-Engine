@@ -29,7 +29,7 @@
 
 
 
-#define D3DFVF_POINTVERTEX (D3DFVF_XYZ)
+#define SNOW_VERTEX_FORMAT (RenderVertex_XYZ)
 #define SNOW_BUFFER_SIZE 4096	//size of vertex buffer holding particles.
 #define SNOW_BATCH_SIZE	2048	//we render at most this many particles per drawprimitive call.  This number * 6 must be less than 65536 to fit into index buffer.
 
@@ -82,7 +82,7 @@ Bool W3DSnowManager::ReAcquireResources()
 
 		if (m_VertexBufferD3D == nullptr)
 		{
-			m_VertexBufferD3D=NEW_REF(DX8VertexBufferClass,(D3DFVF_POINTVERTEX,SNOW_BUFFER_SIZE,
+			m_VertexBufferD3D=NEW_REF(DX8VertexBufferClass,(SNOW_VERTEX_FORMAT,SNOW_BUFFER_SIZE,
 				(DX8VertexBufferClass::UsageType)(DX8VertexBufferClass::USAGE_DYNAMIC|DX8VertexBufferClass::USAGE_POINTS)));
 		}
 	}
@@ -420,7 +420,7 @@ void W3DSnowManager::render(RenderInfoClass &rinfo)
     DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSCALE_B,  F2DW(0.00f) );
     DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSCALE_C,  F2DW(1.00f) );
 
-	Renderer::Set_Vertex_Buffer(m_VertexBufferD3D);	//its vertex format is D3DFVF_POINTVERTEX
+	Renderer::Set_Vertex_Buffer(m_VertexBufferD3D);	//its vertex format is SNOW_VERTEX_FORMAT
 	Renderer::Apply_Render_State_Changes();
 	m_dwBase = SNOW_BUFFER_SIZE;	//start with a new vertex buffer each frame.
 
@@ -495,7 +495,7 @@ void W3DSnowManager::renderAsQuads(RenderInfoClass &rinfo, Int cubeOriginX, Int 
 
 		Int numberInBatch=0;
 
-		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,batchSize*4);	//allocate 4 verts per flake
+		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,batchSize*4);	//allocate 4 verts per flake
 		{
 			DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 			VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();

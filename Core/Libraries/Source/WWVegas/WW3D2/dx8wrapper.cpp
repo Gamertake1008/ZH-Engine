@@ -48,7 +48,7 @@
 #endif
 
 #include "dx8wrapper.h"
-#include "dx8fvf.h"
+#include "vertexformat.h"
 #include "dx8vertexbuffer.h"
 #include "dx8indexbuffer.h"
 #include "dx8renderer.h"
@@ -1956,13 +1956,13 @@ void DX8Wrapper::Draw_Sorting_IB_VB(
 	WWASSERT(render_state.index_buffer_type==BUFFER_TYPE_SORTING || render_state.index_buffer_type==BUFFER_TYPE_DYNAMIC_SORTING);
 
 	// Fill dynamic vertex buffer with sorting vertex buffer vertices
-	DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,vertex_count);
+	DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,vertex_count);
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&dyn_vb_access);
 		VertexFormatXYZNDUV2* src = static_cast<SortingVertexBufferClass*>(render_state.vertex_buffers[0])->VertexBuffer;
 		VertexFormatXYZNDUV2* dest= lock.Get_Formatted_Vertex_Array();
 		src += render_state.vba_offset + render_state.index_base_offset + min_vertex_index;
-		unsigned  size = dyn_vb_access.FVF_Info().Get_FVF_Size()*vertex_count/sizeof(unsigned);
+		unsigned  size = dyn_vb_access.Format_Info().Get_Vertex_Size()*vertex_count/sizeof(unsigned);
 		unsigned *dest_u =(unsigned*) dest;
 		unsigned *src_u = (unsigned*) src;
 
@@ -1974,12 +1974,9 @@ void DX8Wrapper::Draw_Sorting_IB_VB(
 	DX8CALL(SetStreamSource(
 		0,
 		reinterpret_cast<IDirect3DVertexBuffer8*>(static_cast<DX8VertexBufferClass*>(dyn_vb_access.VertexBuffer)->Peek_Render_Buffer()),
-		dyn_vb_access.FVF_Info().Get_FVF_Size()));
-	// If using FVF format VB, set the FVF as vertex shader (may not be needed here KM)
-	unsigned fvf=dyn_vb_access.FVF_Info().Get_FVF();
-	if (fvf!=0) {
-		DX8CALL(SetVertexShader(fvf));
-	}
+		dyn_vb_access.Format_Info().Get_Vertex_Size()));
+	// Set the format of the buffer as FVF vertex shader (may not be needed here KM)
+	DX8CALL(SetVertexShader(To_D3D_FVF(dyn_vb_access.Format_Info().Get_Format())));
 	DX8_RECORD_VERTEX_BUFFER_CHANGE();
 
 	unsigned index_count=0;
@@ -2403,14 +2400,11 @@ void DX8Wrapper::Apply_Render_State_Changes()
 					DX8CALL(SetStreamSource(
 						i,
 						reinterpret_cast<IDirect3DVertexBuffer8*>(static_cast<DX8VertexBufferClass*>(render_state.vertex_buffers[i])->Peek_Render_Buffer()),
-						render_state.vertex_buffers[i]->FVF_Info().Get_FVF_Size()));
+						render_state.vertex_buffers[i]->Format_Info().Get_Vertex_Size()));
 					DX8_RECORD_VERTEX_BUFFER_CHANGE();
 					{
-						// If the VB format is FVF, set the FVF as a vertex shader
-						unsigned fvf=render_state.vertex_buffers[i]->FVF_Info().Get_FVF();
-						if (fvf!=0) {
-							Set_Vertex_Shader(fvf);
-						}
+						// Set the format of the buffer as FVF vertex shader
+						Set_Vertex_Shader(To_D3D_FVF(render_state.vertex_buffers[i]->Format_Info().Get_Format()));
 					}
 					break;
 				case BUFFER_TYPE_SORTING:
@@ -3820,7 +3814,7 @@ void DX8Wrapper::Apply_Default_State()
 	memset(pconst,0,sizeof(Vector4)*MAX_PIXEL_SHADER_CONSTANTS);
 	Set_Pixel_Shader_Constant(0, pconst, MAX_PIXEL_SHADER_CONSTANTS);
 
-	Set_Vertex_Shader(DX8_FVF_XYZNDUV2);
+	Set_Vertex_Shader(To_D3D_FVF(RenderVertex_XYZNDUV2));
 	Set_Pixel_Shader(0);
 
 	ShaderClass::Invalidate();

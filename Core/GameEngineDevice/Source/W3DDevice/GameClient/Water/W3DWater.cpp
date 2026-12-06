@@ -107,10 +107,10 @@
 #define WATER_MESH_SPACING	MAP_XY_FACTOR	//same as terrain
 
 #ifdef USE_MESH_NORMALS
-#define WATER_MESH_FVF	DX8_FVF_XYZNDUV2
+#define WATER_MESH_FORMAT	RenderVertex_XYZNDUV2
 typedef VertexFormatXYZNDUV2 MaterMeshVertexFormat;
 #else
-#define WATER_MESH_FVF	DX8_FVF_XYZDUV2
+#define WATER_MESH_FORMAT	RenderVertex_XYZDUV2
 typedef VertexFormatXYZDUV2 MaterMeshVertexFormat;
 #endif
 
@@ -559,14 +559,14 @@ HRESULT WaterRenderObjClass::generateVertexBuffer( Int sizeX, Int sizeY, Int ver
 
 	//default setting for a dynamic vertex buffer (water mesh, written every frame)
 	DX8VertexBufferClass::UsageType usage = DX8VertexBufferClass::USAGE_DYNAMIC;
-	unsigned fvf = WATER_MESH_FVF;
+	RenderVertexFormat format = WATER_MESH_FORMAT;
 
 	if (doStatic)
 	{
 		//static vertex buffer of the sea patch. The sea draws it with its own vertex shader;
 		//the shroud pass draws it with this vertex format (same layout as SEA_PATCH_VERTEX).
 		usage = DX8VertexBufferClass::USAGE_DEFAULT;
-		fvf = DX8_FVF_XYZDUV1;
+		format = RenderVertex_XYZDUV1;
 		m_numVertices=sizeX*sizeY;
 	}
 
@@ -578,8 +578,8 @@ HRESULT WaterRenderObjClass::generateVertexBuffer( Int sizeX, Int sizeY, Int ver
 
 	if (m_vertexBufferD3D == nullptr)
 	{
-		m_vertexBufferD3D = NEW_REF(DX8VertexBufferClass,(fvf,m_numVertices,usage));
-		DEBUG_ASSERTCRASH(m_vertexBufferD3D->FVF_Info().Get_FVF_Size() == (unsigned)vertexSize, ("Water vertex size does not match its vertex format"));
+		m_vertexBufferD3D = NEW_REF(DX8VertexBufferClass,(format,m_numVertices,usage));
+		DEBUG_ASSERTCRASH(m_vertexBufferD3D->Format_Info().Get_Vertex_Size() == (unsigned)vertexSize, ("Water vertex size does not match its vertex format"));
 	}
 
 	m_vertexBufferD3DOffset=0;
@@ -1827,7 +1827,7 @@ void WaterRenderObjClass::drawSea(RenderInfoClass & rinfo)
 	DX8Wrapper::_Set_DX8_Transform(D3DTS_PROJECTION, matProj);
 
 	Renderer::Set_Pixel_Shader(0);	//turn off pixel shader
-	Renderer::Set_Vertex_Shader(0);	//turn off custom vertex shader; the shroud pass sets the patch buffer (DX8_FVF_XYZDUV1) again
+	Renderer::Set_Vertex_Shader(0);	//turn off custom vertex shader; the shroud pass sets the patch buffer (RenderVertex_XYZDUV1) again
 
 	Renderer::Invalidate_Cached_Render_States();
 
@@ -1949,7 +1949,7 @@ void WaterRenderObjClass::renderSky()
 	Renderer::Set_Texture(0,setting->skyTexture);
 
 	//draw an infinite sky plane
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,4);
+	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,4);
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 		VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
@@ -2053,7 +2053,7 @@ void WaterRenderObjClass::renderSkyBody(Matrix3D *mat)
 	Renderer::Set_Texture(0,m_alphaClippingTexture);
 
 	//draw an infinite sky plane
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,4);
+	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,4);
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 		VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
@@ -2258,7 +2258,7 @@ void WaterRenderObjClass::renderWaterMesh()
 //	m_pDev->SetRenderState(D3DRS_ZFUNC,D3DCMP_ALWAYS);	//used to display grid under map.
 
 	Renderer::Set_Index_Buffer(m_indexBufferD3D,m_vertexBufferD3DOffset);
-	Renderer::Set_Vertex_Buffer(m_vertexBufferD3D);	//its vertex format is WATER_MESH_FVF
+	Renderer::Set_Vertex_Buffer(m_vertexBufferD3D);	//its vertex format is WATER_MESH_FORMAT
 	Renderer::Apply_Render_State_Changes();
 
 
@@ -2679,7 +2679,7 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 #define HEIGHT_TO_USE (0.5f)
 	if (innerNdx >= pTrig->getNumPoints()-1) return;
 	//allocate 2 vertices per side
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,(rectangleCount+1)*2);
+	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,(rectangleCount+1)*2);
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 		VertexFormatXYZNDUV2* vb=lock.Get_Formatted_Vertex_Array();
@@ -2996,7 +2996,7 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 	//Keep diffuse from lighting calculations but substitute custom alpha
 	diffuse |= m_settings[m_tod].waterDiffuse & 0xff000000;	//copy alpha/opacity from ini setting
 
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,(rectangleCount+1)*2);
+	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,(rectangleCount+1)*2);
 
 //#define WAVY_WATER
 //#define FEATHER_LAYER_COUNT (3) //LORENZEN

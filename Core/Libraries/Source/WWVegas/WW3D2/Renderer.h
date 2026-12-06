@@ -24,6 +24,7 @@
 #pragma once
 
 #include "WW3D2/ww3dformat.h"
+#include "WW3D2/vertexformat.h"
 
 // Forward declarations keep this header includable without pulling in the full
 // WW3D2 header graph. All W3D classes below are passed by pointer or reference.
@@ -284,11 +285,11 @@ public:
     static void Draw_Strip(unsigned int start_index, unsigned int polygon_count,
                            unsigned int min_vertex_index, unsigned int vertex_count);
 
-    // Draws vertices from memory in any vertex format (a D3DFVF code), with the
+    // Draws vertices from memory in any vertex format (vertexformat.h), with the
     // render states that are set now. For the few places that draw a handful of
     // vertices without a vertex buffer (screen quads, debug lines).
     static void Draw_User_Primitives(RenderPrimitive type, unsigned int primitive_count,
-                                     unsigned int fvf, const void * vertices, unsigned int stride);
+                                     RenderVertexFormat format, const void * vertices, unsigned int stride);
 
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.
@@ -317,8 +318,8 @@ public:
 
     // Vertex shaders of the game. Set_Vertex_Shader takes effect at once and lasts until
     // the next Set_Vertex_Shader or Set_Vertex_Buffer, so call it after Set_Vertex_Buffer
-    // and Apply_Render_State_Changes. 0 = the fixed pipeline: the next Set_Vertex_Buffer
-    // brings back the vertex format of its buffer.
+    // and Apply_Render_State_Changes. 0 = the fixed pipeline with the vertex format of the
+    // vertex buffer set now; the next Set_Vertex_Buffer brings the format of its buffer.
     // name as in Create_Pixel_Shader; declaration and d3d8_code are the Direct3D 8
     // vertex declaration and vs.1.x token code, usage its D3DUSAGE flags. 0 on failure.
     static RenderVertexShader Create_Vertex_Shader(const char * name, const unsigned long * declaration,
@@ -344,11 +345,11 @@ public:
     static void Set_Normalize_Normals(bool enable);
     static void Set_Fog(bool enable, const Vector3 & color, float start, float end);
 
-    // Vertex and index buffers. fvf: Direct3D 8 vertex format of the vertices; index
+    // Vertex and index buffers. format: vertex format of the vertices (vertexformat.h); index
     // buffers hold 16-bit indices. usage: RenderBufferUsage flags. Returns nullptr when
     // the buffer cannot be created; with last_attempt the failure is reported as an error
     // (the caller frees memory first and tries again, see Discard_Managed_Resources).
-    static RenderBuffer Create_Vertex_Buffer(unsigned size_bytes, unsigned fvf, unsigned usage, bool last_attempt);
+    static RenderBuffer Create_Vertex_Buffer(unsigned size_bytes, RenderVertexFormat format, unsigned usage, bool last_attempt);
     static RenderBuffer Create_Index_Buffer(unsigned size_bytes, unsigned usage, bool last_attempt);
     static void Release_Buffer(RenderBuffer buffer);
     // Locks size_bytes from offset (0, 0 = the whole buffer). nullptr if the lock fails.

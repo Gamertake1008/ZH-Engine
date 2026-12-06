@@ -636,7 +636,7 @@ static PoolSizeRec PoolSizes[] =
 	{ "Render2DClass", 64, 32 },
 	{ "SurfaceClass", 128, 32 },
 	{ "FontCharsClassCharDataStruct", 1024, 32 },
-	{ "FVFInfoClass", 152, 64 },
+	{ "VertexFormatInfoClass", 152, 64 },
 	{ "TerrainTracksRenderObjClass", 128, 32 },
 	{ "DynamicIBAccessClass", 32, 32 },
 	{ "DX8IndexBufferClass", 128, 32 },

@@ -28,32 +28,32 @@
 
 W3DBufferManager *TheW3DBufferManager=nullptr;	//singleton
 
-static int FVFTypeIndexList[]=
+static const RenderVertexFormat VertexFormatList[]=
 {
-	D3DFVF_XYZ,
-	D3DFVF_XYZ|D3DFVF_DIFFUSE,
-	D3DFVF_XYZ|D3DFVF_TEX1,
-	D3DFVF_XYZ|D3DFVF_DIFFUSE|D3DFVF_TEX1,
-	D3DFVF_XYZ|D3DFVF_TEX2,
-	D3DFVF_XYZ|D3DFVF_DIFFUSE|D3DFVF_TEX2,
-	D3DFVF_XYZ|D3DFVF_NORMAL,
-	D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_DIFFUSE,
-	D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1,
-	D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_DIFFUSE|D3DFVF_TEX1,
-	D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX2,
-	D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_DIFFUSE|D3DFVF_TEX2,
-	D3DFVF_XYZRHW,
-	D3DFVF_XYZRHW|D3DFVF_DIFFUSE,
-	D3DFVF_XYZRHW|D3DFVF_TEX1,
-	D3DFVF_XYZRHW|D3DFVF_DIFFUSE|D3DFVF_TEX1,
-	D3DFVF_XYZRHW|D3DFVF_TEX2,
-	D3DFVF_XYZRHW|D3DFVF_DIFFUSE|D3DFVF_TEX2
+	RenderVertex_XYZ,
+	RenderVertex_XYZ|RenderVertex_Diffuse,
+	RenderVertex_XYZ|RenderVertex_UV1,
+	RenderVertex_XYZ|RenderVertex_Diffuse|RenderVertex_UV1,
+	RenderVertex_XYZ|RenderVertex_UV2,
+	RenderVertex_XYZ|RenderVertex_Diffuse|RenderVertex_UV2,
+	RenderVertex_XYZ|RenderVertex_Normal,
+	RenderVertex_XYZ|RenderVertex_Normal|RenderVertex_Diffuse,
+	RenderVertex_XYZ|RenderVertex_Normal|RenderVertex_UV1,
+	RenderVertex_XYZ|RenderVertex_Normal|RenderVertex_Diffuse|RenderVertex_UV1,
+	RenderVertex_XYZ|RenderVertex_Normal|RenderVertex_UV2,
+	RenderVertex_XYZ|RenderVertex_Normal|RenderVertex_Diffuse|RenderVertex_UV2,
+	RenderVertex_XYZRHW,
+	RenderVertex_XYZRHW|RenderVertex_Diffuse,
+	RenderVertex_XYZRHW|RenderVertex_UV1,
+	RenderVertex_XYZRHW|RenderVertex_Diffuse|RenderVertex_UV1,
+	RenderVertex_XYZRHW|RenderVertex_UV2,
+	RenderVertex_XYZRHW|RenderVertex_Diffuse|RenderVertex_UV2
 };
-static_assert(ARRAY_SIZE(FVFTypeIndexList) == W3DBufferManager::MAX_FVF, "Incorrect array size");
+static_assert(ARRAY_SIZE(VertexFormatList) == W3DBufferManager::MAX_VERTEX_FORMATS, "Incorrect array size");
 
-Int W3DBufferManager::getDX8Format(VBM_FVF_TYPES format)
+RenderVertexFormat W3DBufferManager::getVertexFormat(VBM_VERTEX_FORMATS format)
 {
-	return FVFTypeIndexList[format];
+	return VertexFormatList[format];
 }
 
 W3DBufferManager::W3DBufferManager()
@@ -64,9 +64,9 @@ W3DBufferManager::W3DBufferManager()
 	m_numEmptyIndexBuffersAllocated=0;
 
 	Int i=0;
-	for (; i<MAX_FVF; i++)
+	for (; i<MAX_VERTEX_FORMATS; i++)
 		m_W3DVertexBuffers[i]=nullptr;
-	for (i=0; i<MAX_FVF; i++)
+	for (i=0; i<MAX_VERTEX_FORMATS; i++)
 		for (Int j=0; j<MAX_VB_SIZES; j++)
 			m_W3DVertexBufferSlots[i][j]=nullptr;
 
@@ -85,7 +85,7 @@ void W3DBufferManager::freeAllSlots()
 {
 	Int i,j;
 
-	for (i=0; i<MAX_FVF; i++)
+	for (i=0; i<MAX_VERTEX_FORMATS; i++)
 	{
 		for (j=0; j<MAX_VB_SIZES; j++)
 		{
@@ -137,7 +137,7 @@ void W3DBufferManager::freeAllBuffers()
 	//Make sure all slots are free
 	freeAllSlots();	///<release all slots to pool.
 
-	for (i=0; i<MAX_FVF; i++)
+	for (i=0; i<MAX_VERTEX_FORMATS; i++)
 	{
 		W3DVertexBuffer *vb = m_W3DVertexBuffers[i];
 		while (vb)
@@ -164,7 +164,7 @@ void W3DBufferManager::freeAllBuffers()
 
 void W3DBufferManager::ReleaseResources()
 {
-	for (Int i=0; i<MAX_FVF; i++)
+	for (Int i=0; i<MAX_VERTEX_FORMATS; i++)
 	{
 		W3DVertexBuffer *vb = m_W3DVertexBuffers[i];
 		while (vb)
@@ -184,12 +184,12 @@ void W3DBufferManager::ReleaseResources()
 
 Bool W3DBufferManager::ReAcquireResources()
 {
-	for (Int i=0; i<MAX_FVF; i++)
+	for (Int i=0; i<MAX_VERTEX_FORMATS; i++)
 	{
 		W3DVertexBuffer *vb = m_W3DVertexBuffers[i];
 		while (vb)
 		{	DEBUG_ASSERTCRASH( vb->m_DX8VertexBuffer == nullptr, ("ReAcquire of existing vertex buffer"));
-			vb->m_DX8VertexBuffer=NEW_REF(DX8VertexBufferClass,(FVFTypeIndexList[vb->m_format],vb->m_size,DX8VertexBufferClass::USAGE_DEFAULT));
+			vb->m_DX8VertexBuffer=NEW_REF(DX8VertexBufferClass,(VertexFormatList[vb->m_format],vb->m_size,DX8VertexBufferClass::USAGE_DEFAULT));
 			DEBUG_ASSERTCRASH( vb->m_DX8VertexBuffer, ("Failed ReAcquire of vertex buffer"));
 			if (!vb->m_DX8VertexBuffer)
 				return FALSE;
@@ -214,7 +214,7 @@ Bool W3DBufferManager::ReAcquireResources()
    creates a new slot and adds it to the pool.  Returns a pointer to the VB slot.
    Returns nullptr in case of failure.
 */
-W3DBufferManager::W3DVertexBufferSlot *W3DBufferManager::getSlot(VBM_FVF_TYPES fvfType, Int size)
+W3DBufferManager::W3DVertexBufferSlot *W3DBufferManager::getSlot(VBM_VERTEX_FORMATS formatType, Int size)
 {
 	W3DVertexBufferSlot *vbSlot=nullptr;
 
@@ -230,10 +230,10 @@ W3DBufferManager::W3DVertexBufferSlot *W3DBufferManager::getSlot(VBM_FVF_TYPES f
 		return nullptr;
 	}
 
-	if ((vbSlot=m_W3DVertexBufferSlots[fvfType][sizeIndex]) != nullptr)
+	if ((vbSlot=m_W3DVertexBufferSlots[formatType][sizeIndex]) != nullptr)
 	{
 		//found a previously allocated slot matching required size
-		m_W3DVertexBufferSlots[fvfType][sizeIndex]=vbSlot->m_nextSameSize;
+		m_W3DVertexBufferSlots[formatType][sizeIndex]=vbSlot->m_nextSameSize;
 		if (vbSlot->m_nextSameSize)
 			vbSlot->m_nextSameSize->m_prevSameSize=nullptr;
 		return vbSlot;
@@ -241,7 +241,7 @@ W3DBufferManager::W3DVertexBufferSlot *W3DBufferManager::getSlot(VBM_FVF_TYPES f
 	else
 	{
 		//need to allocate a new slot
-		return allocateSlotStorage(fvfType, size);
+		return allocateSlotStorage(formatType, size);
 	}
 
 	return nullptr;
@@ -261,7 +261,7 @@ void W3DBufferManager::releaseSlot(W3DVertexBufferSlot *vbSlot)
 
 /**Reserves space inside existing vertex buffer or allocates a new one to fit the required size.
 */
-W3DBufferManager::W3DVertexBufferSlot * W3DBufferManager::allocateSlotStorage(VBM_FVF_TYPES fvfType, Int size)
+W3DBufferManager::W3DVertexBufferSlot * W3DBufferManager::allocateSlotStorage(VBM_VERTEX_FORMATS formatType, Int size)
 {
 
 	W3DVertexBuffer *pVB;
@@ -275,7 +275,7 @@ W3DBufferManager::W3DVertexBufferSlot * W3DBufferManager::allocateSlotStorage(VB
 		return nullptr;
 	}
 
-	pVB=m_W3DVertexBuffers[fvfType];
+	pVB=m_W3DVertexBuffers[formatType];
 	while (pVB)
 	{
 		if ((pVB->m_size - pVB->m_startFreeIndex) >= size)
@@ -299,23 +299,23 @@ W3DBufferManager::W3DVertexBufferSlot * W3DBufferManager::allocateSlotStorage(VB
 		pVB = pVB->m_nextVB;
 	}
 
-	pVB=m_W3DVertexBuffers[fvfType];	//save old list head
+	pVB=m_W3DVertexBuffers[formatType];	//save old list head
 
 	//Didn't find any vertex buffers with room, create a new one
 	DEBUG_ASSERTCRASH(m_numEmptyVertexBuffersAllocated < MAX_VERTEX_BUFFERS_CREATED, ("Reached Max Static VB Shadow Geometry"));
 
 	if (m_numEmptyVertexBuffersAllocated < MAX_VERTEX_BUFFERS_CREATED)
 	{
-		m_W3DVertexBuffers[fvfType] = &m_W3DEmptyVertexBuffers[m_numEmptyVertexBuffersAllocated];
-		m_W3DVertexBuffers[fvfType]->m_nextVB=pVB;	//link to list
+		m_W3DVertexBuffers[formatType] = &m_W3DEmptyVertexBuffers[m_numEmptyVertexBuffersAllocated];
+		m_W3DVertexBuffers[formatType]->m_nextVB=pVB;	//link to list
 		m_numEmptyVertexBuffersAllocated++;
 
-		pVB=m_W3DVertexBuffers[fvfType];	//get new list head
+		pVB=m_W3DVertexBuffers[formatType];	//get new list head
 
 		Int vbSize=__max(DEFAULT_VERTEX_BUFFER_SIZE,size);
 
-		pVB->m_DX8VertexBuffer=NEW_REF(DX8VertexBufferClass,(FVFTypeIndexList[fvfType],vbSize,DX8VertexBufferClass::USAGE_DEFAULT));
-		pVB->m_format=fvfType;
+		pVB->m_DX8VertexBuffer=NEW_REF(DX8VertexBufferClass,(VertexFormatList[formatType],vbSize,DX8VertexBufferClass::USAGE_DEFAULT));
+		pVB->m_format=formatType;
 		pVB->m_startFreeIndex=size;
 		pVB->m_size=vbSize;
 		vbSlot=&m_W3DVertexBufferEmptySlots[m_numEmptySlotsAllocated];

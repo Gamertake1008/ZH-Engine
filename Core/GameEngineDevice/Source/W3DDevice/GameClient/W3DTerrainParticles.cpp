@@ -241,7 +241,7 @@ void W3DTerrainParticles::flushBatch()
 {
 	if (m_numIndices > 0 && m_numVertices > 0)
 	{
-		DynamicVBAccessClass vertexAccess(BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, m_numVertices);
+		DynamicVBAccessClass vertexAccess(BUFFER_TYPE_DYNAMIC_DX8, dynamic_vertex_format, m_numVertices);
 		{
 			DynamicVBAccessClass::WriteLockClass vertexLock(&vertexAccess);
 			memcpy(vertexLock.Get_Formatted_Vertex_Array(),

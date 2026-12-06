@@ -29,53 +29,37 @@ bool decodeVertexFormat(uint32_t code, VertexFormat& out)
 {
 	out = VertexFormat();
 	out.code = code;
-	uint32_t offset = 0;
 
-	switch (code & fvf::PositionMask)
-	{
-	case fvf::XYZ: offset = 12; break;
-	case fvf::XYZRHW: offset = 16; out.pretransformed = true; break;
-	case fvf::XYZB1: offset = 12; out.blendValues = 1; break;
-	case fvf::XYZB2: offset = 12; out.blendValues = 2; break;
-	case fvf::XYZB3: offset = 12; out.blendValues = 3; break;
-	case fvf::XYZB4: offset = 12; out.blendValues = 4; break;
-	case fvf::XYZB5: offset = 12; out.blendValues = 5; break;
-	default: return false;
-	}
-	// Blend weights (the last one may be UBYTE4 indices, same size) are skipped.
-	offset += out.blendValues * 4;
+	const uint32_t known = vertex::XYZ | vertex::XYZRHW | vertex::Normal | vertex::Diffuse | vertex::Specular | vertex::UVMask;
+	const bool xyz = (code & vertex::XYZ) != 0;
+	const bool xyzrhw = (code & vertex::XYZRHW) != 0;
+	if ((code & ~known) != 0 || xyz == xyzrhw || (xyzrhw && (code & vertex::Normal)))
+		return false;
+	out.texCoordSets = (code & vertex::UVMask) >> vertex::UVShift;
+	if (out.texCoordSets > MaxTexCoordSets)
+		return false;
 
-	if (code & fvf::Normal)
+	out.pretransformed = xyzrhw;
+	uint32_t offset = xyzrhw ? 16 : 12;
+	if (code & vertex::Normal)
 	{
 		out.normalOffset = int32_t(offset);
 		offset += 12;
 	}
-	if (code & fvf::PSize)
-	{
-		out.pointSizeOffset = int32_t(offset);
-		offset += 4;
-	}
-	if (code & fvf::Diffuse)
+	if (code & vertex::Diffuse)
 	{
 		out.diffuseOffset = int32_t(offset);
 		offset += 4;
 	}
-	if (code & fvf::Specular)
+	if (code & vertex::Specular)
 	{
 		out.specularOffset = int32_t(offset);
 		offset += 4;
 	}
-
-	out.texCoordSets = (code & fvf::TexCountMask) >> fvf::TexCountShift;
-	if (out.texCoordSets > MaxTexCoordSets)
-		return false;
 	for (uint32_t set = 0; set < out.texCoordSets; ++set)
 	{
-		static const uint32_t sizeFromBits[4] = { 2, 3, 4, 1 };
-		const uint32_t size = sizeFromBits[(code >> (set * 2 + 16)) & 3];
 		out.texCoordOffset[set] = int32_t(offset);
-		out.texCoordSize[set] = size;
-		offset += size * 4;
+		offset += 8;
 	}
 	out.stride = offset;
 	return true;
@@ -84,7 +68,6 @@ bool decodeVertexFormat(uint32_t code, VertexFormat& out)
 VertexInputLayout vertexInputLayout(const VertexFormat& format)
 {
 	using rhi::Format;
-	static const Format floatFormats[5] = { Format::Unknown, Format::R32_Float, Format::R32G32_Float, Format::R32G32B32_Float, Format::R32G32B32A32_Float };
 	static const char* const semanticPosition = "POSITION";
 	static const char* const semanticNormal = "NORMAL";
 	static const char* const semanticColor = "COLOR";
@@ -109,7 +92,7 @@ VertexInputLayout vertexInputLayout(const VertexFormat& format)
 		: fromDefaults(semanticColor, 1, Format::B8G8R8A8_UNorm_Vertex, offsetof(VertexDefaults, specular));
 	for (uint32_t set = 0; set < MaxTexCoordSets; ++set)
 	{
-		*e++ = set < format.texCoordSets ? fromVertex(semanticTexCoord, set, floatFormats[format.texCoordSize[set]], format.texCoordOffset[set])
+		*e++ = set < format.texCoordSets ? fromVertex(semanticTexCoord, set, Format::R32G32_Float, format.texCoordOffset[set])
 			: fromDefaults(semanticTexCoord, set, Format::R32G32_Float, offsetof(VertexDefaults, texCoord));
 	}
 	return layout;

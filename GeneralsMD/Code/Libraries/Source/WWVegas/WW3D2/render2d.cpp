@@ -51,7 +51,7 @@
 #include "dx8vertexbuffer.h"
 #include "sortingrenderer.h"
 #include "vertmaterial.h"
-#include "dx8fvf.h"
+#include "vertexformat.h"
 #include "dx8caps.h"
 #include "WWDebug/wwprofile.h"
 #include "WWDebug/wwmemlog.h"
@@ -634,10 +634,10 @@ void Render2DClass::Render()
 	Renderer::Set_View_Identity();
 	Renderer::Set_Transform(RenderTransform_Projection,identity);
 
-	DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,Vertices.Count());
+	DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,Vertices.Count());
 	{
 		DynamicVBAccessClass::WriteLockClass Lock(&vb);
-		const FVFInfoClass &fi=vb.FVF_Info();
+		const VertexFormatInfoClass &fi=vb.Format_Info();
 		unsigned char *va=(unsigned char*)Lock.Get_Formatted_Vertex_Array();
 		int i;
 
@@ -646,8 +646,8 @@ void Render2DClass::Render()
 			Vector3 temp(Vertices[i].X,Vertices[i].Y,ZValue);
 			*(Vector3*)(va+fi.Get_Location_Offset())=temp;
 			*(unsigned int*)(va+fi.Get_Diffuse_Offset())=Colors[i];
-			*(Vector2*)(va+fi.Get_Tex_Offset(0))=UVCoordinates[i];
-			va+=fi.Get_FVF_Size();
+			*(Vector2*)(va+fi.Get_UV_Offset(0))=UVCoordinates[i];
+			va+=fi.Get_Vertex_Size();
 		}
 	}
 

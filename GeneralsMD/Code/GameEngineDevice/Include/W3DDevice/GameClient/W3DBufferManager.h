@@ -56,27 +56,27 @@ class W3DBufferManager
 {
 public:
 	//List of all possible vertex formats available to the game.
-	enum VBM_FVF_TYPES
+	enum VBM_VERTEX_FORMATS
 	{
-		VBM_FVF_XYZ,		//position
-		VBM_FVF_XYZD,		//position, diffuse
-		VBM_FVF_XYZUV,		//position, uv
-		VBM_FVF_XYZDUV,		//position, diffuse, uv
-		VBM_FVF_XYZUV2,		//position, uv1, uv2
-		VBM_FVF_XYZDUV2,	//position, diffuse, uv1, uv2
-		VBM_FVF_XYZN,		//position, normal
-		VBM_FVF_XYZND,		//position, normal, diffuse
-		VBM_FVF_XYZNUV,		//position, normal, uv
-		VBM_FVF_XYZNDUV,	//position, normal, diffuse, uv
-		VBM_FVF_XYZNUV2,	//position, normal, uv1, uv2
-		VBM_FVF_XYZNDUV2,	//position, normal, diffuse, uv1, uv2
-		VBM_FVF_XYZRHW,		//transformed position
-		VBM_FVF_XYZRHWD,	//transformed position, diffuse
-		VBM_FVF_XYZRHWUV,	//transformed position, uv
-		VBM_FVF_XYZRHWDUV,	//transformed position, diffuse, uv
-		VBM_FVF_XYZRHWUV2,	//transformed position, uv1, uv2
-		VBM_FVF_XYZRHWDUV2,	//transformed position, diffuse, uv1, uv2
-		MAX_FVF
+		VBM_XYZ,		//position
+		VBM_XYZD,		//position, diffuse
+		VBM_XYZUV,		//position, uv
+		VBM_XYZDUV,		//position, diffuse, uv
+		VBM_XYZUV2,		//position, uv1, uv2
+		VBM_XYZDUV2,	//position, diffuse, uv1, uv2
+		VBM_XYZN,		//position, normal
+		VBM_XYZND,		//position, normal, diffuse
+		VBM_XYZNUV,		//position, normal, uv
+		VBM_XYZNDUV,	//position, normal, diffuse, uv
+		VBM_XYZNUV2,	//position, normal, uv1, uv2
+		VBM_XYZNDUV2,	//position, normal, diffuse, uv1, uv2
+		VBM_XYZRHW,		//transformed position
+		VBM_XYZRHWD,	//transformed position, diffuse
+		VBM_XYZRHWUV,	//transformed position, uv
+		VBM_XYZRHWDUV,	//transformed position, diffuse, uv
+		VBM_XYZRHWUV2,	//transformed position, uv1, uv2
+		VBM_XYZRHWDUV2,	//transformed position, diffuse, uv1, uv2
+		MAX_VERTEX_FORMATS
 	};
 
 	struct W3DRenderTask
@@ -100,7 +100,7 @@ public:
 
 	struct W3DVertexBuffer
 	{
-		VBM_FVF_TYPES	m_format;			///<format of vertices in this VB.
+		VBM_VERTEX_FORMATS	m_format;			///<format of vertices in this VB.
 		W3DVertexBufferSlot *m_usedSlots;	///<slots inside this vertex buffer being used.
 		Int	m_startFreeIndex;				///<index of vertex at start of unallocated memory.
 		Int m_size;							///<number of vertices allowed in VB.
@@ -133,7 +133,7 @@ public:
 	~W3DBufferManager();
 
 	///return free vertex buffer memory slot.
-	W3DVertexBufferSlot *getSlot(VBM_FVF_TYPES fvfType, Int size);
+	W3DVertexBufferSlot *getSlot(VBM_VERTEX_FORMATS formatType, Int size);
 	///return free index buffer memory slot.
 	W3DIndexBufferSlot *getSlot(Int size);
 	void releaseSlot(W3DVertexBufferSlot *vbSlot);	///<return slot to pool
@@ -143,20 +143,20 @@ public:
 	void ReleaseResources();	///<release D3D/W3D resources.
 	Bool ReAcquireResources();	///<reacquire D3D/W3D resources.
 	///allows iterating over vertex buffers used by manager.  Input of nullptr to get first.
-	W3DVertexBuffer *getNextVertexBuffer(W3DVertexBuffer *pVb, VBM_FVF_TYPES type)
+	W3DVertexBuffer *getNextVertexBuffer(W3DVertexBuffer *pVb, VBM_VERTEX_FORMATS type)
 	{	if (pVb == nullptr)
 			return m_W3DVertexBuffers[type];
 		return pVb->m_nextVB;
 	};
 
-	static Int getDX8Format(VBM_FVF_TYPES format);	///<translates our vertex format into D3D equivalent
+	static RenderVertexFormat getVertexFormat(VBM_VERTEX_FORMATS format);	///<the vertex format of one of our formats
 
 protected:
 
 	///holds previously allocated slots that are free to fill again.
-	W3DVertexBufferSlot *m_W3DVertexBufferSlots[MAX_FVF][MAX_VB_SIZES];
+	W3DVertexBufferSlot *m_W3DVertexBufferSlots[MAX_VERTEX_FORMATS][MAX_VB_SIZES];
 	///holds allocated vertex buffers of each type.
-	W3DVertexBuffer		*m_W3DVertexBuffers[MAX_FVF];
+	W3DVertexBuffer		*m_W3DVertexBuffers[MAX_VERTEX_FORMATS];
 	///holds unallocated slot wrappers which were never initialized
 	W3DVertexBufferSlot	m_W3DVertexBufferEmptySlots[MAX_NUMBER_SLOTS];
 	Int m_numEmptySlotsAllocated;
@@ -176,7 +176,7 @@ protected:
 	Int m_numEmptyIndexBuffersAllocated;
 
 	///allocate new memory inside a vertex buffer.
-	W3DVertexBufferSlot *allocateSlotStorage(VBM_FVF_TYPES fvfType, Int size);
+	W3DVertexBufferSlot *allocateSlotStorage(VBM_VERTEX_FORMATS formatType, Int size);
 	W3DIndexBufferSlot *allocateSlotStorage(Int size);
 };
 

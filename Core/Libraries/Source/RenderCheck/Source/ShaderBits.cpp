@@ -227,8 +227,9 @@ void setViewport(MaterialTransform& out, float x, float y, float width, float he
 void setVertexFormat(MaterialTransform& out, const VertexFormat& format)
 {
 	out.pretransformed = format.pretransformed;
+	// The engine's vertex formats have 2 components in every texture coordinate set.
 	for (uint32_t set = 0; set < MaxTexCoordSets; ++set)
-		out.texCoordSize[set] = int32_t(set < format.texCoordSets ? format.texCoordSize[set] : 2);
+		out.texCoordSize[set] = 2;
 }
 
 } // namespace render

@@ -44,8 +44,6 @@ set(WW3D2_SRC
     dllist.h
     dx8caps.cpp
     dx8caps.h
-    dx8fvf.cpp
-    dx8fvf.h
     dx8indexbuffer.cpp
     dx8indexbuffer.h
     dx8list.h
@@ -215,6 +213,8 @@ set(WW3D2_SRC
     textureloader.h
     texturethumbnail.cpp
     texturethumbnail.h
+    vertexformat.cpp
+    vertexformat.h
     vertmaterial.cpp
     vertmaterial.h
     visrasterizer.cpp

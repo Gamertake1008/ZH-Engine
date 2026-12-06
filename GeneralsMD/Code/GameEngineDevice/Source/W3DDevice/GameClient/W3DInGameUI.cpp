@@ -184,7 +184,7 @@ void DebugHintObject::initData()
 		ib[2]=2;
 	}
 
-	m_vertexBufferTile = NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZDUV1,3,DX8VertexBufferClass::USAGE_DEFAULT));
+	m_vertexBufferTile = NEW_REF(DX8VertexBufferClass,(RenderVertex_XYZDUV1,3,DX8VertexBufferClass::USAGE_DEFAULT));
 
 	//go with a preset material for now.
 	m_vertexMaterialClass = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);

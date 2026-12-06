@@ -58,6 +58,7 @@
 #include "WW3D2/vertmaterial.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/packedcolor.h"
+#include "WW3D2/vertexformat.h"
 
 // TheSuperHackers @info Always convert Matrix3D/Matrix4x4 to D3DMATRIX or vice versa with the conversion
 // functions below. Reason being, D3DMATRIX is row-major, and Matrix3D/Matrix4x4 are column-major and therefore
@@ -68,6 +69,19 @@ void To_D3DMATRIX(D3DMATRIX& dxm, const Matrix4x4& m);
 D3DMATRIX To_D3DMATRIX(const Matrix4x4& m);
 void To_Matrix4x4(Matrix4x4& m, const D3DMATRIX& dxm);
 Matrix4x4 To_Matrix4x4(const D3DMATRIX& dxm);
+
+// Our vertex format (vertexformat.h) as a Direct3D 8 FVF code: the same parts in the same
+// order, every uv set with 2 components. The only place that makes FVF codes; a Direct3D 8
+// code passed as a vertex format by mistake fails Is_Valid_Vertex_Format.
+WWINLINE DWORD To_D3D_FVF(RenderVertexFormat format)
+{
+	WWASSERT(Is_Valid_Vertex_Format(format));
+	DWORD fvf = (format & RenderVertex_XYZRHW) ? D3DFVF_XYZRHW : D3DFVF_XYZ;
+	if (format & RenderVertex_Normal) fvf |= D3DFVF_NORMAL;
+	if (format & RenderVertex_Diffuse) fvf |= D3DFVF_DIFFUSE;
+	if (format & RenderVertex_Specular) fvf |= D3DFVF_SPECULAR;
+	return fvf | (Get_Vertex_UV_Count(format) << D3DFVF_TEXCOUNT_SHIFT);
+}
 
 /*
 ** Registry value names

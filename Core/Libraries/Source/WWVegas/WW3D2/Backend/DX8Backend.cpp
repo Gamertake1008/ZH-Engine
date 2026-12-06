@@ -346,7 +346,7 @@ void Renderer::Draw_Triangles(unsigned int start_index, unsigned int polygon_cou
 }
 
 void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive_count,
-                                    unsigned int fvf, const void * vertices, unsigned int stride)
+                                    RenderVertexFormat format, const void * vertices, unsigned int stride)
 {
     static const D3DPRIMITIVETYPE D3DTypes[] =
     {
@@ -357,7 +357,8 @@ void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive
     {
         return;
     }
-    DX8Wrapper::Set_Vertex_Shader(fvf);
+    WWASSERT(stride == VertexFormatInfoClass::Get_Vertex_Size(format));
+    DX8Wrapper::Set_Vertex_Shader(To_D3D_FVF(format));
     DrawStateLog::Record("up", D3DTypes[type]);
     device->DrawPrimitiveUP(D3DTypes[type], primitive_count, vertices, stride);
 }
@@ -510,6 +511,17 @@ void Renderer::Release_Vertex_Shader(RenderVertexShader shader)
 
 void Renderer::Set_Vertex_Shader(RenderVertexShader shader)
 {
+    // 0 = the fixed pipeline: Direct3D 8 then needs the FVF code of the vertices, so take
+    // the format of the vertex buffer set now (the next Apply sets it again anyway).
+    if (shader == 0)
+    {
+        const VertexBufferClass * vb = DX8Wrapper::render_state.vertex_buffers[0];
+        const unsigned type = DX8Wrapper::render_state.vertex_buffer_types[0];
+        if (vb != nullptr && (type == BUFFER_TYPE_DX8 || type == BUFFER_TYPE_DYNAMIC_DX8))
+        {
+            shader = To_D3D_FVF(vb->Format_Info().Get_Format());
+        }
+    }
     DX8Wrapper::Set_Vertex_Shader(shader);
 }
 
@@ -715,13 +727,13 @@ static unsigned DX8_Buffer_Usage(unsigned usage)
 	return usage_flags;
 }
 
-RenderBuffer Renderer::Create_Vertex_Buffer(unsigned size_bytes, unsigned fvf, unsigned usage, bool last_attempt)
+RenderBuffer Renderer::Create_Vertex_Buffer(unsigned size_bytes, RenderVertexFormat format, unsigned usage, bool last_attempt)
 {
 	IDirect3DVertexBuffer8* vb=nullptr;
 	HRESULT ret=DX8Wrapper::_Get_D3D_Device8()->CreateVertexBuffer(
 		size_bytes,
 		DX8_Buffer_Usage(usage),
-		fvf,
+		To_D3D_FVF(format),
 		(usage&RenderBufferUsage_Dynamic) ? D3DPOOL_DEFAULT : D3DPOOL_MANAGED,
 		&vb);
 	if (FAILED(ret)) {

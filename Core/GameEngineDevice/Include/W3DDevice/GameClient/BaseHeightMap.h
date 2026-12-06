@@ -71,7 +71,7 @@ class W3DDynamicLight;
 #define DO_ROADS 1
 
 #define VERTEX_FORMAT VertexFormatXYZDUV2
-#define DX8_VERTEX_FORMAT DX8_FVF_XYZDUV2
+#define TERRAIN_VERTEX_FORMAT RenderVertex_XYZDUV2
 
 /// Custom render object that draws the heightmap and handles intersection tests.
 /**

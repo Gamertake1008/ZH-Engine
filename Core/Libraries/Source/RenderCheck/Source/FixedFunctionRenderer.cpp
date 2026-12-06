@@ -217,7 +217,7 @@ bool FixedFunctionRenderer::apply(rhi::CommandContext& ctx, const FixedFunctionD
 	const rhi::Shader* vs = m_shaders.vertexShader.get();
 	std::span<const rhi::VertexElement> layout;
 	uint64_t layoutKey = 0;
-	VertexInputLayout fvfLayout;
+	VertexInputLayout formatLayout;
 	if (draw.vertexShader)
 	{
 		vs = shaderVariant(*draw.vertexShader, false);
@@ -228,8 +228,8 @@ bool FixedFunctionRenderer::apply(rhi::CommandContext& ctx, const FixedFunctionD
 	{
 		if (!draw.format)
 			return fail("Zeichenaufruf ohne Vertex-Format");
-		fvfLayout = vertexInputLayout(*draw.format);
-		layout = fvfLayout.elements;
+		formatLayout = vertexInputLayout(*draw.format);
+		layout = formatLayout.elements;
 		layoutKey = uint64_t(draw.format->code) << 32;
 	}
 	const rhi::Shader* ps = draw.pixelShader ? shaderVariant(*draw.pixelShader, ff.flatShading)

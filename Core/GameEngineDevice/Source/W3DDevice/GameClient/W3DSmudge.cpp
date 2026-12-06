@@ -196,8 +196,8 @@ Bool W3DSmudgeManager::testHardwareSupport()
 
 		//draw polygons like this is very inefficient but for only 2 triangles, it's
 		//not worth bothering with index/vertex buffers.
-		const unsigned int fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1;
-		Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, fvf, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+		const RenderVertexFormat format = RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1;
+		Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, format, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 
 		DWORD refData[BLOCK_SIZE*BLOCK_SIZE];
 		memset(refData,0,sizeof(refData));
@@ -218,7 +218,7 @@ Bool W3DSmudgeManager::testHardwareSupport()
 		v[2].color = 0xffffffff;
 		v[3].color = 0xffffffff;
 
-		Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, fvf, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+		Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, format, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 		bufSize=Renderer::Read_Render_Target_Rect(0,0,BLOCK_SIZE,BLOCK_SIZE,testData,sizeof(testData));
 
 		if (!bufSize)
@@ -415,7 +415,7 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 
 		Int smudgesInRenderBatch=0;
 
-		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,count*5);	//allocate 5 verts per smudge.
+		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,count*5);	//allocate 5 verts per smudge.
 		{
 			DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 			VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
