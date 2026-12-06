@@ -721,6 +721,169 @@ void Renderer::End_Terrain()
 
 // ----------------------------------------------------------------------------
 //
+// Flat terrain: as W3DShaderManager's flat terrain shader set up the stages (its reset
+// was the terrain's, End_Terrain).
+//
+// ----------------------------------------------------------------------------
+
+namespace
+{
+
+// The game's flat terrain pixel shaders (ps.1.1), assembled from fterrain0.nvp,
+// fterrain.nvp, fterrainnoise.nvp and fterrainnoise2.nvp (word for word the files in
+// ShadersZH.big). t1 tile; t0, t2, t3 the layers in the order they were laid on.
+static const DWORD flatTerrain0Shader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0001,                         // tex t1 ; get texture 1
+	0x00000001, 0x800f0000, 0xb0e40001,             // mov r0, t1 ; load terrain
+	0x00000005, 0x800f0000, 0x80e40000, 0x90e40000, // mul r0, r0, v0 ; apply diffuse lighting
+	D3DPS_END(),
+};
+
+static const DWORD flatTerrainShader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                         // tex t0
+	0x00000042, 0xb00f0001,                         // tex t1
+	0x00000005, 0x800f0000, 0xb0e40001, 0xb0e40000, // mul r0, t1, t0 ; multiply blend between 2 textures
+	0x00000005, 0x800f0000, 0x80e40000, 0x90e40000, // mul r0, r0, v0 ; apply diffuse lighting
+	D3DPS_END(),
+};
+
+static const DWORD flatTerrainNoise1Shader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                         // tex t0
+	0x00000042, 0xb00f0001,                         // tex t1
+	0x00000042, 0xb00f0002,                         // tex t2
+	0x00000005, 0x800f0000, 0xb0e40001, 0xb0e40000, // mul r0, t1, t0 ; multiply shroud into terrain
+	0x00000005, 0x800f0000, 0x80e40000, 0x90e40000, // mul r0, r0, v0 ; apply diffuse lighting
+	0x00000005, 0x800f0000, 0x80e40000, 0xb0e40002, // mul r0, r0, t2 ; modulate with texture 2
+	D3DPS_END(),
+};
+
+static const DWORD flatTerrainNoise2Shader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                         // tex t0
+	0x00000042, 0xb00f0001,                         // tex t1
+	0x00000042, 0xb00f0002,                         // tex t2
+	0x00000042, 0xb00f0003,                         // tex t3
+	0x00000005, 0x800f0000, 0xb0e40001, 0xb0e40000, // mul r0, t1, t0 ; multiply shroud into terrain
+	0x00000005, 0x800f0000, 0x80e40000, 0x90e40000, // mul r0, r0, v0 ; apply diffuse lighting
+	0x00000005, 0x800f0000, 0x80e40000, 0xb0e40002, // mul r0, r0, t2 ; modulate with texture 2
+	0x00000005, 0x800f0000, 0x80e40000, 0xb0e40003, // mul r0, r0, t3 ; modulate with texture 3
+	D3DPS_END(),
+};
+
+bool FlatTerrainShadersCreated = false;
+RenderPixelShader FlatTerrainShaders[4] = {};	// by the number of layers
+
+bool Create_Flat_Terrain_Shaders()
+{
+	if (!FlatTerrainShadersCreated)
+	{
+		FlatTerrainShaders[0] = Renderer::Create_Pixel_Shader("FlatTerrain0", flatTerrain0Shader);
+		FlatTerrainShaders[1] = Renderer::Create_Pixel_Shader("FlatTerrain", flatTerrainShader);
+		FlatTerrainShaders[2] = Renderer::Create_Pixel_Shader("FlatTerrainNoise1", flatTerrainNoise1Shader);
+		FlatTerrainShaders[3] = Renderer::Create_Pixel_Shader("FlatTerrainNoise2", flatTerrainNoise2Shader);
+		FlatTerrainShadersCreated = true;
+		WWASSERT(FlatTerrainShaders[0] != 0 && FlatTerrainShaders[1] != 0 && FlatTerrainShaders[2] != 0 && FlatTerrainShaders[3] != 0);
+	}
+	return FlatTerrainShaders[0] != 0 && FlatTerrainShaders[1] != 0 && FlatTerrainShaders[2] != 0 && FlatTerrainShaders[3] != 0;
+}
+
+void Release_Flat_Terrain_Shaders()
+{
+	for (int i = 0; i < 4; ++i)
+	{
+		Renderer::Release_Pixel_Shader(FlatTerrainShaders[i]);
+		FlatTerrainShaders[i] = 0;
+	}
+	FlatTerrainShadersCreated = false;
+}
+
+// The layers go on stage 0, 2, 3 in turn (stage 1 has the tile).
+unsigned Next_Flat_Layer_Stage(unsigned stage)
+{
+	++stage;
+	if (stage == 1)
+		++stage;
+	return stage;
+}
+
+// A cloud or light map layer of the flat terrain on a stage.
+void Set_Flat_Terrain_Layer(unsigned stage, const RenderProjectedLayer & layer)
+{
+	Set_Projected_Coordinates(stage);
+	Set_Wrap(stage);
+	Renderer::Bind_Texture(stage, layer.texture);
+	Set_Projected_Layer_Transform(stage, layer);
+	Set_Filter(stage, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+}
+
+} // namespace
+
+// FlatTerrainShaderPixelShader::set.
+void Renderer::Begin_Flat_Terrain(const RenderFlatTerrainDesc & terrain)
+{
+	if (!Create_Flat_Terrain_Shaders())
+		return;
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+	Renderer::Set_Texture(0, terrain.clouds.texture);
+	Renderer::Set_Texture(1, terrain.clouds.texture);
+	Renderer::Apply_Render_State_Changes();
+
+	// the tile on stage 1
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 0);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+	if (terrain.filter != RenderTerrainFilter_Point)
+		Set_Filter(1, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+	else
+		Set_Filter(1, D3DTEXF_POINT, D3DTEXF_POINT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER,
+		terrain.filter == RenderTerrainFilter_Trilinear ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+
+	unsigned stage = 0;
+	unsigned layers = 0;
+	if (terrain.use_shroud)
+	{
+		Set_Projected_Coordinates(stage);
+		Set_Projected_Layer_Transform(stage, terrain.shroud);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+		Set_Filter(stage, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+		Renderer::Bind_Texture(stage, terrain.shroud.texture);
+		stage = Next_Flat_Layer_Stage(stage);
+		++layers;
+	}
+	if (terrain.use_clouds)
+	{
+		Set_Flat_Terrain_Layer(stage, terrain.clouds);
+		stage = Next_Flat_Layer_Stage(stage);
+		++layers;
+	}
+	if (terrain.use_light_map)
+	{
+		Set_Flat_Terrain_Layer(stage, terrain.light_map);
+		stage = Next_Flat_Layer_Stage(stage);
+		++layers;
+	}
+	Renderer::Set_Pixel_Shader(FlatTerrainShaders[layers]);
+
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, false);
+	Renderer::Apply_Render_State_Changes();
+	// The game bound the light map once more, on the stage after the last layer.
+	Renderer::Bind_Texture(stage, terrain.light_map.texture);
+}
+
+// ----------------------------------------------------------------------------
+//
 // Roads: as W3DShaderManager's road shaders set up the stages and reset them. With
 // both layers the game drew them with a pixel shader, else with the texture stages.
 //
@@ -917,6 +1080,7 @@ void DX8Effects_Release_Device_Resources()
 	AreaShader = 0;
 	WaterShadersCreated = false;
 	Release_Terrain_Shaders();
+	Release_Flat_Terrain_Shaders();
 	Release_Road_Shader();
 }
 

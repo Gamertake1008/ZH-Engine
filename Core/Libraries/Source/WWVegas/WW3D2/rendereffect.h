@@ -101,6 +101,32 @@ struct RenderTerrainDesc
 
 // ----------------------------------------------------------------------------
 //
+// Flat terrain (FlatHeightMap / W3DTerrainBackground, Renderer::Begin_Flat_Terrain ...
+// End_Terrain): the terrain of the lower terrain detail levels and of WorldBuilder. One
+// texture per tile, which the caller sets on stage 1 for each tile (Renderer::Set_Texture),
+// with uv set 0. Over the material and shader the caller set, not blended:
+//
+//   colour = tile * shroud * vertex.rgba * clouds * light map   (the layers in use)
+//
+//   The tile clamps; filter as the terrain's (mip levels linear with trilinear, else
+//   point). The shroud is filtered linearly and clamps, the clouds and the light map
+//   are filtered linearly and repeat (wrap).
+//
+// ----------------------------------------------------------------------------
+
+struct RenderFlatTerrainDesc
+{
+	RenderTerrainFilter filter;
+	bool use_shroud;                  // the layers in use
+	RenderProjectedLayer shroud;
+	bool use_clouds;
+	RenderProjectedLayer clouds;      // texture also set when not in use (the game set it on two stages first)
+	bool use_light_map;
+	RenderProjectedLayer light_map;   // texture also set when not in use (the game bound it once more)
+};
+
+// ----------------------------------------------------------------------------
+//
 // Roads (W3DRoadBuffer, Renderer::Begin_Road ... End_Road), also the tiles of the terrain
 // that blend three textures (HeightMap::renderExtraBlendTiles): the texture with uv set
 // 0 over the terrain, over the material and shader the caller set:

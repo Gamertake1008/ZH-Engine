@@ -330,6 +330,8 @@ public:
     // shader set before (applied here). End_Terrain leaves the stages it used empty.
     static void Begin_Terrain(const RenderTerrainDesc & terrain);
     static void End_Terrain();
+    // The flat terrain, also ended with End_Terrain.
+    static void Begin_Flat_Terrain(const RenderFlatTerrainDesc & terrain);
     // The roads (rendereffect.h) for the draws until End_Road, over the material and
     // shader set before (applied here).
     static void Begin_Road(const RenderRoadDesc & road);
