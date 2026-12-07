@@ -21,7 +21,6 @@
 #include "W3DDevice/GameClient/W3DSnow.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "GameClient/View.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/rinfo.h"
 #include "WW3D2/camera.h"
@@ -410,15 +409,12 @@ void W3DSnowManager::render(RenderInfoClass &rinfo)
 
 	Renderer::Apply_Render_State_Changes();
 
-    // Set the render states for using point sprites
-	DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSPRITEENABLE, TRUE );
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSCALEENABLE,  TRUE );
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSIZE,     F2DW(m_pointSize) );
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSIZE_MIN, F2DW(m_minPointSize) );
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSIZE_MAX, F2DW(m_maxPointSize) );
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSCALE_A,  F2DW(0.00f) );
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSCALE_B,  F2DW(0.00f) );
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSCALE_C,  F2DW(1.00f) );
+	// Draw the flakes as point sprites
+	RenderPointSpriteDesc sprites;
+	sprites.size = m_pointSize;
+	sprites.min_size = m_minPointSize;
+	sprites.max_size = m_maxPointSize;
+	Renderer::Begin_Point_Sprites(sprites);
 
 	Renderer::Set_Vertex_Buffer(m_VertexBufferD3D);	//its vertex format is SNOW_VERTEX_FORMAT
 	Renderer::Apply_Render_State_Changes();
@@ -432,9 +428,7 @@ void W3DSnowManager::render(RenderInfoClass &rinfo)
 	m_cullOverscan = m_amplitude+m_quadSize;
 	renderSubBox(rinfo,cubeOriginX,cubeOriginY,cubeDimX,cubeDimY);
 
-	// Reset render states
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSPRITEENABLE, FALSE );
-    DX8Wrapper::Set_DX8_Render_State( D3DRS_POINTSCALEENABLE,  FALSE );
+	Renderer::End_Point_Sprites();
 
 }
 

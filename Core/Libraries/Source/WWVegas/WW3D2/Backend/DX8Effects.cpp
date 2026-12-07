@@ -1435,6 +1435,26 @@ void Renderer::Draw_Screen_Fade(RenderScreenFade fade, unsigned int start_index,
 	}
 }
 
+// W3DSnowManager::render: the point sprite states as the game set them, ended by turning
+// sprites and scaling off again (size, limits and factors stay).
+void Renderer::Begin_Point_Sprites(const RenderPointSpriteDesc & sprites)
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSPRITEENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSCALEENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSIZE, F2DW(sprites.size));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSIZE_MIN, F2DW(sprites.min_size));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSIZE_MAX, F2DW(sprites.max_size));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSCALE_A, F2DW(0.00f));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSCALE_B, F2DW(0.00f));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSCALE_C, F2DW(1.00f));
+}
+
+void Renderer::End_Point_Sprites()
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSPRITEENABLE, FALSE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSCALEENABLE, FALSE);
+}
+
 // RTS3DScene::Render: the mask pass of the cross-fade filter and the wireframe view.
 void Renderer::Begin_Scene_Pass(const RenderScenePassDesc & pass)
 {

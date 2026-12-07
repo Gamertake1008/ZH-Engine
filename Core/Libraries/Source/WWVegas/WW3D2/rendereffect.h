@@ -279,6 +279,27 @@ enum RenderScreenFade
 
 // ----------------------------------------------------------------------------
 //
+// Point sprites (W3DSnow, Renderer::Begin_Point_Sprites ... End_Point_Sprites): each point
+// drawn with Renderer::Draw_Points becomes a square facing the screen, centred on the
+// point, with the whole texture of stage 0 on it (u, v 0..1 from its top left corner),
+// drawn with the material and shader the caller set. Its edge in pixels shrinks with the
+// distance d of the point from the eye (view space):
+//
+//   edge = clamp(viewport height * size / d, min_size, max_size)
+//
+// (Direct3D 8: point scaling on with the factors A = 0, B = 0, C = 1.)
+//
+// ----------------------------------------------------------------------------
+
+struct RenderPointSpriteDesc
+{
+	float size;
+	float min_size;
+	float max_size;
+};
+
+// ----------------------------------------------------------------------------
+//
 // Water (W3DWater): rivers and water areas of the map, and the water grid of a few
 // maps. The vertices carry the world position, the colour (map light times water
 // colour, alpha = opacity) and two uv sets. Not culled (seen from both sides), depth
