@@ -368,6 +368,10 @@ public:
     // Writes only the alpha of the rectangle (soft water edges, before drawing into the
     // screen copy without clearing it).
     static void Fill_Screen_Alpha(const RenderScreenQuad & quad);
+    // The script fade (rendereffect.h) with the index and vertex buffer set (counts as in
+    // Draw_Triangles).
+    static void Draw_Screen_Fade(RenderScreenFade fade, unsigned int start_index,
+        unsigned int polygon_count, unsigned int min_vertex_index, unsigned int vertex_count);
 
     // A pass of the 3D scene (rendereffect.h) for the draws until End_Scene_Pass, which
     // must be given the same description. Not for nesting.

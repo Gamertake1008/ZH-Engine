@@ -1406,6 +1406,35 @@ void Renderer::Fill_Screen_Alpha(const RenderScreenQuad & quad)
 		D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
 }
 
+// W3DStatusCircle::Render: the script fade, the blending set as the game did around the
+// draws of its quad.
+void Renderer::Draw_Screen_Fade(RenderScreenFade fade, unsigned int start_index,
+	unsigned int polygon_count, unsigned int min_vertex_index, unsigned int vertex_count)
+{
+	switch (fade) {
+		default:
+		case RenderScreenFade_Add:
+			Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+			break;
+		case RenderScreenFade_Subtract:
+			DX8Wrapper::Set_DX8_Render_State(D3DRS_BLENDOP, D3DBLENDOP_REVSUBTRACT);
+			Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+			DX8Wrapper::Set_DX8_Render_State(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+			break;
+		case RenderScreenFade_Saturate:
+			DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR);
+			DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
+			Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+			Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+			break;
+		case RenderScreenFade_Multiply:
+			DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ZERO);
+			DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
+			Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+			break;
+	}
+}
+
 // RTS3DScene::Render: the mask pass of the cross-fade filter and the wireframe view.
 void Renderer::Begin_Scene_Pass(const RenderScenePassDesc & pass)
 {

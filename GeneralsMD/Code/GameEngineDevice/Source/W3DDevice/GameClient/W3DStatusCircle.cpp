@@ -33,7 +33,6 @@
 #include <WW3D2/coltest.h>
 #include <WW3D2/rinfo.h>
 #include <WW3D2/camera.h>
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/shader.h"
 #include "Common/GlobalData.h"
@@ -355,29 +354,14 @@ void W3DStatusCircle::Render(RenderInfoClass & rinfo)
 	Renderer::Set_Shader(ShaderClass(SC_ADD));
 	Renderer::Set_Vertex_Buffer(m_vertexBufferScreen);
 	Renderer::Apply_Render_State_Changes();
+	RenderScreenFade screenFade;
 	switch (fade) {
 		default:
-		case ScriptEngine::FADE_ADD:
-			Renderer::Draw_Triangles(	0,2, 0,	(2*3));
-			break;
-		case ScriptEngine::FADE_SUBTRACT:
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_BLENDOP, D3DBLENDOP_REVSUBTRACT );
-			Renderer::Draw_Triangles(	0,2, 0,	(2*3));
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_BLENDOP, D3DBLENDOP_ADD );
-			break;
-		case ScriptEngine::FADE_SATURATE:
-			// 4x multiply
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_DESTCOLOR);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND,D3DBLEND_SRCCOLOR);
-			Renderer::Draw_Triangles(	0,2, 0,	(2*3));
-			Renderer::Draw_Triangles(	0,2, 0,	(2*3));
-			break;
-		case ScriptEngine::FADE_MULTIPLY:
-			// Straight multiply
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_ZERO);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND,D3DBLEND_SRCCOLOR);
-			Renderer::Draw_Triangles(	0,2, 0,	(2*3));
-			break;
+		case ScriptEngine::FADE_ADD:      screenFade = RenderScreenFade_Add; break;
+		case ScriptEngine::FADE_SUBTRACT: screenFade = RenderScreenFade_Subtract; break;
+		case ScriptEngine::FADE_SATURATE: screenFade = RenderScreenFade_Saturate; break; // 4x multiply
+		case ScriptEngine::FADE_MULTIPLY: screenFade = RenderScreenFade_Multiply; break; // straight multiply
 	}
+	Renderer::Draw_Screen_Fade(screenFade, 0,2, 0, (2*3));
 	ShaderClass::Invalidate();
 }

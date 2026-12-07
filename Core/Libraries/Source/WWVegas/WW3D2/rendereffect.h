@@ -254,6 +254,31 @@ struct RenderMotionBlurDesc
 
 // ----------------------------------------------------------------------------
 //
+// Script fade (W3DStatusCircle, map scripts FADE_ADD ...): a rectangle over the screen in
+// a grey colour (the fade value), drawn with the buffers, transform, material and the
+// shader the caller set (SC_ADD: blended screen + colour, untextured) and applied, only
+// the blending differs:
+//
+//   add:      screen = screen + colour
+//   subtract: screen = screen - colour
+//   saturate: screen = screen * colour * 2, drawn twice (the game's "4x multiply")
+//   multiply: screen = screen * colour
+//
+// Afterwards the blending is the caller's shader's again (add) or the caller invalidates
+// the shader (ShaderClass::Invalidate) so the next draw sets its own.
+//
+// ----------------------------------------------------------------------------
+
+enum RenderScreenFade
+{
+	RenderScreenFade_Add,
+	RenderScreenFade_Subtract,
+	RenderScreenFade_Saturate,
+	RenderScreenFade_Multiply,
+};
+
+// ----------------------------------------------------------------------------
+//
 // Water (W3DWater): rivers and water areas of the map, and the water grid of a few
 // maps. The vertices carry the world position, the colour (map light times water
 // colour, alpha = opacity) and two uv sets. Not culled (seen from both sides), depth
