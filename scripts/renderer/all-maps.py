@@ -1,4 +1,4 @@
-"""Captures every multiplayer map without a mouse click, to compare two game builds.
+"""Captures every multiplayer map (with --campaign the other maps) without a mouse click, to compare two game builds.
 
 Goal (Direct3D 11 port, Weg Schritt 7): the Direct3D 8 exe and the Direct3D 11 exe must draw
 every map the same. Recorded replays cover only the maps somebody played. This script needs
@@ -24,12 +24,25 @@ The player index of slot 0 depends on the map: player 0 is neutral, then the map
 skirmish keeps (SidesList::prepareForMP_or_Skirmish keeps FactionCivilian sides), then one
 player per occupied slot. The script reads the map's SidesList chunk and repeats that rule.
 
+Campaign maps (--campaign): the other maps of MapsZH.big and ZH_Generals\\maps.big (campaign,
+generals challenge, shell and test maps), loaded the same way as a skirmish. A campaign map
+has one start position, so it gets one AI. The skirmish drops the mission sides with their
+units and scripts; terrain, water (also the water grid of CHI03, GLA01 and USA06: waypoint
+WaveGuide1 and GameData VertexWaterAvailableMaps), trees, props and civilian sides stay.
+The mission itself cannot be played without a mouse click in a release exe:
+  - -file <map> starts GAME_SINGLE_PLAYER, but CommandLine.cpp knows it only in RTS_DEBUG builds.
+  - A replay without occupied slots keeps the mission sides and runs the scripts, but playback
+    makes "ReplayObserver" the local player: the scripts give the units of <local player> to
+    it, the mission is lost after one or two minutes, and with PlayerObserverEnabled (on unless
+    Options.ini says no) the view shows the shroud of the camera player, which is black.
+
 Usage (Windows, Python 3.8+):
-  python all-maps.py make    --game-dir D:\\ZH-Engine-Test [--maps "bitter winter,lights out"]
-  python all-maps.py capture --game-dir D:\\ZH-Engine-Test --exe generalszh.exe --out C:\\shots\\dx8
+  python all-maps.py make    --game-dir D:\\ZH-Engine-Test [--maps "bitter winter,lights out"] [--campaign]
+  python all-maps.py capture --game-dir D:\\ZH-Engine-Test --exe generalszh.exe --out C:\\shots\\dx8 [--campaign]
   python all-maps.py compare --a C:\\shots\\dx8 --b C:\\shots\\dx11 --imagediff build\\win32\\Core\\Release\\imagediff.exe
 
-make     writes <user data>\\Replays\\all-maps\\<map>.rep and all-maps.json (capture frames).
+make     writes <user data>\\Replays\\all-maps\\<map>.rep and all-maps.json (capture frames),
+         with --campaign into Replays\\all-maps-campaign.
 capture  plays every replay with one exe and saves <out>\\<map>\\frame_NNNNNN.bmp.
 compare  compares two capture folders picture by picture (exit code = number of differences).
 """
@@ -45,6 +58,8 @@ import subprocess
 import sys
 
 REPLAY_SUBDIR = "all-maps"
+CAMPAIGN_SUBDIR = "all-maps-campaign"  # own folder, so the multiplayer manifest stays
+CAMPAIGN_ARCHIVES = "MapsZH.big,ZH_Generals\\maps.big"
 MANIFEST = "all-maps.json"
 
 # GameMessage::Type (MessageStream.h): MSG_BEGIN_NETWORK_MESSAGES = 1000.
@@ -221,11 +236,18 @@ def decode_cache_name(name):
     return re.sub(r"_([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), name)
 
 
-def find_maps(game_dir, archives):
-    """Reads MapCache.ini and the map files from the given archives of the game folder."""
-    maps = {}
+def find_maps(game_dir, archives, campaign=False):
+    """Reads MapCache.ini and the map files from the given archives of the game folder.
+
+    Multiplayer maps, or with campaign=True the others (campaign, generals challenge, shell
+    maps). A map in several archives counts once, from the first archive that holds its file
+    (the game's file system takes the Zero Hour archives first, ZH_Generals only as fallback);
+    its MapCache entry comes from the same archive when that archive has one."""
+    caches = []  # one {path: entry} per archive
     files = {}
     for archive in archives:
+        maps = {}
+        caches.append(maps)
         path = os.path.join(game_dir, archive)
         if not os.path.isfile(path):
             raise SystemExit(f"Archiv fehlt: {path}")
@@ -249,13 +271,14 @@ def find_maps(game_dir, archives):
                             entry[key] = value.lower() == "yes"
                     maps[entry["path"]] = entry
             elif low.endswith(".map"):
-                files[low] = (path, off, size)
+                files.setdefault(low, (path, off, size, len(caches) - 1))
     result = []
-    for key, entry in sorted(maps.items()):
-        if not entry.get("isMultiplayer") or key not in files:
+    for key in sorted(files):
+        path, off, size, own = files[key]
+        entry = caches[own].get(key) or next((c[key] for c in caches if key in c), None)
+        if entry is None or bool(entry.get("isMultiplayer")) == campaign:
             continue
-        entry["file"] = files[key]
-        result.append(entry)
+        result.append(dict(entry, file=(path, off, size)))
     return result
 
 
@@ -287,8 +310,11 @@ def build_replay(entry, camera_player, version):
     """Returns (replay bytes, capture frames)."""
     map_dir = os.path.dirname(entry["path"])  # maps\bitter winter
     portable = map_dir.replace("\\", "/")
-    slots = ["HKamera,0,0,TT,-1,-2,-1,-1,1",  # human observer (PlayerTemplate -2)
-             "CE,-1,-1,-1,-1", "CE,-1,-1,-1,-1"] + ["X"] * 5
+    # Two easy AIs with random start positions; a campaign map has one start position
+    # (Player_1_Start), so it gets one AI.
+    ais = min(2, len(entry.get("starts", [])))
+    slots = (["HKamera,0,0,TT,-1,-2,-1,-1,1"]  # human observer (PlayerTemplate -2)
+             + ["CE,-1,-1,-1,-1"] * ais + ["X"] * (7 - ais))
     options = (f"US=0;M=00{portable};MC={entry['fileCRC'] & 0xFFFFFFFF:X};MS={entry['fileSize']};"
                f"SD={SEED};C=100;SR=0;SC=10000;O=N;S={':'.join(slots)}:;")
 
@@ -361,14 +387,19 @@ def select(maps, wanted):
 # Commands
 
 def cmd_make(args):
-    maps = select(find_maps(args.game_dir, args.archives.split(",")), args.maps)
-    out_dir = os.path.join(args.user_dir, "Replays", REPLAY_SUBDIR)
+    archives = args.archives or (CAMPAIGN_ARCHIVES if args.campaign else "MapsZH.big")
+    maps = select(find_maps(args.game_dir, archives.split(","), args.campaign), args.maps)
+    out_dir = os.path.join(args.user_dir, "Replays", replay_subdir(args))
     os.makedirs(out_dir, exist_ok=True)
     version = read_version(args.template)
     manifest = {"created": datetime.date.today().isoformat(), "maps": {}}
     for entry in maps:
         path, off, size = entry["file"]
-        sides = map_sides(read_entry(path, off, size))
+        try:
+            sides = map_sides(read_entry(path, off, size))
+        except ValueError as error:
+            print(f"{slug(entry)}: uebersprungen ({error})")
+            continue
         observer = 1 + kept_map_players(sides)  # after neutral and the map players comes slot 0
         data, captures = build_replay(entry, observer, version)
         name = slug(entry)
@@ -378,11 +409,15 @@ def cmd_make(args):
         print(f"{name}: {len(captures)} Bilder, Beobachter (Slot 0) = Spieler {observer}")
     with open(os.path.join(out_dir, MANIFEST), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=1)
-    print(f"{len(maps)} Replays in {out_dir}")
+    print(f"{len(manifest['maps'])} Replays in {out_dir}")
 
 
-def load_manifest(user_dir):
-    path = os.path.join(user_dir, "Replays", REPLAY_SUBDIR, MANIFEST)
+def replay_subdir(args):
+    return CAMPAIGN_SUBDIR if args.campaign else REPLAY_SUBDIR
+
+
+def load_manifest(user_dir, subdir):
+    path = os.path.join(user_dir, "Replays", subdir, MANIFEST)
     if not os.path.isfile(path):
         raise SystemExit(f"{path} fehlt, zuerst 'make' ausfuehren")
     with open(path, encoding="utf-8") as f:
@@ -390,7 +425,7 @@ def load_manifest(user_dir):
 
 
 def cmd_capture(args):
-    maps = load_manifest(args.user_dir)
+    maps = load_manifest(args.user_dir, replay_subdir(args))
     wanted = {w.strip().lower().replace(" ", "-") for w in args.maps.split(",")} if args.maps else None
     exe = os.path.join(args.game_dir, args.exe)
     failed = 0
@@ -403,7 +438,7 @@ def cmd_capture(args):
             if old.startswith("frame_") and old.endswith(".bmp"):
                 os.remove(os.path.join(out, old))
         command = [exe, "-win", "-xres", str(args.width), "-yres", str(args.height), "-noaudio", "-nomusic",
-                   "-noFPSLimit", "-replay", f"{REPLAY_SUBDIR}\\{name}.rep",
+                   "-noFPSLimit", "-replay", f"{replay_subdir(args)}\\{name}.rep",
                    "-captureFrames", ",".join(map(str, info["frames"])), "-captureDir", out]
         try:
             code = subprocess.run(command, cwd=args.game_dir, timeout=args.timeout).returncode
@@ -457,7 +492,9 @@ def main():
 
     p = sub.add_parser("make", help="Replays erzeugen")
     p.add_argument("--game-dir", required=True)
-    p.add_argument("--archives", default="MapsZH.big", help="Archive mit MapCache.ini und Karten (Komma-Liste)")
+    p.add_argument("--archives", help="Archive mit MapCache.ini und Karten (Komma-Liste), Vorgabe MapsZH.big, "
+                   f"mit --campaign {CAMPAIGN_ARCHIVES}")
+    p.add_argument("--campaign", action="store_true", help="Kampagnen- und andere Einzelspielerkarten statt Mehrspielerkarten")
     p.add_argument("--maps", help="nur diese Karten (Ordnername, Komma-Liste)")
     p.add_argument("--template", help="aufgenommenes Replay, dessen Versionsfelder uebernommen werden")
     p.add_argument("--user-dir", default=user_data_dir())
@@ -468,6 +505,7 @@ def main():
     p.add_argument("--exe", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--maps")
+    p.add_argument("--campaign", action="store_true", help="die Replays von make --campaign")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--timeout", type=int, default=600, help="Sekunden je Karte")
