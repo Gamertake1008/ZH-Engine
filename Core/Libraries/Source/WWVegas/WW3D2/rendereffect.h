@@ -297,3 +297,21 @@ struct RenderWaterDesc
 	bool additive;
 	bool soft_edge;                  // area only
 };
+
+// ----------------------------------------------------------------------------
+// Scene passes (W3DScene): settings for every draw of a whole pass of the 3D scene,
+// over the materials of its objects. Renderer::Begin_Scene_Pass sets them,
+// End_Scene_Pass sets the normal ones again.
+//
+//   alpha_only: only the alpha of the render target is written (the mask pass of the
+//               cross-fade filter and of the wireframe view). Also sets the depth bias
+//               to 0, as the game did; End_Scene_Pass writes colour again and leaves the
+//               depth bias at 0.
+//   wireframe:  only the edges of the triangles are drawn (wireframe view, debug builds).
+// ----------------------------------------------------------------------------
+
+struct RenderScenePassDesc
+{
+	bool alpha_only;
+	bool wireframe;
+};

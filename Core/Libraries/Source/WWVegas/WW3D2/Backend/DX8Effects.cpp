@@ -1406,6 +1406,27 @@ void Renderer::Fill_Screen_Alpha(const RenderScreenQuad & quad)
 		D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
 }
 
+// RTS3DScene::Render: the mask pass of the cross-fade filter and the wireframe view.
+void Renderer::Begin_Scene_Pass(const RenderScenePassDesc & pass)
+{
+	if (pass.alpha_only)
+	{
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALPHA);
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZBIAS, 0);
+	}
+	if (pass.wireframe)
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+}
+
+void Renderer::End_Scene_Pass(const RenderScenePassDesc & pass)
+{
+	if (pass.alpha_only)
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,
+			D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_RED);
+	if (pass.wireframe)
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_SOLID);
+}
+
 void DX8Effects_Release_Device_Resources()
 {
 	Renderer::Release_Pixel_Shader(RiverShader);

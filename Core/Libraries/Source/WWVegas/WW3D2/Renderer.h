@@ -366,6 +366,11 @@ public:
     // screen copy without clearing it).
     static void Fill_Screen_Alpha(const RenderScreenQuad & quad);
 
+    // A pass of the 3D scene (rendereffect.h) for the draws until End_Scene_Pass, which
+    // must be given the same description. Not for nesting.
+    static void Begin_Scene_Pass(const RenderScenePassDesc & pass);
+    static void End_Scene_Pass(const RenderScenePassDesc & pass);
+
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.
     // Slow (waits for the GPU): for one-time hardware tests only.
