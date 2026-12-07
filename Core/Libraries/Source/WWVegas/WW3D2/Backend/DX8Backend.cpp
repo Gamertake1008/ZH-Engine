@@ -119,6 +119,49 @@ int Renderer::Get_Render_Device_Count()
     return DX8Wrapper::Get_Render_Device_Count();
 }
 
+const RenderDeviceDescClass & Renderer::Get_Render_Device_Desc(int device_index)
+{
+    return DX8Wrapper::Get_Render_Device_Desc(device_index);
+}
+
+bool Renderer::Set_Render_Device(int dev, int width, int height, int bits, int windowed,
+                                 bool resize_window, bool reset_device, bool restore_assets)
+{
+    return DX8Wrapper::Set_Render_Device(dev, width, height, bits, windowed, resize_window, reset_device, restore_assets);
+}
+
+bool Renderer::Set_Device_Resolution(int width, int height, int bits, int windowed, bool resize_window)
+{
+    return DX8Wrapper::Set_Device_Resolution(width, height, bits, windowed, resize_window);
+}
+
+bool Renderer::Reset_Device()
+{
+    return DX8Wrapper::Reset_Device();
+}
+
+void Renderer::Set_Texture_Bitdepth(int bits)
+{
+    DX8Wrapper::Set_Texture_Bitdepth(bits);
+}
+
+void Renderer::Set_Multisample_Count(int samples)
+{
+    switch (samples)
+    {
+    case 2: DX8Wrapper::Set_MSAA_Mode(D3DMULTISAMPLE_2_SAMPLES); break;
+    case 4: DX8Wrapper::Set_MSAA_Mode(D3DMULTISAMPLE_4_SAMPLES); break;
+    case 8: DX8Wrapper::Set_MSAA_Mode(D3DMULTISAMPLE_8_SAMPLES); break;
+    default: DX8Wrapper::Set_MSAA_Mode(D3DMULTISAMPLE_NONE); break;
+    }
+}
+
+int Renderer::Get_Multisample_Count()
+{
+    // D3DMULTISAMPLE_n_SAMPLES has the value n, D3DMULTISAMPLE_NONE 0.
+    return (int)DX8Wrapper::Get_MSAA_Mode();
+}
+
 int Renderer::Get_Render_Device()
 {
     return DX8Wrapper::Get_Render_Device();
@@ -157,11 +200,6 @@ bool Renderer::Is_Windowed()
 int Renderer::Get_Texture_Bitdepth()
 {
     return DX8Wrapper::Get_Texture_Bitdepth();
-}
-
-int Renderer::Get_Swap_Interval()
-{
-    return DX8Wrapper::Get_Swap_Interval();
 }
 
 bool Renderer::Has_Stencil()
@@ -327,6 +365,16 @@ void Renderer::Apply_Render_State_Changes()
 void Renderer::Set_Depth_Bias(unsigned int bias)
 {
     DX8Wrapper::Set_DX8_Render_State(D3DRS_ZBIAS, bias);
+}
+
+void Renderer::Set_Fill_Mode(RenderFillMode mode)
+{
+    switch (mode)
+    {
+    case RenderFill_Point: DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_POINT); break;
+    case RenderFill_Wireframe: DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_WIREFRAME); break;
+    case RenderFill_Solid: DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_SOLID); break;
+    }
 }
 
 void Renderer::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned stream)

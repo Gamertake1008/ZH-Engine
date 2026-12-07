@@ -117,9 +117,6 @@ public:
 
 	static int					Get_Render_Device();
 	static WW3DErrorType		Set_Render_Device( int dev=-1, int resx=-1, int resy=-1, int bits=-1, int windowed=-1, bool resize_window = false, bool reset_device=false, bool restore_assets=true);
-	static WW3DErrorType		Set_Render_Device( const char *dev_name, int resx=-1, int resy=-1, int bits=-1, int windowed=-1, bool resize_window = false  );
-	static WW3DErrorType		Set_Next_Render_Device();
-	static WW3DErrorType		Set_Any_Render_Device();
 
 	static void					Get_Pixel_Center(float &x, float &y);
 	static void					Get_Render_Target_Resolution(int & set_w,int & set_h,int & get_bits,bool & get_windowed);
@@ -127,17 +124,11 @@ public:
 	static WW3DErrorType		Set_Device_Resolution(int w=-1,int h=-1,int bits=-1,int windowed=-1, bool resize_window=false );
 
 	static bool					Is_Windowed();
-	static WW3DErrorType		Toggle_Windowed ();
 	static void					Set_Window( void *hwnd );
 	static void *				Get_Window();
 
 	static WW3DErrorType		On_Activate_App();
 	static WW3DErrorType		On_Deactivate_App();
-
-	static WW3DErrorType		Registry_Save_Render_Device( const char * sub_key );
-	static WW3DErrorType		Registry_Save_Render_Device( const char * sub_key, int device, int width, int height, int depth, bool windowed, int texture_depth );
-	static WW3DErrorType		Registry_Load_Render_Device( const char * sub_key, bool resize_window = false );
-	static bool					Registry_Load_Render_Device( const char * sub_key, char *device, int device_len, int &width, int &height, int &depth, int &windowed, int& texture_depth);
 
 	// 0 = bilinear, 1 = trilinear, 2 = anisotropic
 	static void					Set_Texture_Filter(int filter);
@@ -218,13 +209,6 @@ public:
 	static bool					Is_Movie_Paused();
 	static bool					Is_Recording_Next_Frame();
 	static bool					Is_Movie_Ready();
-
-   /*
-	** Set_Ext_Swap_Interval - how many vertical retraces to wait before flipping frames
-	** Get_Ext_Swap_Interval - what is our current setting for the swap interval?
-	*/
-	static void             Set_Ext_Swap_Interval(long swap);
-   static long             Get_Ext_Swap_Interval();
 
 	/*
 	** Texture Reduction - all currently loaded textures can be de-resed on the fly

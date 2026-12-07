@@ -35,6 +35,7 @@ class DynamicVBAccessClass;
 class IndexBufferClass;
 class LightEnvironmentClass;
 class Matrix3D;
+class RenderDeviceDescClass;
 class Matrix4x4;
 class ShaderClass;
 class SurfaceClass;
@@ -188,6 +189,13 @@ struct RenderTextureLevelDescription
 // The interface holds only the methods that callers route through. The rest of
 // the DX8Wrapper API is called directly.
 
+enum RenderFillMode
+{
+    RenderFill_Point,
+    RenderFill_Wireframe,
+    RenderFill_Solid,
+};
+
 class Renderer
 {
 public:
@@ -198,13 +206,31 @@ public:
     static int Get_Render_Device_Count();
     static int Get_Render_Device();
     static const char * Get_Render_Device_Name(int device_index);
+    // The adapter's description and its display modes (rddesc.h).
+    static const RenderDeviceDescClass & Get_Render_Device_Desc(int device_index);
+    // Creates the device on adapter dev (-1: the current one) with the given resolution, bit
+    // depth and window mode (-1: keep). resize_window fits the window to the resolution;
+    // reset_device resets an existing device instead of recreating it, restore_assets then
+    // reloads the textures and buffers. False when it fails.
+    static bool Set_Render_Device(int dev, int width, int height, int bits, int windowed,
+                                  bool resize_window, bool reset_device, bool restore_assets);
+    // Changes the resolution of the existing device (-1: keep); false when it fails.
+    static bool Set_Device_Resolution(int width, int height, int bits, int windowed, bool resize_window);
+    // Resets the device after it was lost (Get_Device_State: RenderDevice_NeedsReset) and
+    // reloads what lives on it. False when it fails.
+    static bool Reset_Device();
+    // Bit depth of the textures created from now on (16 or 32).
+    static void Set_Texture_Bitdepth(int bits);
+    // Samples per pixel of the back buffer created with the next Set_Render_Device
+    // (0 = no multisampling, 2, 4, 8); Get_Multisample_Count gives the value set.
+    static void Set_Multisample_Count(int samples);
+    static int Get_Multisample_Count();
     static void Get_Device_Resolution(int & width, int & height, int & bits, bool & windowed);
     static void Get_Render_Target_Resolution(int & width, int & height, int & bits, bool & windowed);
     static int Get_Device_Resolution_Width();
     static int Get_Device_Resolution_Height();
     static bool Is_Windowed();
     static int Get_Texture_Bitdepth();
-    static int Get_Swap_Interval();
     static bool Has_Stencil();
     static WW3DFormat Get_Back_Buffer_Format();
     // The back buffer as a surface (one reference for the caller), nullptr without one.
@@ -290,6 +316,9 @@ public:
     // is 2 units of the 24-bit depth buffer plus 0.15 x the depth slope of the triangle.
     // Stays set until set again; the shader and material do not change it.
     static void Set_Depth_Bias(unsigned int bias);
+    // How triangles are filled from now on (scene polygon mode): points at the corners,
+    // the edges only, or filled (the default). Stays set until set again.
+    static void Set_Fill_Mode(RenderFillMode mode);
 
     static void Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned stream = 0);
     static void Set_Vertex_Buffer(const DynamicVBAccessClass & vba);
