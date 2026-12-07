@@ -217,6 +217,14 @@ public:
     static bool Supports_Bump_Envmap_Luminance();
     static bool Supports_ZBias();
     static int Get_Max_Textures_Per_Pass();
+    // The device's class as the game sorts cards (W3DShaderManager::getChipset): the
+    // highest pixel shader version it takes (1.1, 1.4 ...) and how many textures a pass
+    // can sample, as the device reports them (unlike Get_Max_Textures_Per_Pass, without
+    // the renderer's own limits). Direct3D 8 reports at most 1.4 and 8 on today's cards;
+    // a renderer on a newer API answers what Direct3D 8 reported on such a card, or the
+    // game would pick other detail presets (GameLOD.ini).
+    static void Get_Pixel_Shader_Version(int & major, int & minor);
+    static int Get_Max_Simultaneous_Textures();
     // Largest texture the device takes; max_aspect_ratio 0 = no limit.
     static void Get_Texture_Limits(unsigned & max_width, unsigned & max_height, unsigned & max_volume_extent,
                                    unsigned & max_aspect_ratio);

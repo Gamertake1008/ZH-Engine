@@ -52,7 +52,8 @@ TERM = re.compile(
     r'|GetDepthStencilSurface|TestCooperativeLevel|Present'
     r'|Create(?:VertexBuffer|IndexBuffer|Texture|PixelShader|VertexShader|ImageSurface))\s*\(')
 WRAPPER = re.compile(r'\bDX8Wrapper\s*::')
-INCLUDE = re.compile(r'#\s*include\s*[<"](?:d3d8\w*|d3dx8\w*|dx8wrapper)\.h[>"]', re.IGNORECASE)
+# also with a folder in front ("WW3D2/dx8wrapper.h")
+INCLUDE = re.compile(r'#\s*include\s*[<"](?:[\w.]+[/\\])*(?:d3d8\w*|d3dx8\w*|dx8wrapper)\.h[>"]', re.IGNORECASE)
 
 
 def strip_comments(text):

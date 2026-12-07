@@ -53,7 +53,6 @@
 //
 //-----------------------------------------------------------------------------
 
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/assetmgr.h"
 #include "Lib/BaseType.h"
@@ -72,7 +71,6 @@
 #include "GameLogic/GameLogic.h"
 #include "Common/GlobalData.h"
 #include "Common/GameLOD.h"
-#include "WW3D2/dx8caps.h"
 
 
 /** Interface definition for custom shaders we define in our app.  These shaders can perform more complex
@@ -1429,13 +1427,15 @@ ChipsetType W3DShaderManager::getChipset()
 		}
 
 		//None of the vendor specific ID's matched so use generic means to classify the card
-		Int maxTextures=DX8Wrapper::Get_Current_Caps()->Get_Max_Simultaneous_Textures();
+		Int maxTextures=Renderer::Get_Max_Simultaneous_Textures();
+		Int pixelShaderMajor, pixelShaderMinor;
+		Renderer::Get_Pixel_Shader_Version(pixelShaderMajor, pixelShaderMinor);
 		Real pixelShaderVersion;
 
 		char buf[256];
 
 		//Convert version to Real
-		sprintf(buf,"%d.%d",DX8Wrapper::Get_Current_Caps()->Get_Pixel_Shader_Major_Version(),DX8Wrapper::Get_Current_Caps()->Get_Pixel_Shader_Minor_Version());
+		sprintf(buf,"%d.%d",pixelShaderMajor,pixelShaderMinor);
 		sscanf(buf,"%f",&pixelShaderVersion);
 
 		if (maxTextures >= 4)
@@ -1569,73 +1569,6 @@ Bool W3DShaderManager::testMinimumRequirements(ChipsetType *videoChipType, CpuTy
 
 	return TRUE;
 }
-
-/**Try to guess how well the video card will handle the game assuming very fast CPU*/
-StaticGameLODLevel W3DShaderManager::getGPUPerformanceIndex()
-{
-	ChipsetType	chipType;
-	StaticGameLODLevel detailSetting=STATIC_GAME_LOD_LOW;	//assume lowest settings for now.
-
-	if ((chipType=getChipset()) != DC_UNKNOWN)
-	{
-		//a known video card so we can make some assumptions
-		if (chipType >=	DC_GEFORCE2)
-			detailSetting=STATIC_GAME_LOD_LOW;	//these cards need multiple terrain passes.
-		if (chipType >= DC_GENERIC_PIXEL_SHADER_1_1)	//these cards can do terrain in single pass.
-			detailSetting=STATIC_GAME_LOD_VERY_HIGH;
-	}
-
-	return detailSetting;
-}
-
-/**We need a hardware independent method to compare different CPU's.  For lack of anything better, we'll
-use time to calculate PIE using a slow random number algorithm.*/
-
-/**Used to test function call overhead*/
-void add(float *sum,float *addend)
-{
-	*sum = *sum + *addend;
-}
-
-/**Returns seconds needed to run the test*/
-Real W3DShaderManager::GetCPUBenchTime()
-{
-	float ztot, yran, ymult, ymod, x, y, z, pi, prod;
-    long int low, ixran, itot, j, iprod;
-
-  	__int64 endTime64,freq64,startTime64;
-	QueryPerformanceFrequency((LARGE_INTEGER *)&freq64);
-	QueryPerformanceCounter((LARGE_INTEGER *)&startTime64);
-
-    ztot = 0.0;
-    low = 1;
-    ixran = 1907;
-    yran = 5813.0;
-    ymult = 1307.0;
-    ymod = 5471.0;
-    itot = 560000;	//total iterations. This value ends up running at ~30 fps on our P4-2.2Ghz.
-
-    for(j=1; j<=itot; j++)
-    {
-		iprod = 27611 * ixran;
-		ixran = iprod - 74383*(long int)(iprod/74383);
-		x = (float)ixran / 74383.0;
-		prod = ymult * yran;
-		yran = (prod - ymod*(long int)(prod/ymod));
-		y = yran / ymod;
-		z = x*x + y*y;
-		add(&ztot,&z);
-		if ( z <= 1.0 )
-		{
-		  low = low + 1;
-		}
-	}
-	pi = 4.0 * (float)low/(float)itot;
-
-	QueryPerformanceCounter((LARGE_INTEGER *)&endTime64);
-	return ((double)(endTime64-startTime64)/(double)(freq64));
-}
-
 
 // W3DShaderManager::setShroudTex =======================================================
 /** Puts the shroud texture into a texture stage.

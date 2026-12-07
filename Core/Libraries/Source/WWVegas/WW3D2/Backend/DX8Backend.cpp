@@ -219,6 +219,17 @@ int Renderer::Get_Max_Textures_Per_Pass()
     return DX8Wrapper::Get_Current_Caps()->Get_Max_Textures_Per_Pass();
 }
 
+void Renderer::Get_Pixel_Shader_Version(int & major, int & minor)
+{
+    major = DX8Wrapper::Get_Current_Caps()->Get_Pixel_Shader_Major_Version();
+    minor = DX8Wrapper::Get_Current_Caps()->Get_Pixel_Shader_Minor_Version();
+}
+
+int Renderer::Get_Max_Simultaneous_Textures()
+{
+    return DX8Wrapper::Get_Current_Caps()->Get_Max_Simultaneous_Textures();
+}
+
 void Renderer::Get_Texture_Limits(unsigned & max_width, unsigned & max_height, unsigned & max_volume_extent,
                                   unsigned & max_aspect_ratio)
 {
