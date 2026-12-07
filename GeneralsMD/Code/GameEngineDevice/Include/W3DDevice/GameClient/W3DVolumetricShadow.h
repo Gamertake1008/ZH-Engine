@@ -68,7 +68,7 @@ public:
 	void invalidateCachedLightPositions();	///<forces shadow volumes to update regardless of last lightposition
 
 	// rendering
-	void renderShadows( Bool forceStencilFill );
+	void renderShadows();
 	void ReleaseResources();
 	Bool ReAcquireResources();
 

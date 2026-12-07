@@ -251,6 +251,9 @@ public:
     static void Set_Viewport(const RenderViewport & viewport);
     static void Invalidate_Cached_Render_States();
 
+    // A texture to render into (Set_Render_Target_With_Z). WW3D_FORMAT_UNKNOWN: the format
+    // of the back buffer. Returns nullptr when the card cannot render into that format.
+    static TextureClass * Create_Render_Target(int width, int height, WW3DFormat format = WW3D_FORMAT_UNKNOWN);
     static void Set_Render_Target_With_Z(TextureClass * texture, ZTextureClass * ztexture = nullptr);
     static void Set_Default_Render_Target();
     static bool Is_Render_To_Texture();
@@ -385,6 +388,10 @@ public:
     static void End_Shadow_Volumes();
     // The shadow rectangle over the counted stencil (rendereffect.h).
     static void Draw_Shadow_Fill(const RenderShadowFillDesc & fill);
+    // Texture shadows on the terrain (rendereffect.h): for the terrain draws until
+    // End_Projected_Shadow. Not for nesting.
+    static void Begin_Projected_Shadow();
+    static void End_Projected_Shadow();
 
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.

@@ -36,12 +36,10 @@
 #include "GameClient/View.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/light.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/hlod.h"
 #include "WW3D2/mesh.h"
 #include "WW3D2/meshmdl.h"
 #include "W3DDevice/GameClient/HeightMap.h"
-#include "d3dx8math.h"
 #include "Common/GlobalData.h"
 #include "W3DDevice/GameClient/W3DVolumetricShadow.h"
 #include "W3DDevice/GameClient/W3DProjectedShadow.h"
@@ -73,14 +71,13 @@ void DoShadows(RenderInfoClass & rinfo, Bool stencilPass)
 {
 	//USE_PERF_TIMER(shadowsRender)
 	shadowCameraFrustum=&rinfo.Camera.Get_Frustum();
-	Int projectionCount=0;
 
 	//Projected shadows render first because they may fill the stencil buffer
 	//which will be used by the shadow volumes
 	if (stencilPass == FALSE  && TheW3DProjectedShadowManager)
 	{
 			if (TheW3DShadowManager->isShadowScene())
-				projectionCount=TheW3DProjectedShadowManager->renderShadows(rinfo);
+				TheW3DProjectedShadowManager->renderShadows(rinfo);
 	}
 
 	if (stencilPass == TRUE && TheW3DVolumetricShadowManager)
@@ -90,7 +87,7 @@ void DoShadows(RenderInfoClass & rinfo, Bool stencilPass)
 			//This function gets called many times by the W3D renderer
 			//so we use this flag to make sure shadows rendered only once per frame.
 			if (TheW3DShadowManager->isShadowScene())
-				TheW3DVolumetricShadowManager->renderShadows(projectionCount);
+				TheW3DVolumetricShadowManager->renderShadows();
 	}
 	if (TheW3DShadowManager && stencilPass)	//reset so no more shadow processing this frame.
 		TheW3DShadowManager->queueShadows(FALSE);

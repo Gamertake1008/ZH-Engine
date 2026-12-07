@@ -2812,7 +2812,7 @@ void W3DVolumetricShadowManager::renderStencilShadows()
 	Renderer::Draw_Shadow_Fill(fill);
 }
 
-void W3DVolumetricShadowManager::renderShadows( Bool forceStencilFill )
+void W3DVolumetricShadowManager::renderShadows()
 {
 	W3DVolumetricShadow *shadow;
 	Int numRenderedShadows = 0;
@@ -2950,25 +2950,6 @@ void W3DVolumetricShadowManager::renderShadows( Bool forceStencilFill )
 
 		Renderer::Invalidate_Cached_Render_States();
 	}
-	else
-	if (forceStencilFill)
-	{
-		//no shadows to render, but still need to fill stencil buffer
-		//for other effects.
-
-		//Set W3D to some known state
-		VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-		Renderer::Set_Material(vmat);
-		REF_PTR_RELEASE(vmat);
-		Renderer::Set_Shader(ShaderClass::_PresetOpaqueShader);
-		Renderer::Set_Texture(0,nullptr);
-		Renderer::Apply_Render_State_Changes();	//force update of view and projection matrices
-
-		renderStencilShadows();
-
-		Renderer::Invalidate_Cached_Render_States();
-	}
-
 }
 
 /** This class will manage shadow geometry for each render object.  Shadow geometry may
