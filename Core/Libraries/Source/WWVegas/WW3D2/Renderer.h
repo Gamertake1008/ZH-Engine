@@ -235,6 +235,13 @@ public:
     static WW3DFormat Get_Back_Buffer_Format();
     // The back buffer as a surface (one reference for the caller), nullptr without one.
     static SurfaceClass * Get_Back_Buffer();
+    // The back buffer scaled down into dest (A8R8G8B8, at most as high as wide), for the
+    // profiler's frame images: the whole back buffer into the whole of dest, bytes in
+    // R, G, B, A order (not the B, G, R, A of the format), sampled with the filter stage 0
+    // has at that moment. Changes render target, viewport, pixel shader and the texture
+    // of stage 0 and sets the default render target again. False when it fails (dest
+    // is then unchanged).
+    static bool Copy_Back_Buffer_Scaled(SurfaceClass * dest);
 
     static bool Supports_Texture_Format(WW3DFormat format);
     static bool Supports_DXTC();

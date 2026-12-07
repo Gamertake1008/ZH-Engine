@@ -1908,8 +1908,165 @@ void Renderer::End_Projected_Shadow()
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, TRUE);
 }
 
+// W3DProfilerFrameCapture::Capture (the profiler's frame images): the calls in the
+// game's order. The pixel shader swaps red and blue (B, G, R, A -> R, G, B, A).
+static RenderPixelShader ProfilerSwizzleShader = 0;
+
+bool Renderer::Copy_Back_Buffer_Scaled(SurfaceClass * dest)
+{
+	// create swizzle shader to convert BGRA to RGBA
+	if (!ProfilerSwizzleShader)
+	{
+		static const unsigned long swizzleShader[] =
+		{
+			D3DPS_VERSION(1, 4),
+			0x00000042, 0x800f0000, 0xb0e40000,                         // texld r0, t0
+			0x00000001, 0x80080001, 0x80000000,                         // mov r1.a, r0.r
+			0x00000001, 0x80080002, 0x80550000,                         // mov r2.a, r0.g
+			0x00000001, 0x80080003, 0x80aa0000,                         // mov r3.a, r0.b
+			0x00000005, 0x80070000, 0x80ff0003, 0xa0e40000,             // mul r0.rgb, r3.a, c0
+			0x00000004, 0x80070000, 0x80ff0002, 0xa0e40001, 0x80e40000, // mad r0.rgb, r2.a, c1, r0
+			0x00000004, 0x80070000, 0x80ff0001, 0xa0e40002, 0x80e40000, // mad r0.rgb, r1.a, c2, r0
+			D3DPS_END(),
+		};
+		ProfilerSwizzleShader = Renderer::Create_Pixel_Shader("ProfilerSwizzle", swizzleShader);
+		if (!ProfilerSwizzleShader)
+			return false;
+	}
+
+	SurfaceClass::SurfaceDescription smallRenderDesc;
+	dest->Get_Description(smallRenderDesc);
+
+	// allocate render target
+	TextureClass *renderTarget = DX8Wrapper::Create_Render_Target(smallRenderDesc.Width, smallRenderDesc.Width, WW3D_FORMAT_A8R8G8B8);
+	if (!renderTarget)
+		return false;
+
+	// get the backbuffer
+	SurfaceClass *backBuffer = DX8Wrapper::_Get_DX8_Back_Buffer();
+	if (!backBuffer)
+	{
+		REF_PTR_RELEASE(renderTarget);
+		return false;
+	}
+
+	IDirect3DSurface8 *backBufferSurface = reinterpret_cast<IDirect3DSurface8*>(backBuffer->Peek_Render_Surface());
+	D3DSURFACE_DESC backBufferSurfaceDesc;
+	HRESULT hr = backBufferSurface->GetDesc(&backBufferSurfaceDesc);
+	if (FAILED(hr))
+	{
+		REF_PTR_RELEASE(backBuffer);
+		REF_PTR_RELEASE(renderTarget);
+		return false;
+	}
+
+	// allocate intermediate texture
+	IDirect3DTexture8 *intermediateTexture = nullptr;
+	hr = DX8Wrapper::_Get_D3D_Device8()->CreateTexture(
+		backBufferSurfaceDesc.Width,
+		backBufferSurfaceDesc.Height,
+		1,
+		D3DUSAGE_RENDERTARGET,
+		backBufferSurfaceDesc.Format,
+		D3DPOOL_DEFAULT,
+		&intermediateTexture);
+	if (FAILED(hr))
+	{
+		REF_PTR_RELEASE(backBuffer);
+		REF_PTR_RELEASE(renderTarget);
+		return false;
+	}
+
+	// draw backbuffer to intermediate texture
+	IDirect3DSurface8 *intermediateTextureSurface;
+	hr = intermediateTexture->GetSurfaceLevel(0, &intermediateTextureSurface);
+	if (FAILED(hr))
+	{
+		REF_PTR_RELEASE(backBuffer);
+		REF_PTR_RELEASE(renderTarget);
+		intermediateTexture->Release();
+		return false;
+	}
+	DX8Wrapper::_Copy_DX8_Rects(backBufferSurface, nullptr, 0, intermediateTextureSurface, nullptr);
+	intermediateTextureSurface->Release();
+	intermediateTextureSurface = nullptr;
+
+	// release the backbuffer
+	backBufferSurface = nullptr;
+	REF_PTR_RELEASE(backBuffer);
+
+	// set render target to a small surface
+	IDirect3DSurface8 *smallRenderTargetSurface = reinterpret_cast<IDirect3DSurface8*>(renderTarget->Get_Render_Surface_Level());
+	WWASSERT(smallRenderTargetSurface != nullptr);
+	DX8Wrapper::Set_Render_Target(smallRenderTargetSurface, false);
+
+	// set viewport
+	IDirect3DDevice8 *device = DX8Wrapper::_Get_D3D_Device8();
+	D3DVIEWPORT8 restoreViewport;
+	device->GetViewport(&restoreViewport);
+
+	D3DVIEWPORT8 viewport;
+	viewport.X = 0;
+	viewport.Y = 0;
+	viewport.Width = smallRenderDesc.Width;
+	viewport.Height = smallRenderDesc.Height;
+	viewport.MinZ = 0.0f;
+	viewport.MaxZ = 1.0f;
+	DX8Wrapper::Set_Viewport(&viewport);
+
+	// bind swizzle shader
+	DX8Wrapper::Set_Pixel_Shader(ProfilerSwizzleShader);
+	static const float kMaskR[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+	static const float kMaskG[4] = {0.0f, 1.0f, 0.0f, 0.0f};
+	static const float kMaskB[4] = {0.0f, 0.0f, 1.0f, 0.0f};
+	device->SetPixelShaderConstant(0, kMaskR, 1);
+	device->SetPixelShaderConstant(1, kMaskG, 1);
+	device->SetPixelShaderConstant(2, kMaskB, 1);
+
+	// draw texture scaled-down onto a small surface
+	struct QuadVertex
+	{
+		float x, y, z, rhw;
+		float u, v;
+	} vtx[4];
+	const float left = -0.5f;
+	const float top = -0.5f;
+	const float right = (float)smallRenderDesc.Width - 0.5f;
+	const float bottom = (float)smallRenderDesc.Height - 0.5f;
+	vtx[0] = {right, bottom, 0.0f, 1.0f, 1.0f, 1.0f};
+	vtx[1] = {right, top,    0.0f, 1.0f, 1.0f, 0.0f};
+	vtx[2] = {left,  bottom, 0.0f, 1.0f, 0.0f, 1.0f};
+	vtx[3] = {left,  top,    0.0f, 1.0f, 0.0f, 0.0f};
+	DX8Wrapper::Set_DX8_Texture(0, intermediateTexture);
+	DX8Wrapper::Set_Vertex_Shader(D3DFVF_XYZRHW | D3DFVF_TEX1);
+	device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, vtx, sizeof(QuadVertex));
+	DX8Wrapper::Set_Pixel_Shader(0);
+	DX8Wrapper::Set_DX8_Texture(0, nullptr);
+	DX8Wrapper::Set_Viewport(&restoreViewport);
+	DX8Wrapper::Set_Render_Target(static_cast<IDirect3DSurface8 *>(nullptr));
+
+	// copy the small surface pixels from GPU to CPU
+	RECT srcRect = { 0, 0, (LONG)smallRenderDesc.Width, (LONG)smallRenderDesc.Height };
+	POINT dstPoint = { 0, 0 };
+	DX8Wrapper::_Copy_DX8_Rects(
+		smallRenderTargetSurface,
+		&srcRect,
+		1,
+		reinterpret_cast<IDirect3DSurface8*>(dest->Peek_Render_Surface()),
+		&dstPoint);
+	smallRenderTargetSurface->Release();
+
+	// cleanup
+	intermediateTexture->Release();
+	intermediateTexture = nullptr;
+	REF_PTR_RELEASE(renderTarget);
+	return true;
+}
+
 void DX8Effects_Release_Device_Resources()
 {
+	Renderer::Release_Pixel_Shader(ProfilerSwizzleShader);
+	ProfilerSwizzleShader = 0;
 	Renderer::Release_Pixel_Shader(RiverShader);
 	Renderer::Release_Pixel_Shader(AreaShader);
 	RiverShader = 0;
