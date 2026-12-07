@@ -279,6 +279,24 @@ enum RenderScreenFade
 
 // ----------------------------------------------------------------------------
 //
+// Grey 2D images (Render2DClass with Enable_Grayscale: disabled buttons,
+// Renderer::Draw_Grayscale_2D) with the opaque preset: not blended, depth tested less or
+// equal and written, back faces culled; the vertex colour is not used:
+//
+//   grey = 0.29527 r + 0.58661 g + 0.11417 b + 0.00389   (r, g, b of the texture)
+//
+// That is how Direct3D 8 computes it: stage 0 makes c = a + tex * a with a = 128/255
+// (MULTIPLYADD, texture factor alpha), stage 1 the dot product 4 * sum((c - 0.5) *
+// (f - 0.5)) with the texture factor f = (165, 202, 142) / 255, i.e. the brightness
+// weights 0.299, 0.587, 0.114 squeezed into the stages; the result is clamped to 0..1.
+// Direct3D 8 devices without DOT3 (VMware's, dx8caps.cpp turns it off there) get
+// colour = texture * 96/255 instead, darker but not grey; the Direct3D 11 renderer always
+// draws the grey.
+//
+// ----------------------------------------------------------------------------
+
+// ----------------------------------------------------------------------------
+//
 // Point sprites (W3DSnow, Renderer::Begin_Point_Sprites ... End_Point_Sprites): each point
 // drawn with Renderer::Draw_Points becomes a square facing the screen, centred on the
 // point, with the whole texture of stage 0 on it (u, v 0..1 from its top left corner),

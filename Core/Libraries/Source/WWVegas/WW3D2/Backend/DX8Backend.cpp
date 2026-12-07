@@ -189,11 +189,6 @@ bool Renderer::Supports_DXTC()
     return DX8Wrapper::Get_Current_Caps()->Support_DXTC();
 }
 
-bool Renderer::Supports_Dot3()
-{
-    return DX8Wrapper::Get_Current_Caps()->Support_Dot3();
-}
-
 bool Renderer::Supports_Point_Sprites()
 {
     return DX8Wrapper::Get_Current_Caps()->Support_PointSprites();

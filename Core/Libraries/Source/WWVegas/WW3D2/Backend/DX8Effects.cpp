@@ -1455,6 +1455,38 @@ void Renderer::End_Point_Sprites()
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSCALEENABLE, FALSE);
 }
 
+// Render2DClass::Render with Enable_Grayscale: the states in the game's order.
+void Renderer::Draw_Grayscale_2D(unsigned int start_index, unsigned int polygon_count,
+    unsigned int min_vertex_index, unsigned int vertex_count)
+{
+	Renderer::Set_Shader(ShaderClass::_PresetOpaqueShader);
+	Renderer::Apply_Render_State_Changes();	//force update of all regular W3D states.
+	if (DX8Wrapper::Get_Current_Caps()->Support_Dot3())
+	{
+		//Override W3D states with customizations for grayscale
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR, 0x80A5CA8E);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG0, D3DTA_TFACTOR | D3DTA_ALPHAREPLICATE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG2, D3DTA_TFACTOR | D3DTA_ALPHAREPLICATE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP, D3DTOP_MULTIPLYADD);
+
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG1, D3DTA_CURRENT);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLORARG2, D3DTA_TFACTOR);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP, D3DTOP_DOTPRODUCT3);
+	}
+	else
+	{
+		//doesn't have DOT3 blend mode so fake it another way.
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR, 0x60606060);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	}
+	Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+	ShaderClass::Invalidate();	//force both stages to be reset.
+}
+
 // W3DSmudgeManager::render: the states in the game's order. The stage states set before
 // Apply_Render_State_Changes are overwritten there by the copy's own filter and address
 // settings whenever the copy is newly set on stage 0 (see rendereffect.h).

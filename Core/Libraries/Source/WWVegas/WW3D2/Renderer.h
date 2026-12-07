@@ -212,7 +212,6 @@ public:
 
     static bool Supports_Texture_Format(WW3DFormat format);
     static bool Supports_DXTC();
-    static bool Supports_Dot3();
     static bool Supports_Point_Sprites();
     static bool Supports_NPatches();
     static bool Supports_Bump_Envmap();
@@ -384,6 +383,11 @@ public:
     // nesting.
     static void Begin_Point_Sprites(const RenderPointSpriteDesc & sprites);
     static void End_Point_Sprites();
+    // Grey 2D image (rendereffect.h) with the index and vertex buffer, material, texture
+    // and transforms set (counts as in Draw_Triangles). Sets its own shader; afterwards
+    // the shader is set anew by the next draw.
+    static void Draw_Grayscale_2D(unsigned int start_index, unsigned int polygon_count,
+        unsigned int min_vertex_index, unsigned int vertex_count);
     // Smudges (rendereffect.h) for the draws until End_Smudges, copy = the texture the back
     // buffer was copied into. Sets the shader, material and texture of stage 0. Not for nesting.
     static void Begin_Smudges(TextureClass * copy);
