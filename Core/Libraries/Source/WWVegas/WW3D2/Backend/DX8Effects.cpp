@@ -1427,6 +1427,113 @@ void Renderer::End_Scene_Pass(const RenderScenePassDesc & pass)
 		DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_SOLID);
 }
 
+// Direct3D 8 counts compare functions and stencil operations from 1, in the order of
+// RenderCompare and RenderStencilOp.
+static D3DCMPFUNC To_D3D_Compare(RenderCompare compare)
+{
+	return (D3DCMPFUNC)(D3DCMP_NEVER + compare);
+}
+
+static D3DSTENCILOP To_D3D_Stencil_Op(RenderStencilOp op)
+{
+	return (D3DSTENCILOP)(D3DSTENCILOP_KEEP + op);
+}
+
+void Renderer::Set_Stencil(const RenderStencilDesc & stencil)
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC, To_D3D_Compare(stencil.compare));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF, stencil.ref);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK, stencil.read_mask);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK, stencil.write_mask);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL, To_D3D_Stencil_Op(stencil.fail));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, To_D3D_Stencil_Op(stencil.depth_fail));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS, To_D3D_Stencil_Op(stencil.pass));
+}
+
+void Renderer::Disable_Stencil()
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE);
+}
+
+// renderStenciledPlayerColor in W3DScene.cpp, as the game drew it.
+void Renderer::Draw_Occluded_Colour(const RenderOccludedColourDesc & fill)
+{
+	struct _TRANSLITVERTEX {
+		Vector4 p;
+		DWORD color;   // diffuse color
+	} v[4];
+
+	const int xpos = fill.view_x;
+	const int ypos = fill.view_y;
+	const int width = fill.view_width;
+	const int height = fill.view_height;
+
+	// The top corners are at 0, not at ypos (the game's quad).
+	v[0].p.Set(xpos+width, ypos+height, 0.0f, 1.0f );
+	v[1].p.Set(xpos+width, 0, 0.0f, 1.0f );
+	v[2].p.Set(xpos, ypos+height, 0.0f, 1.0f );
+	v[3].p.Set(xpos,  0, 0.0f, 1.0f );
+	v[0].color = fill.colour;
+	v[1].color = fill.colour;
+	v[2].color = fill.colour;
+	v[3].color = fill.colour;
+
+	if (Renderer::Get_Device_State() == RenderDevice_None)
+		return;	//need device to render anything.
+
+	// Set stencil states
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE );
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE );
+	DWORD	oldColorWriteEnable=0;
+	if (fill.clear)
+	{
+		//we want to clear the stencil buffer to some known value wherever a player index is stored
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      0x80808080 );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK,     fill.clear_read_mask );	//isolate bits containing occluder|playerIndex
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK,0xffffffff );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_LESS );	//only draw to pixels that match the reference value
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_REPLACE );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS,  D3DSTENCILOP_REPLACE );	//pixels which had occluded player colors, get MSB set.
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_ZERO );	//pixels which had no occluded player colors are cleared.
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_NEVER  );	//fail all access to the frame buffer to improve memory bandwidth
+
+		//disable writes to color buffer
+		oldColorWriteEnable = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_COLORWRITEENABLE);
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,0);
+	}
+	else
+	{
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      fill.stencil_ref );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK,     0xffffffff );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK,0xffffffff );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_EQUAL );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS,  D3DSTENCILOP_KEEP );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_KEEP );
+
+		//Make occluded pixels transparent
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, TRUE);
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA );
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA );
+	}
+
+	if (DX8Wrapper::_Is_Triangle_Draw_Enabled())
+		//draw polygons like this is very inefficient but for only 2 triangles, it's
+		//not worth bothering with index/vertex buffers.
+		Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse, v, sizeof(_TRANSLITVERTEX));
+
+	// turn off the stencil buffer
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE );
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, FALSE);	//restore shader state
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE );
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO );
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+
+	if (fill.clear)
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,oldColorWriteEnable);
+}
+
 void DX8Effects_Release_Device_Resources()
 {
 	Renderer::Release_Pixel_Shader(RiverShader);

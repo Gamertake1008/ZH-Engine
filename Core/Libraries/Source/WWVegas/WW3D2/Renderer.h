@@ -371,6 +371,13 @@ public:
     static void Begin_Scene_Pass(const RenderScenePassDesc & pass);
     static void End_Scene_Pass(const RenderScenePassDesc & pass);
 
+    // The stencil test (rendereffect.h) for the next draws: Set_Stencil turns it on with
+    // the given settings, Disable_Stencil turns it off.
+    static void Set_Stencil(const RenderStencilDesc & stencil);
+    static void Disable_Stencil();
+    // The colour of units behind buildings (rendereffect.h).
+    static void Draw_Occluded_Colour(const RenderOccludedColourDesc & fill);
+
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.
     // Slow (waits for the GPU): for one-time hardware tests only.

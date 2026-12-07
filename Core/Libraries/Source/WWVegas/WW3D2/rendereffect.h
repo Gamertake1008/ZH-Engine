@@ -315,3 +315,71 @@ struct RenderScenePassDesc
 	bool alpha_only;
 	bool wireframe;
 };
+
+// ----------------------------------------------------------------------------
+// Stencil test (Renderer::Set_Stencil): for the draws until the next Set_Stencil or
+// Disable_Stencil. A pixel passes when (ref & read_mask) <compare> (stencil & read_mask);
+// then pass, else fail, or depth_fail when the stencil test passed and the depth test
+// failed. Only the bits of write_mask are written. Disable_Stencil turns the test off and
+// keeps the other settings (the Direct3D 8 renderer keeps them as its render states).
+// ----------------------------------------------------------------------------
+
+enum RenderCompare
+{
+	RenderCompare_Never,
+	RenderCompare_Less,
+	RenderCompare_Equal,
+	RenderCompare_LessEqual,
+	RenderCompare_Greater,
+	RenderCompare_NotEqual,
+	RenderCompare_GreaterEqual,
+	RenderCompare_Always,
+};
+
+enum RenderStencilOp
+{
+	RenderStencil_Keep,
+	RenderStencil_Zero,
+	RenderStencil_Replace,
+	RenderStencil_IncrementSaturate,
+	RenderStencil_DecrementSaturate,
+	RenderStencil_Invert,
+	RenderStencil_Increment,
+	RenderStencil_Decrement,
+};
+
+struct RenderStencilDesc
+{
+	RenderCompare compare;
+	unsigned ref;
+	unsigned read_mask;
+	unsigned write_mask;
+	RenderStencilOp fail;
+	RenderStencilOp depth_fail;
+	RenderStencilOp pass;
+};
+
+// ----------------------------------------------------------------------------
+// Units behind buildings (Renderer::Draw_Occluded_Colour, W3DScene): a rectangle over
+// the 3D view drawn where the stencil holds a player's colour index, after the shader
+// and material set before (W3DScene's player colour shader, prelit material).
+//
+//   Normal: drawn in colour (ARGB, blended by its alpha) where stencil == stencil_ref.
+//   clear:  instead clears the stencil without drawing colour: pixels whose stencil, read
+//           with clear_read_mask, is above 0x80 get 0x80, all others 0 (the volume shadows
+//           then have all bits below the top one).
+//
+// The rectangle covers view_x .. view_x + view_width, from the top of the screen (not of
+// the view: the game set its top corners to 0) to view_y + view_height. Nothing is drawn
+// without a device. Afterwards blending is off (one, zero), the stencil test off and the
+// depth test ALWAYS, as the game left them.
+// ----------------------------------------------------------------------------
+
+struct RenderOccludedColourDesc
+{
+	int view_x, view_y, view_width, view_height;
+	unsigned colour;
+	unsigned stencil_ref;
+	bool clear;
+	unsigned clear_read_mask;
+};
