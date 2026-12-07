@@ -1534,6 +1534,126 @@ void Renderer::Draw_Occluded_Colour(const RenderOccludedColourDesc & fill)
 		DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,oldColorWriteEnable);
 }
 
+// W3DVolumetricShadowManager::renderShadows, as the game drew the volumes.
+static DWORD ShadowVolumeOldColourWrite = 0;
+static bool ShadowVolumesActive = false;
+
+void Renderer::Begin_Shadow_Volumes(const RenderShadowVolumeDesc & volumes)
+{
+	WWASSERT(!ShadowVolumesActive);
+	ShadowVolumesActive = true;
+
+	// turn off z writing
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZWRITEENABLE, FALSE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHATESTENABLE, FALSE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_FOGENABLE, FALSE);
+
+	// setup the TMU to default
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SHADEMODE, D3DSHADE_FLAT);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, FALSE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 1);
+	DX8Wrapper::Set_DX8_Texture(0, nullptr);
+	DX8Wrapper::Set_DX8_Texture(1, nullptr);
+
+	//disable writes to color buffer
+	ShadowVolumeOldColourWrite = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_COLORWRITEENABLE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, 0);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC, To_D3D_Compare(volumes.compare));
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF, volumes.ref);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK, volumes.read_mask);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK, 0xffffffff);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+	// The front faces count up with wrapping (INCR, not INCRSAT), as the game had it.
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS, D3DSTENCILOP_INCR);
+
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_CW);
+}
+
+void Renderer::Set_Shadow_Volume_Back_Faces()
+{
+	WWASSERT(ShadowVolumesActive);
+	// change the stencil op to decrement
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS, D3DSTENCILOP_DECRSAT);
+	// invert normals of shadow volumes so we can decrement in the stencil buffer
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_CCW);
+}
+
+void Renderer::End_Shadow_Volumes()
+{
+	WWASSERT(ShadowVolumesActive);
+	ShadowVolumesActive = false;
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_CW);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, ShadowVolumeOldColourWrite);
+}
+
+// W3DVolumetricShadowManager::renderStencilShadows, as the game drew it.
+void Renderer::Draw_Shadow_Fill(const RenderShadowFillDesc & fill)
+{
+	if (!Renderer::Has_Device())
+		return;	//need device to render anything.
+
+	struct _TRANSLITVERTEX {
+		Vector4 p;
+		DWORD color;   // diffuse color
+	} v[4];
+
+	const int xpos = fill.view_x;
+	const int ypos = fill.view_y;
+	const int width = fill.view_width;
+	const int height = fill.view_height;
+
+	// The top corners are at 0, not at ypos (the game's quad).
+	v[0].p.Set(xpos+width, ypos+height, 0.0f, 1.0f );
+	v[1].p.Set(xpos+width, 0, 0.0f, 1.0f );
+	v[2].p.Set(xpos, ypos+height, 0.0f, 1.0f );
+	v[3].p.Set(xpos,  0, 0.0f, 1.0f );
+	v[0].color = fill.colour;
+	v[1].color = fill.colour;
+	v[2].color = fill.colour;
+	v[3].color = fill.colour;
+
+	// Multiply the shadow colour into the frame buffer
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO);
+
+	// Set stencil states
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+
+	// Only write where stencil val >= 1 (count indicates # of shadows that
+	// overlap that pixel)
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC, D3DCMP_LESSEQUAL);	//reference value is less or equal to stencil
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK, fill.count_read_mask);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF, 0x1);
+
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SHADEMODE, D3DSHADE_FLAT);
+
+	if (DX8Wrapper::_Is_Triangle_Draw_Enabled())
+		//draw polygons like this is very inefficient but for only 2 triangles, it's
+		//not worth bothering with index/vertex buffers.
+		Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2, RenderVertex_XYZRHW | RenderVertex_Diffuse, v, sizeof(_TRANSLITVERTEX));
+
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SHADEMODE, D3DSHADE_GOURAUD);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, FALSE);
+	// turn off the stencil buffer
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE);
+}
+
 void DX8Effects_Release_Device_Resources()
 {
 	Renderer::Release_Pixel_Shader(RiverShader);

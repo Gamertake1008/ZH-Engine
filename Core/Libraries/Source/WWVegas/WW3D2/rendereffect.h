@@ -383,3 +383,43 @@ struct RenderOccludedColourDesc
 	bool clear;
 	unsigned clear_read_mask;
 };
+
+// ----------------------------------------------------------------------------
+// Volume shadows (W3DVolumetricShadowManager::renderShadows): the shadow volumes are
+// counted in the stencil, then one rectangle darkens every pixel with a count.
+//
+// Begin_Shadow_Volumes: for the volume draws until End_Shadow_Volumes, after the shader,
+// material and textures set before (the game's opaque shader, prelit material, no
+// textures). Draws only into the stencil: no colour, no depth writes, depth test less or
+// equal, flat shading, no lighting, no fog, no alpha test. A volume pixel counts where
+// the stencil test (ref & read_mask) <compare> (stencil & read_mask) passes - the game
+// keeps units behind buildings free of shadows with it - and its depth test passes.
+// Front faces first (counted up, wrapping as the game had it); after
+// Set_Shadow_Volume_Back_Faces the back faces (counted down, stopping at 0).
+// End_Shadow_Volumes restores the colour writes and front face culling. The stencil test
+// stays on with the volume settings.
+// ----------------------------------------------------------------------------
+
+struct RenderShadowVolumeDesc
+{
+	RenderCompare compare;
+	unsigned ref;
+	unsigned read_mask;
+};
+
+// ----------------------------------------------------------------------------
+// The shadow rectangle (Renderer::Draw_Shadow_Fill, after the shader and material set
+// before): multiplies the colour (ARGB) into every pixel whose stencil, read with
+// count_read_mask, is 1 or more. Covers the view like RenderOccludedColourDesc (top
+// corners at 0). Sets only the stencil test, reference, read mask and the pass operation
+// (keep); the write mask and the fail operations stay as they were. Nothing is drawn
+// without a device. Afterwards blending and the stencil test are off, shading is smooth
+// and the depth test ALWAYS.
+// ----------------------------------------------------------------------------
+
+struct RenderShadowFillDesc
+{
+	int view_x, view_y, view_width, view_height;
+	unsigned colour;
+	unsigned count_read_mask;
+};

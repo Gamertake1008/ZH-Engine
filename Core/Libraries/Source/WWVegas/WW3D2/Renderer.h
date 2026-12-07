@@ -378,6 +378,14 @@ public:
     // The colour of units behind buildings (rendereffect.h).
     static void Draw_Occluded_Colour(const RenderOccludedColourDesc & fill);
 
+    // Volume shadows (rendereffect.h): Begin_Shadow_Volumes, the front face draws,
+    // Set_Shadow_Volume_Back_Faces, the back face draws, End_Shadow_Volumes. Not for nesting.
+    static void Begin_Shadow_Volumes(const RenderShadowVolumeDesc & volumes);
+    static void Set_Shadow_Volume_Back_Faces();
+    static void End_Shadow_Volumes();
+    // The shadow rectangle over the counted stencil (rendereffect.h).
+    static void Draw_Shadow_Fill(const RenderShadowFillDesc & fill);
+
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.
     // Slow (waits for the GPU): for one-time hardware tests only.
