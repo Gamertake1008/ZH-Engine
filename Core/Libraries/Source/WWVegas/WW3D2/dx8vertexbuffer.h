@@ -41,6 +41,7 @@
 #include "WWDebug/wwdebug.h"
 #include "vertexformat.h"
 #include "WW3D2/Renderer.h"
+#include "WW3D2/buffertype.h"
 
 // The format of the dynamic and sorting vertex buffers (VertexFormatXYZNDUV2).
 const RenderVertexFormat dynamic_vertex_format=RenderVertex_XYZNDUV2;

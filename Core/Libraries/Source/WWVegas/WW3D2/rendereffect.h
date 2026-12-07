@@ -300,6 +300,24 @@ struct RenderPointSpriteDesc
 
 // ----------------------------------------------------------------------------
 //
+// Smudges (W3DSmudge, heat shimmer, Renderer::Begin_Smudges ... End_Smudges): the back
+// buffer was copied into a texture of its size; each smudge is a quad of 4 triangles
+// around a centre vertex, its uv pointing into the copy (the centre's moved a little),
+// so the picture behind it looks bent. Over the buffers and transforms the caller set,
+// with the prelit material, depth tested (less or equal) but not written, unlit:
+//
+//   colour = copy.rgb * vertex.rgb
+//   screen = colour * vertex.a + screen * (1 - vertex.a)   (the copy's alpha is not read)
+//
+// The copy is filtered linearly without mip levels and repeats (wrap) at its edges:
+// the game set clamp before, but applying the copy overwrote that with the copy's own
+// settings (measured with every particle a smudge, smudge-test.patch). A second stage
+// left on by the draw before (no texture) changes nothing.
+//
+// ----------------------------------------------------------------------------
+
+// ----------------------------------------------------------------------------
+//
 // Water (W3DWater): rivers and water areas of the map, and the water grid of a few
 // maps. The vertices carry the world position, the colour (map light times water
 // colour, alpha = opacity) and two uv sets. Not culled (seen from both sides), depth

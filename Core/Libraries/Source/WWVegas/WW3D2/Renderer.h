@@ -207,6 +207,8 @@ public:
     static int Get_Swap_Interval();
     static bool Has_Stencil();
     static WW3DFormat Get_Back_Buffer_Format();
+    // The back buffer as a surface (one reference for the caller), nullptr without one.
+    static SurfaceClass * Get_Back_Buffer();
 
     static bool Supports_Texture_Format(WW3DFormat format);
     static bool Supports_DXTC();
@@ -376,6 +378,10 @@ public:
     // nesting.
     static void Begin_Point_Sprites(const RenderPointSpriteDesc & sprites);
     static void End_Point_Sprites();
+    // Smudges (rendereffect.h) for the draws until End_Smudges, copy = the texture the back
+    // buffer was copied into. Sets the shader, material and texture of stage 0. Not for nesting.
+    static void Begin_Smudges(TextureClass * copy);
+    static void End_Smudges();
 
     // A pass of the 3D scene (rendereffect.h) for the draws until End_Scene_Pass, which
     // must be given the same description. Not for nesting.

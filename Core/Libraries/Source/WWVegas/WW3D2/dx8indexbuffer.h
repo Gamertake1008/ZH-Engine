@@ -40,6 +40,7 @@
 #include "WWDebug/wwdebug.h"
 #include "WWMath/sphere.h"
 #include "WW3D2/Renderer.h"
+#include "WW3D2/buffertype.h"
 
 class DX8Wrapper;
 class SortingRendererClass;

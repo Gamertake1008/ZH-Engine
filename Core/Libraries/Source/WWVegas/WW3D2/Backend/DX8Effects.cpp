@@ -1455,6 +1455,35 @@ void Renderer::End_Point_Sprites()
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_POINTSCALEENABLE, FALSE);
 }
 
+// W3DSmudgeManager::render: the states in the game's order. The stage states set before
+// Apply_Render_State_Changes are overwritten there by the copy's own filter and address
+// settings whenever the copy is newly set on stage 0 (see rendereffect.h).
+void Renderer::Begin_Smudges(TextureClass * copy)
+{
+	Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
+
+	Renderer::Set_Texture(0, copy);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+	VertexMaterialClass *vmat = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+	Renderer::Set_Material(vmat);
+	REF_PTR_RELEASE(vmat);
+	Renderer::Apply_Render_State_Changes();
+
+	// The copy's alpha is undefined: alpha from the vertices only.
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
+}
+
+void Renderer::End_Smudges()
+{
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+}
+
 // RTS3DScene::Render: the mask pass of the cross-fade filter and the wireframe view.
 void Renderer::Begin_Scene_Pass(const RenderScenePassDesc & pass)
 {

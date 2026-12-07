@@ -174,6 +174,11 @@ WW3DFormat Renderer::Get_Back_Buffer_Format()
     return DX8Wrapper::getBackBufferFormat();
 }
 
+SurfaceClass * Renderer::Get_Back_Buffer()
+{
+    return DX8Wrapper::_Get_DX8_Back_Buffer();
+}
+
 bool Renderer::Supports_Texture_Format(WW3DFormat format)
 {
     return DX8Wrapper::Get_Current_Caps()->Support_Texture_Format(format);
