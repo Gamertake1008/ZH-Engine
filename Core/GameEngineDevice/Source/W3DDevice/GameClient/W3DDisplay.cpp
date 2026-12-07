@@ -3085,7 +3085,7 @@ VideoBuffer*	W3DDisplay::createVideoBuffer()
 		}
 	}
 	// on low mem machines, render every video in 16bit
-	if (TheGameLODManager && (!TheGameLODManager->didMemPass() || W3DShaderManager::getChipset() == DC_GEFORCE2))
+	if (TheGameLODManager && !TheGameLODManager->didMemPass())
 		format = VideoBuffer::TYPE_R5G6B5;
 
 	W3DVideoBuffer *buffer = NEW W3DVideoBuffer( format );

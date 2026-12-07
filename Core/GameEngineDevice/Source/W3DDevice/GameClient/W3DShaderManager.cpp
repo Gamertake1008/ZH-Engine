@@ -101,8 +101,6 @@ W3DShaderManager::ShaderTypes W3DShaderManager::m_currentShader;
 FilterTypes W3DShaderManager::m_currentFilter=FT_NULL_FILTER; ///< Last filter that was set.
 Int W3DShaderManager::m_currentShaderPass;
 ChipsetType W3DShaderManager::m_currentChipset;
-GraphicsVenderID W3DShaderManager::m_currentVendor;
-__int64 W3DShaderManager::m_driverVersion;
 
 Bool W3DShaderManager::m_renderingToTexture = false;
 TextureClass *W3DShaderManager::m_renderTexture=nullptr;		///<screen copy into which rendering will be redirected.
@@ -159,25 +157,6 @@ Int ScreenDefaultFilter::init()
 	if (!W3DShaderManager::canRenderToTexture()) {
 		// Have to be able to render to texture.
 		return FALSE;
-	}
-
-	//Can render to texture, but we don't know if it can read and write to the same texture.
-	//Since there is no D3D caps bit to tell you this, we will just hard-code some specific
-	//cards that we know should work.
-
-	Int res;
-
-	if ((res=W3DShaderManager::getChipset()) != DC_UNKNOWN)
-	{
-		if ( res >=	DC_GEFORCE2)
-		{
-			//Check if their driver is newer than what we tested for this vendor
-/*			if (TheGameLODManager)
-			{
-				if (TheGameLODManager->getTestedDriverVersion(W3DShaderManager::getCurrentVendor()) < W3DShaderManager::getCurrentDriverVersion())
-					return FALSE;
-			}*/
-		}
 	}
 
 	W3DFilters[FT_VIEW_DEFAULT]=&screenDefaultFilter;
@@ -1356,12 +1335,7 @@ TextureClass *W3DShaderManager::getRenderTexture()
 	return m_renderTexture;
 }
 
-enum GraphicsVenderID CPP_11(: Int)
-{
-	DC_NVIDIA_VENDOR_ID	= 0x10DE,
-	DC_3DFX_VENDOR_ID	= 0x121A,
-	DC_ATI_VENDOR_ID	= 0x1002
-};
+enum { DC_NVIDIA_VENDOR_ID = 0x10DE };
 
 // W3DShaderManager::ChipsetType =======================================================
 /** Returns the chipset used by the currently active rendering device.  Can be useful
@@ -1371,62 +1345,19 @@ enum GraphicsVenderID CPP_11(: Int)
 ChipsetType W3DShaderManager::getChipset()
 {
 	ChipsetType chip=DC_UNKNOWN;
-	struct { unsigned int VendorId; unsigned int DeviceId; } did;
+	unsigned int vendorId, deviceId;
 	unsigned long long driverVersion;
 
-	if (Renderer::Get_Adapter_Info(did.VendorId, did.DeviceId, driverVersion))
+	if (Renderer::Get_Adapter_Info(vendorId, deviceId, driverVersion))
 	{
-		m_driverVersion = (__int64)driverVersion;
+		//The card table of 2002 knew the cards by vendor and device ID. Of it only NVIDIA is left: every
+		//NVIDIA card the game runs on (Direct3D 11 feature level 11_0, GeForce GTX 400 and newer, device IDs
+		//from 0x06C0) was a GeForce 4 there (device ID 0x250 and above). Its other cards (Voodoo, TNT,
+		//GeForce 2/3, Radeon 7000/8500/9700) and the older NVIDIA IDs are below that level.
+		if (vendorId == DC_NVIDIA_VENDOR_ID)
+			return DC_GEFORCE4;
 
-		if(did.VendorId == DC_NVIDIA_VENDOR_ID)
-		{
-			m_currentVendor = DC_NVIDIA_VENDOR_ID;
-
-			if (did.DeviceId == 0x20)
-				return DC_TNT;
-
-			if (did.DeviceId >= 0x28 && did.DeviceId < 0x100)
-				return DC_TNT2;
-
-			if ( (did.DeviceId >= 0x100 && did.DeviceId <= 0x103) ||	//GeForce
-				 (did.DeviceId >= 0x110 && did.DeviceId <= 0x113) ||	//GeForce2 MX
-						 (did.DeviceId >= 0x150 && did.DeviceId <= 0x153) )	//GeForce2
-           		return DC_GEFORCE2;
-
-			if (did.DeviceId >= 0x200 && did.DeviceId < 0x250)
-				return DC_GEFORCE3;
-
-			if (did.DeviceId >= 0x250)
-				return DC_GEFORCE4;
-		}
-		else
-		if(did.VendorId == DC_3DFX_VENDOR_ID)
-		{
-			m_currentVendor = DC_3DFX_VENDOR_ID;
-
-			if (did.DeviceId == 0x0002)
-				return DC_VOODOO2;
-			if (did.DeviceId == 0x0005)
-				return DC_VOODOO3;
-			if (did.DeviceId == 0x0008)	///@todo: Just guessing on this one - find actual Voodoo4 deviceID.
-				return DC_VOODOO4;
-			if (did.DeviceId == 0x0009)
-				return DC_VOODOO5;
-		}
-		else
-		if(did.VendorId == DC_ATI_VENDOR_ID)
-		{
-			m_currentVendor = DC_ATI_VENDOR_ID;
-
-			if (did.DeviceId == 0x5144)
-				return DC_RADEON;
-			if (did.DeviceId == 0x514C)
-				return DC_RADEON_8500;
-			if (did.DeviceId == 0x4e44)
-				return DC_RADEON_9700;
-		}
-
-		//None of the vendor specific ID's matched so use generic means to classify the card
+		//Other vendors: classify the card by what it can do
 		Int maxTextures=Renderer::Get_Max_Simultaneous_Textures();
 		Int pixelShaderMajor, pixelShaderMinor;
 		Renderer::Get_Pixel_Shader_Version(pixelShaderMajor, pixelShaderMinor);
