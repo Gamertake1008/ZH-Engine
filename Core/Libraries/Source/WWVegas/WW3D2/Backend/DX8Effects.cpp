@@ -1484,6 +1484,103 @@ void Renderer::End_Smudges()
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
 }
 
+// Trees.vso as the game shipped it (ShadersZH.big; source GeneralsMD/.../Shaders/Trees.nvv,
+// assemble-shaders.py checks that they stay the same). Constants: c4-c7 world-view-
+// projection (one row per register), c8 no sway, c9.. the sway types, c32/c33 shroud
+// offset and scale.
+static const DWORD treesShader[] =
+{
+	0xfffe0101, 0x00000001, 0x800f0002, 0x90ef0001, 0x00000002, 0x800f0002,
+	0x90e40000, 0x81e40002, 0x00000001, 0xb0010000, 0x90e40001, 0x00000001,
+	0x800f0000, 0xa0e42008, 0x00000004, 0x800f0001, 0x80ea0002, 0x80e40000,
+	0x90e40000, 0x00000014, 0xc00f0000, 0x80e40001, 0xa0e40004, 0x00000001,
+	0x800f0002, 0x90d50001, 0x00000005, 0xd00f0000, 0x90e40002, 0x80e40002,
+	0x00000001, 0xe00f0000, 0x90e40007, 0x00000002, 0x800f0001, 0x90e40000,
+	0xa0e40020, 0x00000005, 0xe00f0001, 0x80e40001, 0xa0e40021, 0x0000ffff,
+};
+
+// RenderVertex_XYZNDUV1
+static const DWORD treesDeclaration[] =
+{
+	D3DVSD_STREAM(0),
+	D3DVSD_REG(0, D3DVSDT_FLOAT3),   // position
+	D3DVSD_REG(1, D3DVSDT_FLOAT3),   // normal: sway type, colour scale, base height
+	D3DVSD_REG(2, D3DVSDT_D3DCOLOR), // diffuse
+	D3DVSD_REG(7, D3DVSDT_FLOAT2),   // uv
+	D3DVSD_END()
+};
+
+RenderVertexShader Renderer::Create_Tree_Shader()
+{
+	return Renderer::Create_Vertex_Shader("Trees", treesDeclaration, treesShader, 0);
+}
+
+// W3DTreeBuffer::drawTrees: the states and constants as the game set them.
+void Renderer::Begin_Trees(RenderVertexShader tree_shader, const RenderTreeDesc & trees)
+{
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 1);
+	Renderer::Apply_Render_State_Changes();
+	if (trees.has_shroud)
+		Renderer::Set_Shroud_Colour_Layer(1, trees.shroud);
+	Renderer::Apply_Render_State_Changes();
+
+	if (tree_shader) {
+		// c4 - c7: composite world-view-projection matrix, one row per register (the shader
+		// takes four dot products). The products are grouped as the original did them with
+		// D3DX (view * projection first), so the bits are the same.
+		Matrix4x4 matWorld, matView, matProj;
+		Renderer::Get_Transform(RenderTransform_World, matWorld);
+		Renderer::Get_Transform(RenderTransform_View, matView);
+		Renderer::Get_Transform(RenderTransform_Projection, matProj);
+		const Matrix4x4 viewProj = matProj * matView;
+		const Matrix4x4 mat = viewProj * matWorld;
+		Renderer::Set_Vertex_Shader_Constant(4, (const float *)&mat, 4);
+		Vector4 noSway(0,0,0,0);
+		Renderer::Set_Vertex_Shader_Constant(8, (const float *)&noSway, 1);
+
+		// c9 - c9+RenderTrees_MaxSwayTypes - the sway amount.
+		for (int i=0; i<RenderTrees_MaxSwayTypes; i++) {
+			Vector4 sway4(trees.sway[i][0], trees.sway[i][1], trees.sway[i][2], 0);
+			Renderer::Set_Vertex_Shader_Constant(9+i, (const float *)&sway4, 1);
+		}
+
+		if (trees.has_shroud) {
+			Vector4 offset(trees.shroud_offset[0], trees.shroud_offset[1], 0, 0);
+			Renderer::Set_Vertex_Shader_Constant(32, (const float *)&offset, 1);
+			offset.Set(trees.shroud_scale[0], trees.shroud_scale[1], 1, 1);
+			Renderer::Set_Vertex_Shader_Constant(33, (const float *)&offset, 1);
+		} else {
+			Vector4 offset(0,0,0,0);
+			Renderer::Set_Vertex_Shader_Constant(32, (const float *)&offset, 1);
+			Renderer::Set_Vertex_Shader_Constant(33, (const float *)&offset, 1);
+		}
+
+		Renderer::Set_Vertex_Shader(tree_shader);
+	} else {
+		Renderer::Set_Vertex_Shader(0);	// fixed pipeline; each buffer below brings its format
+	}
+}
+
+void Renderer::Draw_Trees(RenderVertexShader tree_shader, unsigned int polygon_count, unsigned int vertex_count)
+{
+	Renderer::Apply_Render_State_Changes();
+	if (tree_shader) {
+		Renderer::Set_Vertex_Shader(tree_shader);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 1);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+	}
+	Renderer::Draw_Triangles(0, polygon_count, 0, vertex_count);
+}
+
+void Renderer::End_Trees()
+{
+	Renderer::Set_Vertex_Shader(0);	// back to the fixed pipeline with the tree buffer's format
+	DX8Wrapper::Set_Pixel_Shader(0);
+	Renderer::Invalidate_Cached_Render_States();	// the trees changed W3D states
+}
+
 // RTS3DScene::Render: the mask pass of the cross-fade filter and the wireframe view.
 void Renderer::Begin_Scene_Pass(const RenderScenePassDesc & pass)
 {

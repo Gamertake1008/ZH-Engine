@@ -300,6 +300,38 @@ struct RenderPointSpriteDesc
 
 // ----------------------------------------------------------------------------
 //
+// Trees (W3DTreeBuffer, Renderer::Begin_Trees, Draw_Trees ... End_Trees): the trees, bushes
+// and grass of the map, all types in one texture atlas, drawn with the shader and the
+// atlas (stage 0) the caller set; stage 1 holds the shroud as a colour layer (colour times
+// the shroud), when there is a shroud. The vertices (RenderVertex_XYZNDUV1) misuse the
+// normal: x = the sway type (0 = none, 1.. = sway[x - 1]), y = colour scale, z = the
+// height of the tree's base. With the tree shader (Trees.vso, Renderer::Create_Tree_Shader):
+//
+//   h        = position.z - base
+//   position = position + h * sway          (x, y and z; the top moves most)
+//   colour   = vertex.rgb * colour scale,  alpha = vertex.a
+//   uv0      = the vertex uv
+//   shroud   = ((position.xy before the sway) + shroud_offset) * shroud_scale
+//
+// Without the tree shader (0) the trees are drawn by the fixed pipeline with the states the
+// draws before left (material, lighting): no sway, no colour scale, the shroud layer as
+// projected (Set_Shroud_Colour_Layer). Only when the device cannot make the shader.
+//
+// ----------------------------------------------------------------------------
+
+enum { RenderTrees_MaxSwayTypes = 10 };
+
+struct RenderTreeDesc
+{
+	bool has_shroud;
+	RenderProjectedLayer shroud;                  // the shroud's layer (has_shroud)
+	float shroud_offset[2];                       // tree shader: shroud uv, see above
+	float shroud_scale[2];
+	float sway[RenderTrees_MaxSwayTypes][3];      // per sway type: x, y, z per unit of height
+};
+
+// ----------------------------------------------------------------------------
+//
 // Smudges (W3DSmudge, heat shimmer, Renderer::Begin_Smudges ... End_Smudges): the back
 // buffer was copied into a texture of its size; each smudge is a quad of 4 triangles
 // around a centre vertex, its uv pointing into the copy (the centre's moved a little),

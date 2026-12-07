@@ -223,8 +223,7 @@ private:
 	enum {PARTITION_WIDTH_HEIGHT = 100};
 	DX8VertexBufferClass	*m_vertexTree[MAX_BUFFERS];	///<Tree vertex buffer.
 	DX8IndexBufferClass			*m_indexTree[MAX_BUFFERS];	///<indices defining a triangles for the tree drawing.
-	RenderPixelShader		m_dwTreePixelShader;	///<pixel shader of the trees
-	RenderVertexShader		m_dwTreeVertexShader;	///<vertex shader of the trees (sway)
+	RenderVertexShader		m_treeShader;	///<the tree shader (sway), 0 = fixed pipeline
 
 	Short		m_areaPartition[PARTITION_WIDTH_HEIGHT*PARTITION_WIDTH_HEIGHT];
 	Region2D m_bounds;

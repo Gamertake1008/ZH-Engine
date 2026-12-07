@@ -107,7 +107,7 @@ struct RenderLightDesc
 
 // A pixel shader made by Create_Pixel_Shader; 0 = none.
 typedef unsigned long RenderPixelShader;
-// A vertex shader of the game (W3DShaderManager::LoadAndCreateD3DShader); 0 = none.
+// A vertex shader made by Create_Vertex_Shader (trees: Create_Tree_Shader); 0 = none.
 typedef unsigned long RenderVertexShader;
 
 // A vertex or index buffer of the backend (Create_Vertex_Buffer / Create_Index_Buffer);
@@ -382,6 +382,14 @@ public:
     // buffer was copied into. Sets the shader, material and texture of stage 0. Not for nesting.
     static void Begin_Smudges(TextureClass * copy);
     static void End_Smudges();
+    // Trees (rendereffect.h). Create_Tree_Shader makes the tree shader (0 if the device
+    // cannot), released with Release_Vertex_Shader. Begin_Trees after the shader and the
+    // textures of stage 0 and 1 are set; then per buffer Set_Index_Buffer, Set_Vertex_Buffer
+    // and Draw_Trees; End_Trees. tree_shader may be 0 (fixed pipeline). Not for nesting.
+    static RenderVertexShader Create_Tree_Shader();
+    static void Begin_Trees(RenderVertexShader tree_shader, const RenderTreeDesc & trees);
+    static void Draw_Trees(RenderVertexShader tree_shader, unsigned int polygon_count, unsigned int vertex_count);
+    static void End_Trees();
 
     // A pass of the 3D scene (rendereffect.h) for the draws until End_Scene_Pass, which
     // must be given the same description. Not for nesting.

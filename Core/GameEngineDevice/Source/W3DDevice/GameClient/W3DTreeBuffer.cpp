@@ -60,6 +60,7 @@ enum
 #include <WW3D2/assetmgr.h>
 #include <WW3D2/texture.h>
 #include "Common/FramePacer.h"
+#include "Common/GameLOD.h"
 #include "Common/GameUtility.h"
 #include "Common/MapReaderWriterInfo.h"
 #include "Common/FileSystem.h"
@@ -82,7 +83,6 @@ enum
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "W3DDevice/GameClient/W3DProjectedShadow.h"
 #include "WW3D2/camera.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/dx8renderer.h"
 #include "WW3D2/matinfo.h"
@@ -1026,8 +1026,7 @@ W3DTreeBuffer::W3DTreeBuffer()
 		m_curNumTreeIndices[i]=0;
 	}
 	m_treeTexture = nullptr;
-	m_dwTreeVertexShader = 0;
-	m_dwTreePixelShader = 0;
+	m_treeShader = 0;
 	clearAllTrees();
 	allocateTreeBuffers();
 	m_initialized = true;
@@ -1051,11 +1050,8 @@ void W3DTreeBuffer::freeTreeBuffers()
 		REF_PTR_RELEASE(m_indexTree[i]);
 	}
 
-	Renderer::Release_Pixel_Shader(m_dwTreePixelShader);
-	m_dwTreePixelShader = 0;
-
-	Renderer::Release_Vertex_Shader(m_dwTreeVertexShader);
-	m_dwTreeVertexShader = 0;
+	Renderer::Release_Vertex_Shader(m_treeShader);
+	m_treeShader = 0;
 }
 
 //=============================================================================
@@ -1159,26 +1155,10 @@ void W3DTreeBuffer::allocateTreeBuffers()
 	// TheSuperHackers @bugfix arcticdolphin 09/10/2026 Refill the new buffers after a device reset.
 	m_anythingChanged = true;
 
-		//shader decleration
-	// RenderVertex_XYZNDUV1
-	DWORD Declaration[] =
-	{
-		D3DVSD_STREAM( 0 ),
-		D3DVSD_REG( 0, D3DVSDT_FLOAT3 ),  // Position
-		D3DVSD_REG( 1, D3DVSDT_FLOAT3 ),  // Normal
-		D3DVSD_REG( 2, D3DVSDT_D3DCOLOR), // Diffuse color
-		D3DVSD_REG( 7, D3DVSDT_FLOAT2 ),  // Tex coord
-		D3DVSD_END()
-	};
-
-	HRESULT hr;
-	hr = W3DShaderManager::LoadAndCreateD3DShader("shaders\\Trees.vso", &Declaration[0], 0, true, &m_dwTreeVertexShader);
-	if (FAILED(hr))
-		return;
-
-	hr = W3DShaderManager::LoadAndCreateD3DShader("shaders\\Trees.pso", &Declaration[0], 0, false, &m_dwTreePixelShader);
-	if (FAILED(hr))
-		return;
+	// The tree shader (sway) is in the renderer (Renderer::Begin_Trees). Trees.pso was
+	// never used and is not loaded.
+	if (W3DShaderManager::getChipset() >= DC_GENERIC_PIXEL_SHADER_1_1)
+		m_treeShader = Renderer::Create_Tree_Shader();
 }
 
 //=============================================================================
@@ -1640,70 +1620,28 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 
 	Renderer::Set_Texture(0,m_treeTexture);
 	Renderer::Set_Texture(1,nullptr);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(0,  D3DTSS_TEXCOORDINDEX, 0);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_TEXCOORDINDEX, 1);
+
 	// Draw all the trees.
-	Renderer::Apply_Render_State_Changes();
-	W3DShaderManager::setShroudTex(1);
-	Renderer::Apply_Render_State_Changes();
-
-	if (m_dwTreeVertexShader) {
-		// c4 - c7: composite world-view-projection matrix, one row per register (the shader
-		// takes four dot products). The products are grouped as the original did them with
-		// D3DX (view * projection first), so the bits are the same.
-		Matrix4x4 matWorld, matView, matProj;
-		Renderer::Get_Transform(RenderTransform_World, matWorld);
-		Renderer::Get_Transform(RenderTransform_View, matView);
-		Renderer::Get_Transform(RenderTransform_Projection, matProj);
-		const Matrix4x4 viewProj = matProj * matView;
-		const Matrix4x4 mat = viewProj * matWorld;
-		Renderer::Set_Vertex_Shader_Constant(4, (const float *)&mat, 4);
-		Vector4 noSway(0,0,0,0);
-		Renderer::Set_Vertex_Shader_Constant(8, (const float *)&noSway, 1);
-
-		// c8 - c8+MAX_SWAY_TYPES - the sway amount.
-		for	(i=0; i<MAX_SWAY_TYPES; i++) {
-			Vector4 sway4(swayFactor[i].X, swayFactor[i].Y, swayFactor[i].Z, 0);
-			Renderer::Set_Vertex_Shader_Constant(9+i, (const float *)&sway4, 1);
-		}
-
-		W3DShroud *shroud;
-		if ((shroud=TheTerrainRenderObject->getShroud()) != nullptr) {
-			// Setup shroud texture info [6/6/2003]
-			float xoffset = 0;
-			float yoffset = 0;
-			Real width=shroud->getCellWidth();
-			Real height=shroud->getCellHeight();
-
-			xoffset = -(float)shroud->getDrawOriginX() + width;
-			yoffset = -(float)shroud->getDrawOriginY() + height;
-			Vector4 offset(xoffset, yoffset, 0, 0);
-			Renderer::Set_Vertex_Shader_Constant(32, (const float *)&offset, 1);
-			width = 1.0f/(width*shroud->getTextureWidth());
-			height = 1.0f/(height*shroud->getTextureHeight());
-			offset.Set(width, height, 1, 1);
-			Renderer::Set_Vertex_Shader_Constant(33, (const float *)&offset, 1);
-
-		} else {
-			Vector4 offset(0,0,0,0);
-			Renderer::Set_Vertex_Shader_Constant(32, (const float *)&offset, 1);
-			Renderer::Set_Vertex_Shader_Constant(33, (const float *)&offset, 1);
-		}
-
-		Renderer::Set_Vertex_Shader(m_dwTreeVertexShader);
-#if 0
-		DX8Wrapper::Set_Pixel_Shader(m_dwTreePixelShader);
-		// a.c. 6/16 - allow switching between normal and 2X mode for terrain
-		Real mulTwoX = 0.5f;
-		if(TheGlobalData && TheGlobalData->m_useOverbright)
-			mulTwoX = 1.0f;
-		Renderer::Set_Pixel_Shader_Constant(1, D3DXVECTOR4(mulTwoX, mulTwoX, mulTwoX, mulTwoX), 1);
-#endif
-
-	} else {
-		Renderer::Set_Vertex_Shader(0);	// fixed pipeline; each buffer below brings its format
+	static_assert(MAX_SWAY_TYPES == RenderTrees_MaxSwayTypes, "sway types of the renderer");
+	RenderTreeDesc trees;
+	for	(i=0; i<MAX_SWAY_TYPES; i++) {
+		trees.sway[i][0] = swayFactor[i].X;
+		trees.sway[i][1] = swayFactor[i].Y;
+		trees.sway[i][2] = swayFactor[i].Z;
 	}
-
+	W3DShroud *shroud;
+	trees.has_shroud = (shroud=TheTerrainRenderObject->getShroud()) != nullptr;
+	if (trees.has_shroud) {
+		shroud->getProjectedLayer(trees.shroud);
+		// Setup shroud texture info [6/6/2003]
+		Real width=shroud->getCellWidth();
+		Real height=shroud->getCellHeight();
+		trees.shroud_offset[0] = -(float)shroud->getDrawOriginX() + width;
+		trees.shroud_offset[1] = -(float)shroud->getDrawOriginY() + height;
+		trees.shroud_scale[0] = 1.0f/(width*shroud->getTextureWidth());
+		trees.shroud_scale[1] = 1.0f/(height*shroud->getTextureHeight());
+	}
+	Renderer::Begin_Trees(m_treeShader, trees);
 
 	Int bNdx;
 	for (bNdx=0;bNdx<MAX_BUFFERS; bNdx++) {
@@ -1713,19 +1651,10 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 		Renderer::Set_Index_Buffer(m_indexTree[bNdx],0);
 		Renderer::Set_Vertex_Buffer(m_vertexTree[bNdx]);
 		// Render the waving grass
-		Renderer::Apply_Render_State_Changes();
-		if (m_dwTreeVertexShader) {
-			Renderer::Set_Vertex_Shader(m_dwTreeVertexShader);
-			DX8Wrapper::Set_DX8_Texture_Stage_State(0,  D3DTSS_TEXCOORDINDEX, 0);
-			DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_TEXCOORDINDEX, 1);
-			DX8Wrapper::Set_DX8_Texture_Stage_State(1,  D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-		}
-		Renderer::Draw_Triangles(	0, m_curNumTreeIndices[bNdx]/3, 0,	m_curNumTreeVertices[bNdx]);
+		Renderer::Draw_Trees(m_treeShader, m_curNumTreeIndices[bNdx]/3, m_curNumTreeVertices[bNdx]);
 	}
 
-	Renderer::Set_Vertex_Shader(0);	// back to the fixed pipeline with the tree buffer's format
-	DX8Wrapper::Set_Pixel_Shader(0);
-	Renderer::Invalidate_Cached_Render_States();	//code above mucks around with W3D states so make sure we reset
+	Renderer::End_Trees();
 
 }
 

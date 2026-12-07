@@ -287,7 +287,7 @@ def main():
     # the water shaders exist only there
     for array, name in (('riverWaterShader', 'WaterRiver_pso'), ('trapezoidWaterShader', 'WaterTrapezoid_pso')):
         shaders.append((name, 'DX8Effects.cpp ' + array, effect_words(array)))
-    # the terrain, flat terrain, road and black & white shaders there are copies of the game's files:
+    # the terrain, flat terrain, road, black & white and tree shaders there are copies of the game's files:
     # they must stay the same
     assembled = {file: words for name, file, words in shaders}
     copies_bad = 0
@@ -295,7 +295,7 @@ def main():
                         ('terrainNoise2Shader', 'terrainnoise2.nvp'), ('roadNoise2Shader', 'roadnoise2.nvp'),
                         ('flatTerrain0Shader', 'fterrain0.nvp'), ('flatTerrainShader', 'fterrain.nvp'),
                         ('flatTerrainNoise1Shader', 'fterrainnoise.nvp'), ('flatTerrainNoise2Shader', 'fterrainnoise2.nvp'),
-                        ('monochromeShader', 'monochrome.nvp')):
+                        ('monochromeShader', 'monochrome.nvp'), ('treesShader', 'Trees.nvv')):
         ok = effect_words(array) == assembled[file]
         copies_bad += not ok
         print(f'DX8Effects.cpp {array} = {file}: {"gleich" if ok else "VERSCHIEDEN"}')
