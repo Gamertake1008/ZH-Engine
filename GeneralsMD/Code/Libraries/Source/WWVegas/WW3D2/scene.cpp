@@ -115,32 +115,9 @@ void SceneClass::Render(RenderInfoClass & rinfo)
 
 	Renderer::Set_Fog(FogEnabled, FogColor, FogStart, FogEnd);
 
-	if (Get_Extra_Pass_Polygon_Mode()==EXTRA_PASS_DISABLE) {
-		Customized_Render(rinfo);
-	}
-	else {
-		bool old_enable=WW3D::Is_Texturing_Enabled();
-
-		DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 0);
-		Customized_Render(rinfo);
-		switch (Get_Extra_Pass_Polygon_Mode()) {
-		case EXTRA_PASS_LINE:
-			WW3D::Enable_Texturing(false);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 7);
-			Customized_Render(rinfo);
-			break;
-		case EXTRA_PASS_CLEAR_LINE:
-			Renderer::Clear(true, false, Vector3(0.0f,0.0f,0.0f));	// Clear color but not z
-			WW3D::Enable_Texturing(false);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 7);
-			Customized_Render(rinfo);
-			break;
-		}
-
-		WW3D::Enable_Texturing(old_enable);
-	}
+	// The wireframe pass (Set_Extra_Pass_Polygon_Mode) is only used by RTS3DScene, which
+	// overrides Render.
+	Customized_Render(rinfo);
 
 	// Any stuff that needs to get done after anything else
 	Post_Render_Processing(rinfo);

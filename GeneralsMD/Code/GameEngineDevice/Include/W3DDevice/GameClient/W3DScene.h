@@ -101,17 +101,13 @@ protected:
 	void renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, Int localPlayerIndex);
 	void updateFixedLightEnvironments(RenderInfoClass & rinfo);
 	void flushTranslucentObjects(RenderInfoClass & rinfo);
-	void flushOccludedObjects(RenderInfoClass & rinfo);
-	void flagOccludedObjects(CameraClass * camera);
 	void flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo);
-	void updatePlayerColorPasses();
 
 protected:
 	RefRenderObjListClass	m_dynamicLightList;
 	Bool									m_drawTerrainOnly;
 	LightClass						*m_globalLight[LightEnvironmentClass::MAX_LIGHTS];				///< The global directional light (sun, moon) Applies to objects.
 	LightClass						*m_scratchLight; ///< a workspace for copying global lights and modifying // MLorenzen
-	Vector3 m_infantryAmbient;	///<scene ambient modified to make infantry easier to see
 	LightClass						*m_infantryLight[LightEnvironmentClass::MAX_LIGHTS];	///< The global direction light modified to make infantry easier to see.
 	Int m_numGlobalLights;			///<number of global lights
 	LightEnvironmentClass	m_defaultLightEnv;		///<default light environment applied to objects without custom/dynamic lighting.
@@ -121,13 +117,9 @@ protected:
 	W3DMaskMaterialPassClass *m_maskMaterialPass;			///< Custom render pass applied to entire scene used to mask out pixels.
 	MaterialPassClass *m_heatVisionMaterialPass;			///< Custom render passed applied on top of objects with heatvision effect.
 	MaterialPassClass *m_heatVisionOnlyPass;					///< Custom render pass applied in place of regular pass on objects with heat vision effect.
-	MaterialPassClass *m_frenzyMaterialPass;					///< Custom render pass applied in place of regular pass on objects with FRENZY effect.
-	///Custom rendering passes for each possible player color on the map
-	MaterialPassClass *m_occludedMaterialPass[MAX_PLAYER_COUNT];
 	CustomScenePassModes m_customPassMode;					///< flag used to force a non-standard rendering of scene.
 	Int m_translucentObjectsCount;	///< number of translucent objects to render this frame.
 	RenderObjClass **m_translucentObjectsBuffer;	///< queue of current frame's translucent objects.
-	Int m_occludedObjectsCount;	///<number of objects in current frame that need special rendering because occluded.
 	RenderObjClass **m_potentialOccluders;	///<objects which may block other objects from being visible
 	RenderObjClass **m_potentialOccludees;	///<objects which may be blocked from visibility by other objects.
 	RenderObjClass **m_nonOccludersOrOccludees;	///<objects which are neither bockers or blockees (small rocks, shrubs, etc.).

@@ -62,7 +62,6 @@
 #include "WW3D2/light.h"
 #include "WW3D2/matpass.h"
 #include "WW3D2/shader.h"
-#include "WW3D2/dx8caps.h"
 #include "WW3D2/colorspace.h"
 
 #include "WW3D2/shdlib.h"
@@ -133,21 +132,6 @@ RTS3DScene::RTS3DScene()
 	m_heatVisionOnlyPass->Set_Material(heatVisionMtl);
 	m_heatVisionOnlyPass->Set_Shader(heatVisionShader);
 
-
-//	VertexMaterialClass *frenzyMtl = NEW_REF(VertexMaterialClass,());
-//	frenzyMtl->Set_Lighting(TRUE);
-//	frenzyMtl->Set_Ambient(  0, 0, 0 );
-//	frenzyMtl->Set_Diffuse(  1.0f, 0.0f, 0.0f );
-//	frenzyMtl->Set_Emissive( 1.0f, 0.0f, 0.0f );
-//	m_frenzyMaterialPass = NEW_REF(MaterialPassClass,());
-//	m_frenzyMaterialPass->Set_Material(frenzyMtl);
-//	frenzyMtl->Release_Ref();
-//	ShaderClass frenzyShader=ShaderClass::_PresetMultiplicativeShader;
-//	frenzyShader.Set_Depth_Compare(ShaderClass::PASS_EQUAL);
-//	frenzyShader.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);
-//	m_frenzyMaterialPass->Set_Shader(frenzyShader);
-
-
 	//Allocate memory to hold queue of visible render objects that need to be drawn last
 	//because they are forced translucent.
 	m_translucentObjectsCount = 0;
@@ -159,7 +143,6 @@ RTS3DScene::RTS3DScene()
 	m_numPotentialOccluders=0;
 	m_numPotentialOccludees=0;
 	m_numNonOccluderOrOccludee=0;
-	m_occludedObjectsCount=0;
 
 	if (TheGlobalData->m_maxVisibleOccluderObjects > 0)
 		m_potentialOccluders = NEW RenderObjClass* [TheGlobalData->m_maxVisibleOccluderObjects];
@@ -175,29 +158,6 @@ RTS3DScene::RTS3DScene()
 		m_nonOccludersOrOccludees = NEW RenderObjClass* [TheGlobalData->m_maxVisibleNonOccluderOrOccludeeObjects];
 	else
 		m_nonOccludersOrOccludees = nullptr;
-
-	//Modify the shader to make occlusion transparent
-	ShaderClass shader = PlayerColorShader;
-	shader.Set_Src_Blend_Func(ShaderClass::SRCBLEND_SRC_ALPHA);
-	shader.Set_Dst_Blend_Func(ShaderClass::DSTBLEND_ONE_MINUS_SRC_ALPHA);
-
-#ifdef USE_NON_STENCIL_OCCLUSION
-	for (i=0; i<MAX_PLAYER_COUNT; i++)
-	{
-		m_occludedMaterialPass[i]=NEW_REF(MaterialPassClass,());
-		VertexMaterialClass * vmtl = NEW_REF(VertexMaterialClass,());
-		vmtl->Set_Lighting(true);
-		vmtl->Set_Ambient(0,0,0);	//we're only using emissive so kill all other lights.
-		vmtl->Set_Diffuse(0,0,0);
-		m_occludedMaterialPass[i]->Set_Material(vmtl);
-		m_occludedMaterialPass[i]->Set_Shader(shader);
-		vmtl->Release_Ref();	//material pass is holding the pointer so release ref.
-	}
-#else
-	for (i=0; i<MAX_PLAYER_COUNT; i++)
-		m_occludedMaterialPass[i]=nullptr;
-#endif
-
 }
 
 //=============================================================================
@@ -228,11 +188,6 @@ RTS3DScene::~RTS3DScene()
 	delete [] m_nonOccludersOrOccludees;
 	delete [] m_potentialOccludees;
 	delete [] m_potentialOccluders;
-
-	for (i=0; i<MAX_PLAYER_COUNT; i++)
-	{
-		REF_PTR_RELEASE(m_occludedMaterialPass[i]);
-	}
 }
 
 
@@ -241,75 +196,6 @@ void	RTS3DScene::setGlobalLight(LightClass *pLight, Int lightIndex)
 	if (m_numGlobalLights < (lightIndex+1))
 		m_numGlobalLights=(lightIndex+1);
 	REF_PTR_SET(m_globalLight[lightIndex], pLight);
-}
-
-/**Find all objects which need to be drawn in a special way because they are occluded by other
-objects.
-@todo:  Need some kind of scene subdivision or find way to use Partition manger to speed up the ray
-intersection tests.  Maybe truncate the ray to terrain length before using it?
-*/
-void RTS3DScene::flagOccludedObjects(CameraClass * camera)
-{
-	Vector3 camPosition=camera->Get_Position();
-
-	//Find which objects are actually occluded
-	RenderObjClass **occludee=m_potentialOccludees;
-	LineSegClass lineseg;
-	CastResultStruct result;
-	Bool hit=FALSE;
-	Vector3 newEndPoint;
-	result.ComputeContactPoint=false;
-	RayCollisionTestClass raytest(lineseg,&result,COLL_TYPE_ALL,false,false);
-	raytest.CollisionType=COLL_TYPE_ALL;
-
-	m_occludedObjectsCount=0;
-
-	for (Int i=0; i<m_numPotentialOccludees; i++,occludee++)
-	{
-		raytest.Ray.Set(camPosition,(*occludee)->Get_Position());
-
-		RenderObjClass **occluder=m_potentialOccluders;
-
-		//Check this object against all other possible blocking objects
-		for (Int j=0; j<m_numPotentialOccluders; j++,occluder++)
-		{
-			// Do a quick ray-sphere test (Graphics Gems I,  p388)
-			RenderObjClass *robj=*occluder;
-
-			const SphereClass *sphere = &robj->Get_Bounding_Sphere();
-
-			// make a vector from the ray origin to the sphere center
-			Vector3 sphere_vector(sphere->Center - raytest.Ray.Get_P0());
-
-			// get the dot product between the sphere_vector and the ray vector
-			Real Alpha = Vector3::Dot_Product(sphere_vector, raytest.Ray.Get_Dir());
-
-			Real Beta = sphere->Radius * sphere->Radius - (Vector3::Dot_Product(sphere_vector, sphere_vector) - Alpha * Alpha);
-
-			if(Beta < 0.0f)
-				continue;	//no intersection
-
-			//Do a more accurate test against object geometry
-			if (robj->Cast_Ray(raytest))
-			{
-				//Found an object closer than last closest object
-				//Adjust our results and refine search
-				raytest.CollidedRenderObj = robj;
-				hit=TRUE;
-				//reset the result space for next test
-				result.StartBad = false;
-				result.Fraction = 1.0f;
-				break;
-			}
-		}
-		if (hit)
-		{
-			//occludee was blocked by something so flag it for custom rendering
-			DrawableInfo *drawInfo=(DrawableInfo *)(*occludee)->Get_User_Data();
-			drawInfo->m_flags |= DrawableInfo::ERF_IS_OCCLUDED;
-			m_potentialOccludees[m_occludedObjectsCount++] = *occludee;
-		}
-	}
 }
 
 //=============================================================================
@@ -659,7 +545,6 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 
 		if (draw->isKindOf(KINDOF_INFANTRY))
 		{
-			//ambient = m_infantryAmbient;  //has no effect - see comment on m_infantryAmbient
 			sceneLights = m_infantryLight;
 		}
 
@@ -857,12 +742,8 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 	TheDX8MeshRenderer.Flush();	//draw all non-translucent objects.
 
 	//draw all non-translucent objects which were separated because they are hidden and need custom rendering.
-#ifdef USE_NON_STENCIL_OCCLUSION
-	flushOccludedObjects(rinfo);
-#else
 	if (Renderer::Has_Stencil())
 		flushOccludedObjectsIntoStencil(rinfo);
-#endif
 
 	// (gth) CNC3 Flush the shader meshes
 	SHD_FLUSH;
@@ -937,34 +818,6 @@ void RTS3DScene::updateFixedLightEnvironments(RenderInfoClass & rinfo)
 
 	m_defaultLightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform());
 	m_foggedLightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform());
-
-	m_infantryAmbient = Get_Ambient_Light();// * infantryLightScale;	//for now don't adjust ambient so that we don't lose directional lighting.
-}
-
-/**Generate custom rendering passes for each potential player color.  This is currently only used
-to render occluded objects using the color of the player*/
-void RTS3DScene::updatePlayerColorPasses()
-{
-#ifdef USE_NON_STENCIL_OCCLUSION
-	Vector3 hsv,rgb;
-
-	if (TheGlobalData->m_enableBehindBuildingMarkers && TheGameLogic->getShowBehindBuildingMarkers())
-	{
-		Int numPlayers=ThePlayerList->getPlayerCount();
-
-		for (Int i=0; i<numPlayers; i++)
-		{	Player *player=ThePlayerList->getNthPlayer(i);
-			Int playerIndex=player->getPlayerIndex();
-			Real red,green,blue,alpha;
-			GameGetColorComponentsReal(player->getPlayerColor(),&red,&green,&blue,&alpha);
-			RGB_To_HSV(hsv,Vector3(red,green,blue));
-			hsv.Z*=TheGlobalData->m_occludedLuminanceScale;
-			HSV_To_RGB(rgb,hsv);
-			VertexMaterialClass *vmat=m_occludedMaterialPass[playerIndex]->Peek_Material();
-			vmat->Set_Emissive(rgb);
-		}
-	}
-#endif
 }
 
 #define ZBias 0.0001f
@@ -983,7 +836,6 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 		if (m_customPassMode == SCENE_PASS_DEFAULT)
 		{
 			//Regular rendering pass with no effects
-			updatePlayerColorPasses();///@todo: this probably doesn't need to be done each frame.
 			updateFixedLightEnvironments(rinfo);
 			Customized_Render(rinfo);
 			Flush(rinfo);
@@ -1057,41 +909,6 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 
 			ShaderClass::Invalidate();
 		}
-		else
-		{
-			//old W3D custom rendering code.
-
-			//Disable writes to color buffer to save memory bandwidth - we only need Z.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,0);
-			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 0);
-			Customized_Render(rinfo);
-			Flush(rinfo);
-			//Re-enable writes to color buffer.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,D3DCOLORWRITEENABLE_BLUE|D3DCOLORWRITEENABLE_GREEN|D3DCOLORWRITEENABLE_RED);
-
-			switch (Get_Extra_Pass_Polygon_Mode()) {
-			case EXTRA_PASS_LINE:
-				WW3D::Enable_Texturing(false);
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-				DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 7);
-				Customized_Render(rinfo);
-				break;
-			case EXTRA_PASS_CLEAR_LINE:
-				Renderer::Clear(true, false, Vector3(0.0f,0.0f,0.0f), 0.0f);	// Clear color but not z
-				WW3D::Enable_Texturing(false);
-				WW3D::Enable_Coloring(0xff008000);
-				DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
-				DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 7);
-				Customized_Render(rinfo);
-				break;
-			}
-			Flush(rinfo);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_SOLID);
-			DX8Wrapper::Set_DX8_Render_State (D3DRS_ZBIAS, 0);
-			WW3D::Enable_Texturing(old_enable);
-			WW3D::Enable_Coloring(0);
-			ShaderClass::Invalidate();
-		}
 	}
 }
 
@@ -1109,7 +926,6 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 
 	RenderObjClass *terrainObject=nullptr,*robj;
 	m_translucentObjectsCount = 0;	//start of new frame so no translucent objects
-	m_occludedObjectsCount = 0;
 
 	const Int localPlayerIndex = rts::getObservedOrLocalPlayerIndex_Safe();
 
@@ -1118,9 +934,6 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
    if (!Visibility_Checked) {
       // set the visibility bit in all render objects in all layers.
 	   Visibility_Check(&rinfo.Camera);
-#ifdef USE_NON_STENCIL_OCCLUSION
-	   flagOccludedObjects(&rinfo.Camera);
-#endif
    }
    Visibility_Checked = false;
 
@@ -1276,7 +1089,7 @@ void renderStenciledPlayerColor( UnsignedInt color, UnsignedInt stencilRef, Bool
 	// Set stencil states
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE );
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE );
-	DWORD	oldColorWriteEnable=0x12345678;
+	DWORD	oldColorWriteEnable=0;
 	if (clear)
 	{
 		//we want to clear the stencil buffer to some known value wherever a player index is stored
@@ -1291,18 +1104,8 @@ void renderStenciledPlayerColor( UnsignedInt color, UnsignedInt stencilRef, Bool
 		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_NEVER  );	//fail all access to the frame buffer to improve memory bandwidth
 
 		//disable writes to color buffer
-		if (DX8Wrapper::Get_Current_Caps()->Get_DX8_Caps().PrimitiveMiscCaps & D3DPMISCCAPS_COLORWRITEENABLE)
-		{
-			oldColorWriteEnable = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_COLORWRITEENABLE);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,0);
-		}
-		else
-		{
-			//device does not support disabling writes to color buffer so fake it through alpha blending
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, TRUE);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ZERO );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ONE );
-		}
+		oldColorWriteEnable = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_COLORWRITEENABLE);
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,0);
 	}
 	else
 	{
@@ -1332,7 +1135,7 @@ void renderStenciledPlayerColor( UnsignedInt color, UnsignedInt stencilRef, Bool
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO );
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_ALWAYS);
 
-	if (oldColorWriteEnable != 0x12345678)
+	if (clear)
 		DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,oldColorWriteEnable);
 
 }
@@ -1560,79 +1363,6 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 	Renderer::Set_Ambient(this->Get_Ambient_Light());
 }
 
-/*Version which does not require stencil buffer*/
-void RTS3DScene::flushOccludedObjects(RenderInfoClass & rinfo)
-{
-	RenderObjClass *robj;
-	Drawable *draw;
-
-	TheW3DShadowManager->setStencilShadowMask(0);
-
-	if (m_occludedObjectsCount)
-	{
-		const Int localPlayerIndex = rts::getObservedOrLocalPlayerIndex_Safe();
-
-		if (Renderer::Has_Stencil())	//just in case we have shadows, disable them over occluded pixels.
-		{
-			//Set all stencil pixels of potentially occluded objects to 128.
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_ZENABLE, TRUE );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      128 );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILMASK,     0xffffffff );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILWRITEMASK,0xffffffff );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL,  D3DSTENCILOP_KEEP );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS,  D3DSTENCILOP_REPLACE );
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC,  D3DCMP_ALWAYS );
-		}
-
-		//First draw all the solid colored models
-		///@todo: Optimize this so that the extra passes don't actually install the material since it's all the same.
-		rinfo.Push_Override_Flags(RenderInfoClass::RINFO_OVERRIDE_ADDITIONAL_PASSES_ONLY);	//disable textures
-		Int i=0;
-		for (; i<m_occludedObjectsCount; i++)
-		{
-			robj=m_potentialOccludees[i];
-
-			draw = ((DrawableInfo *)robj->Get_User_Data())->m_drawable;
-			Object *object=draw->getObject();
-
-			Int index=object->getControllingPlayer()->getPlayerIndex();
-
-			rinfo.Push_Material_Pass(m_occludedMaterialPass[index]);
-			robj->Render(rinfo);
-			rinfo.Pop_Material_Pass();
-		}
-		rinfo.Pop_Override_Flags();
-		TheDX8MeshRenderer.Flush();
-
-		//Now draw the normal models so they cover up the colored models on any pixels that
-
-		//Now draw the normal models so they cover up the colored models on any pixels that
-		//Normal models will clear stencil value from 128 back to 0 where the object pixels are
-		//not occluded but will leave  128 in stencil where still occluded.
-		if (Renderer::Has_Stencil())
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF,      0 );
-
-		for (i=0; i<m_occludedObjectsCount; i++)
-		{
-			robj=m_potentialOccludees[i];
-			renderOneObject(rinfo, robj, localPlayerIndex);//WW3D::Render(*robj,rinfo);
-		}
-
-		//Flush all the submitted translucent objects.
-		TheDX8MeshRenderer.Flush();
-		m_occludedObjectsCount = 0;
-		DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE );
-		TheW3DShadowManager->setStencilShadowMask(0x80808080);	//upper MSB always contains flag indicating occluded player color.
-	}
-
-	//Reset scene ambient because we sometimes mess around with it to make objects
-	//glow, etc. when processing drawables.  This is a good place to do it because this
-	//function gets called right after we flush regular render objects.
-	Renderer::Set_Ambient(this->Get_Ambient_Light());
-}
-
 void RTS3DScene::flushTranslucentObjects(RenderInfoClass & rinfo)
 {
 	RenderObjClass *robj;
@@ -1836,167 +1566,3 @@ void RTS3DInterfaceScene::Customized_Render( RenderInfoClass &rinfo )
 	// call simple scene class renderer
 	SimpleSceneClass::Customized_Render( rinfo );
 }
-
-
-
-/// The following is an :archive" of a partial attempt at detecting the mapshroud hack
-/*
- *
-
-void RTS3DScene::Visibility_Check(CameraClass * camera)
-{
-#ifdef DIRTY_CONDITION_FLAGS
-	StDrawableDirtyStuffLocker lockDirtyStuff;
-#endif
-
-	RefRenderObjListIterator it(&RenderList);
-	DrawableInfo *drawInfo = nullptr;
-	Drawable	*draw = nullptr;
-	RenderObjClass * robj;
-
-	m_numPotentialOccluders=0;
-	m_numPotentialOccludees=0;
-	m_translucentObjectsCount=0;
-	m_numNonOccluderOrOccludee=0;
-
-	Int currentFrame=0;
-	if (TheGameLogic) currentFrame = TheGameLogic->getFrame();
-	if (currentFrame <= TheGlobalData->m_defaultOcclusionDelay)
-		currentFrame = TheGlobalData->m_defaultOcclusionDelay+1;	//make sure occlusion is enabled when game starts (frame 0).
-
-
-	if (ShaderClass::Is_Backface_Culling_Inverted())
-	{
-		//we are rendering reflections
-		///@todo: Have better flag to detect reflection pass
-
-		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
-		// of all the frustum planes, it is invisible.
-		for (it.First(); !it.Is_Done(); it.Next()) {
-
-			robj = it.Peek_Obj();
-
-			draw=nullptr;
-			drawInfo = (DrawableInfo *)robj->Get_User_Data();
-			if (drawInfo)
-				draw=drawInfo->m_drawable;
-
-			if( draw )
-			{
-				if (robj->Is_Force_Visible()) {
-					robj->Set_Visible(true);
-				} else {
-					robj->Set_Visible(draw->getDrawsInMirror() && !camera->Cull_Sphere(robj->Get_Bounding_Sphere()));
-				}
-			}
-			else
-			{
-				//perform normal culling on non-drawables
-				if (robj->Is_Force_Visible()) {
-					robj->Set_Visible(true);
-				} else {
-					robj->Set_Visible(!camera->Cull_Sphere(robj->Get_Bounding_Sphere()));
-				}
-			}
-		}
-	}
-	else
-	{
-
-		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
-		// of all the frustum planes, it is invisible.
-		for (it.First(); !it.Is_Done(); it.Next()) {
-
-			robj = it.Peek_Obj();
-
-			if (robj->Is_Force_Visible()) {
-				robj->Set_Visible(true);
-			} else if (robj->Is_Hidden()) {
-				robj->Set_Visible(false);
-			} else {
-
-				UnsignedByte isVisible = 0;
-
-
-        //Cheater Foil
-        isVisible |= (UnsignedByte)(camera->Cull_Sphere(robj->Get_Bounding_Sphere()) == FALSE);
-        isVisible |= (UnsignedByte)(draw->isDrawableEffectivelyHidden());
-        isVisible |= (draw->getFullyObscuredByShroudWithCheatSpy());
-				robj->Set_VisibleWithCheatSpy(isVisible);
-				if (robj->Is_VisibleWithCheatSpy())//this will clear for the bit set above
-
-				{
-					//need to keep track of occluders and ocludees for subsequent code.
-					drawInfo = (DrawableInfo *)robj->Get_User_Data();
-					if (drawInfo && (draw=drawInfo->m_drawable) != nullptr)
-					{
-
-//            now handled above in the cheater foil <<<<<<<<<<<<
-//						if (draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud())
-//						{	robj->Set_Visible(false);
-//							continue;
-//						}
-						//assume normal rendering.
-						drawInfo->m_flags = DrawableInfo::ERF_IS_NORMAL;	//clear any rendering flags that may be in effect.
-
-
-						if (draw->getEffectiveOpacity() != 1.0f && m_translucentObjectsCount < TheGlobalData->m_maxVisibleTranslucentObjects)
-						{	drawInfo->m_flags |= DrawableInfo::ERF_IS_TRANSLUCENT;	//object is translucent
-							m_translucentObjectsBuffer[m_translucentObjectsCount++] = robj;
-						}
-						if (TheGlobalData->m_enableBehindBuildingMarkers && TheGameLogic->getShowBehindBuildingMarkers())
-						{
-							//visible drawable. Check if it's either an occluder or occludee
-							if (draw->isKindOf(KINDOF_STRUCTURE) && m_numPotentialOccluders < TheGlobalData->m_maxVisibleOccluderObjects)
-							{
-								//object which could occlude other objects that need to be visible.
-								//Make sure this object is not translucent so it's not rendered twice (from m_potentialOccluders and m_translucentObjectsBuffer)
-								if (drawInfo->m_flags ^ DrawableInfo::ERF_IS_TRANSLUCENT)
-									m_potentialOccluders[m_numPotentialOccluders++]=robj;
-								drawInfo->m_flags |= DrawableInfo::ERF_POTENTIAL_OCCLUDER;
-							}
-							else
-							if (draw->getObject() &&
-									(draw->isKindOf(KINDOF_SCORE) || draw->isKindOf(KINDOF_SCORE_CREATE) || draw->isKindOf(KINDOF_SCORE_DESTROY) || draw->isKindOf(KINDOF_MP_COUNT_FOR_VICTORY)) &&
-									(draw->getObject()->getSafeOcclusionFrame()) <= currentFrame && m_numPotentialOccludees < TheGlobalData->m_maxVisibleOccludeeObjects)
-							{
-								//object which could be occluded but still needs to be visible.
-								//We process transucent units twice (also in m_translucentObjectsBuffer) because we need to see them when occluded.
-								m_potentialOccludees[m_numPotentialOccludees++]=robj;
-								drawInfo->m_flags |= DrawableInfo::ERF_POTENTIAL_OCCLUDEE;
-							}
-							else
-							if (drawInfo->m_flags == DrawableInfo::ERF_IS_NORMAL && m_numNonOccluderOrOccludee < TheGlobalData->m_maxVisibleNonOccluderOrOccludeeObjects)
-							{
-								//regular object with no custom effects but still needs to be delayed to get the occlusion feature to work correctly.
-								//Make sure this object is not translucent so it's not rendered twice (from m_potentialOccluders and m_translucentObjectsBuffer)
-								if (drawInfo->m_flags ^ DrawableInfo::ERF_IS_TRANSLUCENT)	//make sure not translucent
-									m_nonOccludersOrOccludees[m_numNonOccluderOrOccludee++]=robj;
-								drawInfo->m_flags |= DrawableInfo::ERF_IS_NON_OCCLUDER_OR_OCCLUDEE;
-							}
-						}
-
-
-					}
-				}
-
-//				robj->Set_Visible(isVisible); //now handled above in the cheater foil
-			}
-
-			///@todo: We're not using LOD yet so I disabled this code. MW
-			// Also, should check how multiple passes (reflections) get along
-			// with the LOD manager - we're rendering double the load it thinks we are.
-			// Prepare visible objects for LOD:
-			//	if (robj->Is_Really_Visible()) {
-			//			robj->Prepare_LOD(*camera);
-			//		}
-		}
-	}
-
-   Visibility_Checked = true;
-}
-
-
- *
- */
-

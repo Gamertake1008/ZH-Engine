@@ -86,7 +86,6 @@ void DoShadows(RenderInfoClass & rinfo, Bool stencilPass)
 	if (stencilPass == TRUE && TheW3DVolumetricShadowManager)
 	{
 
-//		TheW3DShadowManager->loadTerrainShadows();
 
 			//This function gets called many times by the W3D renderer
 			//so we use this flag to make sure shadows rendered only once per frame.
