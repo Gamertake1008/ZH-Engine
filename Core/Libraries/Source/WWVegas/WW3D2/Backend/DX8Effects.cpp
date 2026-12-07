@@ -1484,6 +1484,22 @@ void Renderer::End_Smudges()
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
 }
 
+// W3DTerrainParticles::updateSettings / restoreSettings: the states in the game's order.
+// Applied first, so the texture's own address settings (set when it is newly set on
+// stage 0) do not overwrite the border.
+void Renderer::Begin_Terrain_Particles()
+{
+	Renderer::Apply_Render_State_Changes();
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_BORDER);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_BORDERCOLOR, 0x00000000);
+}
+
+void Renderer::End_Terrain_Particles(TextureClass * texture)
+{
+	texture->Get_Filter().Apply(0);
+}
+
 // Trees.vso as the game shipped it (ShadersZH.big; source GeneralsMD/.../Shaders/Trees.nvv,
 // assemble-shaders.py checks that they stay the same). Constants: c4-c7 world-view-
 // projection (one row per register), c8 no sway, c9.. the sway types, c32/c33 shroud

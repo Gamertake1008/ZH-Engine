@@ -382,6 +382,11 @@ public:
     // buffer was copied into. Sets the shader, material and texture of stage 0. Not for nesting.
     static void Begin_Smudges(TextureClass * copy);
     static void End_Smudges();
+    // Terrain particles (rendereffect.h): Begin_Terrain_Particles after the shader, material
+    // and texture of stage 0 are set (only with a texture); then the draws;
+    // End_Terrain_Particles with the same texture. Not for nesting.
+    static void Begin_Terrain_Particles();
+    static void End_Terrain_Particles(TextureClass * texture);
     // Trees (rendereffect.h). Create_Tree_Shader makes the tree shader (0 if the device
     // cannot), released with Release_Vertex_Shader. Begin_Trees after the shader and the
     // textures of stage 0 and 1 are set; then per buffer Set_Index_Buffer, Set_Vertex_Buffer

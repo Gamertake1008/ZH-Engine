@@ -24,7 +24,6 @@
 #include "W3DDevice/GameClient/BaseHeightMap.h"
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/dx8vertexbuffer.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/packedcolor.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/statistics.h"
@@ -330,10 +329,7 @@ void W3DTerrainParticles::updateSettings()
 	// To prevent visual glitches on overdraw, we clamp the texture to a transparent black pixel.
 	if (m_texture)
 	{
-		Renderer::Apply_Render_State_Changes();
-		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_BORDER);
-		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_BORDERCOLOR, 0x00000000);
+		Renderer::Begin_Terrain_Particles();
 	}
 }
 
@@ -342,7 +338,7 @@ void W3DTerrainParticles::restoreSettings() const
 	// Restore the texture state.
 	if (m_texture)
 	{
-		m_texture->Get_Filter().Apply(0);
+		Renderer::End_Terrain_Particles(m_texture.Peek());
 	}
 }
 

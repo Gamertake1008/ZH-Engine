@@ -350,6 +350,20 @@ struct RenderTreeDesc
 
 // ----------------------------------------------------------------------------
 //
+// Terrain particles (W3DTerrainParticles, particles with IsGroundAligned = Conforming
+// in ParticleSystem.ini; no INI of the game uses it, mods can): the particle's texture
+// laid over the terrain cells under it, uv outside 0..1 where the cells stick out over
+// the particle. Renderer::Begin_Terrain_Particles ... End_Terrain_Particles, only when
+// the particle has a texture: stage 0 keeps its filter, but outside 0..1 the texture
+// is transparent black (border address, border colour 0) instead of repeating, so the
+// cells around the particle add nothing. Everything else (shader, prelit material)
+// is set by the caller. End_Terrain_Particles sets the texture's own filter and
+// address settings again.
+//
+// ----------------------------------------------------------------------------
+
+// ----------------------------------------------------------------------------
+//
 // Water (W3DWater): rivers and water areas of the map, and the water grid of a few
 // maps. The vertices carry the world position, the colour (map light times water
 // colour, alpha = opacity) and two uv sets. Not culled (seen from both sides), depth
