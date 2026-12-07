@@ -1172,6 +1172,240 @@ void Renderer::Reset_Terrain_Stages(bool all_stages)
 	}
 }
 
+// ----------------------------------------------------------------------------
+//
+// Screen filters: what the filters of W3DShaderManager did in postRender (set, the quad,
+// reset), and the alpha fill of startRenderToTexture (drawViewport).
+//
+// ----------------------------------------------------------------------------
+
+namespace
+{
+
+// monochrome.nvp (ps.1.1): t0 the screen copy, c0 the grey weights, c1 the tint, c2 the fade.
+static const DWORD monochromeShader[] =
+{
+	D3DPS_VERSION(1, 1),
+	0x00000042, 0xb00f0000,                                     // tex t0
+	0x00000008, 0x800f0001, 0xb0e40000, 0xa0e40000,             // dp3 r1, t0, c0 ; black & white conversion
+	0x00000005, 0x800f0001, 0x80e40001, 0xa0e40001,             // mul r1, r1, c1 ; modulate by filter color
+	0x00000012, 0x800f0000, 0xa0e40002, 0x80e40001, 0xb0e40000, // lrp r0, c2, r1, t0 ; fade
+	D3DPS_END(),
+};
+
+bool MonochromeShaderCreated = false;
+RenderPixelShader MonochromeShader = 0;
+
+bool Create_Monochrome_Shader()
+{
+	if (!MonochromeShaderCreated)
+	{
+		MonochromeShader = Renderer::Create_Pixel_Shader("Monochrome", monochromeShader);
+		MonochromeShaderCreated = true;
+		WWASSERT(MonochromeShader != 0);
+	}
+	return MonochromeShader != 0;
+}
+
+void Release_Monochrome_Shader()
+{
+	Renderer::Release_Pixel_Shader(MonochromeShader);
+	MonochromeShader = 0;
+	MonochromeShaderCreated = false;
+}
+
+// The quad as the game built it: pretransformed, half a pixel up and left so that the
+// pixel centres take the texels, a triangle strip from the bottom right corner.
+struct ScreenVertex
+{
+	float x, y, z, rhw;
+	DWORD colour;
+	float u, v;
+};
+
+struct ScreenVertex2
+{
+	float x, y, z, rhw;
+	DWORD colour;
+	float u, v;
+	float u1, v1;
+};
+
+template <class Vertex>
+void Set_Screen_Positions(Vertex v[4], const RenderScreenQuad & quad)
+{
+	const int x = quad.x;
+	const int y = quad.y;
+	const int width = quad.width;
+	const int height = quad.height;
+	v[0].x = x+width-0.5f;  v[0].y = y+height-0.5f;  // bottom right
+	v[1].x = x+width-0.5f;  v[1].y = y-0.5f;         // top right
+	v[2].x = x-0.5f;        v[2].y = y+height-0.5f;  // bottom left
+	v[3].x = x-0.5f;        v[3].y = y-0.5f;         // top left
+	for (int i = 0; i < 4; ++i)
+	{
+		v[i].z = 0.0f;
+		v[i].rhw = 1.0f;
+		v[i].colour = quad.colour;
+	}
+}
+
+// uv: left, top, right, bottom
+template <class Vertex>
+void Set_Screen_UV(Vertex v[4], const float uv[4])
+{
+	v[0].u = uv[2];  v[0].v = uv[3];
+	v[1].u = uv[2];  v[1].v = uv[1];
+	v[2].u = uv[0];  v[2].v = uv[3];
+	v[3].u = uv[0];  v[3].v = uv[1];
+}
+
+void Draw_Screen_Quad(const RenderScreenQuad & quad, const float uv[4])
+{
+	ScreenVertex v[4];
+	Set_Screen_Positions(v, quad);
+	Set_Screen_UV(v, uv);
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2,
+		RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(ScreenVertex));
+}
+
+// The start of each filter's set: the prelit material, the shader, no textures, applied;
+// then depth off.
+void Set_Screen_Filter_States(const ShaderClass & shader, bool clear_stage_1)
+{
+	Set_Prelit_Material();
+	Renderer::Set_Shader(shader);
+	Renderer::Set_Texture(0, nullptr);
+	if (clear_stage_1)
+		Renderer::Set_Texture(1, nullptr);
+	Renderer::Apply_Render_State_Changes();
+}
+
+void Set_Screen_Filter_Depth()
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZWRITEENABLE, FALSE);
+}
+
+} // namespace
+
+// ScreenBWFilter
+void Renderer::Draw_Monochrome(const RenderMonochromeDesc & filter)
+{
+	if (!Create_Monochrome_Shader())
+		return;
+
+	Set_Screen_Filter_States(ShaderClass::_PresetOpaqueShader, false);
+	Set_Screen_Filter_Depth();
+	Renderer::Apply_Render_State_Changes();
+
+	const float weights[4] = { 0.3f, 0.59f, 0.11f, 1.0f };
+	const float tint[4] = { filter.tint[0], filter.tint[1], filter.tint[2], 1.0f };
+	const float fade[4] = { filter.fade, filter.fade, filter.fade, 1.0f };
+	Renderer::Set_Pixel_Shader(MonochromeShader);
+	Renderer::Set_Pixel_Shader_Constant(0, weights, 1);
+	Renderer::Set_Pixel_Shader_Constant(1, tint, 1);
+	Renderer::Set_Pixel_Shader_Constant(2, fade, 1);
+
+	Renderer::Bind_Texture(0, filter.copy);
+	Draw_Screen_Quad(filter.quad, filter.quad.uv);
+
+	Renderer::Bind_Texture(0, nullptr);
+	Renderer::Set_Pixel_Shader(0);
+	Renderer::Invalidate_Cached_Render_States();
+}
+
+// ScreenCrossFadeFilter
+void Renderer::Draw_Cross_Fade(const RenderCrossFadeDesc & filter)
+{
+	Set_Screen_Filter_States(ShaderClass::_PresetAlphaShader, true);
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+	if (filter.mask != nullptr)
+	{
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_COLOROP, D3DTOP_MODULATE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAARG2, D3DTA_CURRENT);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 1);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+	}
+	Set_Screen_Filter_Depth();
+
+	Renderer::Bind_Texture(0, filter.copy);
+	if (filter.mask != nullptr)
+		Renderer::Bind_Texture(1, filter.mask);
+
+	ScreenVertex2 v[4];
+	Set_Screen_Positions(v, filter.quad);
+	Set_Screen_UV(v, filter.quad.uv);
+	v[0].u1 = filter.mask_uv[2];  v[0].v1 = filter.mask_uv[3];
+	v[1].u1 = filter.mask_uv[2];  v[1].v1 = filter.mask_uv[1];
+	v[2].u1 = filter.mask_uv[0];  v[2].v1 = filter.mask_uv[3];
+	v[3].u1 = filter.mask_uv[0];  v[3].v1 = filter.mask_uv[1];
+	Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2,
+		RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV2, v, sizeof(ScreenVertex2));
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+	Renderer::Bind_Texture(0, nullptr);
+	Renderer::Invalidate_Cached_Render_States();
+}
+
+// ScreenMotionBlurFilter
+void Renderer::Draw_Motion_Blur(const RenderMotionBlurDesc & filter)
+{
+	WWASSERT(filter.layer_count <= RenderMotionBlur_MaxLayers);
+
+	if (!filter.no_setup)
+	{
+		Set_Screen_Filter_States(ShaderClass::_PresetOpaqueShader, true);
+		Set_Screen_Filter_Depth();
+		Renderer::Apply_Render_State_Changes();
+	}
+
+	Renderer::Bind_Texture(0, filter.copy);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, filter.additive ? D3DBLEND_ONE : D3DBLEND_INVSRCALPHA);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, false);
+	Renderer::Apply_Render_State_Changes();
+
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAARG1, D3DTA_CURRENT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAARG2, D3DTA_TEXTURE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+	Draw_Screen_Quad(filter.quad, filter.quad.uv);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE, true);
+	Renderer::Apply_Render_State_Changes();
+
+	RenderScreenQuad layer = filter.quad;
+	layer.colour = filter.layer_colour;
+	for (unsigned i = 0; i < filter.layer_count; ++i)
+		Draw_Screen_Quad(layer, filter.layer_uv[i]);
+
+	Renderer::Bind_Texture(0, nullptr);
+	Renderer::Invalidate_Cached_Render_States();
+}
+
+// W3DShaderManager::startRenderToTexture with soft water edges.
+void Renderer::Fill_Screen_Alpha(const RenderScreenQuad & quad)
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALPHA);
+	ShaderClass shader = ShaderClass::_PresetOpaqueSolidShader;
+	shader.Set_Depth_Compare(ShaderClass::PASS_ALWAYS);
+	shader.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);
+	Renderer::Set_Shader(shader);
+	Set_Prelit_Material();
+
+	Draw_Screen_Quad(quad, quad.uv);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,
+		D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+}
+
 void DX8Effects_Release_Device_Resources()
 {
 	Renderer::Release_Pixel_Shader(RiverShader);
@@ -1182,6 +1416,7 @@ void DX8Effects_Release_Device_Resources()
 	Release_Terrain_Shaders();
 	Release_Flat_Terrain_Shaders();
 	Release_Road_Shader();
+	Release_Monochrome_Shader();
 }
 
 void DX8Effects_Shutdown()

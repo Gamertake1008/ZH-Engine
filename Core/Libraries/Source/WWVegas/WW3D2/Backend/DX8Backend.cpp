@@ -683,7 +683,19 @@ bool Renderer::Start_Rendering_To_Screen_Copy(TextureClass * copy)
 bool Renderer::Stop_Rendering_To_Screen_Copy()
 {
     IDirect3DDevice8 * device = DX8Wrapper::_Get_D3D_Device8();
-    return device != nullptr && device->SetRenderTarget(ScreenCopyReturnTarget, ScreenCopyDepth) == S_OK;
+    if (device == nullptr || device->SetRenderTarget(ScreenCopyReturnTarget, ScreenCopyDepth) != S_OK)
+    {
+        return false;
+    }
+    // Stage 0 for drawing the copy, as the game set it here (W3DShaderManager::endRenderToTexture):
+    // the copy is not a power of 2 in size.
+    DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+    DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+    DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
+    DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+    return true;
 }
 
 void Renderer::Release_Screen_Copy(TextureClass * copy)

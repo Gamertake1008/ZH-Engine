@@ -255,6 +255,9 @@ public:
     // target. nullptr when the device cannot (multisampled back buffer: a texture
     // cannot share its depth buffer). Not for nesting; does not change
     // Is_Render_To_Texture. Release_Screen_Copy frees the texture and what was kept.
+    // The Direct3D 8 renderer sets stage 0 for drawing the copy when it stops (clamp,
+    // linear, no mip levels), as the game did; the next draws keep that until they set
+    // their own.
     static TextureClass * Create_Screen_Copy();
     static bool Start_Rendering_To_Screen_Copy(TextureClass * copy);
     static bool Stop_Rendering_To_Screen_Copy();
@@ -344,6 +347,16 @@ public:
     // all_stages (MultiPassTerrain = No in GameData.ini; the game's has Yes) also turns off all
     // 8 stages, empties them and sets each stage to its own uv set.
     static void Reset_Terrain_Stages(bool all_stages);
+
+    // Screen filters (rendereffect.h): each draws the screen copy over the view and sets
+    // everything it needs; afterwards the cached render states are invalid (the next
+    // draw sets its own).
+    static void Draw_Monochrome(const RenderMonochromeDesc & filter);
+    static void Draw_Cross_Fade(const RenderCrossFadeDesc & filter);
+    static void Draw_Motion_Blur(const RenderMotionBlurDesc & filter);
+    // Writes only the alpha of the rectangle (soft water edges, before drawing into the
+    // screen copy without clearing it).
+    static void Fill_Screen_Alpha(const RenderScreenQuad & quad);
 
     // Copies a rectangle of the current render target into buf (its own format, rows
     // packed), at most buf_size bytes. Returns the bytes copied, 0 on failure.

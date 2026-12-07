@@ -179,6 +179,81 @@ struct RenderScorchDesc
 
 // ----------------------------------------------------------------------------
 //
+// Screen filters (W3DShaderManager, Renderer::Draw_Monochrome ...): the 3D view was drawn
+// into the screen copy (Renderer::Start_Rendering_To_Screen_Copy), the filter draws the
+// copy back over the view as one rectangle. Neither depth tested nor written, unlit;
+// the copy clamps at its edges and is filtered linearly without mip levels (cross-fade:
+// with the filter the draw before left on stage 0, the game set none).
+//
+//   Monochrome (black and white, tinted):
+//     grey   = dot(copy.rgb, (0.3, 0.59, 0.11))
+//     colour = lerp(copy.rgb, grey * tint, fade)   (fade 0 = the copy as it is)
+//     alpha  = grey; not blended.
+//
+//   Cross-fade: the copy holds the old picture, the screen the new one. The old picture
+//   is blended over the screen by its weight, which the scene's mask pass wrote into the
+//   copy's alpha (SCENE_PASS_ALPHA_MASK):
+//     colour = copy.rgb * mask.rgb,  weight = copy.a * mask.a   (mask: with a mask texture,
+//     its uv set given apart, clamped, no mip levels; else 1) * vertex colour (white)
+//     screen = colour * weight + screen * (1 - weight)
+//
+//   Motion blur: the copy drawn as it is (not blended, alpha = the vertex alpha), then the
+//   layers over it, each a slightly larger part of the copy (the caller gives their uv),
+//   blended by the layer colour's alpha:
+//     alpha:    screen = copy * a + screen * (1 - a)
+//     additive: screen = copy * a + screen
+//   no_setup is a quirk of the game: with a negative filter mode (only from a map script,
+//   CAMERA_MOTION_BLUR_FOLLOW) it set up nothing before the draws (material, shader, the
+//   textures, depth off), so they used what the draw before left. The Direct3D 8 renderer
+//   keeps that; a renderer that sets its whole state per draw sets up as usual.
+//
+//   Screen alpha fill (soft water edges): only the alpha of the rectangle is written, with
+//   the alpha of the quad's colour; colour stays. Afterwards the renderer writes colour
+//   without alpha (red, green, blue), the game's usual state. The Direct3D 8 renderer
+//   draws it with the states left by the draw before: the game set its shader (opaque,
+//   untextured, depth not tested or written) and the prelit material without applying them.
+//
+// ----------------------------------------------------------------------------
+
+// The rectangle of the view on the screen (pixels) and its texture coordinates.
+struct RenderScreenQuad
+{
+	int x, y, width, height;
+	float uv[4];                      // left, top, right, bottom
+	unsigned colour;                  // vertex colour, ARGB
+};
+
+struct RenderMonochromeDesc
+{
+	TextureClass * copy;
+	RenderScreenQuad quad;
+	float tint[3];
+	float fade;
+};
+
+struct RenderCrossFadeDesc
+{
+	TextureClass * copy;
+	TextureClass * mask;              // nullptr = no mask texture
+	RenderScreenQuad quad;
+	float mask_uv[4];                 // left, top, right, bottom
+};
+
+enum { RenderMotionBlur_MaxLayers = 30 };
+
+struct RenderMotionBlurDesc
+{
+	TextureClass * copy;
+	bool additive;
+	bool no_setup;                    // see above
+	RenderScreenQuad quad;            // drawn first, not blended
+	unsigned layer_count;             // up to RenderMotionBlur_MaxLayers
+	unsigned layer_colour;            // ARGB, the same for every layer
+	float layer_uv[RenderMotionBlur_MaxLayers][4];  // left, top, right, bottom
+};
+
+// ----------------------------------------------------------------------------
+//
 // Water (W3DWater): rivers and water areas of the map, and the water grid of a few
 // maps. The vertices carry the world position, the colour (map light times water
 // colour, alpha = opacity) and two uv sets. Not culled (seen from both sides), depth
