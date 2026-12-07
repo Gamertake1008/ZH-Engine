@@ -435,7 +435,9 @@ def cmd_compare(args):
             diff_dir = os.path.join(args.a, "..", "diff", name)
             os.makedirs(diff_dir, exist_ok=True)
             r = subprocess.run([args.imagediff, os.path.join(dir_a, frame), file_b,
-                                "--out", os.path.join(diff_dir, frame), "--tolerance", str(args.tolerance)],
+                                "--out", os.path.join(diff_dir, frame), "--tolerance", str(args.tolerance),
+                                # imagediff lets 0.5 % of the pixels differ unless told otherwise
+                                "--max-bad-percent", str(args.max_bad_percent)],
                                capture_output=True, text=True)
             if r.returncode != 0:
                 failed += 1
@@ -476,7 +478,8 @@ def main():
     p.add_argument("--a", required=True)
     p.add_argument("--b", required=True)
     p.add_argument("--imagediff", required=True)
-    p.add_argument("--tolerance", type=int, default=0)
+    p.add_argument("--tolerance", type=int, default=0, help="erlaubte Abweichung je Farbkanal")
+    p.add_argument("--max-bad-percent", type=float, default=0.0, help="erlaubter Anteil abweichender Pixel")
     p.set_defaults(func=cmd_compare)
 
     args = parser.parse_args()
