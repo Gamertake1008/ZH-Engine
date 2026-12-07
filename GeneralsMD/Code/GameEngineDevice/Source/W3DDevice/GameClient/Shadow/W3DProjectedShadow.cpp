@@ -316,8 +316,9 @@ void W3DProjectedShadowManager::updateRenderTargetTextures()
 	}
 }
 
-///Renders shadow on part of terrain covered by world-space bounding box.
-Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *shadow, AABoxClass &box)
+///Renders the shadow on the terrain cells startX..endX-1, startY..endY-1 (at least one
+///cell each way, at most SHADOW_VERTEX_SIZE vertices and SHADOW_INDEX_SIZE indices).
+static Int renderProjectedTerrainShadowPatch(WorldHeightMap *hmap, Int startX, Int endX, Int startY, Int endY)
 {
 	static	Matrix4x4 mWorld(true);	//initialize to identity matrix
 	struct SHADOW_VOLUME_VERTEX	//vertex structure passed to D3D
@@ -329,10 +330,116 @@ Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *
 	UnsignedByte alpha[4];
 	float UA[4], VA[4];
 	Bool flipForBlend;
+	SHADOW_VOLUME_VERTEX* pvVertices;
+	UnsignedShort *pvIndices;
 
+	Int vertsPerRow=endX - startX+1;	//number of cells +1
+	Int vertsPerColumn=endY-startY+1;	//number of cells +1
+	Int numVerts = vertsPerRow *vertsPerColumn;	//number of terrain vertices
 
-	#define SHADOW_VOLUME_FORMAT	RenderVertex_XYZ
+	if (nShadowVertsInBuf > (SHADOW_VERTEX_SIZE-numVerts))	//check if room for model verts
+	{
+		//flush the buffer by drawing the contents and re-locking again
+		if ((pvVertices=(SHADOW_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(0,numVerts,RenderLock_Discard)) == nullptr)
+			return 0;
+		nShadowVertsInBuf=0;
+		nShadowStartBatchVertex=0;
+	}
+	else
+	{	if ((pvVertices=(SHADOW_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(nShadowVertsInBuf,numVerts,RenderLock_NoOverwrite)) == nullptr)
+			return 0;
+	}
 
+	if(pvVertices)
+	{
+		//insert each cell's bottom/left edge vertex
+		for (j=startY; j <= endY; j++)
+		{
+			float ycoord = (float)j * MAP_XY_FACTOR;
+
+			for (i=startX; i <= endX; i++)
+			{
+				pvVertices->x=(float)i*MAP_XY_FACTOR;
+				pvVertices->y=ycoord;
+				pvVertices->z=(float)hmap->getHeight(i,j)*MAP_HEIGHT_SCALE;
+				pvVertices++;
+			}
+		}
+	}
+
+	shadowVertexBuffer->Unlock_Vertices();
+
+	Int numIndex=(endX - startX) * (endY-startY)*6;	//6 indices per terrain cell (2 triangles).
+
+	if (nShadowIndicesInBuf > (SHADOW_INDEX_SIZE-numIndex))	//check if room for model verts
+	{
+		//flush the buffer by drawing the contents and re-locking again
+		if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(0,numIndex,RenderLock_Discard)) == nullptr)
+			return 0;
+		nShadowIndicesInBuf=0;
+		nShadowStartBatchIndex=0;
+	}
+	else
+	{	if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(nShadowIndicesInBuf,numIndex,RenderLock_NoOverwrite)) == nullptr)
+			return 0;
+	}
+
+	if(pvIndices)
+	{
+			//fill each cell's vertex indices
+			Int rowStart;
+			for (j=startY,rowStart=0; j<endY; j++,rowStart+=vertsPerRow)
+			{
+				for (i=rowStart,k=startX; k<endX; i++,k++)
+				{
+					///@todo: Fix this to deal with flipped triangles
+					hmap->getAlphaUVData(k, j, UA, VA, alpha, &flipForBlend);
+					///@todo: fix the winding order in heightmap to be in strip order!
+					if (flipForBlend)
+					{	pvIndices[0]=i+1;
+						pvIndices[1]=i+vertsPerRow;
+						pvIndices[2]=i;
+						pvIndices[3]=i+1;
+						pvIndices[4]=i+1+vertsPerRow;
+						pvIndices[5]=i+vertsPerRow;
+					}
+					else
+					{	pvIndices[0]=i;
+						pvIndices[1]=i+1+vertsPerRow;
+						pvIndices[2]=i+vertsPerRow;
+						pvIndices[3]=i;
+						pvIndices[4]=i+1;
+						pvIndices[5]=i+1+vertsPerRow;
+					}
+					pvIndices += 6;
+				}
+			}
+	}
+
+	shadowIndexBuffer->Unlock_Indices();
+
+	Renderer::Set_Index_Buffer(shadowIndexBuffer,nShadowStartBatchVertex);
+	Renderer::Set_Transform(RenderTransform_World,mWorld);
+	Renderer::Set_Vertex_Buffer(shadowVertexBuffer);
+
+	Int numPolys = (endX - startX)*(endY - startY)*2;	//2 triangles per cell
+
+	// multiply the shadow texture into the frame buffer, count it in the stencil
+	Renderer::Begin_Projected_Shadow();
+	Renderer::Draw_Triangles(nShadowStartBatchIndex,numPolys,0,numVerts);
+	Renderer::End_Projected_Shadow();
+
+	nShadowVertsInBuf += numVerts;
+	nShadowStartBatchVertex=nShadowVertsInBuf;
+
+	nShadowIndicesInBuf += numIndex;
+	nShadowStartBatchIndex=nShadowIndicesInBuf;
+	return 1;
+}
+
+///Renders shadow on part of terrain covered by world-space bounding box.
+Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *shadow, AABoxClass &box)
+{
 	if (TheTerrainRenderObject)
 	{
 		WorldHeightMap *hmap=TheTerrainRenderObject->getMap();
@@ -343,9 +450,6 @@ Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *
 		Real dx=box.Extent.X;
 		Real dy=box.Extent.Y;
 		Real mapScaleInv=1.0f/MAP_XY_FACTOR;
-		SHADOW_VOLUME_VERTEX* pvVertices;
-		UnsignedShort *pvIndices;
-		
 
 		if (!Renderer::Has_Device())	return 0;
 
@@ -361,126 +465,25 @@ Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *
 		startY = __max(startY,0);
 		endY = __min(endY,hmap->getYExtent()-1);
 
-		Int vertsPerRow=endX - startX+1;	//number of cells +1
-		Int vertsPerColumn=endY-startY+1;	//number of cells +1
-
-		if (vertsPerRow == 1 || vertsPerColumn == 1)
+		if (endX - startX < 1 || endY - startY < 1)
 			return 0;	//nothing to render
 
-		Int numVerts = vertsPerRow *vertsPerColumn;	//number of terrain vertices
+		const Int numVerts = (endX - startX + 1) * (endY - startY + 1);
+		const Int numIndex = (endX - startX) * (endY - startY) * 6;
+		if (numVerts <= SHADOW_VERTEX_SIZE && numIndex <= SHADOW_INDEX_SIZE)
+			return renderProjectedTerrainShadowPatch(hmap, startX, endX, startY, endY);
 
-		if (nShadowVertsInBuf > (SHADOW_VERTEX_SIZE-numVerts))	//check if room for model verts
-		{
-			//flush the buffer by drawing the contents and re-locking again
-			if ((pvVertices=(SHADOW_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(0,numVerts,RenderLock_Discard)) == nullptr)
-				return 0;
-			nShadowVertsInBuf=0;
-			nShadowStartBatchVertex=0;
-		}
-		else
-		{	if ((pvVertices=(SHADOW_VOLUME_VERTEX*)shadowVertexBuffer->Lock_Vertices(nShadowVertsInBuf,numVerts,RenderLock_NoOverwrite)) == nullptr)
-				return 0;
-		}
-
-		if(pvVertices)
-		{
-			//insert each cell's bottom/left edge vertex
-			for (j=startY; j <= endY; j++)
-			{
-				float ycoord = (float)j * MAP_XY_FACTOR;
-
-				for (i=startX; i <= endX; i++)
-				{
-					pvVertices->x=(float)i*MAP_XY_FACTOR;
-					pvVertices->y=ycoord;
-					pvVertices->z=(float)hmap->getHeight(i,j)*MAP_HEIGHT_SCALE;
-					pvVertices++;
-				}
-			}
-		}
-
-		shadowVertexBuffer->Unlock_Vertices();
-
-		Int numIndex=(endX - startX) * (endY-startY)*6;	//6 indices per terrain cell (2 triangles).
-
-		if (nShadowIndicesInBuf > (SHADOW_INDEX_SIZE-numIndex))	//check if room for model verts
-		{
-			//flush the buffer by drawing the contents and re-locking again
-			if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(0,numIndex,RenderLock_Discard)) == nullptr)
-				return 0;
-			nShadowIndicesInBuf=0;
-			nShadowStartBatchIndex=0;
-		}
-		else
-		{	if ((pvIndices=(UnsignedShort*)shadowIndexBuffer->Lock_Indices(nShadowIndicesInBuf,numIndex,RenderLock_NoOverwrite)) == nullptr)
-				return 0;
-		}
-
-		if(pvIndices)
-		{
-				//fill each cell's vertex indices
-				Int rowStart;
-				for (j=startY,rowStart=0; j<endY; j++,rowStart+=vertsPerRow)
-				{
-					for (i=rowStart,k=startX; k<endX; i++,k++)
-					{
-						///@todo: Fix this to deal with flipped triangles
-						hmap->getAlphaUVData(k, j, UA, VA, alpha, &flipForBlend);
-/*						if (flipForBlend)
-						{	pvIndices[0]=i;
-							pvIndices[1]=i+1;
-							pvIndices[2]=i+vertsPerRow;
-							pvIndices[3]=i+vertsPerRow;
-							pvIndices[4]=i+1;
-							pvIndices[5]=i+vertsPerRow+1;
-						}
-						else
-						{	pvIndices[0]=i+vertsPerRow;
-							pvIndices[4]=pvIndices[1]=i;
-							pvIndices[3]=pvIndices[2]=i+vertsPerRow+1;
-							pvIndices[5]=i+1;
-						}*/
-						///@todo: fix the winding order in heightmap to be in strip order like above!
-						if (flipForBlend)
-						{	pvIndices[0]=i+1;
-							pvIndices[1]=i+vertsPerRow;
-							pvIndices[2]=i;
-							pvIndices[3]=i+1;
-							pvIndices[4]=i+1+vertsPerRow;
-							pvIndices[5]=i+vertsPerRow;
-						}
-						else
-						{	pvIndices[0]=i;
-							pvIndices[1]=i+1+vertsPerRow;
-							pvIndices[2]=i+vertsPerRow;
-							pvIndices[3]=i;
-							pvIndices[4]=i+1;
-							pvIndices[5]=i+1+vertsPerRow;
-						}
-						pvIndices += 6;
-					}
-				}
-		}
-
-		shadowIndexBuffer->Unlock_Indices();
-
-		Renderer::Set_Index_Buffer(shadowIndexBuffer,nShadowStartBatchVertex);
-		Renderer::Set_Transform(RenderTransform_World,mWorld);
-		Renderer::Set_Vertex_Buffer(shadowVertexBuffer);
-
-		Int numPolys = (endX - startX)*(endY - startY)*2;	//2 triangles per cell
-
-		// multiply the shadow texture into the frame buffer, count it in the stencil
-		Renderer::Begin_Projected_Shadow();
-		Renderer::Draw_Triangles(nShadowStartBatchIndex,numPolys,0,numVerts);
-		Renderer::End_Projected_Shadow();
-
-		nShadowVertsInBuf += numVerts;
-		nShadowStartBatchVertex=nShadowVertsInBuf;
-
-		nShadowIndicesInBuf += numIndex;
-		nShadowStartBatchIndex=nShadowIndicesInBuf;
-		return 1;
+		// The original drew every shadow in one piece and wrote past the end of the shadow
+		// buffers when its terrain did not fit (a long shadow of a large object; only mods
+		// give texture shadows). Draw such a shadow in tiles of TILE x TILE cells:
+		// (TILE+1)^2 vertices and TILE^2*6 indices fit the buffers.
+		const Int TILE = 36;
+		DEBUG_ASSERTCRASH((TILE+1)*(TILE+1) <= SHADOW_VERTEX_SIZE && TILE*TILE*6 <= SHADOW_INDEX_SIZE, ("Shadow terrain tile larger than the shadow buffers"));
+		Int drawn = 0;
+		for (Int tileY = startY; tileY < endY; tileY += TILE)
+			for (Int tileX = startX; tileX < endX; tileX += TILE)
+				drawn |= renderProjectedTerrainShadowPatch(hmap, tileX, __min(tileX + TILE, endX), tileY, __min(tileY + TILE, endY));
+		return drawn;
 	}
 	return 0;
 }
