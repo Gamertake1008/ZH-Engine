@@ -329,6 +329,11 @@ void Renderer::Apply_Render_State_Changes()
     DX8Wrapper::Apply_Render_State_Changes();
 }
 
+void Renderer::Set_Depth_Bias(unsigned int bias)
+{
+    DX8Wrapper::Set_DX8_Render_State(D3DRS_ZBIAS, bias);
+}
+
 void Renderer::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned stream)
 {
     DX8Wrapper::Set_Vertex_Buffer(vb, stream);

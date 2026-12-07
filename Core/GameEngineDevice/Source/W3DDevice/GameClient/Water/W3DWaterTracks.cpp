@@ -62,7 +62,6 @@
 #include "WW3D2/rinfo.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/assetmgr.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
 
 //number of vertex pages allocated - allows double buffering of vertex updates.
@@ -908,7 +907,7 @@ Try improving the fit to vertical surfaces like cliffs.
 	Renderer::Set_Shader(m_shaderClass);
 
 	Renderer::Set_Vertex_Buffer(m_vertexBuffer);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZBIAS,8);
+	Renderer::Set_Depth_Bias(8);
 	//Force apply of render states so we can override them.
 	Renderer::Apply_Render_State_Changes();
 
@@ -936,7 +935,7 @@ Try improving the fit to vertical surfaces like cliffs.
 		mod = mod->m_nextSystem;
 	}
 
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ZBIAS,0);
+	Renderer::Set_Depth_Bias(0);
 
 	if (TheTerrainRenderObject->getShroud())
 	{

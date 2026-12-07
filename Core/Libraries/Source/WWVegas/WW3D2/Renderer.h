@@ -285,6 +285,12 @@ public:
     static void Set_Material(const VertexMaterialClass * material);
     static void Set_Texture(unsigned stage, TextureBaseClass * texture);
     static void Apply_Render_State_Changes();
+    // Pulls the next draws towards the viewer, so a flat mark on a surface (waves, decals)
+    // wins the depth test against it: bias 0 (none, the default) to 16, in the steps of
+    // Direct3D 8's z bias. Measured on Direct3D 8 (RenderCheck FixedFunction.cpp): each step
+    // is 2 units of the 24-bit depth buffer plus 0.15 x the depth slope of the triangle.
+    // Stays set until set again; the shader and material do not change it.
+    static void Set_Depth_Bias(unsigned int bias);
 
     static void Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned stream = 0);
     static void Set_Vertex_Buffer(const DynamicVBAccessClass & vba);
