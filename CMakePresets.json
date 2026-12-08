@@ -156,6 +156,44 @@
             }
         },
         {
+            "name": "win64",
+            "inherits": "default-vcpkg",
+            "hidden": false,
+            "displayName": "Windows 64bit Release (vcpkg, OpenAL, FFmpeg)",
+            "description": "No 64-bit Miles, Bink or Direct3D 8 exist: sound is OpenAL, movies are FFmpeg. The game itself needs the DirectX 11 renderer (Weg Schritt 9).",
+            "architecture": {
+                "value": "x64",
+                "strategy": "external"
+            },
+            "cacheVariables": {
+                "RTS_FLAGS": "/W3",
+                "VCPKG_TARGET_TRIPLET": "x64-windows",
+                "RTS_BUILD_OPTION_OPENAL": "ON",
+                "RTS_BUILD_OPTION_FFMPEG": "ON"
+            },
+            "vendor": {
+                "jetbrains.com/clion": {
+                    "toolchain": "Visual Studio"
+                }
+            }
+        },
+        {
+            "name": "win64-profile",
+            "inherits": "win64",
+            "displayName": "Windows 64bit Profile",
+            "cacheVariables": {
+                "RTS_BUILD_OPTION_PROFILE": "ON"
+            }
+        },
+        {
+            "name": "win64-debug",
+            "inherits": "win64",
+            "displayName": "Windows 64bit Debug",
+            "cacheVariables": {
+                "RTS_BUILD_OPTION_DEBUG": "ON"
+            }
+        },
+        {
             "name": "unix",
             "inherits": "default-vcpkg",
             "hidden": false,
@@ -264,6 +302,27 @@
             "configurePreset": "win32-vcpkg-debug",
             "displayName": "Build Windows 32bit VCPKG Debug",
             "description": "Build Windows 32bit VCPKG Debug",
+            "configuration": "Debug"
+        },
+        {
+            "name": "win64",
+            "configurePreset": "win64",
+            "displayName": "Build Windows 64bit Release",
+            "description": "Build Windows 64bit Release",
+            "configuration": "Release"
+        },
+        {
+            "name": "win64-profile",
+            "configurePreset": "win64-profile",
+            "displayName": "Build Windows 64bit Profile",
+            "description": "Build Windows 64bit Profile",
+            "configuration": "Release"
+        },
+        {
+            "name": "win64-debug",
+            "configurePreset": "win64-debug",
+            "displayName": "Build Windows 64bit Debug",
+            "description": "Build Windows 64bit Debug",
             "configuration": "Debug"
         },
         {
@@ -495,6 +554,45 @@
                 {
                     "type": "build",
                     "name": "win32-vcpkg-debug"
+                }
+            ]
+        },
+        {
+            "name": "win64",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "win64"
+                },
+                {
+                    "type": "build",
+                    "name": "win64"
+                }
+            ]
+        },
+        {
+            "name": "win64-profile",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "win64-profile"
+                },
+                {
+                    "type": "build",
+                    "name": "win64-profile"
+                }
+            ]
+        },
+        {
+            "name": "win64-debug",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "win64-debug"
+                },
+                {
+                    "type": "build",
+                    "name": "win64-debug"
                 }
             ]
         },
