@@ -21,7 +21,6 @@
 #include "WWLib/simplevec.h"
 #include "dx8renderer.h"
 #include "Renderer.h"
-#include "dx8caps.h"
 #include "textureloader.h"
 #include "texture.h"
 

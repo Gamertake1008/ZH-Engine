@@ -47,7 +47,6 @@
 #include "ww3d.h"
 #include "assetmgr.h"
 #include "Renderer.h"
-#include "dx8caps.h"
 #include "missingtexture.h"
 #include "WWLib/TARGA.h"
 #include "WWDebug/wwmemlog.h"

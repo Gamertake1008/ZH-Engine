@@ -46,7 +46,6 @@
 #include "textureloader.h"
 #include "missingtexture.h"
 #include "WWLib/ffactory.h"
-#include "dx8caps.h"
 #include "dx8texman.h"
 #include "meshmatdesc.h"
 #include "texturethumbnail.h"

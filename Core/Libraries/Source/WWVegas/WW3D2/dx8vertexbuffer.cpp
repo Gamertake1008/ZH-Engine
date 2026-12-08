@@ -41,7 +41,6 @@
 #include "WW3D2/packedcolor.h"
 #include "Renderer.h"
 #include "vertexformat.h"
-#include "dx8caps.h"
 #include "WWLib/thread.h"
 #include "WWDebug/wwmemlog.h"
 

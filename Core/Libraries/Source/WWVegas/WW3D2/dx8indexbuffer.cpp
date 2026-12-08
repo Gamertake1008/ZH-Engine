@@ -38,7 +38,6 @@
 
 #include "dx8indexbuffer.h"
 #include "Renderer.h"
-#include "dx8caps.h"
 #include "WWMath/sphere.h"
 #include "WWLib/thread.h"
 #include "WWDebug/wwmemlog.h"

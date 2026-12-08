@@ -40,7 +40,6 @@
 #include "WWLib/realcrc.h"
 #include "WW3D2/packedcolor.h"
 #include	"Renderer.h"
-#include "dx8caps.h"
 #include "meshmdl.h"
 
 
