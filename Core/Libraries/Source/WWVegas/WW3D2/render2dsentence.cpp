@@ -37,7 +37,7 @@
 #include "texture.h"
 #include "WWDebug/wwprofile.h"
 #include "WWDebug/wwmemlog.h"
-#include "dx8wrapper.h"
+#include "Renderer.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////
@@ -647,8 +647,9 @@ Render2DSentenceClass::Allocate_New_Surface (const WCHAR *text, bool justCalcExt
 		//	The font does not fit the search range, so use the smallest texture that fits, limited to
 		//	the largest texture the device supports.
 		//
-		const D3DCAPS8 &dx8caps = DX8Wrapper::Get_Current_Caps ()->Get_DX8_Caps ();
-		const int max_device_size = (int)min (dx8caps.MaxTextureWidth, dx8caps.MaxTextureHeight);
+		unsigned max_width, max_height, max_volume_extent, max_aspect_ratio;
+		Renderer::Get_Texture_Limits (max_width, max_height, max_volume_extent, max_aspect_ratio);
+		const int max_device_size = (int)min (max_width, max_height);
 		while (max_pow2 > TextureSizeMinPow2 && (1 << max_pow2) > max_device_size) {
 			max_pow2 --;
 		}

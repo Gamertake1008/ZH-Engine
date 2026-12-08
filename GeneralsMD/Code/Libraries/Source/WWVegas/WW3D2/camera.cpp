@@ -396,7 +396,7 @@ void CameraClass::Device_To_World_Space(const Vector2 & device_coord,Vector3 * w
 }
 
 
-// Sets the D3D states controlled by the camera.
+// Sets the renderer states controlled by the camera (viewport, projection, view).
 void CameraClass::Apply()
 {
 	Update_Frustum();
@@ -414,9 +414,9 @@ void CameraClass::Apply()
 	vp.max_z = ZBufferMax;
 	Renderer::Set_Viewport(vp);
 
-	Matrix4x4 d3dprojection;
-	Get_D3D_Projection_Matrix(&d3dprojection);
-	Renderer::Set_Projection_Transform_With_Z_Bias(d3dprojection,ZNear,ZFar);
+	Matrix4x4 projection;
+	Get_Renderer_Projection_Matrix(&projection);
+	Renderer::Set_Projection_Transform_With_Z_Bias(projection,ZNear,ZFar);
 	Renderer::Set_Transform(RenderTransform_View,CameraInvTransform);
 }
 
@@ -458,7 +458,7 @@ void CameraClass::Get_Projection_Matrix(Matrix4x4 * set_tm)
 	*set_tm = ProjectionTransform;
 }
 
-void CameraClass::Get_D3D_Projection_Matrix(Matrix4x4 * set_tm)
+void CameraClass::Get_Renderer_Projection_Matrix(Matrix4x4 * set_tm)
 {
 	WWASSERT(set_tm != nullptr);
 	Update_Frustum();

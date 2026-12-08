@@ -172,7 +172,9 @@ public:
 
 	// Access to the projection matrices for this camera
 	void								Get_Projection_Matrix(Matrix4x4 * set_tm);
-	void								Get_D3D_Projection_Matrix(Matrix4x4 * set_tm);
+	// The projection as the renderer takes it (Renderer::Set_Projection_Transform_With_Z_Bias):
+	// the other handedness, depth from 0 at the near plane to 1 at the far plane.
+	void								Get_Renderer_Projection_Matrix(Matrix4x4 * set_tm);
 	void								Get_View_Matrix(Matrix3D * set_tm);
 	const Matrix4x4 &				Get_Projection_Matrix();
 	const Matrix3D &				Get_View_Matrix();
