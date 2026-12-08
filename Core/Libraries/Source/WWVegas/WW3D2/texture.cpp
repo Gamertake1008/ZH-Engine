@@ -50,6 +50,7 @@
 #include "meshmatdesc.h"
 #include "texturethumbnail.h"
 #include "WWDebug/wwprofile.h"
+#include "statistics.h"
 
 const unsigned DEFAULT_INACTIVATION_TIME=20000;
 

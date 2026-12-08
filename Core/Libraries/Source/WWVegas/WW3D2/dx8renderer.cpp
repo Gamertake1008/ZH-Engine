@@ -57,6 +57,7 @@
 #include "camera.h"
 #include "stripoptimizer.h"
 #include "meshgeometry.h"
+#include "texture.h"
 
 /*
 ** Global Instance of the DX8MeshRender

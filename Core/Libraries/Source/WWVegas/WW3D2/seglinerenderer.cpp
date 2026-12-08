@@ -46,6 +46,10 @@
 #include "WWLib/RANDOM.h"
 #include "WWMath/v3_rnd.h"
 #include "meshgeometry.h"
+#include "w3d_file.h"
+#include "vertmaterial.h"
+#include "dx8vertexbuffer.h"
+#include "dx8indexbuffer.h"
 
 
 /* We have chunking logic which handles N segments at a time. To simplify the subdivision logic,

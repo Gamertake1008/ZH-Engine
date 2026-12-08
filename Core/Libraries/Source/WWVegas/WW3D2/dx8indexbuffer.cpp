@@ -41,6 +41,8 @@
 #include "WWMath/sphere.h"
 #include "WWLib/thread.h"
 #include "WWDebug/wwmemlog.h"
+#include "texture.h"
+#include "ww3d.h"
 
 #define DEFAULT_IB_SIZE 5000
 
@@ -181,13 +183,13 @@ void IndexBufferClass::Copy(unsigned short* indices,unsigned first_index,unsigne
 
 IndexBufferClass::WriteLockClass::WriteLockClass(IndexBufferClass* index_buffer_, RenderLockFlags flags) : index_buffer(index_buffer_)
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	WWASSERT(index_buffer);
 	WWASSERT(!index_buffer->Engine_Refs());
 	index_buffer->Add_Ref();
 	switch (index_buffer->Type()) {
 	case BUFFER_TYPE_DX8:
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		indices=static_cast<decltype(indices)>(Renderer::Lock_Buffer(static_cast<DX8IndexBufferClass*>(index_buffer)->Peek_Render_Buffer(), 0, index_buffer->Get_Index_Count()*sizeof(WORD), flags));
 		break;
 	case BUFFER_TYPE_SORTING:
@@ -206,10 +208,10 @@ IndexBufferClass::WriteLockClass::WriteLockClass(IndexBufferClass* index_buffer_
 
 IndexBufferClass::WriteLockClass::~WriteLockClass()
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	switch (index_buffer->Type()) {
 	case BUFFER_TYPE_DX8:
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		Renderer::Unlock_Buffer(static_cast<DX8IndexBufferClass*>(index_buffer)->Peek_Render_Buffer());
 		break;
 	case BUFFER_TYPE_SORTING:
@@ -227,14 +229,14 @@ IndexBufferClass::AppendLockClass::AppendLockClass(IndexBufferClass* index_buffe
 	:
 	index_buffer(index_buffer_)
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	WWASSERT(start_index+index_range<=index_buffer->Get_Index_Count());
 	WWASSERT(index_buffer);
 	WWASSERT(!index_buffer->Engine_Refs());
 	index_buffer->Add_Ref();
 	switch (index_buffer->Type()) {
 	case BUFFER_TYPE_DX8:
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		indices=static_cast<decltype(indices)>(Renderer::Lock_Buffer(static_cast<DX8IndexBufferClass*>(index_buffer)->Peek_Render_Buffer(), start_index*sizeof(unsigned short), index_range*sizeof(unsigned short), RenderLock_None));
 		break;
 	case BUFFER_TYPE_SORTING:
@@ -250,10 +252,10 @@ IndexBufferClass::AppendLockClass::AppendLockClass(IndexBufferClass* index_buffe
 
 IndexBufferClass::AppendLockClass::~AppendLockClass()
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	switch (index_buffer->Type()) {
 	case BUFFER_TYPE_DX8:
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		Renderer::Unlock_Buffer(static_cast<DX8IndexBufferClass*>(index_buffer)->Peek_Render_Buffer());
 		break;
 	case BUFFER_TYPE_SORTING:
@@ -275,7 +277,7 @@ DX8IndexBufferClass::DX8IndexBufferClass(unsigned short index_count_,UsageType u
 	:
 	IndexBufferClass(BUFFER_TYPE_DX8,index_count_)
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	WWASSERT(index_count);
 
 	// UsageType has the values of RenderBufferUsage
@@ -403,13 +405,13 @@ DynamicIBAccessClass::WriteLockClass::WriteLockClass(DynamicIBAccessClass* ib_ac
 	:
 	DynamicIBAccess(ib_access_)
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	DynamicIBAccess->IndexBuffer->Add_Ref();
 	switch (DynamicIBAccess->Get_Type()) {
 	case BUFFER_TYPE_DYNAMIC_DX8:
 		WWASSERT(DynamicIBAccess);
 //		WWASSERT(!dynamic_dx8_index_buffer->Engine_Refs());
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		Indices=static_cast<decltype(Indices)>(Renderer::Lock_Buffer(static_cast<DX8IndexBufferClass*>(DynamicIBAccess->IndexBuffer)->Peek_Render_Buffer(), DynamicIBAccess->IndexBufferOffset*sizeof(WORD), DynamicIBAccess->Get_Index_Count()*sizeof(WORD), !DynamicIBAccess->IndexBufferOffset ? RenderLock_Discard : RenderLock_NoOverwrite));
 		break;
 	case BUFFER_TYPE_DYNAMIC_SORTING:
@@ -424,10 +426,10 @@ DynamicIBAccessClass::WriteLockClass::WriteLockClass(DynamicIBAccessClass* ib_ac
 
 DynamicIBAccessClass::WriteLockClass::~WriteLockClass()
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	switch (DynamicIBAccess->Get_Type()) {
 	case BUFFER_TYPE_DYNAMIC_DX8:
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		Renderer::Unlock_Buffer(static_cast<DX8IndexBufferClass*>(DynamicIBAccess->IndexBuffer)->Peek_Render_Buffer());
 		break;
 	case BUFFER_TYPE_DYNAMIC_SORTING:

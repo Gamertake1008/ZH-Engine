@@ -41,6 +41,7 @@
 #include "WWLib/TARGA.h"
 #include "WW3D2/packedcolor.h"
 #include "Renderer.h"
+#include "ww3d.h"
 
  /*
 	WW3D_FORMAT_UNKNOWN=0,

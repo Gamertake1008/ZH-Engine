@@ -46,6 +46,8 @@
 #include "dx8renderer.h"
 #include "sortingrenderer.h"
 #include "coltest.h"
+#include "light.h"
+#include "lightenvironment.h"
 
 
 /*

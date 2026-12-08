@@ -60,6 +60,8 @@
 #include "dazzle.h"
 #include "meshmdl.h"
 #include "dx8renderer.h"
+#include "dx8vertexbuffer.h"
+#include "dx8indexbuffer.h"
 #include "Renderer.h"
 #include "render2d.h"
 #include "WWLib/bound.h"

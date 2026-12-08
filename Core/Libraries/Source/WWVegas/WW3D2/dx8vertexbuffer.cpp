@@ -43,6 +43,9 @@
 #include "vertexformat.h"
 #include "WWLib/thread.h"
 #include "WWDebug/wwmemlog.h"
+#include "texture.h"
+#include "ww3d.h"
+#include "WWMath/vector2.h"
 
 #define DEFAULT_VB_SIZE 5000
 
@@ -154,7 +157,7 @@ VertexBufferClass::WriteLockClass::WriteLockClass(VertexBufferClass* VertexBuffe
 	:
 	VertexBufferLockClass(VertexBuffer)
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	WWASSERT(VertexBuffer);
 	WWASSERT(!VertexBuffer->Engine_Refs());
 	VertexBuffer->Add_Ref();
@@ -170,7 +173,7 @@ VertexBufferClass::WriteLockClass::WriteLockClass(VertexBufferClass* VertexBuffe
 			format_name));
 		}
 #endif
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		Vertices=static_cast<decltype(Vertices)>(Renderer::Lock_Buffer(static_cast<DX8VertexBufferClass*>(VertexBuffer)->Peek_Render_Buffer(), 0, 0, flags));
 		break;
 	case BUFFER_TYPE_SORTING:
@@ -186,13 +189,13 @@ VertexBufferClass::WriteLockClass::WriteLockClass(VertexBufferClass* VertexBuffe
 
 VertexBufferClass::WriteLockClass::~WriteLockClass()
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	switch (VertexBuffer->Type()) {
 	case BUFFER_TYPE_DX8:
 #ifdef VERTEX_BUFFER_LOG
 		WWDEBUG_SAY(("VertexBuffer->Unlock()"));
 #endif
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		Renderer::Unlock_Buffer(static_cast<DX8VertexBufferClass*>(VertexBuffer)->Peek_Render_Buffer());
 		break;
 	case BUFFER_TYPE_SORTING:
@@ -214,7 +217,7 @@ VertexBufferClass::AppendLockClass::AppendLockClass(VertexBufferClass* VertexBuf
 	:
 	VertexBufferLockClass(VertexBuffer)
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	WWASSERT(VertexBuffer);
 	WWASSERT(!VertexBuffer->Engine_Refs());
 	WWASSERT(start_index+index_range<=VertexBuffer->Get_Vertex_Count());
@@ -232,7 +235,7 @@ VertexBufferClass::AppendLockClass::AppendLockClass(VertexBufferClass* VertexBuf
 			format_name));
 		}
 #endif
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		Vertices=static_cast<decltype(Vertices)>(Renderer::Lock_Buffer(static_cast<DX8VertexBufferClass*>(VertexBuffer)->Peek_Render_Buffer(), start_index*VertexBuffer->Format_Info().Get_Vertex_Size(), index_range*VertexBuffer->Format_Info().Get_Vertex_Size(), RenderLock_None));
 		break;
 	case BUFFER_TYPE_SORTING:
@@ -248,10 +251,10 @@ VertexBufferClass::AppendLockClass::AppendLockClass(VertexBufferClass* VertexBuf
 
 VertexBufferClass::AppendLockClass::~AppendLockClass()
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	switch (VertexBuffer->Type()) {
 	case BUFFER_TYPE_DX8:
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 #ifdef VERTEX_BUFFER_LOG
 		WWDEBUG_SAY(("VertexBuffer->Unlock()"));
 #endif
@@ -416,7 +419,7 @@ DX8VertexBufferClass::~DX8VertexBufferClass()
 
 void DX8VertexBufferClass::Create_Vertex_Buffer(UsageType usage)
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	WWASSERT(!VertexBuffer);
 
 #ifdef VERTEX_BUFFER_LOG
@@ -798,7 +801,7 @@ DynamicVBAccessClass::WriteLockClass::WriteLockClass(DynamicVBAccessClass* dynam
 	:
 	DynamicVBAccess(dynamic_vb_access_)
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	switch (DynamicVBAccess->Get_Type()) {
 	case BUFFER_TYPE_DYNAMIC_DX8:
 #ifdef VERTEX_BUFFER_LOG
@@ -817,7 +820,7 @@ DynamicVBAccessClass::WriteLockClass::WriteLockClass(DynamicVBAccessClass* dynam
 		WWASSERT(_DynamicDX8VertexBuffer);
 //		WWASSERT(!_DynamicDX8VertexBuffer->Engine_Refs());
 
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		// Lock with discard contents if the buffer offset is zero
 		Vertices=static_cast<decltype(Vertices)>(Renderer::Lock_Buffer(static_cast<DX8VertexBufferClass*>(DynamicVBAccess->VertexBuffer)->Peek_Render_Buffer(), DynamicVBAccess->VertexBufferOffset*_DynamicDX8VertexBuffer->Format_Info().Get_Vertex_Size(), DynamicVBAccess->Get_Vertex_Count()*DynamicVBAccess->VertexBuffer->Format_Info().Get_Vertex_Size(), RenderLock_NoSysLock | (!DynamicVBAccess->VertexBufferOffset ? RenderLock_Discard : RenderLock_NoOverwrite)));
 		break;
@@ -836,7 +839,7 @@ DynamicVBAccessClass::WriteLockClass::WriteLockClass(DynamicVBAccessClass* dynam
 
 DynamicVBAccessClass::WriteLockClass::~WriteLockClass()
 {
-	DX8_THREAD_ASSERT();
+	WWASSERT(Renderer::Is_Main_Thread());
 	switch (DynamicVBAccess->Get_Type()) {
 	case BUFFER_TYPE_DYNAMIC_DX8:
 #ifdef VERTEX_BUFFER_LOG
@@ -844,7 +847,7 @@ DynamicVBAccessClass::WriteLockClass::~WriteLockClass()
 		WWASSERT(!dx8_lock);
 		WWDEBUG_SAY(("DynamicVertexBuffer->Unlock()"));
 #endif
-		DX8_Assert();
+		WWASSERT(Renderer::Is_Initialized() && Renderer::Is_Main_Thread());
 		Renderer::Unlock_Buffer(static_cast<DX8VertexBufferClass*>(DynamicVBAccess->VertexBuffer)->Peek_Render_Buffer());
 		break;
 	case BUFFER_TYPE_DYNAMIC_SORTING:
