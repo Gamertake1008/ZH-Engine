@@ -406,7 +406,7 @@ void WW3D::_Invalidate_Textures()
 void WW3D::Set_Texture_Filter(int texture_filter)
 {
 	TextureFilter = clamp((int)TextureFilterClass::TEXTURE_FILTER_NONE, texture_filter, (int)TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC);
-	TextureFilterClass::_Init_Filters(
+	Renderer::Set_Texture_Filter_Mode(
 		(TextureFilterClass::TextureFilterMode)TextureFilter,
 		(TextureFilterClass::AnisotropicFilterMode)AnisotropyLevel
 	);
@@ -418,7 +418,7 @@ void WW3D::Set_Anisotropy_Level(int level)
 	level = highestBit(level);
 
 	AnisotropyLevel = level;
-	TextureFilterClass::_Set_Max_Anisotropy((TextureFilterClass::AnisotropicFilterMode)AnisotropyLevel);
+	Renderer::Set_Max_Anisotropy((TextureFilterClass::AnisotropicFilterMode)AnisotropyLevel);
 }
 
 WW3DErrorType WW3D::Begin_Render(bool clear,bool clearz,const Vector3 & color, float dest_alpha, void(*network_callback)())

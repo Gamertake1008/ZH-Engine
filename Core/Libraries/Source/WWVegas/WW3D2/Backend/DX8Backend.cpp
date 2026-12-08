@@ -552,6 +552,22 @@ void Renderer::Bind_Texture(unsigned stage, TextureBaseClass * texture)
     DX8Wrapper::Set_DX8_Texture(stage, texture ? reinterpret_cast<IDirect3DBaseTexture8*>(texture->Peek_Render_Texture()) : nullptr);
 }
 
+void Renderer::Set_Texture_Filter_Mode(TextureFilterClass::TextureFilterMode mode,
+                                       TextureFilterClass::AnisotropicFilterMode anisotropy)
+{
+    DX8Wrapper::Init_Texture_Filters(mode, anisotropy);
+}
+
+void Renderer::Set_Max_Anisotropy(TextureFilterClass::AnisotropicFilterMode anisotropy)
+{
+    DX8Wrapper::Set_Max_Anisotropy(anisotropy);
+}
+
+void Renderer::Apply_Texture_Filter(unsigned stage, const TextureFilterClass & filter)
+{
+    DX8Wrapper::Apply_Texture_Filter(stage, filter);
+}
+
 RenderVertexShader Renderer::Create_Vertex_Shader(const char * name, const unsigned long * declaration,
                                                   const unsigned long * d3d8_code, unsigned long usage)
 {

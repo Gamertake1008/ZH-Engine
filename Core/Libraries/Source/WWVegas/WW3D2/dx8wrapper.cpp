@@ -398,7 +398,7 @@ void DX8Wrapper::Do_Onetime_Device_Dependent_Inits()
 	** Initialize any other subsystems inside of WW3D
 	*/
 	MissingTexture::_Init();
-	TextureFilterClass::_Init_Filters(
+	Init_Texture_Filters(
 		(TextureFilterClass::TextureFilterMode)WW3D::Get_Texture_Filter(),
 		(TextureFilterClass::AnisotropicFilterMode)WW3D::Get_Anisotropy_Level()
 	);
@@ -2828,6 +2828,222 @@ void DX8Wrapper::Apply_Shader(const ShaderClass & shader)
 
 	// Enable/disable stencil test
 	// Not supported yet
+}
+
+// Texture filters: the Direct3D 8 filter of each filter type (TextureFilterClass::FilterType)
+// per stage. Init_Texture_Filters fills them from the TextureFilter option and the filter
+// caps of the card; Apply_Texture_Filter sets them with the address modes of a texture.
+namespace
+{
+unsigned MinTextureFilters[MAX_TEXTURE_STAGES][TextureFilterClass::FILTER_TYPE_COUNT];
+unsigned MagTextureFilters[MAX_TEXTURE_STAGES][TextureFilterClass::FILTER_TYPE_COUNT];
+unsigned MipMapFilters[MAX_TEXTURE_STAGES][TextureFilterClass::FILTER_TYPE_COUNT];
+} // namespace
+
+void DX8Wrapper::Apply_Texture_Filter(unsigned stage, const TextureFilterClass & filter)
+{
+	Set_DX8_Texture_Stage_State(stage,D3DTSS_MINFILTER,MinTextureFilters[stage][filter.Get_Min_Filter()]);
+	Set_DX8_Texture_Stage_State(stage,D3DTSS_MAGFILTER,MagTextureFilters[stage][filter.Get_Mag_Filter()]);
+	Set_DX8_Texture_Stage_State(stage,D3DTSS_MIPFILTER,MipMapFilters[stage][filter.Get_Mip_Mapping()]);
+
+	switch (filter.Get_U_Addr_Mode())
+	{
+	case TextureFilterClass::TEXTURE_ADDRESS_REPEAT:
+		Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+		break;
+
+	case TextureFilterClass::TEXTURE_ADDRESS_CLAMP:
+		Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+		break;
+	}
+
+	switch (filter.Get_V_Addr_Mode())
+	{
+	case TextureFilterClass::TEXTURE_ADDRESS_REPEAT:
+		Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+		break;
+
+	case TextureFilterClass::TEXTURE_ADDRESS_CLAMP:
+		Set_DX8_Texture_Stage_State(stage, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+		break;
+	}
+}
+
+void DX8Wrapper::Init_Texture_Filters(TextureFilterClass::TextureFilterMode texture_filter, TextureFilterClass::AnisotropicFilterMode anisotropy_level)
+{
+	const D3DCAPS8& dx8caps=Get_Current_Caps()->Get_DX8_Caps();
+
+	// TheSuperHackers @info Init zero stage filter defaults, point filtering is the lowest type for non mip filtering
+	MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_NONE]=D3DTEXF_POINT;
+	MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_NONE]=D3DTEXF_POINT;
+	MipMapFilters[0][TextureFilterClass::FILTER_TYPE_NONE]=D3DTEXF_NONE;
+
+	// Bilinear
+	MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_LINEAR;
+	MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_LINEAR;
+	MipMapFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_POINT;
+
+	// Anisotropic - MipMap interlayer filtering only goes up to linear
+	MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_ANISOTROPIC;
+	MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_ANISOTROPIC;
+	MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+
+	// TheSuperHackers @feature Mauller 08/03/2026 Add full support for all texture filtering modes;
+	// None, Point, Bilinear, Trilinear, Anisotropic.
+	switch (texture_filter) {
+
+	default:
+		// TheSuperHackers @info if we have an invalid filter_type, set the filtering to none
+		DEBUG_CRASH(("Invalid filter type passed into DX8Wrapper::Init_Texture_Filters()"));
+		FALLTHROUGH;
+
+	case TextureFilterClass::TEXTURE_FILTER_NONE:
+
+		MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_POINT;
+		MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_POINT;
+		MipMapFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_NONE;
+
+		MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_NONE;
+		break;
+
+	case TextureFilterClass::TEXTURE_FILTER_POINT:
+
+		MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_POINT;
+		MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_POINT;
+		MipMapFilters[0][TextureFilterClass::FILTER_TYPE_FAST]=D3DTEXF_POINT;
+
+		MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		break;
+
+	case TextureFilterClass::TEXTURE_FILTER_BILINEAR:
+
+		if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFLINEAR) {
+			MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		}
+
+		if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MAGFLINEAR) {
+			MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		}
+
+		MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		break;
+
+	case TextureFilterClass::TEXTURE_FILTER_TRILINEAR:
+
+		if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFLINEAR) {
+			MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		}
+
+		if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MAGFLINEAR) {
+			MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		}
+
+		if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MIPFLINEAR) {
+			MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			// TheSuperHackers @info if only linear mipmap filtering is unsupported,
+			// Trilinear filtering becomes Bilinear filtering by default
+			MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		}
+		break;
+
+	case TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC:
+
+		if (dx8caps.TextureFilterCaps & (D3DPTFILTERCAPS_MINFANISOTROPIC | D3DPTFILTERCAPS_MAGFANISOTROPIC)) {
+			// Set the Anisotropic filtering level for all stages
+			Set_Max_Anisotropy(anisotropy_level);
+		}
+
+		if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC) {
+			MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_ANISOTROPIC;
+		}
+		else if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFLINEAR) {
+			MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		}
+
+		if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MAGFANISOTROPIC) {
+			MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_ANISOTROPIC;
+		}
+		else if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MAGFLINEAR) {
+			MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		}
+
+		if (dx8caps.TextureFilterCaps & D3DPTFILTERCAPS_MIPFLINEAR) {
+			MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_POINT;
+		}
+		break;
+
+	}
+
+
+	// For stages above zero, set best filter to the same as the stage zero
+	int i=1;
+	for (;i<MAX_TEXTURE_STAGES;++i) {
+		MinTextureFilters[i][TextureFilterClass::FILTER_TYPE_NONE]=MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_NONE];
+		MagTextureFilters[i][TextureFilterClass::FILTER_TYPE_NONE]=MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_NONE];
+		MipMapFilters[i][TextureFilterClass::FILTER_TYPE_NONE]=MipMapFilters[0][TextureFilterClass::FILTER_TYPE_NONE];
+
+		MinTextureFilters[i][TextureFilterClass::FILTER_TYPE_FAST]=MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_FAST];
+		MagTextureFilters[i][TextureFilterClass::FILTER_TYPE_FAST]=MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_FAST];
+		MipMapFilters[i][TextureFilterClass::FILTER_TYPE_FAST]=MipMapFilters[0][TextureFilterClass::FILTER_TYPE_FAST];
+
+		// When Anisotropic filtering is used, all stages above zero use trilinear filtering
+		if (MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]==D3DTEXF_ANISOTROPIC) {
+			MagTextureFilters[i][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MagTextureFilters[i][TextureFilterClass::FILTER_TYPE_BEST]=MagTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST];
+		}
+
+		if (MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST]==D3DTEXF_ANISOTROPIC) {
+			MinTextureFilters[i][TextureFilterClass::FILTER_TYPE_BEST]=D3DTEXF_LINEAR;
+		}
+		else {
+			MinTextureFilters[i][TextureFilterClass::FILTER_TYPE_BEST]=MinTextureFilters[0][TextureFilterClass::FILTER_TYPE_BEST];
+		}
+		MipMapFilters[i][TextureFilterClass::FILTER_TYPE_BEST]=MipMapFilters[0][TextureFilterClass::FILTER_TYPE_BEST];
+
+	}
+
+	// Set default to best. The level of best filter mode is controlled by the input parameter.
+	for (i=0;i<MAX_TEXTURE_STAGES;++i) {
+		MinTextureFilters[i][TextureFilterClass::FILTER_TYPE_DEFAULT]=MinTextureFilters[i][TextureFilterClass::FILTER_TYPE_BEST];
+		MagTextureFilters[i][TextureFilterClass::FILTER_TYPE_DEFAULT]=MagTextureFilters[i][TextureFilterClass::FILTER_TYPE_BEST];
+		MipMapFilters[i][TextureFilterClass::FILTER_TYPE_DEFAULT]=MipMapFilters[i][TextureFilterClass::FILTER_TYPE_BEST];
+	}
+
+}
+
+void DX8Wrapper::Set_Max_Anisotropy(TextureFilterClass::AnisotropicFilterMode mode)
+{
+	for (int stage = 0; stage < MAX_TEXTURE_STAGES; ++stage)
+		Set_DX8_Texture_Stage_State(stage, D3DTSS_MAXANISOTROPY, mode);
 }
 
 // A texture mapper on its stage (the mapper's own stage, which may differ from the

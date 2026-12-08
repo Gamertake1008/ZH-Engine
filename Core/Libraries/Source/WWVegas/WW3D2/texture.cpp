@@ -952,7 +952,7 @@ void TextureClass::Apply(unsigned int stage)
 		Renderer::Bind_Texture_Handle(stage, nullptr);
 	}
 
-	Filter.Apply(stage);
+	Renderer::Apply_Texture_Filter(stage, Filter);
 }
 
 //**********************************************************************************************

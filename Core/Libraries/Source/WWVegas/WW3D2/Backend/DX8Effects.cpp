@@ -1529,7 +1529,7 @@ void Renderer::Begin_Terrain_Particles()
 
 void Renderer::End_Terrain_Particles(TextureClass * texture)
 {
-	texture->Get_Filter().Apply(0);
+	DX8Wrapper::Apply_Texture_Filter(0, texture->Get_Filter());
 }
 
 // Trees.vso as the game shipped it (ShadersZH.big; source GeneralsMD/.../Shaders/Trees.nvv,

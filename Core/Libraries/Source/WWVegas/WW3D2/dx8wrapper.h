@@ -355,6 +355,10 @@ public:
 	static void Set_DX8_Clip_Plane(DWORD Index, CONST float* pPlane);
 	static void Set_DX8_Texture_Stage_State(unsigned stage, D3DTEXTURESTAGESTATETYPE state, unsigned value);
 	static void Set_DX8_Texture(unsigned int stage, IDirect3DBaseTexture8* texture);
+	// Texture filters (Renderer::Set_Texture_Filter_Mode, Set_Max_Anisotropy, Apply_Texture_Filter).
+	static void Init_Texture_Filters(TextureFilterClass::TextureFilterMode texture_filter, TextureFilterClass::AnisotropicFilterMode anisotropy_level);
+	static void Set_Max_Anisotropy(TextureFilterClass::AnisotropicFilterMode mode);
+	static void Apply_Texture_Filter(unsigned stage, const TextureFilterClass & filter);
 	static void Set_Light_Environment(LightEnvironmentClass* light_env);
 	static LightEnvironmentClass* Get_Light_Environment() { return Light_Environment; }
 	static void Set_Fog(bool enable, const Vector3 &color, float start, float end);

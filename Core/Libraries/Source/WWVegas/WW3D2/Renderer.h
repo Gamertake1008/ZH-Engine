@@ -26,6 +26,7 @@
 #include "WW3D2/ww3dformat.h"
 #include "WW3D2/vertexformat.h"
 #include "WW3D2/rendereffect.h"
+#include "WW3D2/texturefilter.h"
 
 // Forward declarations keep this header includable without pulling in the full
 // WW3D2 header graph. All W3D classes below are passed by pointer or reference.
@@ -583,4 +584,14 @@ public:
     static unsigned Set_Texture_Priority(RenderTexture texture, unsigned priority);
     // Binds a texture handle to a stage (nullptr unbinds); see Bind_Texture.
     static void Bind_Texture_Handle(unsigned stage, RenderTexture texture);
+
+    // Texture filters. Set_Texture_Filter_Mode decides what FILTER_TYPE_BEST and
+    // FILTER_TYPE_DEFAULT mean (the TextureFilter option, NONE..ANISOTROPIC; ANISOTROPIC
+    // also sets the level), Set_Max_Anisotropy the level of anisotropic filtering
+    // (AnisotropyLevel option). Both need the device. Apply_Texture_Filter sets the
+    // filter and address settings of a texture on its stage at once.
+    static void Set_Texture_Filter_Mode(TextureFilterClass::TextureFilterMode mode,
+                                        TextureFilterClass::AnisotropicFilterMode anisotropy);
+    static void Set_Max_Anisotropy(TextureFilterClass::AnisotropicFilterMode anisotropy);
+    static void Apply_Texture_Filter(unsigned stage, const TextureFilterClass & filter);
 };

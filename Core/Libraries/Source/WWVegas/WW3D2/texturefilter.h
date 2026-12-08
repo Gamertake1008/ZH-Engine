@@ -37,10 +37,6 @@
 
 #pragma once
 
-#ifndef DX8_WRAPPER_H
-//#include "dx8wrapper.h"
-#endif
-
 enum MipCountType
 {
 	MIP_LEVELS_ALL=0,		// generate all mipmap levels down to 1x1 size
@@ -65,8 +61,9 @@ enum MipCountType
 // it for now. Later (probably when we implement world-oriented
 // environment maps) we will consider where to put it.
 
-// This is legacy and should be phased out into wwshade shader states
-// keeping as an abstracted class for now to support this transition later
+// The filter and address settings of a texture. FILTER_TYPE_BEST and FILTER_TYPE_DEFAULT
+// mean what the TextureFilter option makes of them (Renderer::Set_Texture_Filter_Mode);
+// the renderer applies the settings when it binds the texture (Renderer::Apply_Texture_Filter).
 class TextureFilterClass
 {
 public:
@@ -110,8 +107,6 @@ public:
 
 	TextureFilterClass(MipCountType mip_level_count=MIP_LEVELS_1);
 
-	void Apply(unsigned int stage);
-
 	// Filter and MIPmap settings:
 	FilterType Get_Min_Filter() const { return TextureMinFilter; }
 	FilterType Get_Mag_Filter() const { return TextureMagFilter; }
@@ -125,14 +120,6 @@ public:
 	TxtAddrMode Get_V_Addr_Mode() const { return VAddressMode; }
 	void Set_U_Addr_Mode(TxtAddrMode mode) { UAddressMode=mode; }
 	void Set_V_Addr_Mode(TxtAddrMode mode) { VAddressMode=mode; }
-
-	// These need to be called after device has been created
-	static void _Init_Filters(TextureFilterMode texture_filter, AnisotropicFilterMode anisotropy_level);
-	static void _Set_Max_Anisotropy(AnisotropicFilterMode mode);
-
-	static void _Set_Default_Min_Filter(FilterType filter);
-	static void _Set_Default_Mag_Filter(FilterType filter);
-	static void _Set_Default_Mip_Filter(FilterType filter);
 
 private:
 	// State not contained in the Direct3D texture object:
