@@ -1670,6 +1670,20 @@ void Renderer::End_Scene_Pass(const RenderScenePassDesc & pass)
 		DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_SOLID);
 }
 
+// HeightMapRenderObjClass::Render, wireframe pass (textures off, coloring on). The
+// coloring colour is the texture factor: with coloring on, Apply_Shader already selects
+// it on stage 0; the game set the argument here once more, so this does too.
+void Renderer::Begin_Wireframe_Terrain()
+{
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR, 0xff808080);
+}
+
+void Renderer::End_Wireframe_Terrain()
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR, 0xff008000);
+}
+
 // Direct3D 8 counts compare functions and stencil operations from 1, in the order of
 // RenderCompare and RenderStencilOp.
 static D3DCMPFUNC To_D3D_Compare(RenderCompare compare)

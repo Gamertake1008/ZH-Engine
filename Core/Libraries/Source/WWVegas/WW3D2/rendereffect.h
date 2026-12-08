@@ -445,6 +445,20 @@ struct RenderScenePassDesc
 };
 
 // ----------------------------------------------------------------------------
+// Colours of the wireframe view (debug builds). W3DScene turns coloring on
+// (WW3D::Enable_Coloring) for the wireframe pass: every draw then takes its colour from
+// the coloring colour, not from vertex colours, lighting or textures. The colour given
+// to Enable_Coloring is not used; the coloring colour is the one set last.
+//
+//   Renderer::Begin_Wireframe_Terrain: the terrain (HeightMap) draws itself in grey
+//               (0x808080, opaque) until End_Wireframe_Terrain.
+//   Renderer::End_Wireframe_Terrain: sets green (0x008000, opaque), the colour of
+//               everything drawn after the terrain, and stays until set again.
+//
+// Draws of the pass before the terrain take whatever colour was set last.
+// ----------------------------------------------------------------------------
+
+// ----------------------------------------------------------------------------
 // Stencil test (Renderer::Set_Stencil): for the draws until the next Set_Stencil or
 // Disable_Stencil. A pixel passes when (ref & read_mask) <compare> (stencil & read_mask);
 // then pass, else fail, or depth_fail when the stencil test passed and the depth test

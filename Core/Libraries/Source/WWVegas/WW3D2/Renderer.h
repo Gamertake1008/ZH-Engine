@@ -479,6 +479,11 @@ public:
     // must be given the same description. Not for nesting.
     static void Begin_Scene_Pass(const RenderScenePassDesc & pass);
     static void End_Scene_Pass(const RenderScenePassDesc & pass);
+    // Colours of the wireframe view (rendereffect.h): the terrain draws itself in grey
+    // between Begin_Wireframe_Terrain and End_Wireframe_Terrain; the end sets the green of
+    // everything drawn after it.
+    static void Begin_Wireframe_Terrain();
+    static void End_Wireframe_Terrain();
 
     // The stencil test (rendereffect.h) for the next draws: Set_Stencil turns it on with
     // the given settings, Disable_Stencil turns it off.
