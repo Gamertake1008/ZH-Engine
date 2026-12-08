@@ -22,7 +22,7 @@
 // layout (Render/W3DMaterial.h) is identical to ShaderClass, so the 32-bit value can
 // be passed through unchanged.
 //
-// The behaviour reproduces ShaderClass::Apply() of the D3D8 renderer exactly,
+// The behaviour reproduces DX8Wrapper::Apply_Shader of the D3D8 renderer exactly,
 // including its quirks (see Plan/Material-Shader.md in the project vault):
 //  - source blend 3 ("ONE_MINUS_SRC_ALPHA") actually blends with DESTCOLOR
 //  - DETAILCOLOR_SUB/SUBR, BLEND are computed as the code does, not as the
@@ -81,7 +81,7 @@ struct MaterialConstants
 };
 static_assert(sizeof(MaterialConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
-/// Global render settings that ShaderClass::Apply reads from DX8Wrapper.
+/// Global render settings that DX8Wrapper::Apply_Shader reads from DX8Wrapper.
 struct MaterialGlobals
 {
 	bool fogEnabled = false;    ///< DX8Wrapper::Get_Fog_Enable() and fog allowed

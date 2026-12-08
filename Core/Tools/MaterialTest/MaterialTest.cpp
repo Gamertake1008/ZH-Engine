@@ -22,7 +22,7 @@
 //
 // The same grid of test tiles - one W3D material setting per tile - is drawn
 //  --api d3d8   with real Direct3D 8 and the texture stage logic of the original
-//               ShaderClass::Apply() (copied below), and
+//               DX8Wrapper::Apply_Shader (copied below), and
 //  --api d3d11  with the new renderer.
 // Both write a screenshot; imagediff compares them.
 //
@@ -2275,8 +2275,8 @@ int fail(const char* what, const std::string& detail = {})
 }
 
 //-----------------------------------------------------------------------------
-// Direct3D 8 reference: the texture stage logic of ShaderClass::Apply()
-// (WW3D2/shader.cpp), copied as it is for hardware that supports every texture
+// Direct3D 8 reference: the texture stage logic of DX8Wrapper::Apply_Shader
+// (WW3D2/dx8wrapper.cpp), copied as it is for hardware that supports every texture
 // op (the Voodoo3 branch and caps fallbacks are not taken on such hardware).
 //-----------------------------------------------------------------------------
 

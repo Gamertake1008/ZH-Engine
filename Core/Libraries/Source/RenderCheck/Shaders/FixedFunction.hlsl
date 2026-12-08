@@ -5,7 +5,7 @@
 //
 // The W3D material pipeline of the D3D8 renderer, written out as shader code:
 // two texture stages with the Direct3D texture-stage operations that
-// ShaderClass::Apply() selects, vertex specular, linear vertex fog and the
+// DX8Wrapper::Apply_Shader selects, vertex specular, linear vertex fog and the
 // alpha test. The CPU side (ShaderBits.cpp) fills the constants.
 //
 // The mode values are uniform for a draw call, so the branches cost nothing

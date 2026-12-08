@@ -21,7 +21,7 @@
 //
 // The game sets render states and texture stage states one by one through the
 // DX8Wrapper (Set_DX8_Render_State, Set_DX8_Texture_Stage_State), partly from
-// ShaderClass::Apply, partly by hand (terrain, shadows, water, UI). The
+// DX8Wrapper::Apply_Shader, partly by hand (terrain, shadows, water, UI). The
 // Direct3D 11 renderer keeps the same values in a FixedFunctionState and turns
 // them into pipeline state and FixedFunction.hlsl constants at draw time. The values
 // are those of d3d8types.h; this header does not need the Direct3D 8 SDK.

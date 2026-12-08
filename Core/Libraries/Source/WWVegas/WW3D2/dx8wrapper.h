@@ -585,6 +585,7 @@ protected:
 
 	// The Direct3D 8 form of a vertex material (nullptr = the defaults): material colors,
 	// lighting on/off, color sources and, per texture stage, its mapper or the plain uv-array.
+	static void Apply_Shader(const ShaderClass & shader);
 	static void Apply_Vertex_Material(const VertexMaterialClass * material);
 	static void Apply_Texture_Mapping(unsigned stage, const TextureMapperClass::MappingStruct & mapping);
 

@@ -241,7 +241,7 @@ float4 primaryGradient(int gradient, float4 T, float4 D)
 	return T * D; // MODULATE, also every invalid value
 }
 
-/// Detail colour: L = colour so far, O = detail texture. As ShaderClass::Apply computes
+/// Detail colour: L = colour so far, O = detail texture. As DX8Wrapper::Apply_Shader computes
 /// it (SUB, SUBR and BLEND differ from the comments in shader.h).
 float3 detailColor(int func, float4 L, float4 O)
 {
@@ -314,7 +314,7 @@ float4 shade(VSOut pin)
 	}
 
 #ifdef ALPHA_TEST
-	// Alpha test of ShaderClass::Apply: pass when alpha >= reference.
+	// Alpha test of DX8Wrapper::Apply_Shader: pass when alpha >= reference.
 	if (result.a < alphaReference.x)
 		discard;
 #endif

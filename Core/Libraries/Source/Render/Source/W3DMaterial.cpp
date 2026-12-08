@@ -18,7 +18,7 @@
 
 // W3DMaterial.cpp
 // Fills the constants of W3DMaterial.hlsl from the W3D description of a draw and
-// builds the pipeline state of ShaderClass bits (ShaderClass::Apply in WW3D2/shader.cpp).
+// builds the pipeline state of ShaderClass bits (DX8Wrapper::Apply_Shader in WW3D2/dx8wrapper.cpp).
 
 #include "Render/W3DMaterial.h"
 
@@ -38,7 +38,7 @@ namespace
 
 using namespace w3d;
 
-// srcBlendLUT / dstBlendLUT of shader.cpp. Entry 3 of the source table is called
+// srcBlendLUT / dstBlendLUT of dx8wrapper.cpp. Entry 3 of the source table is called
 // SRCBLEND_ONE_MINUS_SRC_ALPHA but blends with DESTCOLOR in the original.
 constexpr rhi::BlendFactor SrcBlendTable[SRCBLEND_MAX] = {
 	rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendFactor::SrcAlpha, rhi::BlendFactor::DestColor,

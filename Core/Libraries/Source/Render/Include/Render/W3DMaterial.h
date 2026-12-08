@@ -88,7 +88,7 @@ constexpr uint32_t make(uint32_t depthCompare, uint32_t depthMask, uint32_t colo
 
 inline uint32_t field(uint32_t bits, uint32_t mask, uint32_t shift) { return (bits & mask) >> shift; }
 
-/// Alpha test of ShaderClass::Apply: pass when alpha >= 0x60 / 255. A fading mesh
+/// Alpha test of DX8Wrapper::Apply_Shader: pass when alpha >= 0x60 / 255. A fading mesh
 /// (alpha override, dx8renderer.cpp) lowers the reference to int(0x60 * override).
 constexpr uint32_t AlphaTestReference = 0x60;
 } // namespace w3d
@@ -101,7 +101,7 @@ struct MaterialPipelineState
 	rhi::RasterState raster;
 };
 
-/// Blending, depth and culling of ShaderClass bits (ShaderClass::Apply).
+/// Blending, depth and culling of ShaderClass bits (DX8Wrapper::Apply_Shader).
 /// invertCulling: ShaderClass::Invert_Backface_Culling (used for reflections).
 MaterialPipelineState materialPipelineState(uint32_t shaderBits, bool invertCulling = false);
 

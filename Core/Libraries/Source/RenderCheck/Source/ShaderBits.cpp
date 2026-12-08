@@ -17,7 +17,7 @@
 */
 
 // ShaderBits.cpp
-// Follows ShaderClass::Apply() (WW3D2/shader.cpp) step by step. All texture op
+// Follows DX8Wrapper::Apply_Shader (WW3D2/dx8wrapper.cpp) step by step. All texture op
 // capabilities are assumed present (true for every Direct3D 11 GPU), which is
 // the branch the original code takes on such hardware. The 3dfx Voodoo3 path
 // and N-patches are not reproduced: no current hardware has them.
@@ -103,7 +103,7 @@ MaterialConstants materialConstantsFromShaderBits(uint32_t bits, const MaterialG
 
 	c.specular = field(bits, MASK_SECGRADIENT, SHIFT_SECGRADIENT) != 0;
 
-	// Texture stages, defaults as in ShaderClass::Apply
+	// Texture stages, defaults as in DX8Wrapper::Apply_Shader
 	Stage pri = { StageOp::SelectArg1, StageArg::Diffuse, StageArg::Diffuse, StageOp::SelectArg1, StageArg::Diffuse, StageArg::Diffuse };
 	Stage sec = { StageOp::Disable, StageArg::Texture, StageArg::Current, StageOp::Disable, StageArg::Texture, StageArg::Current };
 

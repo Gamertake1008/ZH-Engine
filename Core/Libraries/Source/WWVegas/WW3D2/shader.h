@@ -76,7 +76,6 @@ class ShaderClass
 {
 	friend DX8Wrapper;
 
-	void	Apply();
 public:
 
 	enum AlphaTestType
@@ -319,7 +318,7 @@ public:
 	StaticSortCategoryType	Get_SS_Category() const;
 	int							Guess_Sort_Level() const;
 
-	// DX 8 state management routines
+	// Forces the next apply to set every state again.
 	static void	Invalidate() { ShaderDirty=true; }
 
 	// Global backface culling invert.  This interface can be used to globally invert all backface
@@ -439,6 +438,7 @@ protected:
 
 	static bool ShaderDirty;
 	static unsigned long CurrentShader;
+	static bool BackfaceCullingInverted;	// Invert_Backface_Culling
 };
 
 inline void ShaderClass::Reset()
