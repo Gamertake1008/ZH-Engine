@@ -33,6 +33,7 @@
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/BuildAssistant.h"
 #include "Common/CRCDebug.h"
+#include "Common/FrameCapture.h"
 #include "Common/FramePacer.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
@@ -1959,7 +1960,11 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 			}
 
-			if(timeGetTime() > timer + 500)
+			// -captureFrames: no load screen draw in the middle of creating the map objects. It
+			// follows the wall clock, creates the particle systems of the objects made so far and
+			// calls the client random number generator at another moment, so the same replay
+			// would give other pictures (the game logic stays the same).
+			if(!TheFrameCapture.isActive() && timeGetTime() > timer + 500)
 			{
 				if(progressCount < LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS)
 					progressCount ++;

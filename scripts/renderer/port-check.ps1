@@ -10,8 +10,9 @@
 #
 # The reference pictures of the base executable are captured once and kept in
 # $CacheDir: the base does not change, so every check runs the game only once.
-# A frame that differs is captured a second time; only a difference that repeats
-# counts (one run in a while has different smoke, see the vault, DirectX11.md).
+# A frame that differs is captured a second time, then the base too; only a
+# difference that repeats on both sides counts (one run in a while has different
+# smoke or a flickering pixel, in the original exe as well; see the vault, DirectX11.md).
 # Exit code: 0 = all frames identical, 1 = build failed, 2 = pictures differ.
 param(
     [string] $GameDir = 'C:\Users\tanki\ZH-Engine-Test',
@@ -54,14 +55,14 @@ function Capture([string] $exe, [int[]] $frames, [string] $dir) {
     Start-Process -FilePath (Join-Path $GameDir $exe) -ArgumentList $a -WorkingDirectory $GameDir -Wait | Out-Null
 }
 
-function Compare-Frames([int[]] $frames, [string] $portDir) {
+function Compare-Frames([int[]] $frames, [string] $portDir, [string] $refSub = 'base') {
     $bad = @()
     foreach ($f in $frames) {
         $name = 'frame_{0:D6}.bmp' -f $f
-        $a = Join-Path $CacheDir "base\$name"
+        $a = Join-Path $CacheDir "$refSub\$name"
         $b = Join-Path $portDir $name
         if (-not (Test-Path $b)) { $bad += [pscustomobject]@{ Frame = $f; Text = 'Bild fehlt' }; continue }
-        $r = & $imageDiff $a $b --out (Join-Path $portDir "diff_$name") --tolerance 0 2>&1 | Out-String
+        $r = & $imageDiff $a $b --out (Join-Path $portDir "diff_$name") --tolerance 0 --max-bad-percent 0 2>&1 | Out-String
         if ($LASTEXITCODE -ne 0) { $bad += [pscustomobject]@{ Frame = $f; Text = ($r.Trim() -replace '\r?\n', ' ') } }
     }
     return , $bad
@@ -84,6 +85,17 @@ if ($bad.Count -gt 0) {
     $bad = Compare-Frames ($bad.Frame) $retryDir
     $portDir = $retryDir
 }
+$notes = @()
+if ($bad.Count -gt 0) {
+    # The kept reference picture can itself be a rare outlier (a flicker happens in the
+    # original exe too). Capture the base once more for these frames: a difference only
+    # counts if the new base picture differs from the port as well.
+    $baseRetry = Join-Path $CacheDir 'base-retry'
+    Capture $BaseExe ($bad.Frame) $baseRetry
+    $baseOdd = Compare-Frames ($bad.Frame) $baseRetry
+    $notes = @($baseOdd | ForEach-Object { "Frame $($_.Frame): Referenzbild nicht wiederholbar (mit -RefreshBase neu aufnehmen)" })
+    $bad = Compare-Frames ($bad.Frame) $retryDir 'base-retry'
+}
 
 $count = (& python (Join-Path $root 'scripts\renderer\count-d3d-terms.py') | Select-String '^Ziel').Line
 if ($bad.Count -eq 0) {
@@ -92,6 +104,7 @@ if ($bad.Count -eq 0) {
     Write-Host "Bild: ANDERS in $($bad.Count) von $($Frames.Count) Frames (Diff-Bilder: $portDir)"
     $bad | ForEach-Object { Write-Host "  Frame $($_.Frame): $($_.Text)" }
 }
+$notes | ForEach-Object { Write-Host "  Hinweis: $_" }
 Write-Host "Zaehler: $count"
 if ($bad.Count -gt 0) { exit 2 }
 exit 0

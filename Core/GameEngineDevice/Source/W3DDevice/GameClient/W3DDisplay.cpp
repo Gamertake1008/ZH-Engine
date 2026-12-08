@@ -1949,7 +1949,9 @@ void W3DDisplay::draw()
 	W3D_UpdateScreenshotMessages();
 
 	updatePerformanceMetrics();
-	if (TheGlobalData->m_enableDynamicLOD && TheGameLogic->getShowDynamicLOD())
+	// -captureFrames: no dynamic LOD, it follows the real frame rate. Under load (several
+	// captures at once) it would skip particles, and the same replay would give other pictures.
+	if (TheGlobalData->m_enableDynamicLOD && TheGameLogic->getShowDynamicLOD() && !TheFrameCapture.isActive())
 	{
 		DynamicGameLODLevel lod=TheGameLODManager->findDynamicLODLevel(m_averageFPS);
 		TheGameLODManager->setDynamicLODLevel(lod);

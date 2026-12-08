@@ -42,6 +42,8 @@
 #include "WW3D2/assetmgr.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "WW3D2/textureloader.h"
+#include "Common/FrameCapture.h"
+#include "Common/FramePacer.h"
 #include "Common/GlobalData.h"
 #include "GameLogic/PartitionManager.h"
 
@@ -683,6 +685,11 @@ void W3DShroud::interpolateFogLevels(RECT *rect)
 	static UnsignedInt prevTime = timeGetTime();
 
 	UnsignedInt timeDiff=timeGetTime()-prevTime;
+
+	// -captureFrames: the time of the frame from the frame pacer (fixed, one logic frame)
+	// instead of the wall clock, so a cell that fades in is equally far on every run.
+	if (TheFrameCapture.isActive())
+		timeDiff = (UnsignedInt)(TheFramePacer->getUpdateTime() * 1000.0f);
 
 	if (!timeDiff)
 		return;	//no time has elapsed

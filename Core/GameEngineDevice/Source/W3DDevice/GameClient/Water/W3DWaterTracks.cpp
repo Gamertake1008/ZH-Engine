@@ -50,6 +50,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Water.h"
 #include "GameLogic/TerrainLogic.h"
+#include "Common/FrameCapture.h"
 #include "Common/FramePacer.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -836,6 +837,11 @@ void WaterTracksRenderSystem::update()
 
 	Int timeDiff = timeGetTime()-iLastTime;
 	iLastTime += timeDiff;
+
+	// -captureFrames: the time of the frame from the frame pacer (fixed, one logic frame)
+	// instead of the wall clock, so the waves are equally far on every run.
+	if (TheFrameCapture.isActive())
+		timeDiff = (Int)(TheFramePacer->getUpdateTime() * 1000.0f);
 
 	//first update all the tracks
 	while( mod )

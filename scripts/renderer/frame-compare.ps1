@@ -19,7 +19,9 @@ param(
     [string] $OutDir = (Join-Path $env:TEMP 'frame-compare'),
     [int] $Width = 1280,
     [int] $Height = 720,
-    [int] $Tolerance = 0
+    [int] $Tolerance = 0,
+    # share of differing pixels imagediff lets pass; without it imagediff allows 0.5 %
+    [double] $MaxBadPercent = 0
 )
 $ErrorActionPreference = 'Stop'
 $frameList = ($Frames | Sort-Object) -join ','
@@ -43,7 +45,7 @@ foreach ($f in $Frames) {
         $failed++
         continue
     }
-    $result = & $ImageDiff $a $b --out (Join-Path $OutDir "diff_$name") --tolerance $Tolerance 2>&1 | Out-String
+    $result = & $ImageDiff $a $b --out (Join-Path $OutDir "diff_$name") --tolerance $Tolerance --max-bad-percent $MaxBadPercent 2>&1 | Out-String
     Write-Host "Frame ${f}: $($result.Trim() -replace '\r?\n', ' | ')"
     if ($LASTEXITCODE -ne 0) { $failed++ }
 }
