@@ -332,7 +332,7 @@ FFmpegVideoStream::FFmpegVideoStream(FFmpegFile* file)
 		audioStream->play();
 #endif
 
-	m_startTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+	m_startTime = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 //============================================================================
@@ -417,9 +417,9 @@ void FFmpegVideoStream::update()
 
 Bool FFmpegVideoStream::isFrameReady()
 {
-	uint64_t time = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-	bool ready = (time - m_startTime) >= m_ffmpegFile->getFrameTime() * frameIndex();
-	return ready;
+	// A steady clock, so that a change of the wall clock cannot hold or skip the movie.
+	const UnsignedInt64 now = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	return (Int64)(now - m_startTime) >= m_ffmpegFile->getFrameStartMicroseconds(frameIndex());
 
 	//return !BinkWait( m_handle );
 }
@@ -514,7 +514,10 @@ void FFmpegVideoStream::frameNext()
 
 Int FFmpegVideoStream::frameIndex()
 {
-	return m_ffmpegFile->getCurrentFrame();
+	// Counted from 0 like Bink: the frame on show is the last one decoded. Counted from 1,
+	// the callers stopped one frame early and the first frame waited one frame time.
+	const Int decoded = m_ffmpegFile->getCurrentFrame();
+	return decoded > 0 ? decoded - 1 : 0;
 }
 
 //============================================================================

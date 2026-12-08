@@ -61,7 +61,7 @@ class FFmpegVideoStream : public VideoStream
 		SwsContext 		*m_swsContext = nullptr;///< SWSContext for scaling
 		FFmpegFile		*m_ffmpegFile;			///< The AVUI abstraction											///< Bink streaming handle;
 		Char			*m_memFile;				///< Pointer to memory resident file
-		UnsignedInt64	m_startTime = 0;		///< Time the stream started
+		UnsignedInt64	m_startTime = 0;		///< Steady-clock time in microseconds the stream started
 		UnsignedByte *	m_audioBuffer = nullptr;///< Audio buffer for the stream
 
 		FFmpegVideoStream(FFmpegFile* file);																///< only BinkVideoPlayer can create these
