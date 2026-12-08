@@ -362,6 +362,31 @@ void Renderer::Apply_Render_State_Changes()
     DX8Wrapper::Apply_Render_State_Changes();
 }
 
+void Renderer::Get_Render_State(RenderStateStruct & state)
+{
+    DX8Wrapper::Get_Render_State(state);
+}
+
+void Renderer::Set_Render_State(const RenderStateStruct & state)
+{
+    DX8Wrapper::Set_Render_State(state);
+}
+
+void Renderer::Release_Render_State()
+{
+    DX8Wrapper::Release_Render_State();
+}
+
+bool Renderer::Is_Triangle_Draw_Enabled()
+{
+    return DX8Wrapper::_Is_Triangle_Draw_Enabled();
+}
+
+void Renderer::Enable_Triangle_Draw(bool enable)
+{
+    DX8Wrapper::_Enable_Triangle_Draw(enable);
+}
+
 void Renderer::Set_Depth_Bias(unsigned int bias)
 {
     DX8Wrapper::Set_DX8_Render_State(D3DRS_ZBIAS, bias);
@@ -656,6 +681,12 @@ void Renderer::Set_Transform(RenderTransform transform, const Matrix3D & m)
 void Renderer::Get_Transform(RenderTransform transform, Matrix4x4 & m)
 {
     DX8Wrapper::Get_Transform(To_D3D_Transform(transform), m);
+}
+
+void Renderer::Set_Transform_Now(RenderTransform transform, const Matrix4x4 & m)
+{
+    WWASSERT(transform == RenderTransform_World || transform == RenderTransform_View);
+    DX8Wrapper::_Set_DX8_Transform(To_D3D_Transform(transform), To_D3DMATRIX(m));
 }
 
 void Renderer::Set_World_Identity()

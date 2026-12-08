@@ -163,6 +163,7 @@ set(WW3D2_SRC
     Renderer.h
     renderobjectrecycler.cpp
     renderobjectrecycler.h
+    renderstate.h
     rendobj.cpp
     rendereffect.h
     rendobj.h

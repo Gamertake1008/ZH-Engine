@@ -37,6 +37,7 @@ class IndexBufferClass;
 class LightEnvironmentClass;
 class Matrix3D;
 class RenderDeviceDescClass;
+struct RenderStateStruct;
 class Matrix4x4;
 class ShaderClass;
 class SurfaceClass;
@@ -318,6 +319,17 @@ public:
     static void Set_Material(const VertexMaterialClass * material);
     static void Set_Texture(unsigned stage, TextureBaseClass * texture);
     static void Apply_Render_State_Changes();
+    // The deferred draw state (renderstate.h), for SortingRendererClass. Get_Render_State
+    // copies it. Set_Render_State replaces it with a copy and marks all of it as changed, so
+    // the next draw applies all of it; Release_Render_State lets go of what it holds
+    // (buffers, material, textures). Set_Render_State and Release_Render_State go in pairs
+    // around one draw.
+    static void Get_Render_State(RenderStateStruct & state);
+    static void Set_Render_State(const RenderStateStruct & state);
+    static void Release_Render_State();
+    // Whether draws reach the device (false skips them, a debugging switch; true by default).
+    static bool Is_Triangle_Draw_Enabled();
+    static void Enable_Triangle_Draw(bool enable);
     // Pulls the next draws towards the viewer, so a flat mark on a surface (waves, decals)
     // wins the depth test against it: bias 0 (none, the default) to 16, in the steps of
     // Direct3D 8's z bias. Measured on Direct3D 8 (RenderCheck FixedFunction.cpp): each step
@@ -518,6 +530,10 @@ public:
     static void Set_Transform(RenderTransform transform, const Matrix4x4 & m);
     static void Set_Transform(RenderTransform transform, const Matrix3D & m);
     static void Get_Transform(RenderTransform transform, Matrix4x4 & m);
+    // World or view: sets the device at once, past the deferred draw state, which keeps its
+    // own matrix (Set_Transform and Get_Transform do not see this one). The sorted draws
+    // (SortingRendererClass) set theirs this way.
+    static void Set_Transform_Now(RenderTransform transform, const Matrix4x4 & m);
     static void Set_World_Identity();
     static void Set_View_Identity();
     static void Set_Projection_Transform_With_Z_Bias(const Matrix4x4 & matrix, float znear, float zfar);
