@@ -3,6 +3,8 @@
 option(RTS_BUILD_OPTION_FFMPEG "Enable FFmpeg support" OFF)
 if(RTS_BUILD_OPTION_FFMPEG)
     list(APPEND VCPKG_MANIFEST_FEATURES "ffmpeg")
+    # A smaller FFmpeg: only what the video player needs to read Bink files (cmake/vcpkg-ports/README.md).
+    list(APPEND VCPKG_OVERLAY_PORTS "${CMAKE_CURRENT_LIST_DIR}/vcpkg-ports")
 endif()
 
 # Windows games load the OS icu.dll at runtime. Only the unit tests link ICU from vcpkg.

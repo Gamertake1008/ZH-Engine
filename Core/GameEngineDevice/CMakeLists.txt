@@ -224,8 +224,10 @@ if(RTS_BUILD_OPTION_OPENAL)
     target_sources(corei_gameenginedevice_private INTERFACE
         Include/OpenALAudioDevice/OpenALAudioManager.h
         Include/OpenALAudioDevice/OpenALMiles.h
+        Include/OpenALAudioDevice/OpenALAudioStream.h
         Source/OpenALAudioDevice/OpenALAudioManager.cpp
         Source/OpenALAudioDevice/OpenALMiles.cpp
+        Source/OpenALAudioDevice/OpenALAudioStream.cpp
     )
     # dsound: Bink videos get a DirectSound object of their own (OpenALMiles, AIL_get_DirectSound_info).
     target_link_libraries(corei_gameenginedevice_private INTERFACE OpenAL deps_dr_libs dsound)

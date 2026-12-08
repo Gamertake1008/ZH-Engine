@@ -47,8 +47,11 @@ extern "C" {
 }
 
 #ifdef RTS_HAS_OPENAL
+#include "Common/AudioEventRTS.h"
 #include "OpenALAudioDevice/OpenALAudioManager.h"
 #include "OpenALAudioDevice/OpenALAudioStream.h"
+using OpenALDevice::OpenALAudioManager;
+using OpenALDevice::OpenALAudioStream;
 #endif
 
 #include <chrono>
@@ -311,19 +314,22 @@ FFmpegVideoStream::FFmpegVideoStream(FFmpegFile* file)
 	m_ffmpegFile->setFrameCallback(onFrame);
 	m_ffmpegFile->setUserData(this);
 
-#ifdef RTS_USE_OPENAL
+#ifdef RTS_HAS_OPENAL
 	// Release the audio handle if it's already in use
+	// Without an audio device there is no stream, and the video plays without sound.
 	OpenALAudioStream* audioStream = (OpenALAudioStream*)TheAudio->getHandleForBink();
-	audioStream->reset();
+	if (audioStream)
+		audioStream->reset();
 #endif
 
 	// Decode until we have our first video frame
 	while (m_good && m_gotFrame == false)
 		m_good = m_ffmpegFile->decodePacket();
 
- #ifdef RTS_USE_OPENAL
+#ifdef RTS_HAS_OPENAL
 	// Start audio playback
-	audioStream->play();
+	if (audioStream)
+		audioStream->play();
 #endif
 
 	m_startTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -349,9 +355,11 @@ void FFmpegVideoStream::onFrame(AVFrame *frame, int stream_idx, int stream_type,
 		videoStream->m_frame = av_frame_clone(frame);
 		videoStream->m_gotFrame = true;
 	}
-#ifdef RTS_USE_OPENAL
+#ifdef RTS_HAS_OPENAL
 	else if (stream_type == AVMEDIA_TYPE_AUDIO) {
 		OpenALAudioStream* audioStream = (OpenALAudioStream*)TheAudio->getHandleForBink();
+		if (audioStream == nullptr)
+			return;
 		audioStream->update();
 		AVSampleFormat sampleFmt = static_cast<AVSampleFormat>(frame->format);
 		const int bytesPerSample = av_get_bytes_per_sample(sampleFmt);
@@ -394,10 +402,11 @@ void FFmpegVideoStream::onFrame(AVFrame *frame, int stream_idx, int stream_type,
 
 void FFmpegVideoStream::update()
 {
-#ifdef RTS_USE_OPENAL
+#ifdef RTS_HAS_OPENAL
 	// Start audio playback
 	OpenALAudioStream* audioStream = (OpenALAudioStream*)TheAudio->getHandleForBink();
-	audioStream->play();
+	if (audioStream)
+		audioStream->play();
 #endif
 	//BinkWait( m_handle );
 }

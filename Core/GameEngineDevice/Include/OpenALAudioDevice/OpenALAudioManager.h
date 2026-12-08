@@ -36,6 +36,8 @@ class DynamicAudioEventRTS;
 namespace OpenALDevice
 {
 
+class OpenALAudioStream;
+
 enum { MAXPROVIDERS = 64 };
 
 enum PlayingAudioType CPP_11(: Int)
@@ -210,7 +212,14 @@ class OpenALAudioManager : public AudioManager
 		virtual void setSpeakerType( UnsignedInt speakerType ) override;
 		virtual UnsignedInt getSpeakerType() override;
 
- 		virtual void *getHandleForBink() override;
+ 		// With FFmpeg videos (RTS_HAS_FFMPEG) this is the OpenALAudioStream the video sound goes to; with
+		// Bink it is a DirectSound object. Either way the video takes one 2-D sample, as with Miles.
+		virtual void *getHandleForBink() override;
+		// The OpenAL format (an ALenum) for interleaved samples: 8 or 16 bit integer, or 32 bit float.
+		static Int getALFormat(Int channels, Int bitsPerSample);
+	protected:
+		OpenALAudioStream *getVideoAudio();
+	public:
  		virtual void releaseHandleForBink() override;
 
 		virtual void friend_forcePlayAudioEventRTS(const AudioEventRTS* eventToPlay) override;
@@ -346,6 +355,7 @@ class OpenALAudioManager : public AudioManager
 
 		AudioFileCache *m_audioCache;
 		PlayingAudio *m_binkHandle;
+		OpenALAudioStream *m_videoAudio; ///< sound of the FFmpeg videos
 		UnsignedInt m_num2DSamples;
 		UnsignedInt m_num3DSamples;
 		UnsignedInt m_numStreams;

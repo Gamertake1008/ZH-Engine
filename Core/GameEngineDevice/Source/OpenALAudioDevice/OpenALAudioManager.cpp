@@ -71,6 +71,9 @@
 
 using namespace OpenALDevice;
 
+#include "OpenALAudioDevice/OpenALAudioStream.h"
+#include <AL/alext.h>
+
 
 enum { INFINITE_LOOP_COUNT = 1000000 };
 
@@ -94,6 +97,7 @@ OpenALAudioManager::OpenALAudioManager() :
 	m_milesLoaded(false),
 	m_delayFilter(nullptr),
 	m_binkHandle(nullptr),
+	m_videoAudio(nullptr),
 	m_pref3DProvider(AsciiString::TheEmptyString),
 	m_prefSpeaker(AsciiString::TheEmptyString)
 {
@@ -1462,6 +1466,8 @@ void OpenALAudioManager::closeDevice()
 		{
 			freeAllMilesHandles();
 			unselectProvider();
+			delete m_videoAudio;
+			m_videoAudio = nullptr;
 			AIL_shutdown();
 			m_milesLoaded = false;
 		}
@@ -2911,15 +2917,59 @@ void *OpenALAudioManager::getHandleForBink()
 		if (!playing->m_sample) {
 			stopPlayingAudio(playing);
 			releasePlayingAudio(playing);
+#ifdef RTS_HAS_FFMPEG
+			return getVideoAudio();
+#else
 			return nullptr;
+#endif
 		}
 
 		m_binkHandle = playing;
 	}
 
+#ifdef RTS_HAS_FFMPEG
+	return getVideoAudio();
+#else
 	AILLPDIRECTSOUND lpDS;
 	AIL_get_DirectSound_info(m_binkHandle->m_sample, &lpDS, nullptr);
 	return lpDS;
+#endif
+}
+
+#ifdef RTS_HAS_FFMPEG
+//-------------------------------------------------------------------------------------------------
+// The FFmpeg video player plays the sound of a video here. It needs an open device; without one
+// the videos play without sound. Volume like Bink had it: from the speech slider, 0 with -mute.
+OpenALAudioStream *OpenALAudioManager::getVideoAudio()
+{
+	if (m_videoAudio == nullptr && m_digitalHandle != nullptr) {
+		m_videoAudio = NEW OpenALAudioStream;
+	}
+	if (m_videoAudio != nullptr) {
+		m_videoAudio->setVolume(TheGlobalData->m_muteAudio ? 0.0f : getVolume(AudioAffect_Speech) * 0.8f);
+	}
+	return m_videoAudio;
+}
+#endif
+
+//-------------------------------------------------------------------------------------------------
+Int OpenALAudioManager::getALFormat(Int channels, Int bitsPerSample)
+{
+	if (channels == 1) {
+		switch (bitsPerSample) {
+			case 8: return AL_FORMAT_MONO8;
+			case 16: return AL_FORMAT_MONO16;
+			case 32: return AL_FORMAT_MONO_FLOAT32;
+		}
+	} else if (channels == 2) {
+		switch (bitsPerSample) {
+			case 8: return AL_FORMAT_STEREO8;
+			case 16: return AL_FORMAT_STEREO16;
+			case 32: return AL_FORMAT_STEREO_FLOAT32;
+		}
+	}
+	DEBUG_CRASH(("No OpenAL format for %d channels with %d bits", channels, bitsPerSample));
+	return AL_NONE;
 }
 
 //-------------------------------------------------------------------------------------------------

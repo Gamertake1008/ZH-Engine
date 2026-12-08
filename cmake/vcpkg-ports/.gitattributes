@@ -1,0 +1,2 @@
+# Port files exactly as vcpkg ships them: no line ending conversion, or the patches no longer apply.
+* -text
