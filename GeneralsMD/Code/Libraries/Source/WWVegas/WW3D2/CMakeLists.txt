@@ -257,3 +257,37 @@ target_link_libraries(z_ww3d2 PRIVATE
     z_wwcommon
     zi_always
 )
+
+# The Direct3D 8 renderer (see corei_ww3d2_dx8). Linked by the game executable and the
+# tools; z_ww3d2 itself knows only the Renderer interface.
+add_library(z_ww3d2_dx8 STATIC)
+set_target_properties(z_ww3d2_dx8 PROPERTIES OUTPUT_NAME ww3d2_dx8)
+
+target_include_directories(z_ww3d2_dx8 PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_compile_definitions(z_ww3d2_dx8 PRIVATE
+    $<$<BOOL:${IS_VS6_BUILD}>:WINVER=0x0500>
+)
+
+target_precompile_headers(z_ww3d2_dx8 PRIVATE
+    [["Precompiled/BasePrecomp.h"]] # Must be first
+    [["WWLib/always.h"]]
+    [["Utility/STLUtils.h"]]
+    [["WWLib/win.h"]]
+    [["WWLib/WWCommon.h"]]
+    [["WWLib/wwstring.h"]]
+    <windows.h>
+)
+
+target_link_libraries(z_ww3d2_dx8 PRIVATE
+    core_wwdebug
+    corei_ww3d2_dx8
+    z_wwcommon
+    zi_always
+)
+
+target_link_libraries(z_ww3d2_dx8 PUBLIC
+    z_ww3d2
+)

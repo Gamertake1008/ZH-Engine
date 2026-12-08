@@ -4,5 +4,6 @@ set_target_properties(z_mapcachebuilder PROPERTIES OUTPUT_NAME "mapcachebuilder$
 target_link_libraries(z_mapcachebuilder PRIVATE
     corei_mapcachebuilder
     z_gameenginedevice
+    z_ww3d2_dx8
     zi_always
 )

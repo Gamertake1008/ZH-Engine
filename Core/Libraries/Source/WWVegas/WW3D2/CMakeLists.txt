@@ -13,9 +13,6 @@ set(WW3D2_SRC
     #assetmgr.h
     assetstatus.cpp
     assetstatus.h
-    Backend/DX8Backend.cpp
-    Backend/DX8Effects.cpp
-    Backend/DX8Effects.h
     bitmaphandler.cpp
     bitmaphandler.h
     bmp2d.cpp
@@ -45,8 +42,6 @@ set(WW3D2_SRC
     distlod.cpp
     distlod.h
     dllist.h
-    dx8caps.cpp
-    dx8caps.h
     dx8indexbuffer.cpp
     dx8indexbuffer.h
     dx8list.h
@@ -60,16 +55,10 @@ set(WW3D2_SRC
     dx8texman.h
     dx8vertexbuffer.cpp
     dx8vertexbuffer.h
-    dx8wrapper.cpp
-    drawstatelog.cpp
-    drawstatelog.h
-    dx8wrapper.h
     dynamesh.cpp
     dynamesh.h
     font3d.cpp
     font3d.h
-    formconv.cpp
-    formconv.h
     FramGrab.cpp
     framgrab.h
     hanim.cpp
@@ -251,4 +240,35 @@ target_include_directories(corei_ww3d2 INTERFACE
 target_link_libraries(corei_ww3d2 INTERFACE
     core_wwlib
     core_wwmath
+)
+
+# The Direct3D 8 renderer: the DX8 core and the DX8 backend of the Renderer interface.
+# Only this part sees Direct3D 8 (d3d8lib). An executable links exactly one renderer:
+# the game with Direct3D 8 (reference until the old renderer is deleted) or Direct3D 11.
+set(WW3D2_DX8_SRC
+    Backend/DX8Backend.cpp
+    Backend/DX8Effects.cpp
+    Backend/DX8Effects.h
+    drawstatelog.cpp
+    drawstatelog.h
+    dx8caps.cpp
+    dx8caps.h
+    dx8wrapper.cpp
+    dx8wrapper.h
+    formconv.cpp
+    formconv.h
+)
+
+add_library(corei_ww3d2_dx8 INTERFACE)
+
+target_sources(corei_ww3d2_dx8 INTERFACE ${WW3D2_DX8_SRC})
+
+target_include_directories(corei_ww3d2_dx8 INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(corei_ww3d2_dx8 INTERFACE
+    core_wwlib
+    core_wwmath
+    d3d8lib
 )

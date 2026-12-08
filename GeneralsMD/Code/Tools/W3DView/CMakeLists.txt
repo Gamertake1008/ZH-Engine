@@ -11,6 +11,7 @@ target_link_libraries(z_w3dview PRIVATE
     winmm
     z_wwaudio
     z_wwvegas
+    z_ww3d2_dx8
     zi_always
 )
 

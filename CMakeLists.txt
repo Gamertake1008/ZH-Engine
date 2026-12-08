@@ -55,6 +55,12 @@ if((WIN32 OR "${CMAKE_SYSTEM}" MATCHES "Windows") AND ${CMAKE_SIZEOF_VOID_P} EQU
     include(cmake/dx8.cmake)
 endif()
 
+# DirectInput 8 (keyboard and mouse) from the Windows SDK. Kept apart from d3d8lib, which
+# brings Direct3D 8 and D3DX 8 and is linked only where those are used: the DX8 renderer,
+# the Bezier flight path (game logic, until the D3DX math is replaced) and the tools.
+add_library(deps_dinput INTERFACE)
+target_link_libraries(deps_dinput INTERFACE dinput8 dxguid)
+
 if (IS_VS6_BUILD)
     include(cmake/stlport.cmake)
 else()

@@ -13,6 +13,7 @@ target_link_libraries(z_generals PRIVATE
     vfw32
     winmm
     z_gameenginedevice
+    z_ww3d2_dx8
     zi_always
 )
 

@@ -219,7 +219,10 @@ target_link_libraries(z_worldbuilder PRIVATE
     imm32
     vfw32
     winmm
+    # The WorldBuilder still draws with Direct3D 8 itself (moves to Direct3D 11 after the game).
+    d3d8lib
     z_gameenginedevice
+    z_ww3d2_dx8
     zi_always
 )
 
