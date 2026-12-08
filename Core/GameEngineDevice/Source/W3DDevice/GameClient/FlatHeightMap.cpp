@@ -480,12 +480,6 @@ void FlatHeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	return;
 #endif
 
-#ifdef EXTENDED_STATS
-	if (DX8Wrapper::stats.m_disableTerrain) {
-		return;
-	}
-#endif
-
 	Renderer::Set_Light_Environment(rinfo.light_environment);
 
 	// Force shaders to update.

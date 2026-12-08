@@ -421,10 +421,6 @@ void W3DInGameUI::draw()
 
 	// repaint all our windows
 
-#ifdef EXTENDED_STATS
-	if (!DX8Wrapper::stats.m_disableConsole) {
-#endif
-
 #ifdef DO_UNIT_TIMINGS
 #pragma MESSAGE("*** WARNING *** DOING DO_UNIT_TIMINGS!!!!")
 	extern Bool g_UT_startTiming;
@@ -436,10 +432,6 @@ void W3DInGameUI::draw()
 	TheWindowManager->winRepaint();
 
 	postWindowDraw();
-
-#ifdef EXTENDED_STATS
-	}
-#endif
 
 	TheDisplay->endBatch();
 
