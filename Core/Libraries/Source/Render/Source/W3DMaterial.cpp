@@ -125,7 +125,7 @@ void unpackColor(float out[4], uint32_t rgb)
 
 } // namespace
 
-MaterialPipelineState materialPipelineState(uint32_t shaderBits, bool invertCulling)
+MaterialPipelineState materialPipelineState(uint32_t shaderBits)
 {
 	MaterialPipelineState state;
 
@@ -150,10 +150,10 @@ MaterialPipelineState materialPipelineState(uint32_t shaderBits, bool invertCull
 	state.depthStencil.depthWrite = field(shaderBits, MASK_DEPTHMASK, SHIFT_DEPTHMASK) != 0;
 	state.depthStencil.depthFunc = static_cast<rhi::CompareFunc>(field(shaderBits, MASK_DEPTHCOMPARE, SHIFT_DEPTHCOMPARE));
 
-	// Culling: the engine removes clockwise triangles; Invert_Backface_Culling turns that round.
+	// Culling: the engine removes clockwise triangles.
 	const bool cull = field(shaderBits, MASK_CULLMODE, SHIFT_CULLMODE) != 0;
 	state.raster.cull = cull ? rhi::CullMode::Back : rhi::CullMode::None;
-	state.raster.frontCounterClockwise = !invertCulling;
+	state.raster.frontCounterClockwise = true;
 	return state;
 }
 

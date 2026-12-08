@@ -321,15 +321,6 @@ public:
 	// Forces the next apply to set every state again.
 	static void	Invalidate() { ShaderDirty=true; }
 
-	// Global backface culling invert.  This interface can be used to globally invert all backface
-	// culling.  This is a global setting and will affect everything being rendered.  Typically it
-	// should be left alone at the default setting.  Renegade uses this feature to render the entire
-	// scene's backfacing polygons only; this is used in a VIS-debugging process.  In order for this
-	// to work, you will have to ww3d::Flush all rendering before changing the setting back.
-	// NORMAL USERS SHOULD NEVER CALL THESE FUNCTIONS!
-	static void				Invert_Backface_Culling(bool onoff);
-	static bool				Is_Backface_Culling_Inverted();
-
 	StringClass Get_Description() const;
 
 	// These are a bunch of predefined shaders for common cases. None of them
@@ -438,7 +429,6 @@ protected:
 
 	static bool ShaderDirty;
 	static unsigned long CurrentShader;
-	static bool BackfaceCullingInverted;	// Invert_Backface_Culling
 };
 
 inline void ShaderClass::Reset()

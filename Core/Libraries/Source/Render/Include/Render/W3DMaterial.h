@@ -102,8 +102,7 @@ struct MaterialPipelineState
 };
 
 /// Blending, depth and culling of ShaderClass bits (DX8Wrapper::Apply_Shader).
-/// invertCulling: ShaderClass::Invert_Backface_Culling (used for reflections).
-MaterialPipelineState materialPipelineState(uint32_t shaderBits, bool invertCulling = false);
+MaterialPipelineState materialPipelineState(uint32_t shaderBits);
 
 //-----------------------------------------------------------------------------
 // Lights and material colours

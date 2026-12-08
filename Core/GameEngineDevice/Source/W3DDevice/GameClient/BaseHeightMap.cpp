@@ -171,7 +171,7 @@ Int BaseHeightMapRenderObjClass::freeMapResources()
 void BaseHeightMapRenderObjClass::drawScorches()
 {
 	ShaderClass::Invalidate();
-	if (m_map && Is_Hidden() == 0 && !ShaderClass::Is_Backface_Culling_Inverted()) {
+	if (m_map && Is_Hidden() == 0) {
 		m_staticScorches->drawScorches(*m_map);
 		m_scorches->drawScorches(*m_map);
 	}

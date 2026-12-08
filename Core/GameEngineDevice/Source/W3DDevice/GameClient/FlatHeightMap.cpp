@@ -595,14 +595,12 @@ void FlatHeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	m_stageTwoTexture->restore();
 
 	ShaderClass::Invalidate();
-	if (!ShaderClass::Is_Backface_Culling_Inverted()) {
-		Renderer::Set_Material(m_vertexMaterialClass);
-		if (Scene) {
-			RTS3DScene *pMyScene = (RTS3DScene *)Scene;
-			RefRenderObjListIterator pDynamicLightsIterator(pMyScene->getDynamicLights());
-			m_roadBuffer->drawRoads(&rinfo.Camera, doCloud?m_stageTwoTexture:nullptr, TheGlobalData->m_useLightMap?m_stageThreeTexture:nullptr,
-				m_disableTextures,xCoordMin-m_map->getBorderSizeInline(), xCoordMax-m_map->getBorderSizeInline(), yCoordMin-m_map->getBorderSizeInline(), yCoordMax-m_map->getBorderSizeInline(), &pDynamicLightsIterator);
-		}
+	Renderer::Set_Material(m_vertexMaterialClass);
+	if (Scene) {
+		RTS3DScene *pMyScene = (RTS3DScene *)Scene;
+		RefRenderObjListIterator pDynamicLightsIterator(pMyScene->getDynamicLights());
+		m_roadBuffer->drawRoads(&rinfo.Camera, doCloud?m_stageTwoTexture:nullptr, TheGlobalData->m_useLightMap?m_stageThreeTexture:nullptr,
+			m_disableTextures,xCoordMin-m_map->getBorderSizeInline(), xCoordMax-m_map->getBorderSizeInline(), yCoordMin-m_map->getBorderSizeInline(), yCoordMax-m_map->getBorderSizeInline(), &pDynamicLightsIterator);
 	}
 #endif
 

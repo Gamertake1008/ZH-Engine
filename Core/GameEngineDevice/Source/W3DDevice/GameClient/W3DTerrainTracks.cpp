@@ -812,9 +812,6 @@ Try improving the fit to vertical surfaces like cliffs.
 	Int	trackStartIndex;
 	Real distanceFade;
 
-	if (ShaderClass::Is_Backface_Culling_Inverted())
-		return;	//don't render track marks in reflections.
-
 	// adjust shading for time of day.
 	Real shadeR, shadeG, shadeB;
 	shadeR = TheGlobalData->m_terrainAmbient[0].red;

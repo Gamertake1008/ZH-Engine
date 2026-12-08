@@ -300,124 +300,85 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 	if (currentFrame <= TheGlobalData->m_defaultOcclusionDelay)
 		currentFrame = TheGlobalData->m_defaultOcclusionDelay+1;	//make sure occlusion is enabled when game starts (frame 0).
 
-	if (ShaderClass::Is_Backface_Culling_Inverted())
-	{
-		//we are rendering reflections
-		///@todo: Have better flag to detect reflection pass
+	// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
+	// of all the frustum planes, it is invisible.
+	for (it.First(); !it.Is_Done(); it.Next()) {
 
-		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
-		// of all the frustum planes, it is invisible.
-		for (it.First(); !it.Is_Done(); it.Next()) {
+		robj = it.Peek_Obj();
 
-			robj = it.Peek_Obj();
+		if (robj->Is_Force_Visible()) {
+			robj->Set_Visible(true);
+		} else if (robj->Is_Hidden()) {
+			robj->Set_Visible(false);
+		} else {
 
-			draw=nullptr;
-			drawInfo = (DrawableInfo *)robj->Get_User_Data();
-			if (drawInfo)
-				draw=drawInfo->m_drawable;
+			bool isVisible=!camera->Cull_Sphere(robj->Get_Bounding_Sphere());
 
-			if( draw )
+			if (isVisible)
 			{
-				if (robj->Is_Force_Visible()) {
-					robj->Set_Visible(true);
-				} else {
-					robj->Set_Visible(draw->getDrawsInMirror() && !camera->Cull_Sphere(robj->Get_Bounding_Sphere()));
-				}
-			}
-			else
-			{
-				//perform normal culling on non-drawables
-				if (robj->Is_Force_Visible()) {
-					robj->Set_Visible(true);
-				} else {
-					robj->Set_Visible(!camera->Cull_Sphere(robj->Get_Bounding_Sphere()));
-				}
-			}
-		}
-	}
-	else
-	{
-
-		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
-		// of all the frustum planes, it is invisible.
-		for (it.First(); !it.Is_Done(); it.Next()) {
-
-			robj = it.Peek_Obj();
-
-			if (robj->Is_Force_Visible()) {
-				robj->Set_Visible(true);
-			} else if (robj->Is_Hidden()) {
-				robj->Set_Visible(false);
-			} else {
-
-				bool isVisible=!camera->Cull_Sphere(robj->Get_Bounding_Sphere());
-
-				if (isVisible)
+				//need to keep track of occluders and occludees for subsequent code.
+				drawInfo = (DrawableInfo *)robj->Get_User_Data();
+				if (drawInfo && (draw=drawInfo->m_drawable) != nullptr)
 				{
-					//need to keep track of occluders and occludees for subsequent code.
-					drawInfo = (DrawableInfo *)robj->Get_User_Data();
-					if (drawInfo && (draw=drawInfo->m_drawable) != nullptr)
+					if (draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud())
 					{
-						if (draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud())
-						{
-							isVisible = FALSE;
-						  robj->Set_Visible(isVisible);
+						isVisible = FALSE;
+					  robj->Set_Visible(isVisible);
             }
-						//assume normal rendering.
-						drawInfo->m_flags = DrawableInfo::ERF_IS_NORMAL;	//clear any rendering flags that may be in effect.
+					//assume normal rendering.
+					drawInfo->m_flags = DrawableInfo::ERF_IS_NORMAL;	//clear any rendering flags that may be in effect.
 
             if ( ! isVisible )
               continue;
 
-						if (draw->getEffectiveOpacity() != 1.0f && m_translucentObjectsCount < TheGlobalData->m_maxVisibleTranslucentObjects)
+					if (draw->getEffectiveOpacity() != 1.0f && m_translucentObjectsCount < TheGlobalData->m_maxVisibleTranslucentObjects)
+					{
+						drawInfo->m_flags |= DrawableInfo::ERF_IS_TRANSLUCENT;
+						m_translucentObjectsBuffer[m_translucentObjectsCount++] = robj;
+					}
+					if (TheGlobalData->m_enableBehindBuildingMarkers && TheGameLogic && TheGameLogic->getShowBehindBuildingMarkers())
+					{
+						const Bool isTranslucent = (drawInfo->m_flags & DrawableInfo::ERF_IS_TRANSLUCENT) != 0;
+						//visible drawable. Check if it's either an occluder or occludee
+						if (draw->isKindOf(KINDOF_STRUCTURE) && m_numPotentialOccluders < TheGlobalData->m_maxVisibleOccluderObjects)
 						{
-							drawInfo->m_flags |= DrawableInfo::ERF_IS_TRANSLUCENT;
-							m_translucentObjectsBuffer[m_translucentObjectsCount++] = robj;
+							//object which could occlude other objects that need to be visible.
+							//Make sure this object is not translucent so it's not rendered twice (from m_potentialOccluders and m_translucentObjectsBuffer)
+							if (!isTranslucent)
+								m_potentialOccluders[m_numPotentialOccluders++]=robj;
+							drawInfo->m_flags |= DrawableInfo::ERF_POTENTIAL_OCCLUDER;
 						}
-						if (TheGlobalData->m_enableBehindBuildingMarkers && TheGameLogic && TheGameLogic->getShowBehindBuildingMarkers())
+						else if (draw->getObject() &&
+								(draw->isKindOf(KINDOF_SCORE) || draw->isKindOf(KINDOF_SCORE_CREATE) || draw->isKindOf(KINDOF_SCORE_DESTROY) || draw->isKindOf(KINDOF_MP_COUNT_FOR_VICTORY)) &&
+								(draw->getObject()->getSafeOcclusionFrame()) <= currentFrame && m_numPotentialOccludees < TheGlobalData->m_maxVisibleOccludeeObjects)
 						{
-							const Bool isTranslucent = (drawInfo->m_flags & DrawableInfo::ERF_IS_TRANSLUCENT) != 0;
-							//visible drawable. Check if it's either an occluder or occludee
-							if (draw->isKindOf(KINDOF_STRUCTURE) && m_numPotentialOccluders < TheGlobalData->m_maxVisibleOccluderObjects)
-							{
-								//object which could occlude other objects that need to be visible.
-								//Make sure this object is not translucent so it's not rendered twice (from m_potentialOccluders and m_translucentObjectsBuffer)
-								if (!isTranslucent)
-									m_potentialOccluders[m_numPotentialOccluders++]=robj;
-								drawInfo->m_flags |= DrawableInfo::ERF_POTENTIAL_OCCLUDER;
-							}
-							else if (draw->getObject() &&
-									(draw->isKindOf(KINDOF_SCORE) || draw->isKindOf(KINDOF_SCORE_CREATE) || draw->isKindOf(KINDOF_SCORE_DESTROY) || draw->isKindOf(KINDOF_MP_COUNT_FOR_VICTORY)) &&
-									(draw->getObject()->getSafeOcclusionFrame()) <= currentFrame && m_numPotentialOccludees < TheGlobalData->m_maxVisibleOccludeeObjects)
-							{
-								//object which could be occluded but still needs to be visible.
-								//We process translucent units twice (also in m_translucentObjectsBuffer) because we need to see them when occluded.
-								m_potentialOccludees[m_numPotentialOccludees++]=robj;
-								drawInfo->m_flags |= DrawableInfo::ERF_POTENTIAL_OCCLUDEE;
-							}
-							else if (drawInfo->m_flags == DrawableInfo::ERF_IS_NORMAL && m_numNonOccluderOrOccludee < TheGlobalData->m_maxVisibleNonOccluderOrOccludeeObjects)
-							{
-								//regular object with no custom effects but still needs to be delayed to get the occlusion feature to work correctly.
-								//Make sure this object is not translucent so it's not rendered twice (from m_nonOccludersOrOccludees and m_translucentObjectsBuffer)
-								if (!isTranslucent)
-									m_nonOccludersOrOccludees[m_numNonOccluderOrOccludee++]=robj;
-								drawInfo->m_flags |= DrawableInfo::ERF_IS_NON_OCCLUDER_OR_OCCLUDEE;
-							}
+							//object which could be occluded but still needs to be visible.
+							//We process translucent units twice (also in m_translucentObjectsBuffer) because we need to see them when occluded.
+							m_potentialOccludees[m_numPotentialOccludees++]=robj;
+							drawInfo->m_flags |= DrawableInfo::ERF_POTENTIAL_OCCLUDEE;
+						}
+						else if (drawInfo->m_flags == DrawableInfo::ERF_IS_NORMAL && m_numNonOccluderOrOccludee < TheGlobalData->m_maxVisibleNonOccluderOrOccludeeObjects)
+						{
+							//regular object with no custom effects but still needs to be delayed to get the occlusion feature to work correctly.
+							//Make sure this object is not translucent so it's not rendered twice (from m_nonOccludersOrOccludees and m_translucentObjectsBuffer)
+							if (!isTranslucent)
+								m_nonOccludersOrOccludees[m_numNonOccluderOrOccludee++]=robj;
+							drawInfo->m_flags |= DrawableInfo::ERF_IS_NON_OCCLUDER_OR_OCCLUDEE;
 						}
 					}
 				}
-
-				robj->Set_Visible(isVisible);
 			}
 
-			///@todo: We're not using LOD yet so I disabled this code. MW
-			// Also, should check how multiple passes (reflections) get along
-			// with the LOD manager - we're rendering double the load it thinks we are.
-			// Prepare visible objects for LOD:
-			//	if (robj->Is_Really_Visible()) {
-			//			robj->Prepare_LOD(*camera);
-			//		}
+			robj->Set_Visible(isVisible);
 		}
+
+		///@todo: We're not using LOD yet so I disabled this code. MW
+		// Also, should check how multiple passes (reflections) get along
+		// with the LOD manager - we're rendering double the load it thinks we are.
+		// Prepare visible objects for LOD:
+		//	if (robj->Is_Really_Visible()) {
+		//			robj->Prepare_LOD(*camera);
+		//		}
 	}
 
    Visibility_Checked = true;
@@ -947,12 +908,7 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 		RenderObjClass * robj = it.Peek_Obj();
 		if (robj->Class_ID() == RenderObjClass::CLASSID_TILEMAP)
 			terrainObject=robj;	//found terrain object, store for later.
-		if (!ShaderClass::Is_Backface_Culling_Inverted()) {
-			// If we are doing water mirror, we draw with backface culling inverted.  In this case,
-			// we only want to call On_Frame_Update if we aren't drawing water, as otherwise
-			// we get 2 frame updates per frame, and it screws up the particle emitters.
-			it.Peek_Obj()->On_Frame_Update();
-		}
+		it.Peek_Obj()->On_Frame_Update();
 	}
 
 	//terrain needs to be rendered first
@@ -1012,7 +968,7 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 
 	//Tell shadow manager to render shadows at the end of this frame
 	//Don't draw shadows if there is no terrain present.
-	if (TheW3DShadowManager && terrainObject && !ShaderClass::Is_Backface_Culling_Inverted() &&
+	if (TheW3DShadowManager && terrainObject &&
 		Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
 	{
 		TheW3DShadowManager->queueShadows(TRUE);

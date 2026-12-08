@@ -39,7 +39,6 @@
 
 bool ShaderClass::ShaderDirty=true;
 unsigned long ShaderClass::CurrentShader=0;
-bool ShaderClass::BackfaceCullingInverted=false;
 
 
 /*
@@ -313,14 +312,6 @@ void ShaderClass::Report_Unable_To_Fog (const char *source)
 }
 
 
-// Globally invert the sense of all backface culling.
-void ShaderClass::Invert_Backface_Culling(bool onoff)
-{
-	BackfaceCullingInverted = onoff;
-	Invalidate();
-}
-
-
 // Helper function for static sort system.
 ShaderClass::StaticSortCategoryType ShaderClass::Get_SS_Category() const
 {
@@ -367,11 +358,6 @@ int ShaderClass::Guess_Sort_Level() const
 		break;
 	}
 	return sort_level;
-}
-
-bool ShaderClass::Is_Backface_Culling_Inverted()
-{
-	return BackfaceCullingInverted;
 }
 
 StringClass ShaderClass::Get_Description() const

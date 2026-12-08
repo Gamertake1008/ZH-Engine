@@ -1981,29 +1981,20 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
  		st=W3DShaderManager::ST_TERRAIN_BASE; //set default shader
 
  		//set correct shader based on current settings
- 		if (!ShaderClass::Is_Backface_Culling_Inverted())
- 		{
- 			//not reflection pass
- 			if (TheGlobalData->m_useLightMap && doCloud)
- 			{	st=W3DShaderManager::ST_TERRAIN_BASE_NOISE12;
- 			}
- 			else
- 			if (TheGlobalData->m_useLightMap)
- 			{
- 				//lightmap only
- 				st=W3DShaderManager::ST_TERRAIN_BASE_NOISE2;
- 			}
- 			else
- 			if (doCloud)
- 			{
- 				//cloudmap only
- 				st=W3DShaderManager::ST_TERRAIN_BASE_NOISE1;
- 			}
+ 		if (TheGlobalData->m_useLightMap && doCloud)
+ 		{	st=W3DShaderManager::ST_TERRAIN_BASE_NOISE12;
  		}
  		else
+ 		if (TheGlobalData->m_useLightMap)
  		{
- 			//reflection pass, just do base texture
- 			st=W3DShaderManager::ST_TERRAIN_BASE;
+ 			//lightmap only
+ 			st=W3DShaderManager::ST_TERRAIN_BASE_NOISE2;
+ 		}
+ 		else
+ 		if (doCloud)
+ 		{
+ 			//cloudmap only
+ 			st=W3DShaderManager::ST_TERRAIN_BASE_NOISE1;
  		}
 
  		//Find number of passes required to render current shader
@@ -2069,14 +2060,12 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 		m_stageTwoTexture->restore();
 
 		ShaderClass::Invalidate();
-		if (!ShaderClass::Is_Backface_Culling_Inverted()) {
-			Renderer::Set_Material(m_vertexMaterialClass);
-			if (Scene) {
-				RTS3DScene *pMyScene = (RTS3DScene *)Scene;
-				RefRenderObjListIterator pDynamicLightsIterator(pMyScene->getDynamicLights());
-				m_roadBuffer->drawRoads(&rinfo.Camera, doCloud?m_stageTwoTexture:nullptr, TheGlobalData->m_useLightMap?m_stageThreeTexture:nullptr,
-					m_disableTextures,xCoordMin-m_map->getBorderSizeInline(), xCoordMax-m_map->getBorderSizeInline(), yCoordMin-m_map->getBorderSizeInline(), yCoordMax-m_map->getBorderSizeInline(), &pDynamicLightsIterator);
-			}
+		Renderer::Set_Material(m_vertexMaterialClass);
+		if (Scene) {
+			RTS3DScene *pMyScene = (RTS3DScene *)Scene;
+			RefRenderObjListIterator pDynamicLightsIterator(pMyScene->getDynamicLights());
+			m_roadBuffer->drawRoads(&rinfo.Camera, doCloud?m_stageTwoTexture:nullptr, TheGlobalData->m_useLightMap?m_stageThreeTexture:nullptr,
+				m_disableTextures,xCoordMin-m_map->getBorderSizeInline(), xCoordMax-m_map->getBorderSizeInline(), yCoordMin-m_map->getBorderSizeInline(), yCoordMax-m_map->getBorderSizeInline(), &pDynamicLightsIterator);
 		}
 	#endif
 	if (m_propBuffer) {

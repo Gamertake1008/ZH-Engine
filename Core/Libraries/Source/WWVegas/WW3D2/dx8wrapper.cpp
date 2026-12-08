@@ -2814,7 +2814,7 @@ void DX8Wrapper::Apply_Shader(const ShaderClass & shader)
 //	DX8Wrapper::Set_DX8_Render_State(D3DRS_DITHERENABLE,BOOL(shader.Get_Dither_Mask()));
 
 	// CULLMODE
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE,shader.Get_Cull_Mode() ? (ShaderClass::BackfaceCullingInverted ? D3DCULL_CCW : D3DCULL_CW) : D3DCULL_NONE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE,shader.Get_Cull_Mode() ? D3DCULL_CW : D3DCULL_NONE);
 
 	// NPATCHES
 	if (diff&ShaderClass::MASK_NPATCHENABLE) {
