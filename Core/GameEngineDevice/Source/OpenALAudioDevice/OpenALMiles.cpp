@@ -25,6 +25,12 @@
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 
+#include <windows.h>
+#include <mmsystem.h>
+#include <dsound.h>
+#undef min
+#undef max
+
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <AL/efx.h>
@@ -47,6 +53,8 @@
 #define DR_MP3_IMPLEMENTATION
 #define DR_MP3_NO_STDIO
 #include "dr_mp3.h"
+
+extern HWND ApplicationHWnd; ///< the game window, for DirectSound (Bink)
 
 namespace OpenALDevice
 {
@@ -267,6 +275,7 @@ static char s_providerName[] = "Miles Fast 2D Positional Audio";
 static int s_providerToken = 0;
 static OalListener s_listener;
 static bool s_providerOpen = false;
+static IDirectSound *s_directSound = nullptr;
 
 static bool s_haveEfx = false;
 static LPALGENFILTERS p_alGenFilters = nullptr;
@@ -354,6 +363,10 @@ void AIL_shutdown()
 	while (!s_samples.empty()) {
 		destroySample(s_samples.back());
 	}
+	if (s_directSound) {
+		s_directSound->Release();
+		s_directSound = nullptr;
+	}
 	if (s_context) {
 		alcMakeContextCurrent(nullptr);
 		alcDestroyContext(s_context);
@@ -417,11 +430,26 @@ S32 AIL_enumerate_filters(HPROENUM *, HPROVIDER *, char **)
 	return 0;
 }
 
+// Only Bink asks for DirectSound (BinkVideoPlayer, for the mission briefing movies and the other
+// videos). It gets a DirectSound object of its own, beside OpenAL; Windows mixes both. This goes
+// away with the FFmpeg video player, which plays its sound through OpenAL.
 void AIL_get_DirectSound_info(HSAMPLE, AILLPDIRECTSOUND *lplpDS, AILLPDIRECTSOUNDBUFFER *lplpDSB)
 {
-	// There is no DirectSound. Bink videos play without sound with this device.
-	if (lplpDS) *lplpDS = nullptr;
 	if (lplpDSB) *lplpDSB = nullptr;
+	if (!lplpDS) return;
+
+	Lock lock(s_lock);
+	if (!s_directSound && s_driverOpen) {
+		if (SUCCEEDED(DirectSoundCreate(nullptr, &s_directSound, nullptr))) {
+			if (FAILED(s_directSound->SetCooperativeLevel(ApplicationHWnd ? ApplicationHWnd : GetDesktopWindow(), DSSCL_PRIORITY))) {
+				s_directSound->Release();
+				s_directSound = nullptr;
+			}
+		} else {
+			s_directSound = nullptr;
+		}
+	}
+	*lplpDS = s_directSound;
 }
 
 void AIL_MSS_version(char *buffer, U32 length)
