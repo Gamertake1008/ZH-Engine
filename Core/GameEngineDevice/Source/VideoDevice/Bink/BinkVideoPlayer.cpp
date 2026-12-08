@@ -311,6 +311,15 @@ void BinkVideoPlayer::notifyVideoPlayerOfNewProvider( Bool nowHasValid )
 //============================================================================
 void BinkVideoPlayer::initializeBinkWithMiles()
 {
+	// -mute: open videos without a sound track. A Bink volume never reaches 0 here
+	// (calculateMovieAudioVolume), so this is the only way to silence them. Video
+	// playback is client only; scripts start movies but never wait for their end.
+	if (TheGlobalData->m_muteAudio)
+	{
+		BinkSetSoundTrack ( 0,nullptr );
+		return;
+	}
+
 	Int retVal = 0;
 	void *driver = TheAudio->getHandleForBink();
 
