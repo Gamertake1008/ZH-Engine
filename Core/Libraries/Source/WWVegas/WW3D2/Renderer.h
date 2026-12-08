@@ -435,6 +435,15 @@ public:
     // Writes only the alpha of the rectangle (soft water edges, before drawing into the
     // screen copy without clearing it).
     static void Fill_Screen_Alpha(const RenderScreenQuad & quad);
+    // Soft water edges, the shore tiles of the terrain (BaseHeightMap): the draws until
+    // End_Water_Edge_Alpha write only the target's alpha (how much of the ground the water
+    // lets through at the shore), stage 0 with texture coordinate set 0.
+    // End_Water_Edge_Alpha writes colour without alpha again (Write_Colour_Without_Alpha).
+    static void Begin_Water_Edge_Alpha();
+    static void End_Water_Edge_Alpha();
+    // The next draws write colour but leave the target's alpha alone, so the soft water edge
+    // keeps the alpha written for it (the terrain). Stays set until set again.
+    static void Write_Colour_Without_Alpha();
     // The script fade (rendereffect.h) with the index and vertex buffer set (counts as in
     // Draw_Triangles).
     static void Draw_Screen_Fade(RenderScreenFade fade, unsigned int start_index,

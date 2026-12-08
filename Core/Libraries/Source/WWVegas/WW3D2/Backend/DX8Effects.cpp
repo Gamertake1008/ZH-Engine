@@ -1406,6 +1406,26 @@ void Renderer::Fill_Screen_Alpha(const RenderScreenQuad & quad)
 		D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
 }
 
+// BaseHeightMapRenderObjClass::renderShoreLines/renderShoreLinesSorted.
+void Renderer::Begin_Water_Edge_Alpha()
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALPHA);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
+}
+
+void Renderer::End_Water_Edge_Alpha()
+{
+	Write_Colour_Without_Alpha();
+}
+
+// HeightMapRenderObjClass and FlatHeightMapRenderObjClass before the terrain passes, with a
+// back buffer that has alpha.
+void Renderer::Write_Colour_Without_Alpha()
+{
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE,
+		D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_RED);
+}
+
 // W3DStatusCircle::Render: the script fade, the blending set as the game did around the
 // draws of its quad.
 void Renderer::Draw_Screen_Fade(RenderScreenFade fade, unsigned int start_index,
