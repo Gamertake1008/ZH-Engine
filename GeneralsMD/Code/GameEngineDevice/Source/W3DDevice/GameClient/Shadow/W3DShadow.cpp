@@ -87,7 +87,14 @@ void DoShadows(RenderInfoClass & rinfo, Bool stencilPass)
 			//This function gets called many times by the W3D renderer
 			//so we use this flag to make sure shadows rendered only once per frame.
 			if (TheW3DShadowManager->isShadowScene())
-				TheW3DVolumetricShadowManager->renderShadows();
+			{
+				// Texture shadows on the terrain mark the stencil here, after the opaque objects
+				// (which hide the terrain behind them); the shadow rectangle gives them their
+				// colour, also without volume shadows. (The original passed a count that was
+				// always 0 here, so they stayed without colour.)
+				const Bool terrainShadows = TheW3DProjectedShadowManager && TheW3DProjectedShadowManager->renderTerrainShadows(rinfo) > 0;
+				TheW3DVolumetricShadowManager->renderShadows(terrainShadows);
+			}
 	}
 	if (TheW3DShadowManager && stencilPass)	//reset so no more shadow processing this frame.
 		TheW3DShadowManager->queueShadows(FALSE);

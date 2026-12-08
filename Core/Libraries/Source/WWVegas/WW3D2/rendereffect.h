@@ -570,9 +570,14 @@ struct RenderShadowFillDesc
 // Texture shadows on the terrain (W3DProjectedShadowManager::renderProjectedTerrainShadow,
 // SHADOW_PROJECTION; no original object has one, mods can): Begin_Projected_Shadow, the
 // terrain draws, End_Projected_Shadow. The projector's material pass and the render state
-// changes are applied before Begin. The shadow texture is multiplied into the frame
-// buffer (source colour = destination colour, destination zero), alpha test on (rejects
-// the empty background of the shadow texture), no lighting. Every drawn pixel also
-// increments the stencil (test ALWAYS, ref 1, masks all bits). End turns the alpha test
-// and the stencil test off and lighting on; the blend factors stay.
+// changes are applied before Begin. The draws only mark the shadow in the stencil, after
+// the opaque objects (they hide the terrain behind them by the depth test of the
+// projector's material pass). The colour comes from the shadow rectangle of the volume
+// shadows (RenderShadowFillDesc), which the game draws after them, also without volume
+// shadows; so a texture shadow is as dark as a volume shadow, and where shadows overlap
+// it is not darker. No colour is
+// written. Alpha test: shadow texture alpha >= 0x60 (the outline is opaque, its empty
+// background has alpha 0). Every pixel that passes increments the stencil (test ALWAYS,
+// ref 1, masks all bits). End turns the alpha test and the stencil test off and writes
+// the colours that were written before Begin.
 // ----------------------------------------------------------------------------

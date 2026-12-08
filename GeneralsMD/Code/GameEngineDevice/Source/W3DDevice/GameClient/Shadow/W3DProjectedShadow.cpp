@@ -352,14 +352,17 @@ static Int renderProjectedTerrainShadowPatch(WorldHeightMap *hmap, Int startX, I
 
 	if(pvVertices)
 	{
+		// Height map indices count the border cells, world positions do not (as for the decals).
+		const Int borderSize = hmap->getBorderSizeInline();
+
 		//insert each cell's bottom/left edge vertex
 		for (j=startY; j <= endY; j++)
 		{
-			float ycoord = (float)j * MAP_XY_FACTOR;
+			float ycoord = (float)(j - borderSize) * MAP_XY_FACTOR;
 
 			for (i=startX; i <= endX; i++)
 			{
-				pvVertices->x=(float)i*MAP_XY_FACTOR;
+				pvVertices->x=(float)(i - borderSize)*MAP_XY_FACTOR;
 				pvVertices->y=ycoord;
 				pvVertices->z=(float)hmap->getHeight(i,j)*MAP_HEIGHT_SCALE;
 				pvVertices++;
@@ -453,11 +456,14 @@ Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *
 
 		if (!Renderer::Has_Device())	return 0;
 
-		//Get terrain cell index for area with shadow
-		Int startX=REAL_TO_INT_FLOOR(((cx - dx)*mapScaleInv));
-		Int endX=REAL_TO_INT_CEIL(((cx + dx)*mapScaleInv));
-		Int	startY=REAL_TO_INT_FLOOR(((cy - dy)*mapScaleInv));
-		Int endY=REAL_TO_INT_CEIL(((cy + dy)*mapScaleInv));
+		//Get terrain cell index for area with shadow. The height map has a border of cells
+		//around the map. The original left it out and drew the shadow on the heights of the
+		//cells one border width towards -x and -y, so the shadow showed in the wrong place.
+		const Int borderSize = hmap->getBorderSizeInline();
+		Int startX=REAL_TO_INT_FLOOR(((cx - dx)*mapScaleInv)) + borderSize;
+		Int endX=REAL_TO_INT_CEIL(((cx + dx)*mapScaleInv)) + borderSize;
+		Int	startY=REAL_TO_INT_FLOOR(((cy - dy)*mapScaleInv)) + borderSize;
+		Int endY=REAL_TO_INT_CEIL(((cy + dy)*mapScaleInv)) + borderSize;
 
 		//clip bounds to extents of heightmap
 		startX = __max(startX,0);
@@ -1118,43 +1124,17 @@ Int W3DProjectedShadowManager::renderShadows(RenderInfoClass & rinfo)
 					continue;
 				}
 
-				//First test if shadow is visible on screen
-				sphere=shadow->m_shadowTexture[0]->getBoundingSphere();
-				sphere.Center += shadow->m_robj->Get_Position();
-
-				CollisionMath::OverlapType result=CollisionMath::Overlap_Test(*shadowCameraFrustum,sphere);
-				if (result == CollisionMath::OVERLAPPED)
-				{
-					//do a more accurate test against bounding box.
-					aaBox=shadow->m_shadowTexture[0]->getBoundingBox();
-					aaBox.Translate(shadow->m_robj->Get_Position());	//translate bounding box to world space.
-					if (CollisionMath::Overlap_Test(*shadowCameraFrustum,aaBox) == CollisionMath::OUTSIDE)
-						continue;
-				}
-				else
-				if (result == CollisionMath::OUTSIDE)
+				if (!isShadowAreaVisible(shadow, sphere, aaBox))
 					continue;
 
 				//Shadow is visible on screen.  Figure out which visible objects it may affect.
-
-				//Check if bounding sphere was inside so bounding box never initialized
-				if (result == CollisionMath::INSIDE)
-				{		aaBox=shadow->m_shadowTexture[0]->getBoundingBox();
-						aaBox.Translate(shadow->m_robj->Get_Position());	//translate bounding box to world space.
-				}
+				//(Its part on the terrain is drawn later, renderTerrainShadows.)
 
 				if (shadow->m_type == SHADOW_PROJECTION)
 				{
 					//build inverse camera/view transforms needed for projection
 					shadow->updateProjectionParameters(rinfo.Camera.Get_Transform());
 					TexProjectClass *projector=shadow->getShadowProjector();
-
-					//terrain is always visible and affected by all shadows so must render
-					projector->Peek_Material_Pass()->Install_Materials();
-					Renderer::Apply_Render_State_Changes();	//force update of view and projection matrices
-					if (renderProjectedTerrainShadow(shadow, aaBox))
-						projectionCount++;
-					projector->Peek_Material_Pass()->UnInstall_Materials();
 
 					SimpleObjectIterator *iter;
 					Object *obj;
@@ -1235,6 +1215,62 @@ Int W3DProjectedShadowManager::renderShadows(RenderInfoClass & rinfo)
 		flushDecals(lastShadowDecalTexture,lastShadowType);	//make sure there are not any unrendered decals left over.
 	}
 	return projectionCount;
+}
+
+Bool W3DProjectedShadowManager::isShadowAreaVisible(W3DProjectedShadow *shadow, SphereClass &sphere, AABoxClass &aaBox)
+{
+	//First test if shadow is visible on screen
+	sphere=shadow->m_shadowTexture[0]->getBoundingSphere();
+	sphere.Center += shadow->m_robj->Get_Position();
+
+	CollisionMath::OverlapType result=CollisionMath::Overlap_Test(*shadowCameraFrustum,sphere);
+	if (result == CollisionMath::OUTSIDE)
+		return FALSE;
+
+	aaBox=shadow->m_shadowTexture[0]->getBoundingBox();
+	aaBox.Translate(shadow->m_robj->Get_Position());	//translate bounding box to world space.
+
+	//do a more accurate test against bounding box.
+	if (result == CollisionMath::OVERLAPPED && CollisionMath::Overlap_Test(*shadowCameraFrustum,aaBox) == CollisionMath::OUTSIDE)
+		return FALSE;
+
+	return TRUE;
+}
+
+// The original drew these marks in renderShadows, before the objects. It multiplied the
+// shadow into the terrain colour there (the objects then covered it); now the shadow
+// rectangle at the end colours the marks, so marks made before the objects darkened every
+// object drawn over them, the casting object first.
+Int W3DProjectedShadowManager::renderTerrainShadows(RenderInfoClass & rinfo)
+{
+	Int count = 0;
+
+	if (!TheTerrainRenderObject || !m_shadowList || !TheGlobalData->m_useShadowDecals)
+		return count;
+
+	SphereClass sphere;
+	AABoxClass aaBox;
+
+	for (W3DProjectedShadow *shadow = m_shadowList; shadow; shadow = shadow->m_next)
+	{
+		if (!shadow->m_isEnabled || shadow->m_isInvisibleEnabled || shadow->m_type != SHADOW_PROJECTION)
+			continue;
+
+		if (!isShadowAreaVisible(shadow, sphere, aaBox))
+			continue;
+
+		//build inverse camera/view transforms needed for projection
+		shadow->updateProjectionParameters(rinfo.Camera.Get_Transform());
+		TexProjectClass *projector=shadow->getShadowProjector();
+
+		//terrain is always visible and affected by all shadows so must render
+		projector->Peek_Material_Pass()->Install_Materials();
+		Renderer::Apply_Render_State_Changes();	//force update of view and projection matrices
+		if (renderProjectedTerrainShadow(shadow, aaBox))
+			count++;
+		projector->Peek_Material_Pass()->UnInstall_Materials();
+	}
+	return count;
 }
 
 /** Generic function which can be used to create arbitrary decals that don't have to be used for shadows.
@@ -1889,6 +1925,10 @@ void W3DProjectedShadow::init()
 		m_shadowProjector = NEW_REF(TexProjectClass,());
 		m_shadowProjector->Set_Intensity(0.4f,true);
 		m_shadowProjector->Set_Texture(m_shadowTexture[0]->getTexture());
+		// The projector draws the outline into a viewport of this size. The original set it
+		// only when the shadow was first projected (Pre_Render_Update), after the outline
+		// was drawn, so the first outline had a viewport of 0 x 0 pixels and stayed empty.
+		m_shadowProjector->Set_Texture_Size(m_shadowTexture[0]->getTexture()->Get_Width());
 	}
 }
 
@@ -1928,7 +1968,13 @@ void W3DProjectedShadow::updateTexture(Vector3 &lightPos)
 
 		context->light_environment->Reset(m_robj->Get_Position(), Vector3(0,0,0));
 
-		if (!m_shadowProjector->Compute_Texture(m_robj,context))
+		const Bool rendered = m_shadowProjector->Compute_Texture(m_robj,context);
+
+		// Set_Render_Target made the shared render target the projected texture. Every
+		// shadow draws its outline into it in turn, so the shadow projects its own copy.
+		m_shadowProjector->Set_Texture(m_shadowTexture[0]->getTexture());
+
+		if (!rendered)
 		{
 			return;
 		}

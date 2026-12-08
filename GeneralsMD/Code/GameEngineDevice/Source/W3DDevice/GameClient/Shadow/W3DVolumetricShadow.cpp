@@ -2812,7 +2812,7 @@ void W3DVolumetricShadowManager::renderStencilShadows()
 	Renderer::Draw_Shadow_Fill(fill);
 }
 
-void W3DVolumetricShadowManager::renderShadows()
+void W3DVolumetricShadowManager::renderShadows(Bool terrainShadows)
 {
 	W3DVolumetricShadow *shadow;
 	Int numRenderedShadows = 0;
@@ -2947,6 +2947,24 @@ void W3DVolumetricShadowManager::renderShadows()
 ///@todo: Put this check back in after water is fixed so it doesn't require shadow rendering to fix alpha.
 //		if (numRenderedShadows)
 			renderStencilShadows();
+
+		Renderer::Invalidate_Cached_Render_States();
+	}
+	else
+	if (terrainShadows && Renderer::Has_Device())
+	{
+		// No volumes drawn, but texture shadows marked the stencil: the rectangle gives
+		// them their colour. Same known state as for the volumes (this was the original's
+		// forceStencilFill branch, which never ran).
+		VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+		Renderer::Set_Material(vmat);
+		REF_PTR_RELEASE(vmat);
+		Renderer::Set_Shader(ShaderClass::_PresetOpaqueShader);
+		Renderer::Set_Texture(0,nullptr);
+		Renderer::Set_Texture(1,nullptr);
+		Renderer::Apply_Render_State_Changes();
+
+		renderStencilShadows();
 
 		Renderer::Invalidate_Cached_Render_States();
 	}

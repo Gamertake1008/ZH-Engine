@@ -1911,14 +1911,22 @@ void Renderer::Draw_Shadow_Fill(const RenderShadowFillDesc & fill)
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE);
 }
 
-// W3DProjectedShadowManager::renderProjectedTerrainShadow, as the game drew it.
+// W3DProjectedShadowManager::renderProjectedTerrainShadow (rendereffect.h). Repaired, not
+// as the game drew it: the game wrote the colour of a missing diffuse colour (white on
+// NVIDIA, other cards differ) and took the alpha test compare and reference from whatever
+// was drawn before.
 static bool ProjectedShadowActive = false;
+static unsigned ProjectedShadowOldColourWrite = 0;
 
 void Renderer::Begin_Projected_Shadow()
 {
 	WWASSERT(!ProjectedShadowActive);
 	ProjectedShadowActive = true;
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHATESTENABLE, TRUE);	//should reject background pixels
+	ProjectedShadowOldColourWrite = DX8Wrapper::Get_Current_DX8_Render_State(D3DRS_COLORWRITEENABLE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, 0);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHATESTENABLE, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHAREF, 0x60);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, TRUE);
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILREF, 0x1);
@@ -1927,10 +1935,6 @@ void Renderer::Begin_Projected_Shadow()
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILPASS, D3DSTENCILOP_INCR);
-
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, FALSE);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO);
 }
 
 void Renderer::End_Projected_Shadow()
@@ -1939,7 +1943,7 @@ void Renderer::End_Projected_Shadow()
 	ProjectedShadowActive = false;
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHATESTENABLE, FALSE);
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_STENCILENABLE, FALSE);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, TRUE);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, ProjectedShadowOldColourWrite);
 }
 
 // W3DProfilerFrameCapture::Capture (the profiler's frame images): the calls in the

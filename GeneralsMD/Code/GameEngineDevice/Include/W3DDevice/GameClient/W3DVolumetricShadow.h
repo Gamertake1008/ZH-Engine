@@ -68,7 +68,9 @@ public:
 	void invalidateCachedLightPositions();	///<forces shadow volumes to update regardless of last lightposition
 
 	// rendering
-	void renderShadows();
+	///Draws the volumes and the shadow rectangle. terrainShadows: texture shadows marked the
+	///stencil, the rectangle is drawn also without volumes (none, or volume shadows off).
+	void renderShadows(Bool terrainShadows);
 	void ReleaseResources();
 	Bool ReAcquireResources();
 

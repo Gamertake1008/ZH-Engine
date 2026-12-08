@@ -41,6 +41,7 @@ class W3DShadowTextureManager;	//forward reference
 class Drawable;	//forward reference
 class W3DProjectedShadow; //forward reference.
 class TexProjectClass;
+class SphereClass;
 
 class W3DProjectedShadowManager	: public ProjectedShadowManager
 {
@@ -58,6 +59,10 @@ class W3DProjectedShadowManager	: public ProjectedShadowManager
 		void shutdown();			///<free all assets prior to shutdown of entire game.
 		void prepareShadows();
 		Int	 renderShadows(RenderInfoClass & rinfo);	///<iterate over each object and render its shadow onto affected objects.
+		///Marks the texture shadows on the terrain in the stencil, after the opaque objects so
+		///they hide the terrain behind them; the shadow rectangle of the volume shadows gives
+		///the marks their colour. Returns the number of shadows drawn.
+		Int	 renderTerrainShadows(RenderInfoClass & rinfo);
 		void ReleaseResources();	///<release device dependent D3D resources.
 		Bool ReAcquireResources();	///<allocate device dependent D3D resources.
 		void invalidateCachedLightPositions();	///<forces shadows to update regardless of last lightposition
@@ -77,6 +82,8 @@ class W3DProjectedShadowManager	: public ProjectedShadowManager
 
 	private:
 		Int renderProjectedTerrainShadow(W3DProjectedShadow *shadow, AABoxClass &box);	///<render shadow on map terrain.
+		///Whether the area a shadow falls on can be seen; sets the area in world space.
+		Bool isShadowAreaVisible(W3DProjectedShadow *shadow, SphereClass &sphere, AABoxClass &box);
 		void updateShadowNumbers(ShadowType shadowType, Int addNum);
 
 	private:
