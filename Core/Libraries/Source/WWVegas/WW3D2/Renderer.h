@@ -324,6 +324,17 @@ public:
     // is 2 units of the 24-bit depth buffer plus 0.15 x the depth slope of the triangle.
     // Stays set until set again; the shader and material do not change it.
     static void Set_Depth_Bias(unsigned int bias);
+    // Alpha test reference (0..255) for the next draws, in place of the one the applied
+    // shader set (0x60, with SRCBLEND_ONE_MINUS_SRC_ALPHA 0xff - 0x60, see Apply_Shader).
+    // Call after Apply_Render_State_Changes. Lasts until set again or until a shader is
+    // applied whose blend, colour mask or alpha test bits differ from the applied one.
+    // Used by meshes faded out with an alpha override (DX8TextureCategoryClass::Render).
+    static void Set_Alpha_Test_Reference(unsigned int reference);
+    // Turns the blend of the applied shader (SRCBLEND_ZERO, DSTBLEND_SRC_COLOR: source x
+    // destination) into source x destination + destination x source, twice the multiply.
+    // Call after Apply_Render_State_Changes; lasts like Set_Alpha_Test_Reference. Only the
+    // WorldBuilder object preview (DX8TextureCategoryClass::SetForceMultiply).
+    static void Set_Double_Multiply_Blend();
     // How triangles are filled from now on (scene polygon mode): points at the corners,
     // the edges only, or filled (the default). Stays set until set again.
     static void Set_Fill_Mode(RenderFillMode mode);

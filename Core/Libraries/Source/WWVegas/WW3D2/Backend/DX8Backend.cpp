@@ -367,6 +367,16 @@ void Renderer::Set_Depth_Bias(unsigned int bias)
     DX8Wrapper::Set_DX8_Render_State(D3DRS_ZBIAS, bias);
 }
 
+void Renderer::Set_Alpha_Test_Reference(unsigned int reference)
+{
+    DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHAREF, reference);
+}
+
+void Renderer::Set_Double_Multiply_Blend()
+{
+    DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR);
+}
+
 void Renderer::Set_Fill_Mode(RenderFillMode mode)
 {
     switch (mode)
