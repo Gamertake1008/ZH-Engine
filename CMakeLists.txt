@@ -78,6 +78,10 @@ endif()
 include(cmake/lzhl.cmake)
 include(cmake/stb.cmake)
 
+if(RTS_BUILD_OPTION_OPENAL)
+    include(cmake/openal.cmake)
+endif()
+
 if(RTS_BUILD_OPTION_PROFILE_TRACY)
     include(cmake/tracy.cmake)
 else()

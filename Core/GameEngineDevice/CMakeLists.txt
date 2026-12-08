@@ -220,6 +220,17 @@ target_link_libraries(corei_gameenginedevice_public INTERFACE
     deps_miles
 )
 
+if(RTS_BUILD_OPTION_OPENAL)
+    target_sources(corei_gameenginedevice_private INTERFACE
+        Include/OpenALAudioDevice/OpenALAudioManager.h
+        Include/OpenALAudioDevice/OpenALMiles.h
+        Source/OpenALAudioDevice/OpenALAudioManager.cpp
+        Source/OpenALAudioDevice/OpenALMiles.cpp
+    )
+    target_link_libraries(corei_gameenginedevice_private INTERFACE OpenAL deps_dr_libs)
+    target_compile_definitions(corei_gameenginedevice_public INTERFACE RTS_HAS_OPENAL)
+endif()
+
 if(RTS_BUILD_OPTION_FFMPEG)
     find_package(FFMPEG REQUIRED)
 
