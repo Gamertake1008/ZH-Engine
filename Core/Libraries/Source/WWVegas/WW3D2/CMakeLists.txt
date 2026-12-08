@@ -39,6 +39,8 @@ set(WW3D2_SRC
     #decalmsh.h
     decalsys.cpp
     decalsys.h
+    devicesubsystems.cpp
+    devicesubsystems.h
     distlod.cpp
     distlod.h
     dllist.h
@@ -153,6 +155,8 @@ set(WW3D2_SRC
     renderobjectrecycler.cpp
     renderobjectrecycler.h
     renderstate.h
+    renderwindow.cpp
+    renderwindow.h
     rendobj.cpp
     rendereffect.h
     rendobj.h
@@ -271,4 +275,25 @@ target_link_libraries(corei_ww3d2_dx8 INTERFACE
     core_wwlib
     core_wwmath
     d3d8lib
+)
+
+# The Direct3D 11 renderer: the D3D11 backend of the Renderer interface on the RHI and the
+# Direct3D 8 resource behaviour of core_render. Sees no Direct3D 8.
+set(WW3D2_D3D11_SRC
+    Backend/D3D11Backend.cpp
+)
+
+add_library(corei_ww3d2_d3d11 INTERFACE)
+
+target_sources(corei_ww3d2_d3d11 INTERFACE ${WW3D2_D3D11_SRC})
+
+target_include_directories(corei_ww3d2_d3d11 INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(corei_ww3d2_d3d11 INTERFACE
+    core_wwlib
+    core_wwmath
+    core_render
+    core_rhi
 )

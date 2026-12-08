@@ -44,7 +44,7 @@
 
 Bool TheDebugIgnoreSyncErrors = FALSE;
 Bool TheDebugIgnoreReplaySyncErrors = FALSE;
-extern Int DX8Wrapper_PreserveFPU;
+extern Int Render_Preserve_FPU;
 
 #ifdef DEBUG_CRC
 Int TheCRCFirstFrameToLog = -1;
@@ -151,7 +151,7 @@ Int parseFPUPreserve(char *args[], int argc)
 {
 	if (argc > 1)
 	{
-		DX8Wrapper_PreserveFPU = atoi(args[1]);
+		Render_Preserve_FPU = atoi(args[1]);
 	}
 	return 2;
 }
@@ -431,11 +431,11 @@ Int parseHeadless(char *args[], int num)
 	TheWritableGlobalData->m_playIntro = FALSE;
 	TheWritableGlobalData->m_playSizzle = FALSE;
 
-	// TheSuperHackers @fix bobtista 03/02/2026 Set DX8Wrapper_IsWindowed to false in headless
+	// TheSuperHackers @fix bobtista 03/02/2026 Set Render_Is_Windowed to false in headless
 	// mode so that ignoringAsserts() works correctly throughout the entire process lifetime,
 	// including during shutdown after TheGlobalData has been destroyed.
-	extern bool DX8Wrapper_IsWindowed;
-	DX8Wrapper_IsWindowed = false;
+	extern bool Render_Is_Windowed;
+	Render_Is_Windowed = false;
 
 	return 1;
 }

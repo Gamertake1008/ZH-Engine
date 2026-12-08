@@ -69,6 +69,8 @@
 #include "assetmgr.h"
 #include "textureloader.h"
 #include "missingtexture.h"
+#include "devicesubsystems.h"
+#include "renderwindow.h"
 #include "WWLib/thread.h"
 #include <d3dx8core.h>
 #include "WWDebug/wwprofile.h"
@@ -91,10 +93,6 @@ const int DEFAULT_TEXTURE_BIT_DEPTH = 16;
 const D3DMULTISAMPLE_TYPE DEFAULT_MSAA = D3DMULTISAMPLE_NONE;
 
 
-bool DX8Wrapper_IsWindowed = true;
-
-// FPU_PRESERVE
-int DX8Wrapper_PreserveFPU = 0;
 
 /***********************************************************************************
 **
@@ -235,28 +233,6 @@ void Non_Fatal_Log_DX8_ErrorCode(unsigned res,const char * file,int line)
 	WWDEBUG_SAY(("DX8 Error: %s (0x%08X), File: %s, Line: %d",Get_DX8_Error_Code_Name(res),res,file,line));
 }
 
-// TheSuperHackers @info helmutbuhler 14/04/2025
-// Helper function that moves x and y such that the inner rect fits into the outer rect.
-// If the inner rect already is in the outer rect, then this does nothing.
-// If the inner rect is larger than the outer rect, then the inner rect will be aligned to the top left of the outer rect.
-void MoveRectIntoOtherRect(const RECT& inner, const RECT& outer, int* x, int* y)
-{
-	int dx = 0;
-	if (inner.right > outer.right)
-		dx = outer.right-inner.right;
-	if (inner.left < outer.left)
-		dx = outer.left-inner.left;
-
-	int dy = 0;
-	if (inner.bottom > outer.bottom)
-		dy = outer.bottom-inner.bottom;
-	if (inner.top < outer.top)
-		dy = outer.top-inner.top;
-
-	*x += dx;
-	*y += dy;
-}
-
 
 bool DX8Wrapper::Init(void * hwnd, bool lite)
 {
@@ -286,7 +262,7 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 	Render2DClass::Set_Screen_Resolution( RectClass( 0, 0, ResolutionWidth, ResolutionHeight ) );
 	BitDepth = DEFAULT_BIT_DEPTH;
 	IsWindowed = false;
-	DX8Wrapper_IsWindowed = false;
+	Render_Is_Windowed = false;
 
 	for (int light=0;light<4;++light) CurrentDX8LightEnables[light]=false;
 
@@ -389,18 +365,13 @@ void DX8Wrapper::Do_Onetime_Device_Dependent_Inits()
    /*
 	** Initialize any other subsystems inside of WW3D
 	*/
-	MissingTexture::_Init();
+	// The texture filters first: the subsystems do not depend on them (MissingTexture came
+	// before them in the original, it only creates and fills a texture).
 	Init_Texture_Filters(
 		(TextureFilterClass::TextureFilterMode)WW3D::Get_Texture_Filter(),
 		(TextureFilterClass::AnisotropicFilterMode)WW3D::Get_Anisotropy_Level()
 	);
-	TheDX8MeshRenderer.Init();
-	SHD_INIT;
-	BoxRenderObjClass::Init();
-	VertexMaterialClass::Init();
-	PointGroupClass::_Init(); // This needs the VertexMaterialClass to be initted
-	ShatterSystem::Init();
-	TextureLoader::Init();
+	DeviceSubsystems::Init();
 
 	Set_Default_Global_Render_States();
 }
@@ -484,17 +455,7 @@ void DX8Wrapper::Do_Onetime_Device_Dependent_Shutdowns()
 	for (i=0;i<CurrentCaps->Get_Max_Textures_Per_Pass();++i) REF_PTR_RELEASE(render_state.Textures[i]);
 
 
-	TextureLoader::Deinit();
-	SortingRendererClass::Deinit();
-	DynamicVBAccessClass::_Deinit();
-	DynamicIBAccessClass::_Deinit();
-	ShatterSystem::Shutdown();
-	PointGroupClass::_Shutdown();
-	VertexMaterialClass::Shutdown();
-	BoxRenderObjClass::Shutdown();
-	SHD_SHUTDOWN;
-	TheDX8MeshRenderer.Shutdown();
-	MissingTexture::_Deinit();
+	DeviceSubsystems::Shutdown();
 
 	delete CurrentCaps;
 	CurrentCaps=nullptr;
@@ -557,7 +518,7 @@ bool DX8Wrapper::Create_Device()
 	_DX8SingleThreaded=true;
 #endif
 
-	if (DX8Wrapper_PreserveFPU)
+	if (Render_Preserve_FPU)
 		Vertex_Processing_Behavior |= D3DCREATE_FPU_PRESERVE;
 
 #ifdef CREATE_DX8_FPU_PRESERVE
@@ -896,56 +857,7 @@ void DX8Wrapper::Get_Format_Name(unsigned int format, StringClass *tex_format)
 
 void DX8Wrapper::Resize_And_Position_Window()
 {
-	// Get the current dimensions of the 'render area' of the window
-	RECT rect = { 0 };
-	::GetClientRect (_Hwnd, &rect);
-
-	// Is the window the correct size for this resolution?
-	if ((rect.right-rect.left) != ResolutionWidth ||
-			(rect.bottom-rect.top) != ResolutionHeight) {
-
-		// Calculate what the main window's bounding rectangle should be to
-		// accommodate this resolution
-		rect.left = 0;
-		rect.top = 0;
-		rect.right = ResolutionWidth;
-		rect.bottom = ResolutionHeight;
-		DWORD dwstyle = ::GetWindowLong (_Hwnd, GWL_STYLE);
-		AdjustWindowRect (&rect, dwstyle, FALSE);
-		int width = rect.right-rect.left;
-		int height = rect.bottom-rect.top;
-
-		// Resize the window to fit this resolution
-		if (!IsWindowed)
-		{
-			::SetWindowPos(_Hwnd, HWND_TOPMOST, 0, 0, width, height, 0);
-
-			DEBUG_LOG(("Window resized to w:%d h:%d", width, height));
-		}
-		else
-		{
-			// TheSuperHackers @feature helmutbuhler 14/04/2025
-			// Center the window in the workarea of the monitor it is on.
-			MONITORINFO mi = {sizeof(MONITORINFO)};
-			GetMonitorInfo(MonitorFromWindow(_Hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
-			int left = (mi.rcWork.left + mi.rcWork.right - width) / 2;
-			int top  = (mi.rcWork.top + mi.rcWork.bottom - height) / 2;
-
-			// TheSuperHackers @feature helmutbuhler 14/04/2025
-			// Move the window to try fit it into the monitor area, if one of its dimensions is larger than the work area.
-			// Otherwise align the window to the top left edges, if it is even larger than the monitor area.
-			RECT rectClient;
-			rectClient.left = left - rect.left;
-			rectClient.top = top - rect.top;
-			rectClient.right = rectClient.left + ResolutionWidth;
-			rectClient.bottom = rectClient.top + ResolutionHeight;
-			MoveRectIntoOtherRect(rectClient, mi.rcMonitor, &left, &top);
-
-			::SetWindowPos (_Hwnd, nullptr, left, top, width, height, SWP_NOZORDER);
-
-			DEBUG_LOG(("Window positioned to x:%d y:%d, resized to w:%d h:%d", left, top, width, height));
-		}
-	}
+	Fit_Render_Window(_Hwnd, ResolutionWidth, ResolutionHeight, IsWindowed);
 }
 
 bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int windowed,
@@ -973,7 +885,7 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 
 	if (bits != -1)		BitDepth = bits;
 	if (windowed != -1)	IsWindowed = (windowed != 0);
-	DX8Wrapper_IsWindowed = IsWindowed;
+	Render_Is_Windowed = IsWindowed;
 
 	WWDEBUG_SAY(("Attempting Set_Render_Device: name: %s (%s:%s), width: %d, height: %d, windowed: %d",
 		_RenderDeviceNameTable[CurRenderDevice].str(),_RenderDeviceDescriptionTable[CurRenderDevice].Get_Driver_Name(),

@@ -354,6 +354,7 @@ public:
 struct DeviceDesc
 {
 	void* windowHandle = nullptr; ///< HWND
+	uint32_t adapterIndex = 0;   ///< DXGI adapter (IDXGIFactory1::EnumAdapters1 order); 0 = the primary one.
 	uint32_t width = 0;
 	uint32_t height = 0;
 	bool fullscreen = false;
@@ -366,6 +367,8 @@ struct AdapterInfo
 	std::string name;
 	uint64_t dedicatedVideoMemory = 0;
 	uint32_t vendorId = 0;
+	uint32_t deviceId = 0;
+	uint64_t driverVersion = 0; ///< user mode driver version (a.b.c.d, 16 bits each, a highest)
 };
 
 /// RGBA8 copy of a rendered image, for screenshots and image comparison.

@@ -68,6 +68,15 @@ class 	StaticSortListClass;
 ** This is the collection of static functions and data which initialize and
 ** control the behavior of the WW3D library.
 */
+// True while the game shows in a window: false in full screen and headless (-headless).
+// The backend sets it in Renderer::Init and Set_Render_Device; the debug code asks it
+// before it shows a message box.
+extern bool Render_Is_Windowed;
+// -preserveFPU: keep the floating point control word when the device is created. Without
+// it the backend sets single precision and round to nearest, as Direct3D 8 did on
+// CreateDevice (the game logic sets its own mode anyway, see setFPMode).
+extern int Render_Preserve_FPU;
+
 class WW3D
 {
 public:

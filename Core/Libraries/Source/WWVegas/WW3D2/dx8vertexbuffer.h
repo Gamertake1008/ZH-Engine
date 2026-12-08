@@ -131,6 +131,7 @@ protected:
 class DynamicVBAccessClass
 {
 	friend DX8Wrapper;
+	friend class Renderer;
 	friend SortingRendererClass;
 
 	const VertexFormatInfoClass& FormatInfo;

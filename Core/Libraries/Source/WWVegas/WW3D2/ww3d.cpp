@@ -79,6 +79,11 @@
 #include "Lib/BaseType.h"
 
 
+// TheSuperHackers @refactor Moved out of the Direct3D 8 wrapper (DX8Wrapper_IsWindowed,
+// DX8Wrapper_PreserveFPU), see ww3d.h.
+bool Render_Is_Windowed = true;
+int Render_Preserve_FPU = 0;
+
 const char* DAZZLE_INI_FILENAME="DAZZLE.INI";
 
 #define DEFAULT_DEBUG_SHADER_BITS	(		SHADE_CNST(\

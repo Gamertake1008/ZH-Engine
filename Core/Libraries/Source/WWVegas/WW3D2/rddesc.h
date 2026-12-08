@@ -130,6 +130,7 @@ private:
 
 	friend class WW3D;
 	friend class DX8Wrapper;
+	friend class Renderer;
 };
 
 
