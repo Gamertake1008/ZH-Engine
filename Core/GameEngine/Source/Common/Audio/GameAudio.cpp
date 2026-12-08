@@ -241,6 +241,16 @@ void AudioManager::init()
 	m_systemSound3DVolume = m_audioSettings->m_preferred3DSoundVolume;
 	m_systemSpeechVolume = m_audioSettings->m_preferredSpeechVolume;
 
+	// -mute: volume 0 is not a fail condition in addAudioEvent, so the game logic runs
+	// exactly as with sound.
+	if (TheGlobalData->m_muteAudio)
+	{
+		m_systemMusicVolume = 0.0f;
+		m_systemSoundVolume = 0.0f;
+		m_systemSound3DVolume = 0.0f;
+		m_systemSpeechVolume = 0.0f;
+	}
+
 	m_scriptMusicVolume = 1.0f;
 	m_scriptSoundVolume = 1.0f;
 	m_scriptSound3DVolume = 1.0f;

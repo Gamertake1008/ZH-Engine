@@ -34,7 +34,7 @@ foreach ($run in $Runs) {
 function Start-Capture([string] $exe, [string] $replay, [int[]] $frames, [string] $dir) {
     Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $a = @('-win', '-xres', 1280, '-yres', 720, '-noaudio', '-nomusic', '-noFPSLimit',
+    $a = @('-win', '-xres', 1280, '-yres', 720, '-mute', '-noFPSLimit',
            '-replay', $replay, '-captureFrames', ($frames -join ','), '-captureDir', $dir)
     return Start-Process -FilePath (Join-Path $GameDir $exe) -ArgumentList $a -WorkingDirectory $GameDir -PassThru
 }

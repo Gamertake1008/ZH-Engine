@@ -378,6 +378,19 @@ Int parseNoAudio(char *args[], int)
 
 //=============================================================================
 //=============================================================================
+// Silence through volume 0 only. Audio stays on, so every audio event takes the same
+// path as with sound, including the draws from the logic random generator that
+// AudioEventRTS::generateFilename makes for scripted sounds in retail compatible builds.
+// -noaudio returns before those draws and therefore breaks replays.
+Int parseMute(char *args[], int)
+{
+	TheWritableGlobalData->m_muteAudio = TRUE;
+
+	return 1;
+}
+
+//=============================================================================
+//=============================================================================
 Int parseNoWin(char *args[], int)
 {
 	TheWritableGlobalData->m_windowed = false;
@@ -1263,6 +1276,10 @@ static CommandLineParam paramsForEngineInit[] =
 
 	// TheSuperHackers @feature xezon 03/08/2025 Force full viewport for 'Control Bar Pro' Addons like GenTool did it.
 	{ "-forcefullviewport", parseFullViewport },
+
+	// Also in release builds: test runs start many games at once and must be silent.
+	// Not -noaudio: that skips audio events that draw from the logic random generator.
+	{ "-mute", parseMute },
 
 #if defined(RTS_DEBUG)
 	{ "-noaudio", parseNoAudio },

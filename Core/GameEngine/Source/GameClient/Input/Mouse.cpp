@@ -722,7 +722,10 @@ void Mouse::createStreamMessages()
 		delay = 0;
 	}
 
-	if( now - m_stillTime >= delay )
+	// -captureFrames: no tooltip. The mouse is ignored while capturing (see above), and the
+	// tooltip would appear after the delay in wall clock time, so in another picture
+	// depending on the load of the PC.
+	if( !TheFrameCapture.isActive() && now - m_stillTime >= delay )
 	{
 		if (!m_displayTooltip)
 		{

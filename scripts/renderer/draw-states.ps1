@@ -24,7 +24,7 @@ $runs = @(
 foreach ($run in $runs) {
     $log = Join-Path $OutDir "$($run[0]).txt"
     $env:ZH_DRAWSTATE_LOG = $log
-    $a = @('-win', '-xres', 1280, '-yres', 720, '-noaudio', '-nomusic', '-noFPSLimit',
+    $a = @('-win', '-xres', 1280, '-yres', 720, '-mute', '-noFPSLimit',
            '-captureFrames', $run[2], '-captureDir', (Join-Path $OutDir "shots-$($run[0])"))
     # The menu without the intro videos: how far they get by the last frame depends on the
     # speed of the machine, and only the shell map behind the menu is of interest.

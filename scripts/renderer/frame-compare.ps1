@@ -31,7 +31,7 @@ foreach ($side in 'A', 'B') {
     $dir = Join-Path $OutDir $side
     Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $args = @('-win', '-xres', $Width, '-yres', $Height, '-noaudio', '-nomusic', '-noFPSLimit',
+    $args = @('-win', '-xres', $Width, '-yres', $Height, '-mute', '-noFPSLimit',
               '-replay', $Replay, '-captureFrames', $frameList, '-captureDir', $dir)
     $p = Start-Process -FilePath (Join-Path $GameDir $exe) -ArgumentList $args -WorkingDirectory $GameDir -PassThru -Wait
     Write-Host "$side ($exe): Exit $($p.ExitCode)"

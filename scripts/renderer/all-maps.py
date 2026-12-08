@@ -402,7 +402,7 @@ def cmd_capture(args):
         for old in os.listdir(out):
             if old.startswith("frame_") and old.endswith(".bmp"):
                 os.remove(os.path.join(out, old))
-        command = [exe, "-win", "-xres", str(args.width), "-yres", str(args.height), "-noaudio", "-nomusic",
+        command = [exe, "-win", "-xres", str(args.width), "-yres", str(args.height), "-mute",
                    "-noFPSLimit", "-replay", f"{REPLAY_SUBDIR}\\{name}.rep",
                    "-captureFrames", ",".join(map(str, info["frames"])), "-captureDir", out]
         try:

@@ -50,7 +50,7 @@ function Capture([string] $exe, [int[]] $frames, [string] $dir) {
     Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $dir | Out-Null
     $list = ($frames | Sort-Object) -join ','
-    $a = @('-win', '-xres', 1280, '-yres', 720, '-noaudio', '-nomusic', '-noFPSLimit',
+    $a = @('-win', '-xres', 1280, '-yres', 720, '-mute', '-noFPSLimit',
            '-replay', $Replay, '-captureFrames', $list, '-captureDir', $dir)
     Start-Process -FilePath (Join-Path $GameDir $exe) -ArgumentList $a -WorkingDirectory $GameDir -Wait | Out-Null
 }

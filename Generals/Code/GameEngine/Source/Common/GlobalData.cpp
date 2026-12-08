@@ -789,6 +789,7 @@ GlobalData::GlobalData()
 	m_sounds3DOn = TRUE;
 	m_speechOn = TRUE;
 	m_videoOn = TRUE;
+	m_muteAudio = FALSE;
 	m_disableCameraMovement = FALSE;
 	m_maxVisibleTranslucentObjects = 512;
 	m_maxVisibleOccluderObjects = 512;

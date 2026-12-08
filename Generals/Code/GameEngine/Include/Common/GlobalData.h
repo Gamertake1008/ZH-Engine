@@ -270,6 +270,7 @@ public:
 	Bool m_sounds3DOn;
 	Bool m_speechOn;
 	Bool m_videoOn;
+	Bool m_muteAudio;	///< -mute: all volumes 0, audio stays on
 	Bool m_disableCameraMovement;
 
 	Bool m_useFX;									///< If false, don't render effects
