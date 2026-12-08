@@ -35,7 +35,6 @@
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "surfaceclass.h"
-#include "formconv.h"
 #include "Renderer.h"
 #include "WWMath/vector2i.h"
 #include "colorspace.h"

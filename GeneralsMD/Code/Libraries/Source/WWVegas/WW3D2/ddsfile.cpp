@@ -21,11 +21,60 @@
 #include "ddsfile.h"
 #include "WWLib/ffactory.h"
 #include "WWLib/bufffile.h"
-#include "formconv.h"
 #include "Renderer.h"
 #include "bitmaphandler.h"
 #include "colorspace.h"
-#include <ddraw.h>
+
+// ----------------------------------------------------------------------------
+
+namespace
+{
+// DDS file format: LegacyDDSCAPS2::Caps2 flags (DDSCAPS2_CUBEMAP, DDSCAPS2_VOLUME in ddraw.h).
+const unsigned DDS_CAPS2_CUBEMAP = 0x00000200;
+const unsigned DDS_CAPS2_VOLUME = 0x00200000;
+
+constexpr unsigned DDS_Four_CC(char a, char b, char c, char d)
+{
+	return unsigned(static_cast<unsigned char>(a)) | (unsigned(static_cast<unsigned char>(b)) << 8) |
+		(unsigned(static_cast<unsigned char>(c)) << 16) | (unsigned(static_cast<unsigned char>(d)) << 24);
+}
+
+// BEGIN DDS_Format_To_WW3DFormat
+// The pixel format of a DDS file. The FourCC field holds a FourCC code ('DXT1' ... 'DXT5')
+// or, from some writers, the number of a Direct3D format. Same mapping as the engine always
+// had (D3DFormat_To_WW3DFormat), so any file loads as before; the game ships only DXT1-5.
+WW3DFormat DDS_Format_To_WW3DFormat(unsigned four_cc)
+{
+	switch (four_cc) {
+	case DDS_Four_CC('D','X','T','1'): return WW3D_FORMAT_DXT1;
+	case DDS_Four_CC('D','X','T','2'): return WW3D_FORMAT_DXT2;
+	case DDS_Four_CC('D','X','T','3'): return WW3D_FORMAT_DXT3;
+	case DDS_Four_CC('D','X','T','4'): return WW3D_FORMAT_DXT4;
+	case DDS_Four_CC('D','X','T','5'): return WW3D_FORMAT_DXT5;
+	case 20: return WW3D_FORMAT_R8G8B8;
+	case 21: return WW3D_FORMAT_A8R8G8B8;
+	case 22: return WW3D_FORMAT_X8R8G8B8;
+	case 23: return WW3D_FORMAT_R5G6B5;
+	case 24: return WW3D_FORMAT_X1R5G5B5;
+	case 25: return WW3D_FORMAT_A1R5G5B5;
+	case 26: return WW3D_FORMAT_A4R4G4B4;
+	case 27: return WW3D_FORMAT_R3G3B2;
+	case 28: return WW3D_FORMAT_A8;
+	case 29: return WW3D_FORMAT_A8R3G3B2;
+	case 30: return WW3D_FORMAT_X4R4G4B4;
+	case 40: return WW3D_FORMAT_A8P8;
+	case 41: return WW3D_FORMAT_P8;
+	case 50: return WW3D_FORMAT_L8;
+	case 51: return WW3D_FORMAT_A8L8;
+	case 52: return WW3D_FORMAT_A4L4;
+	case 60: return WW3D_FORMAT_U8V8;
+	case 61: return WW3D_FORMAT_L6V5U5;
+	case 62: return WW3D_FORMAT_X8L8V8U8;
+	default: return WW3D_FORMAT_UNKNOWN;
+	}
+}
+// END DDS_Format_To_WW3DFormat
+} // namespace
 
 // ----------------------------------------------------------------------------
 
@@ -87,7 +136,7 @@ DDSFileClass::DDSFileClass(const char* name,unsigned reduction_factor)
 		return;
 	}
 
-	Format=D3DFormat_To_WW3DFormat((D3DFORMAT)SurfaceDesc.PixelFormat.FourCC);
+	Format=DDS_Format_To_WW3DFormat(SurfaceDesc.PixelFormat.FourCC);
 	WWASSERT(
 		Format==WW3D_FORMAT_DXT1 ||
 		Format==WW3D_FORMAT_DXT2 ||
@@ -109,11 +158,11 @@ DDSFileClass::DDSFileClass(const char* name,unsigned reduction_factor)
 	else MipLevels=1;
 
 	// check texture type, normal, cube or volume
-	if (SurfaceDesc.Caps.Caps2&DDSCAPS2_CUBEMAP)
+	if (SurfaceDesc.Caps.Caps2&DDS_CAPS2_CUBEMAP)
 	{
 		Type=DDS_CUBEMAP;
 	}
-	else if (SurfaceDesc.Caps.Caps2&DDSCAPS2_VOLUME)
+	else if (SurfaceDesc.Caps.Caps2&DDS_CAPS2_VOLUME)
 	{
 		Type=DDS_VOLUME;
 	}

@@ -44,7 +44,6 @@
 #include <WWLib/nstrdup.h>
 #include "w3d_file.h"
 #include "assetmgr.h"
-#include "formconv.h"
 #include "textureloader.h"
 #include "missingtexture.h"
 #include "WWLib/ffactory.h"

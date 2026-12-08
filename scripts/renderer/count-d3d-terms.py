@@ -16,7 +16,7 @@ move it to the neutral Renderer interface).
 
 Groups:
   Ziel      Core + GeneralsMD engine and game code. Must reach 0.
-  DX8-Kern  dx8wrapper, dx8caps, drawstatelog: Direct3D 8 implementation
+  DX8-Kern  dx8wrapper, dx8caps, drawstatelog, formconv: Direct3D 8 implementation
             that goes into the backend or is deleted. Shown, not part of the goal.
   Editoren  WorldBuilder, W3DView, ParticleEditor ... Shown apart (ported later).
 Generals/Code (the base game without Zero Hour) is not scanned: it is not needed for
@@ -37,7 +37,7 @@ TREES = ['Core', os.path.join('GeneralsMD', 'Code')]
 SKIP_DIRS = {'build', 'RHI', 'Render', 'RenderCheck', 'MaterialTest', 'SurfaceOpsTest', 'RHITest', 'ImageDiff', 'D3DXMathTest'}
 BACKEND = {'DX8Backend.cpp', 'DX8Effects.cpp'}
 DX8_CORE = {'dx8wrapper.cpp', 'dx8wrapper.h', 'dx8caps.cpp', 'dx8caps.h',
-            'drawstatelog.cpp', 'drawstatelog.h'}
+            'drawstatelog.cpp', 'drawstatelog.h', 'formconv.cpp', 'formconv.h'}
 
 TERM = re.compile(
     r'\b(?:D3D[A-Z0-9_]\w*|IDirect3D\w*|LPDIRECT3D\w*|Direct3DCreate8)\b'
