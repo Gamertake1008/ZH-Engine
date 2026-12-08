@@ -1,21 +1,62 @@
-add_executable(z_generals WIN32)
+# The game executable, once per renderer. Both are the same game: the same sources and
+# settings, only the renderer library (and the name) differs.
+#   generalszh       Direct3D 8 (the reference until the old renderer is deleted)
+#   generalszh-dx11  Direct3D 11
+function(add_game_executable target output_name renderer)
+    add_executable(${target} WIN32)
 
-# Use a binary name that doesn't conflict with original game.
-if("${CMAKE_SYSTEM}" MATCHES "Windows")
-    set_target_properties(z_generals PROPERTIES OUTPUT_NAME "generalszh${RTS_BUILD_OUTPUT_SUFFIX}")
-else()
-    set_target_properties(z_generals PROPERTIES OUTPUT_NAME "generalszh${RTS_BUILD_OUTPUT_SUFFIX}")
-endif()
+    # Use a binary name that doesn't conflict with original game.
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME "${output_name}${RTS_BUILD_OUTPUT_SUFFIX}")
 
-target_link_libraries(z_generals PRIVATE
-    comctl32
-    imm32
-    vfw32
-    winmm
-    z_gameenginedevice
-    z_ww3d2_dx8
-    zi_always
-)
+    target_link_libraries(${target} PRIVATE
+        comctl32
+        imm32
+        vfw32
+        winmm
+        z_gameenginedevice
+        ${renderer}
+        zi_always
+    )
+
+    if(MSVC)
+        target_link_options(${target} PRIVATE "/NODEFAULTLIB:libci.lib")
+    endif()
+
+    target_include_directories(${target} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_BINARY_DIR}
+    )
+
+    target_sources(${target} PRIVATE
+        WinMain.cpp
+        WinMain.h
+    )
+
+    # RC files optional for MinGW builds
+    # Icon: LoadIcon() handles missing resource gracefully (uses default system icon)
+    # Manifest: DPI awareness metadata (nice to have but not essential)
+    if(MSVC)
+        # VS2005 and later adds default manifest, we need to turn it off to prevent conflict with custom manifest
+        if(NOT IS_VS6_BUILD)
+            target_link_options(${target} PRIVATE
+                "/MANIFEST:NO"
+            )
+        endif()
+
+        target_sources(${target} PRIVATE
+            RTS.RC
+        )
+    endif()
+
+    # Strip debug symbols to separate file for MinGW Release builds
+    # This creates <name>${RTS_BUILD_OUTPUT_SUFFIX}.exe.debug (similar to MSVC .pdb files)
+    if(MINGW AND COMMAND add_debug_strip_target)
+        add_debug_strip_target(${target})
+    endif()
+endfunction()
+
+add_game_executable(z_generals generalszh z_ww3d2_dx8)
+add_game_executable(z_generals_dx11 generalszh-dx11 z_ww3d2_d3d11)
 
 # TODO Originally referred to build host and user, replace with git info perhaps?
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/GeneratedVersion.h
@@ -36,39 +77,3 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/BuildVersion.h
 #define VERSION_BUILDNUM 601
 "
 )
-
-if(MSVC)
-    target_link_options(z_generals PRIVATE "/NODEFAULTLIB:libci.lib")
-endif()
-
-target_include_directories(z_generals PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_BINARY_DIR}
-)
-
-target_sources(z_generals PRIVATE
-    WinMain.cpp
-    WinMain.h
-)
-
-# RC files optional for MinGW builds
-# Icon: LoadIcon() handles missing resource gracefully (uses default system icon)
-# Manifest: DPI awareness metadata (nice to have but not essential)
-if(MSVC)
-    # VS2005 and later adds default manifest, we need to turn it off to prevent conflict with custom manifest
-    if(NOT IS_VS6_BUILD)
-        target_link_options(z_generals PRIVATE
-            "/MANIFEST:NO"
-        )
-    endif()
-
-    target_sources(z_generals PRIVATE
-        RTS.RC
-    )
-endif()
-
-# Strip debug symbols to separate file for MinGW Release builds
-# This creates generalszh${RTS_BUILD_OUTPUT_SUFFIX}.exe.debug (similar to MSVC .pdb files)
-if(MINGW AND COMMAND add_debug_strip_target)
-    add_debug_strip_target(z_generals)
-endif()

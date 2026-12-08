@@ -446,15 +446,24 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string* error)
 	if (desc.debugLayer)
 		flags |= D3D11_CREATE_DEVICE_DEBUG;
 
+	ComPtr<IDXGIAdapter1> chosenAdapter;
+	hr = factory->EnumAdapters1(desc.adapterIndex, chosenAdapter.put());
+	if (FAILED(hr))
+	{
+		if (error) *error = hresultText("IDXGIFactory1::EnumAdapters1", hr);
+		return false;
+	}
+
 	const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
 	D3D_FEATURE_LEVEL obtained = {};
-	hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels, static_cast<UINT>(std::size(levels)),
+	// An explicit adapter needs D3D_DRIVER_TYPE_UNKNOWN.
+	hr = D3D11CreateDevice(chosenAdapter.get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, flags, levels, static_cast<UINT>(std::size(levels)),
 		D3D11_SDK_VERSION, m_device.put(), &obtained, m_context.put());
 	if (FAILED(hr) && desc.debugLayer)
 	{
 		// Graphics Tools (debug layer) not installed: retry without.
 		flags &= ~D3D11_CREATE_DEVICE_DEBUG;
-		hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels, static_cast<UINT>(std::size(levels)),
+		hr = D3D11CreateDevice(chosenAdapter.get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, flags, levels, static_cast<UINT>(std::size(levels)),
 			D3D11_SDK_VERSION, m_device.put(), &obtained, m_context.put());
 	}
 	if (FAILED(hr))
@@ -476,6 +485,10 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string* error)
 			m_adapter.name = name;
 			m_adapter.dedicatedVideoMemory = ad.DedicatedVideoMemory;
 			m_adapter.vendorId = ad.VendorId;
+			m_adapter.deviceId = ad.DeviceId;
+			LARGE_INTEGER umd = {};
+			if (SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &umd)))
+				m_adapter.driverVersion = static_cast<uint64_t>(umd.QuadPart);
 		}
 	}
 

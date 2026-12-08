@@ -291,3 +291,33 @@ target_link_libraries(z_ww3d2_dx8 PRIVATE
 target_link_libraries(z_ww3d2_dx8 PUBLIC
     z_ww3d2
 )
+
+# The Direct3D 11 renderer (see corei_ww3d2_d3d11). Linked by the second game executable
+# (generalszh-dx11) in place of z_ww3d2_dx8.
+add_library(z_ww3d2_d3d11 STATIC)
+set_target_properties(z_ww3d2_d3d11 PROPERTIES OUTPUT_NAME ww3d2_d3d11)
+
+target_include_directories(z_ww3d2_d3d11 PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_precompile_headers(z_ww3d2_d3d11 PRIVATE
+    [["Precompiled/BasePrecomp.h"]] # Must be first
+    [["WWLib/always.h"]]
+    [["Utility/STLUtils.h"]]
+    [["WWLib/win.h"]]
+    [["WWLib/WWCommon.h"]]
+    [["WWLib/wwstring.h"]]
+    <windows.h>
+)
+
+target_link_libraries(z_ww3d2_d3d11 PRIVATE
+    core_wwdebug
+    corei_ww3d2_d3d11
+    z_wwcommon
+    zi_always
+)
+
+target_link_libraries(z_ww3d2_d3d11 PUBLIC
+    z_ww3d2
+)
