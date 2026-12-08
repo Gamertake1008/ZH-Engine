@@ -90,8 +90,6 @@ const int DEFAULT_BIT_DEPTH = 32;
 const int DEFAULT_TEXTURE_BIT_DEPTH = 16;
 const D3DMULTISAMPLE_TYPE DEFAULT_MSAA = D3DMULTISAMPLE_NONE;
 
-DX8FrameStatistics DX8Wrapper::FrameStatistics;
-static DX8FrameStatistics LastFrameStatistics;
 
 bool DX8Wrapper_IsWindowed = true;
 
@@ -179,7 +177,7 @@ typedef IDirect3D8* (WINAPI *Direct3DCreate8Type) (UINT SDKVersion);
 Direct3DCreate8Type	Direct3DCreate8Ptr = nullptr;
 HINSTANCE D3D8Lib = nullptr;
 
-DX8_CleanupHook	 *DX8Wrapper::m_pCleanupHook=nullptr;
+RenderCleanupHook *DX8Wrapper::m_pCleanupHook=nullptr;
 /***********************************************************************************
 **
 ** DX8Wrapper Implementation
@@ -301,9 +299,6 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 
 	D3DInterface = nullptr;
 	D3DDevice = nullptr;
-
-	WWDEBUG_SAY(("Reset DX8Wrapper statistics"));
-	Reset_Statistics();
 
 	Invalidate_Cached_Render_States();
 
@@ -1652,27 +1647,6 @@ bool DX8Wrapper::Test_Z_Mode(D3DFORMAT colorbuffer,D3DFORMAT backbuffer, D3DFORM
 }
 
 
-void DX8Wrapper::Reset_Statistics()
-{
-	FrameStatistics = DX8FrameStatistics();
-	LastFrameStatistics = DX8FrameStatistics();
-}
-
-void DX8Wrapper::Begin_Statistics()
-{
-	FrameStatistics = DX8FrameStatistics();
-}
-
-void DX8Wrapper::End_Statistics()
-{
-	LastFrameStatistics = FrameStatistics;
-}
-
-const DX8FrameStatistics& DX8Wrapper::Get_Last_Frame_Statistics()
-{
-	return LastFrameStatistics;
-}
-
 unsigned long DX8Wrapper::Get_FrameCount() {return FrameCount;}
 
 void DX8_Assert()
@@ -1701,8 +1675,6 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 			WWPROFILE("DX8Device::Present()");
 			hr=_Get_D3D_Device8()->Present(nullptr, nullptr, nullptr, nullptr);
 		}
-
-		DX8_RECORD_DX8_CALLS();
 
 		if (SUCCEEDED(hr)) {
 			IsDeviceLost=false;
@@ -1806,7 +1778,6 @@ void DX8Wrapper::Clear(bool clear_color, bool clear_z_stencil, const Vector3 &co
 	IDirect3DSurface8* depthbuffer;
 
 	_Get_D3D_Device8()->GetDepthStencilSurface(&depthbuffer);
-	DX8_RECORD_DX8_CALLS();
 
 	if (depthbuffer)
 	{
@@ -1973,7 +1944,6 @@ void DX8Wrapper::Draw_Sorting_IB_VB(
 		dyn_vb_access.Format_Info().Get_Vertex_Size()));
 	// Set the format of the buffer as FVF vertex shader (may not be needed here KM)
 	DX8CALL(SetVertexShader(To_D3D_FVF(dyn_vb_access.Format_Info().Get_Format())));
-	DX8_RECORD_VERTEX_BUFFER_CHANGE();
 
 	unsigned index_count=0;
 	switch (primitive_type) {
@@ -2003,9 +1973,7 @@ void DX8Wrapper::Draw_Sorting_IB_VB(
 	DX8CALL(SetIndices(
 		reinterpret_cast<IDirect3DIndexBuffer8*>(static_cast<DX8IndexBufferClass*>(dyn_ib_access.IndexBuffer)->Peek_Render_Buffer()),
 		dyn_vb_access.VertexBufferOffset));
-	DX8_RECORD_INDEX_BUFFER_CHANGE();
 
-	DX8_RECORD_DRAW_CALLS();
 	DX8CALL(DrawIndexedPrimitive(
 		D3DPT_TRIANGLELIST,
 		0,		// start vertex
@@ -2079,7 +2047,6 @@ void DX8Wrapper::Draw(
 					break;
 				}*/
 				DX8_RECORD_RENDER(polygon_count,vertex_count,render_state.shader);
-				DX8_RECORD_DRAW_CALLS();
 				DX8CALL(DrawIndexedPrimitive(
 					(D3DPRIMITIVETYPE)primitive_type,
 					min_vertex_index,
@@ -3212,7 +3179,6 @@ void DX8Wrapper::Apply_Render_State_Changes()
 						i,
 						reinterpret_cast<IDirect3DVertexBuffer8*>(static_cast<DX8VertexBufferClass*>(render_state.vertex_buffers[i])->Peek_Render_Buffer()),
 						render_state.vertex_buffers[i]->Format_Info().Get_Vertex_Size()));
-					DX8_RECORD_VERTEX_BUFFER_CHANGE();
 					{
 						// Set the format of the buffer as FVF vertex shader
 						Set_Vertex_Shader(To_D3D_FVF(render_state.vertex_buffers[i]->Format_Info().Get_Format()));
@@ -3226,7 +3192,6 @@ void DX8Wrapper::Apply_Render_State_Changes()
 				}
 			} else {
 				DX8CALL(SetStreamSource(i,nullptr,0));
-				DX8_RECORD_VERTEX_BUFFER_CHANGE();
 			}
 		}
 	}
@@ -3240,7 +3205,6 @@ void DX8Wrapper::Apply_Render_State_Changes()
 				DX8CALL(SetIndices(
 					reinterpret_cast<IDirect3DIndexBuffer8*>(static_cast<DX8IndexBufferClass*>(render_state.index_buffer)->Peek_Render_Buffer()),
 					render_state.index_base_offset+render_state.vba_offset));
-				DX8_RECORD_INDEX_BUFFER_CHANGE();
 				break;
 			case BUFFER_TYPE_SORTING:
 			case BUFFER_TYPE_DYNAMIC_SORTING:
@@ -3253,7 +3217,6 @@ void DX8Wrapper::Apply_Render_State_Changes()
 			DX8CALL(SetIndices(
 				nullptr,
 				0));
-			DX8_RECORD_INDEX_BUFFER_CHANGE();
 		}
 	}
 
@@ -3931,7 +3894,6 @@ DX8Wrapper::Create_Render_Target (int width, int height, WW3DFormat format)
 {
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
-	DX8_RECORD_DX8_CALLS();
 
 	// Use the current display format if format isn't specified
 	if (format==WW3D_FORMAT_UNKNOWN) {
@@ -3997,7 +3959,6 @@ void DX8Wrapper::Create_Render_Target
 {
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
-	DX8_RECORD_DX8_CALLS();
 
 	// Use the current display format if format isn't specified
 	if (format==WW3D_FORMAT_UNKNOWN)
@@ -4395,7 +4356,6 @@ void DX8Wrapper::Flush_DX8_Resource_Manager(unsigned int bytes)
 unsigned int DX8Wrapper::Get_Free_Texture_RAM()
 {
 	DX8_Assert();
-	DX8_RECORD_DX8_CALLS();
 	return DX8Wrapper::_Get_D3D_Device8()->GetAvailableTextureMem();
 }
 
@@ -4411,7 +4371,6 @@ void DX8Wrapper::Set_Gamma(float gamma,float bright,float contrast,bool calibrat
 	float oo_gamma=1.0f/gamma;
 
 	DX8_Assert();
-	DX8_RECORD_DX8_CALLS();
 
 	DWORD flag=(calibrate?D3DSGR_CALIBRATE:D3DSGR_NO_CALIBRATION);
 

@@ -38,7 +38,6 @@
 
 #include "texture.h"
 
-#include "dx8wrapper.h"
 #include "Renderer.h"
 #include "WWLib/TARGA.h"
 #include <WWLib/nstrdup.h>
@@ -680,7 +679,7 @@ TextureClass::TextureClass
 		// If requesting bumpmap format that isn't available we'll just return the surface in whatever color
 		// format the texture file is in. (This is illegal case, the format support should always be queried
 		// before creating a bump texture!)
-		if (!DX8Wrapper::Is_Initted() || !Renderer::Supports_Texture_Format(TextureFormat))
+		if (!Renderer::Is_Initialized() || !Renderer::Supports_Texture_Format(TextureFormat))
 		{
 			TextureFormat=WW3D_FORMAT_UNKNOWN;
 		}
@@ -1119,7 +1118,7 @@ TextureClass* Load_Texture(ChunkLoadClass & cload)
 
 				case W3DTEXTURE_TYPE_BUMPMAP:
 				{
-					if (DX8Wrapper::Is_Initted() && Renderer::Supports_Bump_Envmap())
+					if (Renderer::Is_Initialized() && Renderer::Supports_Bump_Envmap())
 					{
 						// No mipmaps to bumpmap for now
 						mipcount=MIP_LEVELS_1;
@@ -1425,7 +1424,7 @@ CubeTextureClass::CubeTextureClass
 		// If requesting bumpmap format that isn't available we'll just return the surface in whatever color
 		// format the texture file is in. (This is illegal case, the format support should always be queried
 		// before creating a bump texture!)
-		if (!DX8Wrapper::Is_Initted() || !Renderer::Supports_Texture_Format(TextureFormat))
+		if (!Renderer::Is_Initialized() || !Renderer::Supports_Texture_Format(TextureFormat))
 		{
 			TextureFormat=WW3D_FORMAT_UNKNOWN;
 		}
@@ -1630,7 +1629,7 @@ VolumeTextureClass::VolumeTextureClass
 		// If requesting bumpmap format that isn't available we'll just return the surface in whatever color
 		// format the texture file is in. (This is illegal case, the format support should always be queried
 		// before creating a bump texture!)
-		if (!DX8Wrapper::Is_Initted() || !Renderer::Supports_Texture_Format(TextureFormat))
+		if (!Renderer::Is_Initialized() || !Renderer::Supports_Texture_Format(TextureFormat))
 		{
 			TextureFormat=WW3D_FORMAT_UNKNOWN;
 		}

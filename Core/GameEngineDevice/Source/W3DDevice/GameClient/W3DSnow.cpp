@@ -25,6 +25,7 @@
 #include "WW3D2/rinfo.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/assetmgr.h"
+#include "WW3D2/statistics.h"
 
 
 

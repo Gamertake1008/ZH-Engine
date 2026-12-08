@@ -46,7 +46,6 @@
 #include "dx8indexbuffer.h"
 #include "WWLib/simplevec.h"
 #include "texture.h"
-#include "dx8wrapper.h"
 #include "Renderer.h"
 #include "dx8caps.h"
 

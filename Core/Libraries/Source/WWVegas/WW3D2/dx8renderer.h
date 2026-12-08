@@ -43,8 +43,8 @@
 #include "WWLib/Vector.h"
 #include "dx8list.h"
 #include "WW3D2/shader.h"
-#include "dx8wrapper.h"
 #include "WW3D2/meshmatdesc.h"
+#include "WW3D2/vertexformat.h"
 
 class IndexBufferClass;
 class VertexBufferClass;

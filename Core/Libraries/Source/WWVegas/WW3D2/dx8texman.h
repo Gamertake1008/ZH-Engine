@@ -39,7 +39,6 @@
 
 #include "WWLib/always.h"
 #include "texture.h"
-#include "dx8wrapper.h"
 #include "Renderer.h"
 #include "ww3dformat.h"
 #include "dx8list.h"

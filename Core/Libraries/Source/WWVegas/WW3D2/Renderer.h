@@ -198,12 +198,28 @@ enum RenderFillMode
     RenderFill_Solid,
 };
 
+// The game object told about device resets (Renderer::Set_Cleanup_Hook, one at a time):
+// before a reset it releases everything it created on the device, or the reset fails;
+// after the reset, when the assets are restored, it creates them again. Added for
+// Generals (the terrain; in WorldBuilder its 3D view).
+class RenderCleanupHook
+{
+public:
+    virtual void ReleaseResources() = 0;
+    virtual void ReAcquireResources() = 0;
+};
+
 class Renderer
 {
 public:
     // Initialized in WW3D::Init and shut down in WW3D::Shutdown.
     static bool Init(void * window, bool lite);
     static void Shutdown();
+    // True after Init without lite until Shutdown: the graphics API is loaded (lite, for
+    // the tools, loads none). The Supports_ queries below need it.
+    static bool Is_Initialized();
+    // True on the thread that called Init, the only one that may use the device.
+    static bool Is_Main_Thread();
 
     static int Get_Render_Device_Count();
     static int Get_Render_Device();
@@ -221,6 +237,8 @@ public:
     // Resets the device after it was lost (Get_Device_State: RenderDevice_NeedsReset) and
     // reloads what lives on it. False when it fails.
     static bool Reset_Device();
+    // The object told about device resets (nullptr: none), see RenderCleanupHook.
+    static void Set_Cleanup_Hook(RenderCleanupHook * hook);
     // Bit depth of the textures created from now on (16 or 32).
     static void Set_Texture_Bitdepth(int bits);
     // Samples per pixel of the back buffer created with the next Set_Render_Device

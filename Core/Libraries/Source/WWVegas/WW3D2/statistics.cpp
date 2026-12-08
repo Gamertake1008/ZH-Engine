@@ -20,7 +20,6 @@
 #include "WWLib/wwstring.h"
 #include "WWLib/simplevec.h"
 #include "dx8renderer.h"
-#include "dx8wrapper.h"
 #include "Renderer.h"
 #include "dx8caps.h"
 #include "textureloader.h"
@@ -389,7 +388,6 @@ void Debug_Statistics::Begin_Statistics()
 	terrain_particle_batches=0;
 	draw_calls=0;
 	Record_Texture_Begin();
-	DX8Wrapper::Begin_Statistics();
 //	DX8MeshRendererClass::Begin_Statistics();
 }
 
@@ -407,7 +405,6 @@ void Debug_Statistics::End_Statistics()
 	last_frame_terrain_particle_batches=terrain_particle_batches;
 	last_frame_draw_calls=draw_calls;
 //	DX8MeshRendererClass::End_Statistics();
-	DX8Wrapper::End_Statistics();
 }
 
 void Debug_Statistics::Shutdown_Statistics()

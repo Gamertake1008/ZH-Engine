@@ -44,7 +44,6 @@
 #include "Renderer.h"
 #include "rinfo.h"
 #include "dx8renderer.h"
-#include "dx8wrapper.h"
 #include "sortingrenderer.h"
 #include "coltest.h"
 

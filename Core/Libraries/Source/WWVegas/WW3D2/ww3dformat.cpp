@@ -42,7 +42,6 @@
 #include "WW3D2/packedcolor.h"
 #include "Renderer.h"
 #include "dx8caps.h"
-#include <d3d8.h>
 
  /*
 	WW3D_FORMAT_UNKNOWN=0,

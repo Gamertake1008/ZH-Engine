@@ -2382,7 +2382,7 @@ void WbView3d::OnPaint()
 		CMainFrame::GetMainFrame()->adjustWindowSize();
 		m_firstPaint = false;
 	}
-	DX8Wrapper::SetCleanupHook(this);
+	Renderer::Set_Cleanup_Hook(this);
 
 }
 

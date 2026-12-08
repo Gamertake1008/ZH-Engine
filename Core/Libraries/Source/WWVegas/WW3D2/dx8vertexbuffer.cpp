@@ -38,14 +38,12 @@
 //#define VERTEX_BUFFER_LOG
 
 #include "dx8vertexbuffer.h"
-#include "dx8wrapper.h"
 #include "WW3D2/packedcolor.h"
 #include "Renderer.h"
 #include "vertexformat.h"
 #include "dx8caps.h"
 #include "WWLib/thread.h"
 #include "WWDebug/wwmemlog.h"
-#include <d3dx8core.h>
 
 #define DEFAULT_VB_SIZE 5000
 
@@ -752,7 +750,7 @@ void DynamicVBAccessClass::Allocate_DX8_Dynamic_Buffer()
 	// Create a new vb if one doesn't exist currently
 	if (!_DynamicDX8VertexBuffer) {
 		unsigned usage=DX8VertexBufferClass::USAGE_DYNAMIC;
-		if (DX8Wrapper::Get_Current_Caps()->Support_NPatches()) {
+		if (Renderer::Supports_NPatches()) {
 			usage|=DX8VertexBufferClass::USAGE_NPATCHES;
 		}
 

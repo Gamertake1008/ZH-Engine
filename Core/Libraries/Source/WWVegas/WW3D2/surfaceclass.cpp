@@ -40,7 +40,6 @@
 #include "colorspace.h"
 #include "WWLib/bound.h"
 #include <cstring>
-#include <d3d8types.h>
 
 namespace
 {

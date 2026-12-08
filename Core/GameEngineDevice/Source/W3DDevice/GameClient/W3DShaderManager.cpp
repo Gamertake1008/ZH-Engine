@@ -55,6 +55,7 @@
 
 #include "WW3D2/Renderer.h"
 #include "WW3D2/assetmgr.h"
+#include "WWLib/cpudetect.h"
 #include "Lib/BaseType.h"
 #include "Common/file.h"
 #include "Common/FileSystem.h"

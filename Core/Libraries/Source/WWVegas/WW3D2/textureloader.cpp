@@ -46,12 +46,10 @@
 #include	"WWLib/bufffile.h"
 #include "ww3d.h"
 #include "assetmgr.h"
-#include "dx8wrapper.h"
 #include "Renderer.h"
 #include "dx8caps.h"
 #include "missingtexture.h"
 #include "WWLib/TARGA.h"
-#include <d3dx8tex.h>
 #include "WWDebug/wwmemlog.h"
 #include "texturethumbnail.h"
 #include "ddsfile.h"
@@ -340,7 +338,7 @@ void TextureLoader::Deinit()
 
 bool TextureLoader::Is_DX8_Thread()
 {
-	return (ThreadClass::_Get_Current_Thread_ID() == DX8Wrapper::_Get_Main_Thread_ID());
+	return Renderer::Is_Main_Thread();
 }
 
 
@@ -1643,7 +1641,7 @@ void TextureLoadTaskClass::Unlock_Surfaces()
 	{
 		if (LockedSurfacePtr[i])
 		{
-			WWASSERT(ThreadClass::_Get_Current_Thread_ID() == DX8Wrapper::_Get_Main_Thread_ID());
+			WWASSERT(Renderer::Is_Main_Thread());
 			Renderer::Unlock_Texture_Level(Peek_Render_Texture(), 0, i);
 		}
 		LockedSurfacePtr[i] = nullptr;
@@ -2009,7 +2007,7 @@ void CubeTextureLoadTaskClass::Unlock_Surfaces()
 		{
 			if (LockedCubeSurfacePtr[f][i])
 			{
-				WWASSERT(ThreadClass::_Get_Current_Thread_ID() == DX8Wrapper::_Get_Main_Thread_ID());
+				WWASSERT(Renderer::Is_Main_Thread());
 				Renderer::Unlock_Texture_Level(Peek_Render_Texture(), f, i);
 			}
 			LockedCubeSurfacePtr[f][i] = nullptr;
@@ -2314,7 +2312,7 @@ void VolumeTextureLoadTaskClass::Unlock_Surfaces()
 	{
 		if (LockedSurfacePtr[i])
 		{
-			WWASSERT(ThreadClass::_Get_Current_Thread_ID() == DX8Wrapper::_Get_Main_Thread_ID());
+			WWASSERT(Renderer::Is_Main_Thread());
 			Renderer::Unlock_Texture_Level(Peek_Render_Texture(), 0, i);
 		}
 		LockedSurfacePtr[i] = nullptr;

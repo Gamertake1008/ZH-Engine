@@ -109,45 +109,6 @@ class DynamicIBAccessClass;
 class TextureClass;
 class SurfaceClass;
 
-struct DX8FrameStatistics
-{
-	DX8FrameStatistics() :
-		matrix_changes(0),
-		material_changes(0),
-		vertex_buffer_changes(0),
-		index_buffer_changes(0),
-		light_changes(0),
-		texture_changes(0),
-		render_state_changes(0),
-		texture_stage_state_changes(0),
-		dx8_calls(0),
-		draw_calls(0)
-	{
-	}
-
-	unsigned matrix_changes;
-	unsigned material_changes;
-	unsigned vertex_buffer_changes;
-	unsigned index_buffer_changes;
-	unsigned light_changes;
-	unsigned texture_changes;
-	unsigned render_state_changes;
-	unsigned texture_stage_state_changes;
-	unsigned dx8_calls;
-	unsigned draw_calls;
-};
-
-#define DX8_RECORD_MATRIX_CHANGE()				FrameStatistics.matrix_changes++
-#define DX8_RECORD_MATERIAL_CHANGE()			FrameStatistics.material_changes++
-#define DX8_RECORD_VERTEX_BUFFER_CHANGE()		FrameStatistics.vertex_buffer_changes++
-#define DX8_RECORD_INDEX_BUFFER_CHANGE()		FrameStatistics.index_buffer_changes++
-#define DX8_RECORD_LIGHT_CHANGE()				FrameStatistics.light_changes++
-#define DX8_RECORD_TEXTURE_CHANGE()				FrameStatistics.texture_changes++
-#define DX8_RECORD_RENDER_STATE_CHANGE()		FrameStatistics.render_state_changes++
-#define DX8_RECORD_TEXTURE_STAGE_STATE_CHANGE() FrameStatistics.texture_stage_state_changes++
-#define DX8_RECORD_DX8_CALLS()					FrameStatistics.dx8_calls++
-#define DX8_RECORD_DRAW_CALLS()					FrameStatistics.draw_calls++
-
 extern bool _DX8SingleThreaded;
 
 void DX8_Assert();
@@ -163,28 +124,16 @@ WWINLINE void DX8_ErrorCode(unsigned res)
 inline DWORD F2DW(FLOAT f) { return std::bit_cast<DWORD>(f); }
 
 #ifdef WWDEBUG
-#define DX8CALL_HRES(x,res) DX8_Assert(); res = DX8Wrapper::_Get_D3D_Device8()->x; DX8_ErrorCode(res); DX8Wrapper::Increment_DX8_CallCount();
-#define DX8CALL(x) DX8_Assert(); DX8_ErrorCode(DX8Wrapper::_Get_D3D_Device8()->x); DX8Wrapper::Increment_DX8_CallCount();
-#define DX8CALL_D3D(x) DX8_Assert(); DX8_ErrorCode(DX8Wrapper::_Get_D3D8()->x); DX8Wrapper::Increment_DX8_CallCount();
+#define DX8CALL_HRES(x,res) DX8_Assert(); res = DX8Wrapper::_Get_D3D_Device8()->x; DX8_ErrorCode(res);
+#define DX8CALL(x) DX8_Assert(); DX8_ErrorCode(DX8Wrapper::_Get_D3D_Device8()->x);
+#define DX8CALL_D3D(x) DX8_Assert(); DX8_ErrorCode(DX8Wrapper::_Get_D3D8()->x);
 #define DX8_THREAD_ASSERT() if (_DX8SingleThreaded) { WWASSERT_PRINT(DX8Wrapper::_Get_Main_Thread_ID()==ThreadClass::_Get_Current_Thread_ID(),"DX8Wrapper::DX8 calls must be called from the main thread!"); }
 #else
-#define DX8CALL_HRES(x,res) res = DX8Wrapper::_Get_D3D_Device8()->x; DX8Wrapper::Increment_DX8_CallCount();
-#define DX8CALL(x) DX8Wrapper::_Get_D3D_Device8()->x; DX8Wrapper::Increment_DX8_CallCount();
-#define DX8CALL_D3D(x) DX8Wrapper::_Get_D3D8()->x; DX8Wrapper::Increment_DX8_CallCount();
+#define DX8CALL_HRES(x,res) res = DX8Wrapper::_Get_D3D_Device8()->x;
+#define DX8CALL(x) DX8Wrapper::_Get_D3D_Device8()->x;
+#define DX8CALL_D3D(x) DX8Wrapper::_Get_D3D8()->x;
 #define DX8_THREAD_ASSERT() ;
 #endif
-
-
-
-// This virtual interface was added for the Generals RTS.
-// It is called before resetting the dx8 device to ensure
-// that all dx8 resources are released.  Otherwise reset fails. jba.
-class DX8_CleanupHook
-{
-public:
-	virtual void ReleaseResources()=0;
-	virtual void ReAcquireResources()=0;
-};
 
 
 
@@ -241,7 +190,7 @@ public:
 	static bool Init(void * hwnd, bool lite = false);
 	static void Shutdown();
 
-	static void SetCleanupHook(DX8_CleanupHook *pCleanupHook) {m_pCleanupHook = pCleanupHook;};
+	static void SetCleanupHook(RenderCleanupHook *pCleanupHook) {m_pCleanupHook = pCleanupHook;};
 	/*
 	** Some WW3D sub-systems need to be initialized after the device is created and shutdown
 	** before the device is released.
@@ -409,11 +358,7 @@ public:
 	/*
 	** Statistics
 	*/
-	static void Begin_Statistics();
-	static void End_Statistics();
-	static const DX8FrameStatistics& Get_Last_Frame_Statistics();
 	static unsigned long Get_FrameCount();
-	static void Increment_DX8_CallCount() { DX8_RECORD_DX8_CALLS(); }
 
 	// Needed by shader class
 	static bool						Get_Fog_Enable() { return FogEnable; }
@@ -545,7 +490,6 @@ protected:
 	static bool	Create_Device();
 	static void Release_Device();
 
-	static void Reset_Statistics();
 	static void Enumerate_Devices();
 	static void Set_Default_Global_Render_States();
 
@@ -598,7 +542,7 @@ protected:
 	** Protected Member Variables
 	*/
 
-	static DX8_CleanupHook *m_pCleanupHook;
+	static RenderCleanupHook *m_pCleanupHook;
 
 	static RenderStateStruct			render_state;
 	static unsigned						render_state_changed;
@@ -646,7 +590,6 @@ protected:
 	static bool								FogEnable;
 	static uint32_t						FogColor;
 
-	static DX8FrameStatistics			FrameStatistics;
 	static bool								CurrentDX8LightEnables[4];
 
 	static unsigned long FrameCount;
@@ -736,7 +679,6 @@ WWINLINE void DX8Wrapper::_Set_DX8_Transform(D3DTRANSFORMSTATETYPE transform, co
 			m.m[0][0],m.m[0][1],m.m[0][2],m.m[0][3],
 			m.m[1][0],m.m[1][1],m.m[1][2],m.m[1][3],
 			m.m[2][0],m.m[2][1],m.m[2][2],m.m[2][3]));
-		DX8_RECORD_MATRIX_CHANGE();
 		DX8CALL(SetTransform(transform,&m));
 	}
 }
@@ -798,7 +740,6 @@ WWINLINE void DX8Wrapper::Set_Ambient(const Vector3& color)
 
 WWINLINE void DX8Wrapper::Set_DX8_Material(const D3DMATERIAL8* mat)
 {
-	DX8_RECORD_MATERIAL_CHANGE();
 	WWASSERT(mat);
 	SNAPSHOT_SAY(("DX8 - SetMaterial"));
 	DX8CALL(SetMaterial(mat));
@@ -807,14 +748,12 @@ WWINLINE void DX8Wrapper::Set_DX8_Material(const D3DMATERIAL8* mat)
 WWINLINE void DX8Wrapper::Set_DX8_Light(int index, D3DLIGHT8* light)
 {
 	if (light) {
-		DX8_RECORD_LIGHT_CHANGE();
 		DX8CALL(SetLight(index,light));
 		DX8CALL(LightEnable(index,TRUE));
 		CurrentDX8LightEnables[index]=true;
 		SNAPSHOT_SAY(("DX8 - SetLight %d",index));
 	}
 	else if (CurrentDX8LightEnables[index]) {
-		DX8_RECORD_LIGHT_CHANGE();
 		CurrentDX8LightEnables[index]=false;
 		DX8CALL(LightEnable(index,FALSE));
 		SNAPSHOT_SAY(("DX8 - DisableLight %d",index));
@@ -838,7 +777,6 @@ WWINLINE void DX8Wrapper::Set_DX8_Render_State(D3DRENDERSTATETYPE state, unsigne
 
 	RenderStates[state]=value;
 	DX8CALL(SetRenderState( state, value ));
-	DX8_RECORD_RENDER_STATE_CHANGE();
 }
 
 WWINLINE void DX8Wrapper::Set_DX8_Clip_Plane(DWORD Index, CONST float* pPlane)
@@ -869,7 +807,6 @@ WWINLINE void DX8Wrapper::Set_DX8_Texture_Stage_State(unsigned stage, D3DTEXTURE
 
 	TextureStageStates[stage][(unsigned int)state]=value;
 	DX8CALL(SetTextureStageState( stage, state, value ));
-	DX8_RECORD_TEXTURE_STAGE_STATE_CHANGE();
 }
 
 WWINLINE void DX8Wrapper::Set_DX8_Texture(unsigned int stage, IDirect3DBaseTexture8* texture)
@@ -887,7 +824,6 @@ WWINLINE void DX8Wrapper::Set_DX8_Texture(unsigned int stage, IDirect3DBaseTextu
 	Textures[stage] = texture;
 	if (Textures[stage]) Textures[stage]->AddRef();
 	DX8CALL(SetTexture(stage, texture));
-	DX8_RECORD_TEXTURE_CHANGE();
 }
 
 WWINLINE void DX8Wrapper::_Copy_DX8_Rects(
@@ -992,7 +928,6 @@ WWINLINE void DX8Wrapper::Set_Transform(D3DTRANSFORMSTATETYPE transform,const Ma
 		}
 		break;
 	default:
-		DX8_RECORD_MATRIX_CHANGE();
 		D3DMATRIX dxm=To_D3DMATRIX(m);
 		DX8CALL(SetTransform(transform,&dxm));
 		break;
@@ -1013,7 +948,6 @@ WWINLINE void DX8Wrapper::Set_Transform(D3DTRANSFORMSTATETYPE transform,const Ma
 		render_state_changed&=~(unsigned)VIEW_IDENTITY;
 		break;
 	default:
-		DX8_RECORD_MATRIX_CHANGE();
 		D3DMATRIX dxm=To_D3DMATRIX(m);
 		DX8CALL(SetTransform(transform,&dxm));
 		break;

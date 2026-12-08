@@ -56,7 +56,6 @@
 #include "WW3D2/camera.h"
 #include "WW3D2/dx8renderer.h"
 #include "WW3D2/sortingrenderer.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/packedcolor.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/light.h"

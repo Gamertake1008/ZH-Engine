@@ -114,6 +114,7 @@ static void drawFramerateBar();
 #endif
 
 #include "WinMain.h"
+#include "WW3D2/statistics.h"
 
 
 // DEFINE AND ENUMS ///////////////////////////////////////////////////////////

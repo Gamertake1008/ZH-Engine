@@ -23,6 +23,7 @@
 #include "WW3D2/Renderer.h"
 
 #include "WW3D2/dx8wrapper.h"
+#include "WWLib/thread.h"
 #include "WW3D2/dx8caps.h"
 #include "WW3D2/drawstatelog.h"
 #include "WW3D2/Backend/DX8Effects.h"
@@ -84,6 +85,21 @@ bool Renderer::Init(void * window, bool lite)
     Initialized = true;
     Lite = lite;
     return true;
+}
+
+bool Renderer::Is_Initialized()
+{
+    return DX8Wrapper::Is_Initted();
+}
+
+bool Renderer::Is_Main_Thread()
+{
+    return ThreadClass::_Get_Current_Thread_ID() == DX8Wrapper::_Get_Main_Thread_ID();
+}
+
+void Renderer::Set_Cleanup_Hook(RenderCleanupHook * hook)
+{
+    DX8Wrapper::SetCleanupHook(hook);
 }
 
 RenderDeviceState Renderer::Get_Device_State()
