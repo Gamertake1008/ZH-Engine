@@ -81,7 +81,6 @@ public:
 	static ChipsetType getChipset();	///<return current device chipset.
 	static Int getShaderPasses(ShaderTypes shader);	///<rendering passes required for shader
 	static Int setShader(ShaderTypes shader, Int pass);	///<enable specific shader pass.
-	static Int setShroudTex(Int stage);	///<Set shroud in a texture stage.
 	static void resetShader(ShaderTypes shader);	///<make sure W3D2 gets restored to normal
 	/// The water effect (Renderer::Draw_Water) puts the shroud on a texture stage itself, as ST_SHROUD_TEXTURE
 	/// did on that stage (pass). Records it as setShader did, and as resetShader did if it was reset after the

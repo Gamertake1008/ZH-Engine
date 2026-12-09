@@ -28,12 +28,13 @@ add_library(core_render STATIC
     Shaders/Terrain.hlsl
     Shaders/Road.hlsl
     Shaders/Scorch.hlsl
+    Shaders/Trees.hlsl
     Include/Render/GammaRamp.h
     Source/GammaRamp.cpp
     Shaders/GammaRamp.hlsl
 )
 set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli
-    Shaders/Terrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/GammaRamp.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+    Shaders/Terrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Trees.hlsl Shaders/GammaRamp.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
@@ -58,5 +59,7 @@ rhi_add_shader(core_render Shaders/Scorch.hlsl psMain ps_5_0 g_Scorch_PS INCLUDE
 rhi_add_shader(core_render Shaders/Scorch.hlsl psMain ps_5_0 g_Scorch_PS_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Screen.hlsl vsMain vs_5_0 g_Screen_VS)
 rhi_add_shader(core_render Shaders/Screen.hlsl psMain ps_5_0 g_Screen_PS)
+# Trees: their own vertex part (Trees.vso), the colour from the material's pixel shader.
+rhi_add_shader(core_render Shaders/Trees.hlsl vsMain vs_5_0 g_Trees_VS INCLUDES Shaders/W3DVertex.hlsli)
 rhi_add_shader(core_render Shaders/GammaRamp.hlsl vsMain vs_5_0 g_GammaRamp_VS)
 rhi_add_shader(core_render Shaders/GammaRamp.hlsl psMain ps_5_0 g_GammaRamp_PS)

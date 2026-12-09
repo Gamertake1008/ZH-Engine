@@ -420,6 +420,7 @@ static std::unique_ptr<rhi::Buffer> EffectConstants;
 // The rectangles in screen pixels (Draw_Screen_Rectangle): their vertices and constants.
 static std::unique_ptr<rhi::Buffer> ScreenVertices;
 static std::unique_ptr<rhi::Buffer> ScreenConstants;
+static std::unique_ptr<rhi::Buffer> TreeConstantsBuffer;
 // Pipelines by two key words: the fixed states (Draw_Pipeline) and which shaders draw.
 static std::map<std::pair<uint64_t, uint64_t>, std::unique_ptr<rhi::Pipeline>> Pipelines;
 static std::map<uint64_t, std::unique_ptr<rhi::Sampler>> Samplers;
@@ -433,10 +434,12 @@ enum class DrawEffect : uint8_t
     Terrain,
     Road,
     Scorches, // until the stage operations are set again (Apply_Shader, Reset_Terrain_Stages)
+    Trees,    // the tree shader's vertex part, the material's pixel shader
 };
 static DrawEffect ActiveEffect = DrawEffect::Material;
 static unsigned EffectLayers = 0;                       // projected layers in use (0 to 2)
 static render::ProjectedLayerConstants LayerEffect;     // their matrices, of the effect begun last
+static render::TreeConstants TreeEffect;                // Trees.vso's constants (Begin_Trees)
 
 // The device state of a new or reset device (Direct3D 8's Reset sets every render, stage
 // and transform state to its default, measured: Wissen/D3D8-Verhalten.md), then what
@@ -504,7 +507,10 @@ static bool Create_Draw_Resources()
         { 4 * 20, rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "ScreenVertices" });
     ScreenConstants = Device->createBuffer(
         { sizeof(render::ScreenConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Screen" });
-    if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants || !ScreenVertices || !ScreenConstants)
+    TreeConstantsBuffer = Device->createBuffer(
+        { sizeof(render::TreeConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Trees" });
+    if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants || !ScreenVertices || !ScreenConstants
+        || !TreeConstantsBuffer)
     {
         Backend_Log("draw buffers failed: %s", Device->lastError().c_str());
         return false;
@@ -518,6 +524,7 @@ static void Release_Draw_Resources()
     Samplers.clear();
     ScreenConstants.reset();
     ScreenVertices.reset();
+    TreeConstantsBuffer.reset();
     EffectConstants.reset();
     PixelConstants.reset();
     VertexConstants.reset();
@@ -2533,6 +2540,12 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0x300 | alpha_test;
         shaders.name = "Scorch";
         break;
+    case DrawEffect::Trees:
+        shaders.vertexShader = EffectShaders.treeVertexShader.get();
+        shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
+        shaders.id = 0x400 | alpha_test;
+        shaders.name = "Trees";
+        break;
     default:
         shaders.vertexShader = MaterialShaders.vertexShader.get();
         shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
@@ -2760,6 +2773,14 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
         context.setConstantBuffer(rhi::ShaderStage::Pixel, render::effectslot::EffectConstants, EffectConstants.get());
     }
 
+    if (ActiveEffect == DrawEffect::Trees)
+    {
+        // Trees.vso's constants (from Begin_Trees); the material's constants serve its pixel shader.
+        std::memcpy(context.map(TreeConstantsBuffer.get(), rhi::MapMode::WriteDiscard), &TreeEffect, sizeof(TreeEffect));
+        context.unmap(TreeConstantsBuffer.get());
+        context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, TreeConstantsBuffer.get());
+    }
+
     context.setVertexBuffer(0, DrawDevice.vertexBuffer->resource->gpuBuffer(), DrawDevice.vertexStride, 0);
     context.setVertexBuffer(render::VertexDefaultsSlot, VertexDefaults.get(), 0, 0);
     context.setIndexBuffer(DrawDevice.indexBuffer->resource->gpuBuffer(), rhi::Format::R16_UInt, 0);
@@ -2925,12 +2946,6 @@ void Renderer::Draw_Water_Grid(const RenderWaterDesc & water, const Matrix3D & w
     Report_Missing("effect");
 }
 
-void Renderer::Set_Shroud_Colour_Layer(unsigned stage, const RenderProjectedLayer & shroud)
-{
-    (void)stage; (void)shroud;
-    Report_Missing("effect");
-}
-
 //-----------------------------------------------------------------------------
 // Terrain (Shaders/Terrain.hlsl). What the effects change on the device (DrawDevice) is
 // changed where the Direct3D 8 renderer changes it (Backend/DX8Effects.cpp): the stages'
@@ -3075,6 +3090,18 @@ void Renderer::End_Shroud(unsigned stage)
     Renderer::Set_Texture(stage, nullptr);
     DrawDevice.depthFunc = rhi::CompareFunc::LessEqual;
     Set_Stage_Passthrough(stage, stage);
+}
+
+// The trees' shroud (W3DShaderManager::setShroudTex in the original): the colour times the
+// shroud, the alpha the stage before's (SELECTARG2, the detail alpha off). The texture is
+// set (applied with the next Apply_Render_State_Changes), the stage projected.
+void Renderer::Set_Shroud_Colour_Layer(unsigned stage, const RenderProjectedLayer & shroud)
+{
+    WWASSERT(stage == 1);
+    Renderer::Set_Texture(stage, shroud.texture);
+    Set_Projected_Stage(stage, shroud);
+    DrawDevice.detailColorFunc = ShaderClass::DETAILCOLOR_SCALE;
+    DrawDevice.detailAlphaFunc = ShaderClass::DETAILALPHA_DISABLE;
 }
 
 // CloudTextureShader: linear, repeating, colour and alpha times the clouds. The texture is
@@ -3482,28 +3509,111 @@ void Renderer::End_Terrain_Particles(TextureClass * texture)
     Report_Missing("effect");
 }
 
+//-----------------------------------------------------------------------------
+// Trees (Shaders/Trees.hlsl): Trees.vso as HLSL, the colour from the material's pixel shader
+// with the shader and textures the caller set and the shroud on stage 1, as Backend/
+// DX8Effects.cpp sets up the device. The tree shader is the effect's vertex shader; there is
+// no handle behind it. Without it the game drew the trees with the fixed pipeline, but the
+// game always has it here: W3DShaderManager::getChipset gives every card with a Direct3D 11
+// device a pixel shader class (GeForce 4 for NVIDIA, the measured pixel shader 1.4 and 8
+// stages for the others), so W3DTreeBuffer always makes it.
+//-----------------------------------------------------------------------------
+
+static const RenderVertexShader TreeShaderHandle = 1;
+
 RenderVertexShader Renderer::Create_Tree_Shader()
 {
-    // 0: the trees draw with the fixed pipeline until the effect comes (Weg Schritt 6g).
-    Report_Missing("effect");
-    return 0;
+    return TreeShaderHandle;
 }
 
+// W3DTreeBuffer::drawTrees: stages 0 and 1 on uv sets 0 and 1, the shroud layer, then the
+// constants of Trees.vso as the original set them.
 void Renderer::Begin_Trees(RenderVertexShader tree_shader, const RenderTreeDesc & trees)
 {
-    (void)tree_shader; (void)trees;
-    Report_Missing("effect");
+    Set_Stage_UV_Set(0, 0);
+    Set_Stage_UV_Set(1, 1);
+    Apply_Render_State_Changes();
+    if (trees.has_shroud)
+    {
+        Set_Shroud_Colour_Layer(1, trees.shroud);
+    }
+    Apply_Render_State_Changes();
+
+    if (tree_shader != TreeShaderHandle)
+    {
+        Report_Missing("trees without the tree shader");
+        return;
+    }
+    if (ActiveEffect != DrawEffect::Material)
+    {
+        // The scorch marks' stage 0 would still be on the device (no shader bits changed).
+        Report_Missing("trees after an effect that is still set");
+        return;
+    }
+
+    // c4 - c7: the world-view-projection matrix, one row per register, the products grouped
+    // as the original did them with D3DX (view * projection first), so the bits are the same.
+    Matrix4x4 matWorld, matView, matProj;
+    Get_Transform(RenderTransform_World, matWorld);
+    Get_Transform(RenderTransform_View, matView);
+    Get_Transform(RenderTransform_Projection, matProj);
+    const Matrix4x4 viewProj = matProj * matView;
+    const Matrix4x4 mat = viewProj * matWorld;
+    static_assert(sizeof(TreeEffect.transform) == sizeof(Matrix4x4), "four rows");
+    std::memcpy(TreeEffect.transform, &mat, sizeof(TreeEffect.transform));
+
+    // c8: no sway, c9 ..: the sway types.
+    static_assert(render::TreeSwayTypes == RenderTrees_MaxSwayTypes, "sway types of the renderer");
+    for (float & value : TreeEffect.sway[0])
+    {
+        value = 0.0f;
+    }
+    for (int i = 0; i < RenderTrees_MaxSwayTypes; ++i)
+    {
+        TreeEffect.sway[i + 1][0] = trees.sway[i][0];
+        TreeEffect.sway[i + 1][1] = trees.sway[i][1];
+        TreeEffect.sway[i + 1][2] = trees.sway[i][2];
+        TreeEffect.sway[i + 1][3] = 0.0f;
+    }
+
+    // c32, c33: offset and scale of the shroud coordinates.
+    if (trees.has_shroud)
+    {
+        const float offset[4] = { trees.shroud_offset[0], trees.shroud_offset[1], 0.0f, 0.0f };
+        const float scale[4] = { trees.shroud_scale[0], trees.shroud_scale[1], 1.0f, 1.0f };
+        std::memcpy(TreeEffect.shroudOffset, offset, sizeof(offset));
+        std::memcpy(TreeEffect.shroudScale, scale, sizeof(scale));
+    }
+    else
+    {
+        std::memset(TreeEffect.shroudOffset, 0, sizeof(TreeEffect.shroudOffset));
+        std::memset(TreeEffect.shroudScale, 0, sizeof(TreeEffect.shroudScale));
+    }
+    ActiveEffect = DrawEffect::Trees;
 }
 
+// After the applied buffers the stages read uv sets 0 and 1, stage 1 without a texture matrix.
 void Renderer::Draw_Trees(RenderVertexShader tree_shader, unsigned int polygon_count, unsigned int vertex_count)
 {
-    (void)tree_shader; (void)polygon_count; (void)vertex_count;
-    Report_Missing("effect");
+    (void)tree_shader;
+    Apply_Render_State_Changes();
+    if (ActiveEffect != DrawEffect::Trees)
+    {
+        return; // reported by Begin_Trees
+    }
+    Set_Stage_UV_Set(0, 0);
+    Set_Stage_Passthrough(1, 1);
+    Draw_Triangles(0, polygon_count, 0, vertex_count);
 }
 
+// Back to the material shader, the cached states invalidated (the trees changed W3D states).
 void Renderer::End_Trees()
 {
-    Report_Missing("effect");
+    if (ActiveEffect == DrawEffect::Trees)
+    {
+        ActiveEffect = DrawEffect::Material;
+    }
+    Invalidate_Cached_Render_States();
 }
 
 void Renderer::Begin_Scene_Pass(const RenderScenePassDesc & pass)

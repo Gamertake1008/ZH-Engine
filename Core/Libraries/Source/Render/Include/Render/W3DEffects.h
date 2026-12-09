@@ -70,6 +70,22 @@ struct ScreenConstants
 static_assert(sizeof(ScreenConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
 //-----------------------------------------------------------------------------
+// Trees (Shaders/Trees.hlsl): the vertex part of Trees.vso
+//-----------------------------------------------------------------------------
+
+constexpr uint32_t TreeSwayTypes = 10; ///< WW3D2 RenderTrees_MaxSwayTypes
+
+/// register b2, the vertex shader constants of Trees.vso in its order (c4 - c18, c32, c33).
+struct TreeConstants
+{
+	float transform[4][4];                 ///< c4 - c7: world-view-projection, one row per register
+	float sway[TreeSwayTypes + 1][4];      ///< c8: no sway, c9 ..: the sway types
+	float shroudOffset[4];                 ///< c32
+	float shroudScale[4];                  ///< c33
+};
+static_assert(sizeof(TreeConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
+
+//-----------------------------------------------------------------------------
 // Shaders
 //-----------------------------------------------------------------------------
 
@@ -85,6 +101,8 @@ struct W3DEffectShaders
 	/// Rectangles in screen pixels with one colour (Shaders/Screen.hlsl), ScreenConstants in b2.
 	std::unique_ptr<rhi::Shader> screenVertexShader;
 	std::unique_ptr<rhi::Shader> screenPixelShader;
+	/// Trees (Shaders/Trees.hlsl): the vertex part only, drawn with the material's pixel shader.
+	std::unique_ptr<rhi::Shader> treeVertexShader;
 };
 
 bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out);

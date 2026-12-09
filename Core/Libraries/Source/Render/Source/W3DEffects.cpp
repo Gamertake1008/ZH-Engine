@@ -41,6 +41,7 @@ using BYTE = unsigned char;
 #include "g_Scorch_PS_AlphaTest.h"
 #include "g_Screen_VS.h"
 #include "g_Screen_PS.h"
+#include "g_Trees_VS.h"
 
 namespace render
 {
@@ -75,9 +76,10 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	out.scorchPixelShader[1] = pixelShader(device, g_Scorch_PS_AlphaTest, sizeof(g_Scorch_PS_AlphaTest), "Scorch_PS_AlphaTest");
 	out.screenVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Screen_VS, sizeof(g_Screen_VS) }, "Screen_VS" });
 	out.screenPixelShader = pixelShader(device, g_Screen_PS, sizeof(g_Screen_PS), "Screen_PS");
+	out.treeVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Trees_VS, sizeof(g_Trees_VS) }, "Trees_VS" });
 
 	if (!out.layerVertexShader || !out.scorchVertexShader || !out.scorchPixelShader[0] || !out.scorchPixelShader[1]
-		|| !out.screenVertexShader || !out.screenPixelShader)
+		|| !out.screenVertexShader || !out.screenPixelShader || !out.treeVertexShader)
 		return false;
 	for (const auto& variants : out.terrainPixelShader)
 		for (const auto& shader : variants)
