@@ -33,12 +33,13 @@ add_library(core_render STATIC
     Shaders/Smudge.hlsl
     Shaders/PointSprite.hlsl
     Shaders/Grayscale.hlsl
+    Shaders/Water.hlsl
     Include/Render/GammaRamp.h
     Source/GammaRamp.cpp
     Shaders/GammaRamp.hlsl
 )
 set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli
-    Shaders/Terrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Trees.hlsl Shaders/GammaRamp.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+    Shaders/Terrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
@@ -68,5 +69,12 @@ rhi_add_shader(core_render Shaders/Grayscale.hlsl psMain ps_5_0 g_Grayscale_PS I
 rhi_add_shader(core_render Shaders/Screen.hlsl vsMain vs_5_0 g_Screen_VS INCLUDES ${_w3d_includes})
 # Trees: their own vertex part (Trees.vso), the colour from the material's pixel shader.
 rhi_add_shader(core_render Shaders/Trees.hlsl vsMain vs_5_0 g_Trees_VS INCLUDES Shaders/W3DVertex.hlsli)
+# Water: rivers (RIVER) and areas (the grid too), the two ps.1.1 shaders of the game.
+rhi_add_shader(core_render Shaders/Water.hlsl vsMain vs_5_0 g_Water_VS_River DEFINES RIVER INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl vsMain vs_5_0 g_Water_VS_Area INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl psMain ps_5_0 g_Water_PS_River DEFINES RIVER INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl psMain ps_5_0 g_Water_PS_River_AlphaTest DEFINES RIVER ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl psMain ps_5_0 g_Water_PS_Area INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl psMain ps_5_0 g_Water_PS_Area_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/GammaRamp.hlsl vsMain vs_5_0 g_GammaRamp_VS)
 rhi_add_shader(core_render Shaders/GammaRamp.hlsl psMain ps_5_0 g_GammaRamp_PS)

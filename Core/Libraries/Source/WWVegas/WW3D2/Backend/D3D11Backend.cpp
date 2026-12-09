@@ -452,11 +452,14 @@ enum class DrawEffect : uint8_t
     Trees,    // the tree shader's vertex part, the material's pixel shader
     Smudges,  // until End_Smudges or the stage operations are set again (Apply_Shader)
     Grayscale, // until the stage operations are set again (Apply_Shader after ShaderClass::Invalidate)
+    Water,    // during a draw of Draw_Water / Draw_Water_Grid (WaterKind)
 };
 static DrawEffect ActiveEffect = DrawEffect::Material;
 static unsigned EffectLayers = 0;                       // projected layers in use (0 to 2)
 static render::ProjectedLayerConstants LayerEffect;     // their matrices, of the effect begun last
 static render::TreeConstants TreeEffect;                // Trees.vso's constants (Begin_Trees)
+static unsigned WaterKind = 0;                          // 0 river, 1 area (Shaders/Water.hlsl)
+static TextureClass * WaterWhiteTexture = nullptr;      // stage 3 of an area without shroud (white)
 
 // The device state of a new or reset device (Direct3D 8's Reset sets every render, stage
 // and transform state to its default, measured: Wissen/D3D8-Verhalten.md), then what
@@ -700,6 +703,7 @@ void Renderer::Shutdown()
 {
     if (Initialized && !Lite)
     {
+        REF_PTR_RELEASE(WaterWhiteTexture);
         Release_Device();
         DeviceNames.Clear();
         DeviceDescs.Clear();
@@ -2564,6 +2568,12 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0x300 | alpha_test;
         shaders.name = "Scorch";
         break;
+    case DrawEffect::Water:
+        shaders.vertexShader = EffectShaders.waterVertexShader[WaterKind].get();
+        shaders.pixelShader = EffectShaders.waterPixelShader[WaterKind][alpha_test].get();
+        shaders.id = 0x900 | WaterKind << 1 | alpha_test;
+        shaders.name = "Water";
+        break;
     case DrawEffect::Trees:
         shaders.vertexShader = EffectShaders.treeVertexShader.get();
         shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
@@ -2805,11 +2815,12 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
     context.unmap(PixelConstants.get());
 
-    if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::Road)
+    if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::Road || ActiveEffect == DrawEffect::Water)
     {
         // The projected layers with their layer matrices (from Begin_<Effect>): of the terrain
-        // on stages 2 and 3, of the roads on stages 1 and 2.
-        const unsigned first = ActiveEffect == DrawEffect::Terrain ? 2 : 1;
+        // on stages 2 and 3, of the roads on stages 1 and 2. The water reads stages 2 and 3
+        // (the noise, and the alpha edge or the shroud).
+        const unsigned first = ActiveEffect == DrawEffect::Road ? 1 : 2;
         bool has_layer = false;
         for (unsigned stage = 2; stage < first + 2; ++stage)
         {
@@ -3151,21 +3162,6 @@ void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive
 // Effects (Weg Schritt 6g)
 //-----------------------------------------------------------------------------
 
-void Renderer::Draw_Water(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
-                          const DynamicIBAccessClass & indices, unsigned int start_index,
-                          unsigned int polygon_count, unsigned int min_vertex_index, unsigned int vertex_count)
-{
-    (void)water; (void)vertices; (void)indices; (void)start_index; (void)polygon_count; (void)min_vertex_index; (void)vertex_count;
-    Report_Missing("effect");
-}
-
-void Renderer::Draw_Water_Grid(const RenderWaterDesc & water, const Matrix3D & world,
-                               const VertexBufferClass * vertices, const IndexBufferClass * indices,
-                               unsigned int polygon_count, unsigned int vertex_count)
-{
-    (void)water; (void)world; (void)vertices; (void)indices; (void)polygon_count; (void)vertex_count;
-    Report_Missing("effect");
-}
 
 //-----------------------------------------------------------------------------
 // Terrain (Shaders/Terrain.hlsl). What the effects change on the device (DrawDevice) is
@@ -3242,6 +3238,257 @@ static void Projected_Layer_Matrix(float out[4][4], const RenderProjectedLayer &
 static void Set_Effect_Layer(int index, const RenderProjectedLayer & layer)
 {
     Projected_Layer_Matrix(LayerEffect.layer[index], layer);
+}
+
+//-----------------------------------------------------------------------------
+// Water (Shaders/Water.hlsl): rivers, areas and the grid, with the device changes of the
+// water in Backend/DX8Effects.cpp in the same order. The two pixel shaders of the game are
+// Water.hlsl; the stages hold what Direct3D 8's stages held for them: the water texture and
+// the sparkles on uv set 0, the noise as a projected layer on stage 2, on stage 3 the alpha
+// edge on uv set 1 (river) or the shroud as a projected layer (area). The mip filters of
+// stages 1 and 2 stay as the draws before left them, as in Direct3D 8 (Plan/Effekte).
+//-----------------------------------------------------------------------------
+
+static void Set_Prelit_Material();
+
+static void Fill_Water_White_Texture()
+{
+    SurfaceClass * surface = WaterWhiteTexture->Get_Surface_Level();
+    int pitch;
+    void * bits = surface->Lock(&pitch);
+    const unsigned int bytes_per_pixel = surface->Get_Bytes_Per_Pixel();
+    surface->Draw_Pixel(0, 0, 0xffffffff, bytes_per_pixel, bits, pitch);
+    surface->Unlock();
+    REF_PTR_RELEASE(surface);
+}
+
+static TextureClass * Water_White_Texture()
+{
+    if (WaterWhiteTexture == nullptr)
+    {
+        WaterWhiteTexture = W3DNEW TextureClass(1, 1, WW3D_FORMAT_A4R4G4B4, MIP_LEVELS_1);
+        Fill_Water_White_Texture();
+    }
+    else if (!WaterWhiteTexture->Is_Initialized())
+    {
+        WaterWhiteTexture->Init();
+        Fill_Water_White_Texture();
+    }
+    return WaterWhiteTexture;
+}
+
+static void Ensure_Initialized(TextureClass * texture)
+{
+    if (!texture->Is_Initialized())
+    {
+        texture->Init();
+    }
+}
+
+// TEXCOORDINDEX = CAMERASPACEPOSITION, TEXTURETRANSFORMFLAGS = COUNT2, the layer matrix, on
+// any stage (the water's draws read stages 2 and 3 through LayerEffect).
+static void Set_Projected_Mapping(unsigned stage, const RenderProjectedLayer & layer)
+{
+    render::TextureMapping & m = DrawDevice.stages[stage].mapping;
+    m.input = render::MappingInput::CameraPosition;
+    m.projected = false;
+    Projected_Layer_Matrix(m.matrix, layer);
+}
+
+static void Set_Water_Shader(const RenderWaterDesc & water)
+{
+    Renderer::Set_Shader(water.additive ? ShaderClass::_PresetAdditiveShader : ShaderClass::_PresetAlphaShader);
+    Set_Prelit_Material();
+}
+
+// Sparkles on stage 1 and noise on stage 2, both from uv set 0 / the camera position.
+static void Set_Sparkles_And_Noise(const RenderWaterDesc & water)
+{
+    Ensure_Initialized(water.sparkles);
+    Renderer::Bind_Texture(1, water.sparkles);
+
+    Ensure_Initialized(water.noise.texture);
+    Renderer::Bind_Texture(2, water.noise.texture);
+
+    Set_Stage_Clamp(1, false);
+
+    Set_Projected_Mapping(2, water.noise);
+    Set_Stage_Clamp(2, false);
+    Set_Effect_Layer(0, water.noise);
+}
+
+// The shroud of an area on stage 3 (Set_Shroud_Stage), then the depth test the water needs
+// after it: the shroud compares for equal, the water writes no depth.
+static void Set_Area_Shroud(const RenderProjectedLayer & shroud)
+{
+    Set_Prelit_Material();
+    Renderer::Set_Texture(3, shroud.texture);
+    Renderer::Apply_Render_State_Changes();
+    Set_Projected_Mapping(3, shroud);
+    Set_Effect_Layer(1, shroud);
+    DrawDevice.depthFunc = rhi::CompareFunc::LessEqual;
+}
+
+// Everything an area and the grid set before their draw.
+static void Setup_Area(const RenderWaterDesc & water)
+{
+    Renderer::Set_Texture(0, water.water);
+    Set_Water_Shader(water);
+    Renderer::Apply_Render_State_Changes();
+
+    LayerEffect = render::ProjectedLayerConstants();
+    if (water.shroud.texture != nullptr)
+    {
+        Set_Area_Shroud(water.shroud);
+    }
+    else
+    {
+        Renderer::Bind_Texture(3, Water_White_Texture());
+    }
+
+    // ALPHAOP ADD on stage 0 has no effect: the pixel shader makes the colour.
+    Set_Stage_UV_Set(0, 0);
+    Set_Stage_UV_Set(1, 0);
+
+    Set_Sparkles_And_Noise(water);
+
+    Set_Stage_Filter(0, TexFilter::Linear, TexFilter::Linear);
+    Set_Stage_Filter(1, TexFilter::Linear, TexFilter::Linear);
+    Set_Stage_Filter(2, TexFilter::Linear, TexFilter::Linear);
+    // c0 = 0.1: neither shader reads it.
+    WaterKind = 1;
+}
+
+static void Draw_River(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
+                       const DynamicIBAccessClass & indices, unsigned int start_index, unsigned int polygon_count,
+                       unsigned int min_vertex_index, unsigned int vertex_count)
+{
+    Renderer::Set_Transform(RenderTransform_World, Matrix3D(1));
+    Renderer::Set_Index_Buffer(indices, 0);
+    Renderer::Set_Vertex_Buffer(vertices);
+    Renderer::Set_Texture(0, water.water);
+
+    Set_Water_Shader(water);
+    Renderer::Apply_Render_State_Changes();
+    Ensure_Initialized(water.alpha_edge);
+    Renderer::Bind_Texture(3, water.alpha_edge);
+    Set_Stage_Clamp(3, false);
+    Set_Stage_UV_Set(0, 0);
+    Set_Stage_UV_Set(1, 0);
+    Set_Stage_UV_Set(3, 1);
+
+    LayerEffect = render::ProjectedLayerConstants();
+    Set_Sparkles_And_Noise(water);
+
+    Set_Stage_Filter(0, TexFilter::Linear, TexFilter::Linear);
+    Set_Stage_Filter(1, TexFilter::Linear, TexFilter::Linear);
+    Set_Stage_Filter(2, TexFilter::Linear, TexFilter::Linear);
+    Set_Stage_Filter(3, TexFilter::Linear, TexFilter::Linear);
+    WaterKind = 0;
+    ActiveEffect = DrawEffect::Water;
+
+    // Additive: the colour times alpha, so the alpha edge darkens the banks.
+    if (water.additive)
+    {
+        DrawDevice.srcBlend = rhi::BlendFactor::SrcAlpha;
+    }
+    const rhi::CullMode cull = DrawDevice.cull;
+    DrawDevice.cull = rhi::CullMode::None;
+
+    Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+
+    ActiveEffect = DrawEffect::Material;
+    if (water.additive)
+    {
+        DrawDevice.srcBlend = rhi::BlendFactor::One;
+    }
+    DrawDevice.cull = cull;
+}
+
+static void Draw_Area(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
+                      const DynamicIBAccessClass & indices, unsigned int start_index, unsigned int polygon_count,
+                      unsigned int min_vertex_index, unsigned int vertex_count)
+{
+    Renderer::Set_Transform(RenderTransform_World, Matrix3D(1));
+    Renderer::Set_Index_Buffer(indices, 0);
+    Renderer::Set_Vertex_Buffer(vertices);
+
+    Setup_Area(water);
+    ActiveEffect = DrawEffect::Water;
+
+    // The soft edge: the destination alpha the terrain wrote (back buffer with alpha).
+    if (water.soft_edge)
+    {
+        DrawDevice.srcBlend = rhi::BlendFactor::DestAlpha;
+        if (!water.additive)
+        {
+            DrawDevice.dstBlend = rhi::BlendFactor::InvDestAlpha;
+        }
+    }
+
+    const rhi::CullMode cull = DrawDevice.cull;
+    DrawDevice.cull = rhi::CullMode::None;
+
+    Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+
+    ActiveEffect = DrawEffect::Material;
+    // Blending back as the W3D shader set it.
+    if (!water.additive)
+    {
+        DrawDevice.srcBlend = rhi::BlendFactor::SrcAlpha;
+        DrawDevice.dstBlend = rhi::BlendFactor::InvSrcAlpha;
+    }
+    else
+    {
+        DrawDevice.srcBlend = rhi::BlendFactor::One;
+        DrawDevice.dstBlend = rhi::BlendFactor::One;
+    }
+
+    if (water.shroud.texture != nullptr)
+    {
+        // Reset_Shroud_Stage(3) and the stage's texture off; the game left EQUAL here.
+        Renderer::Set_Texture(3, nullptr);
+        Set_Stage_Passthrough(3, 3);
+        Renderer::Bind_Texture(3, nullptr);
+        DrawDevice.depthFunc = rhi::CompareFunc::Equal;
+    }
+    DrawDevice.cull = cull;
+}
+
+void Renderer::Draw_Water(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
+                          const DynamicIBAccessClass & indices, unsigned int start_index,
+                          unsigned int polygon_count, unsigned int min_vertex_index, unsigned int vertex_count)
+{
+    if (water.kind == RenderWater_River)
+    {
+        Draw_River(water, vertices, indices, start_index, polygon_count, min_vertex_index, vertex_count);
+    }
+    else
+    {
+        Draw_Area(water, vertices, indices, start_index, polygon_count, min_vertex_index, vertex_count);
+    }
+}
+
+void Renderer::Draw_Water_Grid(const RenderWaterDesc & water, const Matrix3D & world,
+                               const VertexBufferClass * vertices, const IndexBufferClass * indices,
+                               unsigned int polygon_count, unsigned int vertex_count)
+{
+    WWASSERT(water.kind == RenderWater_Area);
+    Renderer::Set_Transform(RenderTransform_World, world);
+    Setup_Area(water);
+
+    Renderer::Set_Index_Buffer(indices, 0);
+    Renderer::Set_Vertex_Buffer(vertices);
+    Renderer::Apply_Render_State_Changes();
+
+    // The grid leaves the shroud on stage 3 and the depth test as they are.
+    ActiveEffect = DrawEffect::Water;
+    Renderer::Draw_Strip(0, polygon_count, 0, vertex_count);
+    ActiveEffect = DrawEffect::Material;
+
+    Renderer::Set_Texture(0, nullptr);
+    Renderer::Set_Texture(1, nullptr);
+    ShaderClass::Invalidate();
 }
 
 //-----------------------------------------------------------------------------
@@ -3700,14 +3947,17 @@ void Renderer::Fill_Screen_Alpha(const RenderScreenQuad & quad)
     DrawDevice.colorWrite = rhi::ColorWrite(unsigned(rhi::ColorWrite::R) | unsigned(rhi::ColorWrite::G) | unsigned(rhi::ColorWrite::B));
 }
 
+// BaseHeightMapRenderObjClass::renderShoreLines/renderShoreLinesSorted: only the alpha of
+// the shore tiles is written (the soft edge of the water reads it), stage 0 on uv set 0.
 void Renderer::Begin_Water_Edge_Alpha()
 {
-    Report_Missing("effect");
+    DrawDevice.colorWrite = rhi::ColorWrite::A;
+    Set_Stage_UV_Set(0, 0);
 }
 
 void Renderer::End_Water_Edge_Alpha()
 {
-    Report_Missing("effect");
+    Write_Colour_Without_Alpha();
 }
 
 // Before the terrain passes (back buffer with alpha): colour is written, alpha not.

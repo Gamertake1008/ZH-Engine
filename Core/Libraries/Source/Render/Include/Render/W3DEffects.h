@@ -120,6 +120,10 @@ struct W3DEffectShaders
 	/// Point sprites as squares (Shaders/PointSprite.hlsl), PointSpriteConstants in b2, with the
 	/// material shader's pixel part. One instance per point, four vertices per instance.
 	std::unique_ptr<rhi::Shader> pointSpriteVertexShader;
+	/// Water (Shaders/Water.hlsl): [0] rivers, [1] areas; pixel shaders [kind][alpha test].
+	/// The projected layers (noise, the shroud of an area) in ProjectedLayerConstants, b2.
+	std::unique_ptr<rhi::Shader> waterVertexShader[2];
+	std::unique_ptr<rhi::Shader> waterPixelShader[2][2];
 };
 
 bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out);
