@@ -17,8 +17,10 @@ if(RTS_BUILD_OPTION_TESTS)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RunCompare.cmake)
         set_tests_properties(${scene}_d3d8_vs_d3d11 PROPERTIES LABELS "rhi;gpu" TIMEOUT 120)
     endforeach()
-    # The material shader of the renderer (W3DMaterial) against real Direct3D 8.
-    foreach(scene material lighting texcoord w3d)
+    # The material shader of the renderer (W3DMaterial) against real Direct3D 8. mipfilter
+    # only here: the check library filters trilinear with the hardware, which mixes the mip
+    # levels differently under Direct3D 11 (W3DPixel.hlsli, sampleStage).
+    foreach(scene material lighting texcoord w3d mipfilter)
         add_test(NAME ${scene}_d3d8_vs_w3d
             COMMAND ${CMAKE_COMMAND}
                 -DMATERIALTEST=$<TARGET_FILE:core_materialtest>

@@ -206,6 +206,9 @@ struct W3DMaterialDraw
 
 	TextureMapping mapping[2];
 	bool hasTexture[2] = { false, false }; ///< a missing texture switches its part of the colour equation off
+	/// MIPFILTER LINEAR on the stage: the shader mixes the two mip levels itself (W3DPixel.hlsli,
+	/// sampleStage), the sampler's own mip filter is not used for it.
+	bool trilinear[2] = { false, false };
 
 	bool sceneFog = false;          ///< fog of the scene is on (DX8Wrapper::Get_Fog_Enable)
 	uint32_t fogColor = 0;          ///< 0xRRGGBB
@@ -268,6 +271,7 @@ struct W3DPixelConstants
 	float bumpMatrix[4];
 	float bumpLuminance[4];   // scale, offset
 	float alphaReference[4];  // reference / 255
+	int32_t trilinear[4];     // stage 0, stage 1: mip levels mixed in the shader
 };
 static_assert(sizeof(W3DPixelConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 

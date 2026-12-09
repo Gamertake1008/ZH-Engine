@@ -39,6 +39,7 @@
 #include "Render/GammaRamp.h"
 #include "Render/TextureResource.h"
 #include "Render/VertexFormat.h"
+#include "Render/W3DEffects.h"
 #include "Render/W3DMaterial.h"
 
 #include "WW3D2/devicesubsystems.h"
@@ -49,6 +50,7 @@
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/rddesc.h"
 #include "WW3D2/render2d.h"
+#include "WW3D2/rendereffect.h"
 #include "WW3D2/renderstate.h"
 #include "WW3D2/renderwindow.h"
 #include "WW3D2/shader.h"
@@ -346,6 +348,8 @@ struct DrawDeviceState
     rhi::BlendFactor srcBlend = rhi::BlendFactor::One;
     rhi::BlendFactor dstBlend = rhi::BlendFactor::Zero;
     unsigned alphaReference = 0;
+    // COLORWRITEENABLE: no ShaderClass bit sets it, only the effects (Write_Colour_Without_Alpha ...).
+    rhi::ColorWrite colorWrite = rhi::ColorWrite::All;
     // FOGENABLE and FOGCOLOR as the last Apply_Shader with changed fog bits left them.
     bool fogOn = false;
     uint32_t fogColor = 0;
@@ -378,11 +382,26 @@ static TexFilter MipMapFilters[MAX_TEXTURE_STAGES][TextureFilterClass::FILTER_TY
 // What the draws need on the device: the material shader, the vertex defaults (attributes a
 // vertex format lacks), its constant buffers, and pipelines and samplers made on first use.
 static render::W3DMaterialShaders MaterialShaders;
+static render::W3DEffectShaders EffectShaders;
 static std::unique_ptr<rhi::Buffer> VertexDefaults;
 static std::unique_ptr<rhi::Buffer> VertexConstants;
 static std::unique_ptr<rhi::Buffer> PixelConstants;
-static std::map<uint64_t, std::unique_ptr<rhi::Pipeline>> Pipelines;
+static std::unique_ptr<rhi::Buffer> EffectConstants;
+// Pipelines by two key words: the fixed states (Draw_Pipeline) and which shaders draw.
+static std::map<std::pair<uint64_t, uint64_t>, std::unique_ptr<rhi::Pipeline>> Pipelines;
 static std::map<uint64_t, std::unique_ptr<rhi::Sampler>> Samplers;
+
+// The effect the draws are made with (rendereffect.h): between Begin_<Effect> and its end,
+// the game's draws (Draw_Triangles ...) go through the effect's shader instead of the material
+// shader. The effect keeps the description it was begun with.
+enum class DrawEffect : uint8_t
+{
+    Material, // no effect: the material shader
+    Terrain,
+};
+static DrawEffect ActiveEffect = DrawEffect::Material;
+static unsigned TerrainLayers = 0;              // projected layers in use (0 to 2)
+static render::TerrainConstants TerrainEffect;  // the layers of the terrain begun last
 
 // The device state of a new or reset device (Direct3D 8's Reset sets every render, stage
 // and transform state to its default, measured: Wissen/D3D8-Verhalten.md), then what
@@ -422,6 +441,7 @@ static void Reset_Draw_Device()
     ZNear = 0.0f;
     ZFar = 0.0f;
     ShaderClass::Invalidate();
+    ActiveEffect = DrawEffect::Material;
 }
 
 static bool Create_Draw_Resources()
@@ -431,6 +451,11 @@ static bool Create_Draw_Resources()
         Backend_Log("material shader failed: %s", Device->lastError().c_str());
         return false;
     }
+    if (!render::createW3DEffectShaders(*Device, EffectShaders))
+    {
+        Backend_Log("effect shaders failed: %s", Device->lastError().c_str());
+        return false;
+    }
     const render::VertexDefaults defaults;
     VertexDefaults = Device->createBuffer(
         { sizeof(defaults), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "VertexDefaults" }, &defaults);
@@ -438,7 +463,9 @@ static bool Create_Draw_Resources()
         { sizeof(render::W3DVertexConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "W3DVertex" });
     PixelConstants = Device->createBuffer(
         { sizeof(render::W3DPixelConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "W3DPixel" });
-    if (!VertexDefaults || !VertexConstants || !PixelConstants)
+    EffectConstants = Device->createBuffer(
+        { sizeof(render::TerrainConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Effect" });
+    if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants)
     {
         Backend_Log("draw buffers failed: %s", Device->lastError().c_str());
         return false;
@@ -450,9 +477,11 @@ static void Release_Draw_Resources()
 {
     Pipelines.clear();
     Samplers.clear();
+    EffectConstants.reset();
     PixelConstants.reset();
     VertexConstants.reset();
     VertexDefaults.reset();
+    EffectShaders = render::W3DEffectShaders();
     MaterialShaders = render::W3DMaterialShaders();
 }
 
@@ -2378,9 +2407,44 @@ static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lo
     return raw;
 }
 
+// The shaders of a draw: the material shader, or the shaders of the active effect. id tells
+// them apart in the pipeline key (each pair of shaders has its own id).
+struct DrawShaders
+{
+    const rhi::Shader * vertexShader = nullptr;
+    const rhi::Shader * pixelShader = nullptr;
+    uint32_t id = 0;
+    const char * name = nullptr;
+};
+
+// The shaders of a draw with the applied shader bits (the alpha test is a shader variant).
+static DrawShaders Draw_Shaders(uint32_t bits)
+{
+    const unsigned alpha_test = (bits & render::w3d::MASK_ALPHATEST) ? 1 : 0;
+    DrawShaders shaders;
+    switch (ActiveEffect)
+    {
+    case DrawEffect::Terrain:
+        shaders.vertexShader = EffectShaders.terrainVertexShader.get();
+        shaders.pixelShader = EffectShaders.terrainPixelShader[TerrainLayers][alpha_test].get();
+        shaders.id = 0x100 | TerrainLayers << 1 | alpha_test;
+        shaders.name = "Terrain";
+        break;
+    default:
+        shaders.vertexShader = MaterialShaders.vertexShader.get();
+        shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
+        shaders.id = alpha_test;
+        shaders.name = "W3DMaterial";
+        break;
+    }
+    return shaders;
+}
+
 // The pipeline of a draw: the depth, culling and alpha test variant of the applied shader
-// bits, the blending the device holds, the vertex format, fill mode, depth bias and topology.
-static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFormat & format, rhi::Topology topology)
+// bits, the blending and colour writes the device holds, the vertex format, fill mode, depth
+// bias, topology and the shaders.
+static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFormat & format, rhi::Topology topology,
+                                           const DrawShaders & shaders)
 {
     const uint32_t keep = render::w3d::MASK_DEPTHCOMPARE | render::w3d::MASK_DEPTHMASK | render::w3d::MASK_CULLMODE | render::w3d::MASK_ALPHATEST;
     const bool wireframe = FillMode == RenderFill_Wireframe;
@@ -2388,9 +2452,11 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     // D3DRS_MULTISAMPLEANTIALIAS is on (its default, the game never sets it): a multisampled
     // target is drawn with all its samples (for lines too).
     const bool multisample = MultisampleColor && Bound.color == MultisampleColor.get();
-    const uint64_t key = uint64_t(bits & keep) | uint64_t(format.code & 0xffff) << 20 | uint64_t(DrawDevice.blendEnable) << 36
+    const uint64_t states = uint64_t(bits & keep) | uint64_t(format.code & 0xffff) << 20 | uint64_t(DrawDevice.blendEnable) << 36
         | uint64_t(DrawDevice.srcBlend) << 37 | uint64_t(DrawDevice.dstBlend) << 42 | uint64_t(wireframe) << 47
         | uint64_t(topology) << 48 | uint64_t(bias) << 52 | uint64_t(multisample) << 60;
+    const uint64_t more = uint64_t(DrawDevice.colorWrite) | uint64_t(shaders.id) << 8;
+    const std::pair<uint64_t, uint64_t> key(states, more);
     auto it = Pipelines.find(key);
     if (it != Pipelines.end())
     {
@@ -2398,6 +2464,7 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     }
     render::MaterialPipelineState state = render::materialPipelineState(bits);
     state.blend = render::materialBlendState(DrawDevice.blendEnable, DrawDevice.srcBlend, DrawDevice.dstBlend);
+    state.blend.writeMask = DrawDevice.colorWrite;
     state.raster.fill = wireframe ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
     state.raster.multisample = multisample;
     // ZBIAS as measured (Wissen/D3D8-Verhalten.md): 2 units of the depth buffer and 0.15 of
@@ -2406,14 +2473,14 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     state.raster.slopeScaledDepthBias = -0.15f * float(bias);
     const render::VertexInputLayout layout = render::vertexInputLayout(format);
     rhi::PipelineDesc desc;
-    desc.vertexShader = MaterialShaders.vertexShader.get();
-    desc.pixelShader = MaterialShaders.pixelShaderFor(bits);
+    desc.vertexShader = shaders.vertexShader;
+    desc.pixelShader = shaders.pixelShader;
     desc.vertexLayout = layout.elements;
     desc.blend = state.blend;
     desc.depthStencil = state.depthStencil;
     desc.raster = state.raster;
     desc.topology = topology;
-    desc.debugName = "W3DMaterial";
+    desc.debugName = shaders.name;
     std::unique_ptr<rhi::Pipeline> pipeline = Device->createPipeline(desc);
     if (!pipeline)
     {
@@ -2469,6 +2536,7 @@ static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const
     for (int i = 0; i < 2; ++i)
     {
         d.mapping[i] = DrawDevice.stages[i].mapping;
+        d.trilinear[i] = DrawDevice.stages[i].mipFilter == TexFilter::Linear;
     }
     d.sceneFog = DrawDevice.fogOn;
     d.fogColor = DrawDevice.fogColor;
@@ -2532,7 +2600,8 @@ static void Draw_Indexed(uint32_t bits, rhi::Topology topology, unsigned index_c
         Report_Missing("draws of pretransformed vertices");
         return;
     }
-    const rhi::Pipeline * pipeline = Draw_Pipeline(bits, format, topology);
+    const DrawShaders shaders = Draw_Shaders(bits);
+    const rhi::Pipeline * pipeline = Draw_Pipeline(bits, format, topology, shaders);
     if (pipeline == nullptr)
     {
         return;
@@ -2550,6 +2619,20 @@ static void Draw_Indexed(uint32_t bits, rhi::Topology topology, unsigned index_c
     context.unmap(VertexConstants.get());
     std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
     context.unmap(PixelConstants.get());
+
+    if (ActiveEffect == DrawEffect::Terrain)
+    {
+        // The layers on stages 2 and 3 with their layer matrices (from Begin_Terrain).
+        bool has_layer = false;
+        Set_Stage_Texture(context, 2, has_layer);
+        Set_Stage_Texture(context, 3, has_layer);
+        TerrainEffect.layerTrilinear[0] = DrawDevice.stages[2].mipFilter == TexFilter::Linear;
+        TerrainEffect.layerTrilinear[1] = DrawDevice.stages[3].mipFilter == TexFilter::Linear;
+        std::memcpy(context.map(EffectConstants.get(), rhi::MapMode::WriteDiscard), &TerrainEffect, sizeof(TerrainEffect));
+        context.unmap(EffectConstants.get());
+        context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, EffectConstants.get());
+        context.setConstantBuffer(rhi::ShaderStage::Pixel, render::effectslot::EffectConstants, EffectConstants.get());
+    }
 
     context.setVertexBuffer(0, DrawDevice.vertexBuffer->resource->gpuBuffer(), DrawDevice.vertexStride, 0);
     context.setVertexBuffer(render::VertexDefaultsSlot, VertexDefaults.get(), 0, 0);
@@ -2762,15 +2845,160 @@ void Renderer::End_Mask_Pass()
     Report_Missing("effect");
 }
 
-void Renderer::Begin_Terrain(const RenderTerrainDesc & terrain)
+//-----------------------------------------------------------------------------
+// Terrain (Shaders/Terrain.hlsl). What the effects change on the device (DrawDevice) is
+// changed where the Direct3D 8 renderer changes it (Backend/DX8Effects.cpp): the stages'
+// textures, filters, addressing and coordinate sources stay set after the effect, and the
+// draws after it may depend on them. The colour itself is the effect's shader. The projected
+// layers' coordinates are the camera-space position times their layer matrix, which the
+// effect's vertex shader computes (the matrix built as Direct3D 8's texture matrix was); the
+// stages' coordinate sources are not used for them, End_Terrain resets them as Direct3D 8 did.
+//-----------------------------------------------------------------------------
+
+static void Set_Stage_Filter(unsigned stage, TexFilter min, TexFilter mag)
 {
-    (void)terrain;
-    Report_Missing("effect");
+    DrawDevice.stages[stage].minFilter = min;
+    DrawDevice.stages[stage].magFilter = mag;
 }
 
+static void Set_Stage_Clamp(unsigned stage, bool clamp)
+{
+    DrawDevice.stages[stage].clampU = clamp;
+    DrawDevice.stages[stage].clampV = clamp;
+}
+
+// TEXCOORDINDEX = uv set: the stage reads that vertex uv set, through the texture matrix it has.
+static void Set_Stage_UV_Set(unsigned stage, unsigned uv_set)
+{
+    render::TextureMapping & m = DrawDevice.stages[stage].mapping;
+    m.input = render::MappingInput::VertexUV;
+    m.uvSet = uv_set;
+}
+
+// The layer matrix of a projected layer (Render/W3DEffects.h), with the steps of
+// Set_Projected_Layer_Transform in Backend/DX8Effects.cpp: the inverse of the view as it is
+// now, then one product per step of the layer, the translations only where the layer uses
+// them (a translation by 0 can turn a -0 into +0). Matrix4x4 holds the transpose of the
+// Direct3D layout, so each product is the D3DX product the other way round; Inverse_SSE and
+// the product give the same bits as D3DX.
+static Matrix4x4 Layer_Translation(const float t[2])
+{
+    return Matrix4x4(
+        1.0f, 0.0f, 0.0f, t[0],
+        0.0f, 1.0f, 0.0f, t[1],
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+static void Projected_Layer_Matrix(float out[4][4], const RenderProjectedLayer & layer)
+{
+    WWASSERT(layer.use_origin || (layer.origin[0] == 0.0f && layer.origin[1] == 0.0f));
+    WWASSERT(layer.use_offset || (layer.offset[0] == 0.0f && layer.offset[1] == 0.0f));
+
+    Matrix4x4 m;
+    float det;
+    Matrix4x4::Inverse_SSE(&m, &det, DrawDevice.view);
+
+    const Matrix4x4 scale(
+        layer.scale[0], 0.0f, 0.0f, 0.0f,
+        0.0f, layer.scale[1], 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f);
+    if (layer.use_origin)
+    {
+        m = Layer_Translation(layer.origin) * m;
+    }
+    m = scale * m;
+    if (layer.use_offset)
+    {
+        m = Layer_Translation(layer.offset) * m;
+    }
+    Transpose(out, m);
+}
+
+static void Set_Terrain_Layer(int index, const RenderProjectedLayer & layer)
+{
+    Projected_Layer_Matrix(TerrainEffect.layer[index], layer);
+}
+
+// TerrainShaderPixelShader::set: the tiles on stages 0 and 1 (uv sets 0 and 1, clamped), the
+// layers in use on stage 2 (and 3).
+void Renderer::Begin_Terrain(const RenderTerrainDesc & terrain)
+{
+    Apply_Render_State_Changes();
+
+    Bind_Texture(0, terrain.tiles[0]);
+    Bind_Texture(1, terrain.tiles[1]);
+    Set_Stage_Clamp(0, true);
+    Set_Stage_Clamp(1, true);
+    Set_Stage_UV_Set(0, 0);
+    Set_Stage_UV_Set(1, 1);
+
+    const TexFilter filter = terrain.filter != RenderTerrainFilter_Point ? TexFilter::Linear : TexFilter::Point;
+    Set_Stage_Filter(0, filter, filter);
+    Set_Stage_Filter(1, filter, filter);
+    if (terrain.filter == RenderTerrainFilter_Trilinear)
+    {
+        DrawDevice.stages[0].mipFilter = TexFilter::Linear;
+        DrawDevice.stages[1].mipFilter = TexFilter::Linear;
+    }
+    else
+    {
+        DrawDevice.stages[0].mipFilter = TexFilter::Point;
+        DrawDevice.stages[1].mipFilter = TexFilter::Linear;
+    }
+
+    ActiveEffect = DrawEffect::Terrain;
+    TerrainEffect = render::TerrainConstants();
+    if (!terrain.use_clouds && !terrain.use_light_map)
+    {
+        TerrainLayers = 0;
+        return;
+    }
+
+    Set_Stage_Clamp(2, false);
+    if (terrain.use_clouds && terrain.use_light_map)
+    {
+        // clouds on stage 2, the light map on stage 3
+        Set_Stage_Clamp(3, false);
+        Bind_Texture(2, terrain.clouds.texture);
+        Bind_Texture(3, terrain.light_map.texture);
+        Set_Stage_Filter(2, TexFilter::Linear, TexFilter::Linear);
+        Set_Stage_Filter(3, TexFilter::Point, TexFilter::Linear);
+        Set_Terrain_Layer(0, terrain.clouds);
+        Set_Terrain_Layer(1, terrain.light_map);
+        TerrainLayers = 2;
+    }
+    else if (terrain.use_clouds)
+    {
+        Bind_Texture(2, terrain.clouds.texture);
+        Set_Stage_Filter(2, TexFilter::Linear, TexFilter::Linear);
+        Set_Terrain_Layer(0, terrain.clouds);
+        TerrainLayers = 1;
+    }
+    else
+    {
+        Bind_Texture(2, terrain.light_map.texture);
+        Set_Stage_Filter(2, TexFilter::Point, TexFilter::Linear);
+        Set_Terrain_Layer(0, terrain.light_map);
+        TerrainLayers = 1;
+    }
+}
+
+// TerrainShaderPixelShader::reset: the textures off, every stage back on its own uv set
+// without a texture matrix, then the cached states invalidated.
 void Renderer::End_Terrain()
 {
-    Report_Missing("effect");
+    Bind_Texture(2, nullptr);
+    Bind_Texture(3, nullptr);
+    Bind_Texture(0, nullptr);
+    Bind_Texture(1, nullptr);
+    for (unsigned stage = 0; stage < 4; ++stage)
+    {
+        Set_Stage_Passthrough(stage, stage);
+    }
+    ActiveEffect = DrawEffect::Material;
+    Invalidate_Cached_Render_States();
 }
 
 void Renderer::Begin_Flat_Terrain(const RenderFlatTerrainDesc & terrain)
@@ -2796,10 +3024,29 @@ void Renderer::Begin_Scorches(const RenderScorchDesc & scorches)
     Report_Missing("effect");
 }
 
+// CloudMapTerrainTextureClass::restore: stages 0 and 1 repeat and read uv set 0 without a
+// texture matrix, blending off with the factors of alpha blending; with all_stages also every
+// stage without a texture and on its own uv set. (Their colour operations are the material
+// shader's, from the shader bits.)
 void Renderer::Reset_Terrain_Stages(bool all_stages)
 {
-    (void)all_stages;
-    Report_Missing("effect");
+    for (unsigned stage = 0; stage < 2; ++stage)
+    {
+        Set_Stage_Clamp(stage, false);
+        Set_Stage_Passthrough(stage, 0);
+    }
+    DrawDevice.blendEnable = false;
+    DrawDevice.srcBlend = rhi::BlendFactor::SrcAlpha;
+    DrawDevice.dstBlend = rhi::BlendFactor::InvSrcAlpha;
+
+    if (all_stages)
+    {
+        for (unsigned stage = 0; stage < 8; ++stage)
+        {
+            Set_Stage_UV_Set(stage, stage);
+            Bind_Stage_Texture(stage, nullptr);
+        }
+    }
 }
 
 void Renderer::Draw_Monochrome(const RenderMonochromeDesc & filter)
@@ -2836,9 +3083,10 @@ void Renderer::End_Water_Edge_Alpha()
     Report_Missing("effect");
 }
 
+// Before the terrain passes (back buffer with alpha): colour is written, alpha not.
 void Renderer::Write_Colour_Without_Alpha()
 {
-    Report_Missing("effect");
+    DrawDevice.colorWrite = rhi::ColorWrite(unsigned(rhi::ColorWrite::R) | unsigned(rhi::ColorWrite::G) | unsigned(rhi::ColorWrite::B));
 }
 
 void Renderer::Draw_Screen_Fade(RenderScreenFade fade, unsigned int start_index,

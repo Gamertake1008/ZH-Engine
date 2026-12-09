@@ -238,6 +238,8 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 	ps.shading[3] = texturing;
 	ps.flags[0] = draw.hasTexture[0];
 	ps.flags[1] = draw.hasTexture[1];
+	ps.trilinear[0] = draw.trilinear[0];
+	ps.trilinear[1] = draw.trilinear[1];
 	ps.flags[2] = specular;
 
 	// Fog: only when the scene has fog and the material wants it. SCALE_FRAGMENT fogs

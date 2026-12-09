@@ -1,0 +1,80 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// W3DEffects.h
+// The effect shaders of the Direct3D 11 renderer: the things the game draws with a shader of
+// their own instead of a W3D material (WW3D2/rendereffect.h describes each effect and what
+// it computes). Each effect is one hand written HLSL file; its constants are here.
+//
+// Effects drawn over the W3D material and shader the caller set (terrain ...) take their
+// vertex part from the material shader (Shaders/W3DVertex.hlsli: lighting, texture mappers,
+// fog) and its constant buffers b0 and b1 (W3DVertexConstants, W3DPixelConstants, filled by
+// w3dMaterialConstants); their own constants are in b2.
+//
+// Matrices use the row-vector layout of the whole renderer: v' = v * M, m[row][column].
+
+#pragma once
+
+#include "RHI/RHI.h"
+
+#include <cstdint>
+#include <memory>
+
+namespace render
+{
+
+// A texture laid over the world from above (WW3D2 RenderProjectedLayer) has a layer matrix
+// in the effect's constants: the camera-space position of the vertex (x, y, z, 1) times it
+// gives u and v. The renderer builds it as Direct3D 8 built the stage's texture matrix
+// (inverse view, then the layer's origin, scale and offset), so the coordinates have the
+// same bits.
+
+//-----------------------------------------------------------------------------
+// Terrain (Shaders/Terrain.hlsl)
+//-----------------------------------------------------------------------------
+
+/// register b2. Layer 0 is the clouds or (alone) the light map, layer 1 the light map.
+struct TerrainConstants
+{
+	float layer[2][4][4];       // layer matrices
+	int32_t layerTrilinear[4];  // layer 0, layer 1: MIPFILTER LINEAR on their stage (sampleStage)
+};
+static_assert(sizeof(TerrainConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
+
+constexpr uint32_t MaxTerrainLayers = 2;
+
+//-----------------------------------------------------------------------------
+// Shaders
+//-----------------------------------------------------------------------------
+
+struct W3DEffectShaders
+{
+	std::unique_ptr<rhi::Shader> terrainVertexShader;
+	/// By the number of layers; [1] with the alpha test of the applied shader.
+	std::unique_ptr<rhi::Shader> terrainPixelShader[MaxTerrainLayers + 1][2];
+};
+
+bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out);
+
+/// Register slots of the effect shaders.
+namespace effectslot
+{
+constexpr uint32_t EffectConstants = 2; ///< b2, vertex and pixel shader
+} // namespace effectslot
+
+} // namespace render
