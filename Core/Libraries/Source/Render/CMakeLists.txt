@@ -33,7 +33,7 @@ add_library(core_render STATIC
     Shaders/GammaRamp.hlsl
 )
 set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli
-    Shaders/Terrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/GammaRamp.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+    Shaders/Terrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/GammaRamp.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
@@ -56,5 +56,7 @@ endforeach()
 rhi_add_shader(core_render Shaders/Scorch.hlsl vsMain vs_5_0 g_Scorch_VS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Scorch.hlsl psMain ps_5_0 g_Scorch_PS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Scorch.hlsl psMain ps_5_0 g_Scorch_PS_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Screen.hlsl vsMain vs_5_0 g_Screen_VS)
+rhi_add_shader(core_render Shaders/Screen.hlsl psMain ps_5_0 g_Screen_PS)
 rhi_add_shader(core_render Shaders/GammaRamp.hlsl vsMain vs_5_0 g_GammaRamp_VS)
 rhi_add_shader(core_render Shaders/GammaRamp.hlsl psMain ps_5_0 g_GammaRamp_PS)

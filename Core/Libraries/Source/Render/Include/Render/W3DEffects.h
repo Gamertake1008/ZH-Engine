@@ -59,6 +59,17 @@ static_assert(sizeof(ProjectedLayerConstants) % 16 == 0, "constant buffer size m
 constexpr uint32_t MaxProjectedLayers = 2;
 
 //-----------------------------------------------------------------------------
+// Screen rectangles (Shaders/Screen.hlsl)
+//-----------------------------------------------------------------------------
+
+/// register b2: the device viewport in Direct3D 8 terms (x, y, width, height in pixels).
+struct ScreenConstants
+{
+	float viewport[4];
+};
+static_assert(sizeof(ScreenConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
+
+//-----------------------------------------------------------------------------
 // Shaders
 //-----------------------------------------------------------------------------
 
@@ -71,6 +82,9 @@ struct W3DEffectShaders
 	/// Scorch marks (Shaders/Scorch.hlsl): texture.rgb * vertex.rgb, texture.a.
 	std::unique_ptr<rhi::Shader> scorchVertexShader;
 	std::unique_ptr<rhi::Shader> scorchPixelShader[2];
+	/// Rectangles in screen pixels with one colour (Shaders/Screen.hlsl), ScreenConstants in b2.
+	std::unique_ptr<rhi::Shader> screenVertexShader;
+	std::unique_ptr<rhi::Shader> screenPixelShader;
 };
 
 bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out);

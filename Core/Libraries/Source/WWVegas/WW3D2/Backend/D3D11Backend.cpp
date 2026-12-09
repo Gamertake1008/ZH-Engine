@@ -357,6 +357,24 @@ struct DrawDeviceState
     // set them (roads ...). Defaults of a new device.
     rhi::CompareFunc depthFunc = rhi::CompareFunc::LessEqual;
     bool depthWrite = true;
+    // ALPHATESTENABLE and CULLMODE as the last Apply_Shader that reached them left them, or an
+    // effect set them (shadow volumes, texture shadows). The draws take them from here, not
+    // from the applied bits. CULLMODE CW is CullMode::Back (front faces are counterclockwise);
+    // a new device culls CCW.
+    bool alphaTest = false;
+    rhi::CullMode cull = rhi::CullMode::Front;
+    // The stencil states (STENCILENABLE, STENCILFUNC, STENCILREF, STENCILMASK, STENCILWRITEMASK,
+    // STENCILFAIL, STENCILZFAIL, STENCILPASS): only the effects set them. Direct3D 8 tests
+    // both faces alike. The values are those of the 8 stencil bits of the depth buffer (D24S8):
+    // the device used the low 8 bits of the reference and masks. Defaults of a new device.
+    bool stencilEnable = false;
+    rhi::CompareFunc stencilFunc = rhi::CompareFunc::Always;
+    uint8_t stencilRef = 0;
+    uint8_t stencilReadMask = 0xff;
+    uint8_t stencilWriteMask = 0xff;
+    rhi::StencilOp stencilFail = rhi::StencilOp::Keep;
+    rhi::StencilOp stencilDepthFail = rhi::StencilOp::Keep;
+    rhi::StencilOp stencilPass = rhi::StencilOp::Keep;
     // The operations of stage 1 (COLOROP, ALPHAOP) in W3D terms, the detail colour and alpha
     // functions (ShaderClass::DetailColorFuncType, DetailAlphaFuncType): as the last
     // Apply_Shader that set them left them, or a layer on stage 1 (Set_Cloud_Layer ...). The
@@ -399,6 +417,9 @@ static std::unique_ptr<rhi::Buffer> VertexDefaults;
 static std::unique_ptr<rhi::Buffer> VertexConstants;
 static std::unique_ptr<rhi::Buffer> PixelConstants;
 static std::unique_ptr<rhi::Buffer> EffectConstants;
+// The rectangles in screen pixels (Draw_Screen_Rectangle): their vertices and constants.
+static std::unique_ptr<rhi::Buffer> ScreenVertices;
+static std::unique_ptr<rhi::Buffer> ScreenConstants;
 // Pipelines by two key words: the fixed states (Draw_Pipeline) and which shaders draw.
 static std::map<std::pair<uint64_t, uint64_t>, std::unique_ptr<rhi::Pipeline>> Pipelines;
 static std::map<uint64_t, std::unique_ptr<rhi::Sampler>> Samplers;
@@ -479,7 +500,11 @@ static bool Create_Draw_Resources()
         { sizeof(render::W3DPixelConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "W3DPixel" });
     EffectConstants = Device->createBuffer(
         { sizeof(render::ProjectedLayerConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Effect" });
-    if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants)
+    ScreenVertices = Device->createBuffer(
+        { 4 * 20, rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "ScreenVertices" });
+    ScreenConstants = Device->createBuffer(
+        { sizeof(render::ScreenConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Screen" });
+    if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants || !ScreenVertices || !ScreenConstants)
     {
         Backend_Log("draw buffers failed: %s", Device->lastError().c_str());
         return false;
@@ -491,6 +516,8 @@ static void Release_Draw_Resources()
 {
     Pipelines.clear();
     Samplers.clear();
+    ScreenConstants.reset();
+    ScreenVertices.reset();
     EffectConstants.reset();
     PixelConstants.reset();
     VertexConstants.reset();
@@ -1912,6 +1939,7 @@ static void Apply_Shader(const ShaderClass & shader, unsigned long & current, bo
         {
             DrawDevice.alphaReference = render::w3d::AlphaTestReference;
         }
+        DrawDevice.alphaTest = shader.Get_Alpha_Test() == ShaderClass::ALPHATEST_ENABLE;
         diff &= ~(ShaderClass::MASK_COLORMASK | ShaderClass::MASK_SRCBLEND | ShaderClass::MASK_DSTBLEND | ShaderClass::MASK_ALPHATEST);
         if (!diff)
         {
@@ -1977,10 +2005,12 @@ static void Apply_Shader(const ShaderClass & shader, unsigned long & current, bo
     }
 
     // With any other bit changed Direct3D 8 set SPECULARENABLE, ZFUNC, ZWRITEENABLE, CULLMODE and
-    // ALPHATESTENABLE from the bits. The material shader reads specular, culling and the alpha
-    // test from the bits themselves; the depth states are kept, effects set them too.
+    // ALPHATESTENABLE from the bits. The material shader reads specular from the bits
+    // themselves; the others are kept, effects set them too.
     DrawDevice.depthFunc = static_cast<rhi::CompareFunc>(shader.Get_Depth_Compare());
     DrawDevice.depthWrite = shader.Get_Depth_Mask() != ShaderClass::DEPTH_WRITE_DISABLE;
+    DrawDevice.cull = shader.Get_Cull_Mode() ? rhi::CullMode::Back : rhi::CullMode::None;
+    DrawDevice.alphaTest = shader.Get_Alpha_Test() == ShaderClass::ALPHATEST_ENABLE;
 }
 
 // TextureClass::Apply / Apply_Null (Bind_Texture_Handle) and Apply_Texture_Filter set the
@@ -2470,7 +2500,15 @@ struct DrawShaders
     const char * name = nullptr;
 };
 
-// The shaders of a draw with the applied shader bits (the alpha test is a shader variant).
+// The shader bits a draw is made with: the applied bits (ShaderClass::CurrentShader) with the
+// alpha test the device holds (ALPHATESTENABLE, which effects set too).
+static uint32_t Device_Bits(uint32_t bits)
+{
+    bits &= ~render::w3d::MASK_ALPHATEST;
+    return DrawDevice.alphaTest ? bits | render::w3d::MASK_ALPHATEST : bits;
+}
+
+// The shaders of a draw with the device's shader bits (the alpha test is a shader variant).
 static DrawShaders Draw_Shaders(uint32_t bits)
 {
     const unsigned alpha_test = (bits & render::w3d::MASK_ALPHATEST) ? 1 : 0;
@@ -2511,7 +2549,7 @@ static DrawShaders Draw_Shaders(uint32_t bits)
 static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFormat & format, rhi::Topology topology,
                                            const DrawShaders & shaders)
 {
-    const uint32_t keep = render::w3d::MASK_CULLMODE | render::w3d::MASK_ALPHATEST;
+    const uint32_t keep = render::w3d::MASK_ALPHATEST;
     const bool wireframe = FillMode == RenderFill_Wireframe;
     const unsigned bias = std::min(DepthBias, 255u);
     // D3DRS_MULTISAMPLEANTIALIAS is on (its default, the game never sets it): a multisampled
@@ -2521,7 +2559,10 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
         | uint64_t(DrawDevice.srcBlend) << 37 | uint64_t(DrawDevice.dstBlend) << 42 | uint64_t(wireframe) << 47
         | uint64_t(topology) << 48 | uint64_t(bias) << 52 | uint64_t(multisample) << 60;
     const uint64_t more = uint64_t(DrawDevice.colorWrite) | uint64_t(shaders.id) << 8 | uint64_t(DrawDevice.depthFunc) << 24
-        | uint64_t(DrawDevice.depthWrite) << 28;
+        | uint64_t(DrawDevice.depthWrite) << 28 | uint64_t(DrawDevice.cull) << 29 | uint64_t(DrawDevice.stencilEnable) << 31
+        | uint64_t(DrawDevice.stencilFunc) << 32 | uint64_t(DrawDevice.stencilReadMask) << 35
+        | uint64_t(DrawDevice.stencilWriteMask) << 43 | uint64_t(DrawDevice.stencilFail) << 51
+        | uint64_t(DrawDevice.stencilDepthFail) << 54 | uint64_t(DrawDevice.stencilPass) << 57;
     const std::pair<uint64_t, uint64_t> key(states, more);
     auto it = Pipelines.find(key);
     if (it != Pipelines.end())
@@ -2533,6 +2574,15 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     state.blend.writeMask = DrawDevice.colorWrite;
     state.depthStencil.depthFunc = DrawDevice.depthFunc;
     state.depthStencil.depthWrite = DrawDevice.depthWrite;
+    state.depthStencil.stencilEnable = DrawDevice.stencilEnable;
+    state.depthStencil.stencilReadMask = DrawDevice.stencilReadMask;
+    state.depthStencil.stencilWriteMask = DrawDevice.stencilWriteMask;
+    state.depthStencil.front.func = DrawDevice.stencilFunc;
+    state.depthStencil.front.fail = DrawDevice.stencilFail;
+    state.depthStencil.front.depthFail = DrawDevice.stencilDepthFail;
+    state.depthStencil.front.pass = DrawDevice.stencilPass;
+    state.depthStencil.back = state.depthStencil.front;
+    state.raster.cull = DrawDevice.cull;
     state.raster.fill = wireframe ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
     state.raster.multisample = multisample;
     // ZBIAS as measured (Wissen/D3D8-Verhalten.md): 2 units of the depth buffer and 0.15 of
@@ -2652,8 +2702,9 @@ static void Set_Draw_Viewport(rhi::CommandContext & context)
 
 // DrawIndexedPrimitive with what the device holds; bits = ShaderClass::CurrentShader, the
 // shader applied last.
-static void Draw_Indexed(uint32_t bits, rhi::Topology topology, unsigned index_count, unsigned first_index)
+static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned index_count, unsigned first_index)
 {
+    const uint32_t bits = Device_Bits(applied_bits);
     if (DrawDevice.vertexBuffer == nullptr || DrawDevice.indexBuffer == nullptr)
     {
         Backend_Log("draw without a vertex or index buffer");
@@ -2715,6 +2766,7 @@ static void Draw_Indexed(uint32_t bits, rhi::Topology topology, unsigned index_c
     context.setConstantBuffer(rhi::ShaderStage::Vertex, render::w3dslot::VertexConstants, VertexConstants.get());
     context.setConstantBuffer(rhi::ShaderStage::Pixel, render::w3dslot::PixelConstants, PixelConstants.get());
     context.setPipeline(pipeline);
+    context.setStencilRef(DrawDevice.stencilRef);
     Set_Draw_Viewport(context);
     context.drawIndexed(index_count, first_index, int32_t(DrawDevice.baseVertex));
 }
@@ -3476,53 +3528,287 @@ void Renderer::End_Wireframe_Terrain()
     Report_Missing("effect");
 }
 
+//-----------------------------------------------------------------------------
+// Stencil (Weg Schritt 6g6): units behind buildings, volume and texture shadows. As in
+// Backend/DX8Effects.cpp, the effects set the device states (DrawDevice) that the Direct3D 8
+// renderer set there; what they set stays set, as it did on the device. The rectangles over
+// the view are drawn as Direct3D 8 drew them from memory (Draw_Screen_Rectangle).
+//-----------------------------------------------------------------------------
+
+// Direct3D 8 counts compare functions and stencil operations from 1, in the order of
+// RenderCompare and RenderStencilOp; rhi::CompareFunc and rhi::StencilOp count in the same order from 0.
+static rhi::CompareFunc To_RHI_Compare(RenderCompare compare)
+{
+    return static_cast<rhi::CompareFunc>(compare);
+}
+
+static rhi::StencilOp To_RHI_Stencil_Op(RenderStencilOp op)
+{
+    return static_cast<rhi::StencilOp>(op);
+}
+
+// The stencil holds 8 bits: the device used the low 8 bits of the reference and masks.
+static uint8_t Stencil_Bits(unsigned value)
+{
+    return uint8_t(value & 0xff);
+}
+
+// DrawPrimitiveUP of the game's rectangle over the view (top corners at 0, not at ypos): a
+// triangle strip of four XYZRHW | DIFFUSE vertices, drawn with what the device holds and the
+// applied shader bits
+// (Shaders/Screen.hlsl). Direct3D 8 leaves stream 0 unset after a draw from memory; the
+// vertex format is the one of the draw.
+struct ScreenVertex
+{
+    float x, y, z, rhw;
+    uint32_t colour;
+};
+static_assert(sizeof(ScreenVertex) == 20, "XYZRHW | DIFFUSE");
+
+static void Draw_Screen_Rectangle(uint32_t applied_bits, int xpos, int ypos, int width, int height, uint32_t colour)
+{
+    if (!TriangleDrawEnabled)
+    {
+        return;
+    }
+    const ScreenVertex v[4] =
+    {
+        { float(xpos + width), float(ypos + height), 0.0f, 1.0f, colour },
+        { float(xpos + width), 0.0f, 0.0f, 1.0f, colour },
+        { float(xpos), float(ypos + height), 0.0f, 1.0f, colour },
+        { float(xpos), 0.0f, 0.0f, 1.0f, colour },
+    };
+    DrawDevice.vertexBuffer = nullptr;
+    DrawDevice.vertexStride = 0;
+    DrawDevice.vertexFormat = RenderVertex_XYZRHW | RenderVertex_Diffuse;
+    render::VertexFormat format;
+    if (!render::decodeVertexFormat(DrawDevice.vertexFormat, format))
+    {
+        return;
+    }
+    DrawShaders shaders;
+    shaders.vertexShader = EffectShaders.screenVertexShader.get();
+    shaders.pixelShader = EffectShaders.screenPixelShader.get();
+    shaders.id = 0x400;
+    shaders.name = "Screen";
+    const rhi::Pipeline * pipeline = Draw_Pipeline(Device_Bits(applied_bits), format, rhi::Topology::TriangleStrip, shaders);
+    if (pipeline == nullptr)
+    {
+        return;
+    }
+
+    rhi::CommandContext & context = Device->context();
+    std::memcpy(context.map(ScreenVertices.get(), rhi::MapMode::WriteDiscard), v, sizeof(v));
+    context.unmap(ScreenVertices.get());
+    render::ScreenConstants constants;
+    constants.viewport[0] = float(Viewport.x);
+    constants.viewport[1] = float(Viewport.y);
+    constants.viewport[2] = float(Viewport.width);
+    constants.viewport[3] = float(Viewport.height);
+    std::memcpy(context.map(ScreenConstants.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
+    context.unmap(ScreenConstants.get());
+
+    context.setVertexBuffer(0, ScreenVertices.get(), sizeof(ScreenVertex), 0);
+    context.setVertexBuffer(render::VertexDefaultsSlot, VertexDefaults.get(), 0, 0);
+    context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, ScreenConstants.get());
+    context.setPipeline(pipeline);
+    context.setStencilRef(DrawDevice.stencilRef);
+    Set_Draw_Viewport(context);
+    context.draw(4, 0);
+}
+
 void Renderer::Set_Stencil(const RenderStencilDesc & stencil)
 {
-    (void)stencil;
-    Report_Missing("effect");
+    DrawDevice.stencilEnable = true;
+    DrawDevice.stencilFunc = To_RHI_Compare(stencil.compare);
+    DrawDevice.stencilRef = Stencil_Bits(stencil.ref);
+    DrawDevice.stencilReadMask = Stencil_Bits(stencil.read_mask);
+    DrawDevice.stencilWriteMask = Stencil_Bits(stencil.write_mask);
+    DrawDevice.stencilFail = To_RHI_Stencil_Op(stencil.fail);
+    DrawDevice.stencilDepthFail = To_RHI_Stencil_Op(stencil.depth_fail);
+    DrawDevice.stencilPass = To_RHI_Stencil_Op(stencil.pass);
 }
 
 void Renderer::Disable_Stencil()
 {
-    Report_Missing("effect");
+    DrawDevice.stencilEnable = false;
 }
 
+// renderStenciledPlayerColor in W3DScene.cpp, as the game drew it. The caller applied
+// PlayerColorShader (no texturing, no fog, depth ALWAYS without writing): the colour is the
+// vertex colour.
 void Renderer::Draw_Occluded_Colour(const RenderOccludedColourDesc & fill)
 {
-    (void)fill;
-    Report_Missing("effect");
+    if (!Device)
+    {
+        return; // need device to render anything.
+    }
+    // ZENABLE TRUE: the depth test is always on in this renderer.
+    DrawDevice.stencilEnable = true;
+    rhi::ColorWrite old_colour_write = DrawDevice.colorWrite;
+    if (fill.clear)
+    {
+        // Clears the stencil to a known value wherever a player index is stored: where the
+        // stencil test passes (an occluded player colour) the depth test NEVER fails and the
+        // stencil gets the MSB (REPLACE with 0x80), where it fails the stencil is cleared
+        // (ZERO). Nothing reaches the frame buffer.
+        DrawDevice.stencilRef = Stencil_Bits(0x80808080);
+        DrawDevice.stencilReadMask = Stencil_Bits(fill.clear_read_mask);
+        DrawDevice.stencilWriteMask = 0xff;
+        DrawDevice.stencilFunc = rhi::CompareFunc::Less;
+        DrawDevice.stencilDepthFail = rhi::StencilOp::Replace;
+        DrawDevice.stencilPass = rhi::StencilOp::Replace;
+        DrawDevice.stencilFail = rhi::StencilOp::Zero;
+        DrawDevice.depthFunc = rhi::CompareFunc::Never;
+        DrawDevice.colorWrite = rhi::ColorWrite::None;
+    }
+    else
+    {
+        DrawDevice.stencilRef = Stencil_Bits(fill.stencil_ref);
+        DrawDevice.stencilReadMask = 0xff;
+        DrawDevice.stencilWriteMask = 0xff;
+        DrawDevice.stencilFunc = rhi::CompareFunc::Equal;
+        DrawDevice.stencilDepthFail = rhi::StencilOp::Keep;
+        DrawDevice.stencilPass = rhi::StencilOp::Keep;
+        DrawDevice.stencilFail = rhi::StencilOp::Keep;
+        // The occluded pixels blended with the colour's alpha.
+        DrawDevice.blendEnable = true;
+        DrawDevice.srcBlend = rhi::BlendFactor::SrcAlpha;
+        DrawDevice.dstBlend = rhi::BlendFactor::InvSrcAlpha;
+    }
+
+    Draw_Screen_Rectangle(ShaderClass::CurrentShader, fill.view_x, fill.view_y, fill.view_width, fill.view_height, fill.colour);
+
+    DrawDevice.stencilEnable = false;
+    DrawDevice.blendEnable = false;
+    DrawDevice.srcBlend = rhi::BlendFactor::One;
+    DrawDevice.dstBlend = rhi::BlendFactor::Zero;
+    DrawDevice.depthFunc = rhi::CompareFunc::Always;
+    if (fill.clear)
+    {
+        DrawDevice.colorWrite = old_colour_write;
+    }
 }
+
+// W3DVolumetricShadowManager::renderShadows, as the game drew the volumes.
+static rhi::ColorWrite ShadowVolumeOldColourWrite = rhi::ColorWrite::All;
+static bool ShadowVolumesActive = false;
 
 void Renderer::Begin_Shadow_Volumes(const RenderShadowVolumeDesc & volumes)
 {
-    (void)volumes;
-    Report_Missing("effect");
+    WWASSERT(!ShadowVolumesActive);
+    ShadowVolumesActive = true;
+
+    // Depth test without writing, no alpha test, no fog.
+    DrawDevice.depthFunc = rhi::CompareFunc::LessEqual;
+    DrawDevice.depthWrite = false;
+    DrawDevice.alphaTest = false;
+    DrawDevice.fogOn = false;
+
+    // The stages: lighting off, stage 0 the diffuse colour (SELECTARG2 DIFFUSE, alpha
+    // disabled), stage 1 off, the coordinate sets 0 and 1, no textures. SHADEMODE FLAT gives
+    // nothing to change here: no colour is written, and the rectangle after it has one colour.
+    DrawDevice.material.lighting = false;
+    DrawDevice.detailColorFunc = ShaderClass::DETAILCOLOR_DISABLE;
+    DrawDevice.detailAlphaFunc = ShaderClass::DETAILALPHA_DISABLE;
+    Set_Stage_UV_Set(0, 0);
+    Set_Stage_UV_Set(1, 1);
+    Bind_Stage_Texture(0, nullptr);
+    Bind_Stage_Texture(1, nullptr);
+
+    // No colour writes; the front faces count up with wrapping (INCR, not INCRSAT), as the
+    // game had it.
+    ShadowVolumeOldColourWrite = DrawDevice.colorWrite;
+    DrawDevice.colorWrite = rhi::ColorWrite::None;
+    DrawDevice.stencilEnable = true;
+    DrawDevice.stencilFunc = To_RHI_Compare(volumes.compare);
+    DrawDevice.stencilRef = Stencil_Bits(volumes.ref);
+    DrawDevice.stencilReadMask = Stencil_Bits(volumes.read_mask);
+    DrawDevice.stencilWriteMask = 0xff;
+    DrawDevice.stencilDepthFail = rhi::StencilOp::Keep;
+    DrawDevice.stencilFail = rhi::StencilOp::Keep;
+    DrawDevice.stencilPass = rhi::StencilOp::IncrementWrap;
+
+    DrawDevice.cull = rhi::CullMode::Back; // CULLMODE CW
 }
 
 void Renderer::Set_Shadow_Volume_Back_Faces()
 {
-    Report_Missing("effect");
+    WWASSERT(ShadowVolumesActive);
+    // The back faces count down (DECRSAT): culling CCW draws them.
+    DrawDevice.stencilPass = rhi::StencilOp::DecrementSaturate;
+    DrawDevice.cull = rhi::CullMode::Front;
 }
 
 void Renderer::End_Shadow_Volumes()
 {
-    Report_Missing("effect");
+    WWASSERT(ShadowVolumesActive);
+    ShadowVolumesActive = false;
+    DrawDevice.cull = rhi::CullMode::Back;
+    DrawDevice.colorWrite = ShadowVolumeOldColourWrite;
 }
 
+// W3DVolumetricShadowManager::renderStencilShadows, as the game drew it. The colour is the
+// vertex colour: after the volumes stage 0 selects the diffuse colour, and without volumes
+// the caller applied the opaque preset with no texture on stage 0 (a stage without its
+// texture is off, Wissen/D3D8-Verhalten.md); fog is off in both.
 void Renderer::Draw_Shadow_Fill(const RenderShadowFillDesc & fill)
 {
-    (void)fill;
-    Report_Missing("effect");
+    if (!Device)
+    {
+        return; // need device to render anything.
+    }
+    // Multiply the shadow colour into the frame buffer.
+    DrawDevice.blendEnable = true;
+    DrawDevice.srcBlend = rhi::BlendFactor::DestColor;
+    DrawDevice.dstBlend = rhi::BlendFactor::Zero;
+    DrawDevice.depthFunc = rhi::CompareFunc::Always;
+    // Only where the stencil count, read with count_read_mask, is 1 or more. The write mask
+    // and the fail operations stay as they were.
+    DrawDevice.stencilEnable = true;
+    DrawDevice.stencilFunc = rhi::CompareFunc::LessEqual;
+    DrawDevice.stencilPass = rhi::StencilOp::Keep;
+    DrawDevice.stencilReadMask = Stencil_Bits(fill.count_read_mask);
+    DrawDevice.stencilRef = 1;
+
+    Draw_Screen_Rectangle(ShaderClass::CurrentShader, fill.view_x, fill.view_y, fill.view_width, fill.view_height, fill.colour);
+
+    // SRCBLEND and DESTBLEND stay as set: Direct3D 8 turned only the blending off.
+    DrawDevice.blendEnable = false;
+    DrawDevice.stencilEnable = false;
 }
+
+// W3DProjectedShadowManager::renderProjectedTerrainShadow (rendereffect.h), repaired as in
+// Backend/DX8Effects.cpp: no colour writes, the alpha test with its own reference (0x60,
+// alpha >= reference, the material shader's test), the stencil counts the shadow.
+static bool ProjectedShadowActive = false;
+static rhi::ColorWrite ProjectedShadowOldColourWrite = rhi::ColorWrite::All;
 
 void Renderer::Begin_Projected_Shadow()
 {
-    Report_Missing("effect");
+    WWASSERT(!ProjectedShadowActive);
+    ProjectedShadowActive = true;
+    ProjectedShadowOldColourWrite = DrawDevice.colorWrite;
+    DrawDevice.colorWrite = rhi::ColorWrite::None;
+    DrawDevice.alphaTest = true;
+    DrawDevice.alphaReference = 0x60;
+    DrawDevice.stencilEnable = true;
+    DrawDevice.stencilFunc = rhi::CompareFunc::Always;
+    DrawDevice.stencilRef = 1;
+    DrawDevice.stencilReadMask = 0xff;
+    DrawDevice.stencilWriteMask = 0xff;
+    DrawDevice.stencilDepthFail = rhi::StencilOp::Keep;
+    DrawDevice.stencilFail = rhi::StencilOp::Keep;
+    DrawDevice.stencilPass = rhi::StencilOp::IncrementWrap;
 }
 
 void Renderer::End_Projected_Shadow()
 {
-    Report_Missing("effect");
+    WWASSERT(ProjectedShadowActive);
+    ProjectedShadowActive = false;
+    DrawDevice.alphaTest = false;
+    DrawDevice.stencilEnable = false;
+    DrawDevice.colorWrite = ProjectedShadowOldColourWrite;
 }
 
 //-----------------------------------------------------------------------------
