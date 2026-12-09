@@ -119,21 +119,49 @@ float detailAlpha(int func, float4 L, float4 O)
 	return saturate(r);
 }
 
+/// Stage 1: the detail colour and alpha over L, the colour of stage 0.
+float4 detailStage(float4 L, float2 uv1, float luminance)
+{
+	const int colorFunc = shading.y;
+	const int alphaFunc = shading.z;
+	const bool colorOn = colorFunc >= DETAILCOLOR_DETAIL && colorFunc <= DETAILCOLOR_MODALPHAADDCOLOR;
+	const bool alphaOn = alphaFunc >= DETAILALPHA_DETAIL && alphaFunc <= DETAILALPHA_INVSCALE;
+	float4 result = L;
+	if ((colorOn && flags.y != 0) || (!colorOn && alphaOn))
+	{
+		float4 O = 0.0f;
+		if (flags.y != 0)
+		{
+			O = sampleStage(texture1, sampler1, uv1, trilinear.y);
+			O.rgb *= luminance;
+		}
+		result = float4(colorOn ? detailColor(colorFunc, L, O) : L.rgb, alphaOn ? detailAlpha(alphaFunc, L, O) : L.a);
+	}
+	return result;
+}
+
 /// Missing textures (measured on Direct3D 8, see Wissen/D3D8-Verhalten in the vault):
 ///  - no texture 0: the result is the diffuse colour, the detail is skipped;
 ///    except with bump: the bump part stays on and moves the detail by 0;
 ///  - no texture 1 with a detail colour: the detail is skipped;
 ///  - no texture 1 with only a detail alpha: the detail texture reads as 0.
+/// Coloring (WW3D::Enable_Coloring, the wireframe view): stage 0 selects the texture factor
+/// for colour and alpha whatever the gradient and texture; stage 1 as the bits set it (off
+/// without texturing), over the factor with its coordinates unmoved.
 float4 shade(VSOut pin)
 {
 	const float4 D = pin.diffuse;
 	const int gradient = shading.x;
-	const int colorFunc = shading.y;
-	const int alphaFunc = shading.z;
 	const bool bump = gradient == GRADIENT_BUMPENVMAP || gradient == GRADIENT_BUMPENVMAPLUMINANCE;
 
 	float4 result = D;
-	if (shading.w != 0 && (flags.x != 0 || bump))
+	[branch] if (coloring.x != 0)
+	{
+		result = textureFactor;
+		if (shading.w != 0)
+			result = detailStage(result, pin.uv1.xy / pin.uv1.z, 1.0f);
+	}
+	else if (shading.w != 0 && (flags.x != 0 || bump))
 	{
 		const float4 T0 = flags.x != 0 ? sampleStage(texture0, sampler0, pin.uv0.xy / pin.uv0.z, trilinear.x) : 0.0f;
 		float2 uv1 = pin.uv1.xy / pin.uv1.z;
@@ -145,21 +173,7 @@ float4 shade(VSOut pin)
 			if (gradient == GRADIENT_BUMPENVMAPLUMINANCE)
 				luminance = saturate(T0.b * bumpLuminance.x + bumpLuminance.y);
 		}
-		result = primaryGradient(gradient, T0, D);
-
-		const bool colorOn = colorFunc >= DETAILCOLOR_DETAIL && colorFunc <= DETAILCOLOR_MODALPHAADDCOLOR;
-		const bool alphaOn = alphaFunc >= DETAILALPHA_DETAIL && alphaFunc <= DETAILALPHA_INVSCALE;
-		if ((colorOn && flags.y != 0) || (!colorOn && alphaOn))
-		{
-			float4 O = 0.0f;
-			if (flags.y != 0)
-			{
-				O = sampleStage(texture1, sampler1, uv1, trilinear.y);
-				O.rgb *= luminance;
-			}
-			const float4 L = result;
-			result = float4(colorOn ? detailColor(colorFunc, L, O) : L.rgb, alphaOn ? detailAlpha(alphaFunc, L, O) : L.a);
-		}
+		result = detailStage(primaryGradient(gradient, T0, D), uv1, luminance);
 	}
 
 #ifdef ALPHA_TEST

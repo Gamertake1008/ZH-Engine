@@ -241,6 +241,12 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 	ps.trilinear[0] = draw.trilinear[0];
 	ps.trilinear[1] = draw.trilinear[1];
 	ps.flags[2] = specular;
+	ps.coloring[0] = draw.coloring;
+	ps.coloring[1] = ps.coloring[2] = ps.coloring[3] = 0;
+	ps.textureFactor[0] = float((draw.textureFactor >> 16) & 0xff) / 255.0f;
+	ps.textureFactor[1] = float((draw.textureFactor >> 8) & 0xff) / 255.0f;
+	ps.textureFactor[2] = float(draw.textureFactor & 0xff) / 255.0f;
+	ps.textureFactor[3] = float(draw.textureFactor >> 24) / 255.0f;
 
 	// Fog: only when the scene has fog and the material wants it. SCALE_FRAGMENT fogs
 	// to black (for additive surfaces), WHITE to white.

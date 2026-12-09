@@ -37,6 +37,7 @@
 #include "Render/BufferResource.h"
 #include "Render/DeviceResources.h"
 #include "Render/GammaRamp.h"
+#include "Render/ScaledCopy.h"
 #include "Render/TextureResource.h"
 #include "Render/VertexFormat.h"
 #include "Render/W3DEffects.h"
@@ -240,6 +241,7 @@ static std::unique_ptr<rhi::Texture> MultisampleColor;
 // went on it in the display (GammaRamp.h). nullptr otherwise: the swap chain's back buffer.
 static std::unique_ptr<rhi::Texture> GammaPicture;
 static std::unique_ptr<render::GammaRamp> Gamma;
+static std::unique_ptr<render::ScaledCopy> ProfilerImage; // Copy_Back_Buffer_Scaled, made on first use
 static bool GammaSet = false;
 static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
@@ -393,6 +395,11 @@ struct DrawDeviceState
     // material shader takes them in place of the bits' own. Off on a new device.
     unsigned detailColorFunc = ShaderClass::DETAILCOLOR_DISABLE;
     unsigned detailAlphaFunc = ShaderClass::DETAILALPHA_DISABLE;
+    // Stage 0's colour and alpha select the texture factor (SELECTARG2 TFACTOR): set by
+    // Apply_Shader when it sets stage 0 with WW3D::Enable_Coloring on (the wireframe view).
+    bool coloring = false;
+    // TEXTUREFACTOR: 0 on a new device (Set_Default_Global_Render_States).
+    uint32_t textureFactor = 0;
     // The material (SetMaterial, LIGHTING and the colour sources).
     render::MaterialColors material;
     // The lights (SetLight, LightEnable).
@@ -450,7 +457,9 @@ enum class DrawEffect : uint8_t
     Road,
     Scorches, // until the stage operations are set again (Apply_Shader, Reset_Terrain_Stages)
     Trees,    // the tree shader's vertex part, the material's pixel shader
-    Smudges,  // until End_Smudges or the stage operations are set again (Apply_Shader)
+    VertexAlpha, // stage 0's alpha from the vertex colour (smudges, zoom blur): until End_Smudges
+                 // or the stage operations are set again (Apply_Shader)
+    Monochrome,  // the black and white filter's pixel shader (Draw_Monochrome)
     Grayscale, // until the stage operations are set again (Apply_Shader after ShaderClass::Invalidate)
     Water,    // during a draw of Draw_Water / Draw_Water_Grid (WaterKind)
 };
@@ -939,6 +948,7 @@ static bool Create_Device()
         MultisampleColor.reset();
         GammaPicture.reset();
         Gamma.reset();
+        ProfilerImage.reset();
         Device.reset();
         return false;
     }
@@ -964,6 +974,7 @@ static bool Create_Device()
         MultisampleColor.reset();
         GammaPicture.reset();
         Gamma.reset();
+        ProfilerImage.reset();
         Device.reset();
         return false;
     }
@@ -996,6 +1007,7 @@ static void Release_Device()
     MultisampleColor.reset();
     GammaPicture.reset();
     Gamma.reset();
+    ProfilerImage.reset();
     GammaSet = false; // a new device has the display's own ramp
     Device.reset();
 }
@@ -1239,11 +1251,53 @@ static bool Refresh_Back_Buffer_Surface()
     return true;
 }
 
+static render::Surface * Surface_Of(RenderSurface surface);
+
+// W3DProfilerFrameCapture::Capture: the back buffer scaled down into dest (A8R8G8B8, the
+// profiler's image size), its bytes in R, G, B, A order (Render/ScaledCopy.h). The picture
+// before the gamma ramp, as the back buffer was.
 bool Renderer::Copy_Back_Buffer_Scaled(SurfaceClass * dest)
 {
-    (void)dest;
-    Report_Missing("scaled back buffer copy");
-    return false;
+    if (!Device || dest == nullptr)
+    {
+        return false;
+    }
+    render::Surface * surface = Surface_Of(dest->Peek_Render_Surface());
+    if (surface == nullptr || surface->format() != render::d3dfmt::A8R8G8B8)
+    {
+        return false;
+    }
+    if (!ProfilerImage)
+    {
+        std::string error;
+        ProfilerImage = render::ScaledCopy::create(*Device, &error);
+        if (!ProfilerImage)
+        {
+            Backend_Log("profiler image copy failed: %s", error.c_str());
+            return false;
+        }
+    }
+    Resolve_Back_Buffer();
+    std::vector<uint8_t> pixels;
+    const bool read = ProfilerImage->read(*Device, *GammaPicture, surface->width(), surface->height(), pixels);
+    Device->context().setRenderTargets(Bound.proxied != nullptr ? Proxy.get() : Bound.color, Bound.depth);
+    if (!read)
+    {
+        Backend_Log("profiler image read failed: %s", Device->lastError().c_str());
+        return false;
+    }
+    const render::LevelLock lock = surface->lock(nullptr, 0);
+    if (lock.bits == nullptr)
+    {
+        return false;
+    }
+    const size_t row_bytes = size_t(surface->width()) * 4;
+    for (unsigned y = 0; y < surface->height(); ++y)
+    {
+        memcpy(static_cast<uint8_t*>(lock.bits) + size_t(y) * lock.pitch, pixels.data() + y * row_bytes, row_bytes);
+    }
+    surface->unlock();
+    return true;
 }
 
 bool Renderer::Supports_Texture_Format(WW3DFormat format)
@@ -2015,10 +2069,11 @@ static void Apply_Shader(const ShaderClass & shader, unsigned long & current, bo
     const unsigned long sec_mask = ShaderClass::MASK_POSTDETAILALPHAFUNC | ShaderClass::MASK_POSTDETAILCOLORFUNC | ShaderClass::MASK_TEXTURING;
     if (diff & pri_mask)
     {
-        if (ActiveEffect == DrawEffect::Scorches || ActiveEffect == DrawEffect::Smudges || ActiveEffect == DrawEffect::Grayscale)
+        if (ActiveEffect == DrawEffect::Scorches || ActiveEffect == DrawEffect::VertexAlpha || ActiveEffect == DrawEffect::Grayscale)
         {
             ActiveEffect = DrawEffect::Material;
         }
+        DrawDevice.coloring = WW3D::Is_Coloring_Enabled();
         diff &= ~ShaderClass::MASK_PRIGRADIENT;
     }
     if (diff & sec_mask)
@@ -2580,7 +2635,7 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0x400 | alpha_test;
         shaders.name = "Trees";
         break;
-    case DrawEffect::Smudges:
+    case DrawEffect::VertexAlpha:
         shaders.vertexShader = EffectShaders.scorchVertexShader.get();
         shaders.pixelShader = EffectShaders.smudgePixelShader[alpha_test].get();
         shaders.id = 0x600 | alpha_test;
@@ -2698,6 +2753,8 @@ static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const
         | DrawDevice.detailAlphaFunc << render::w3d::SHIFT_POSTDETAILALPHAFUNC;
     d.alphaReference = DrawDevice.alphaReference;
     d.alphaTest8Bits = AlphaTestIn8Bits;
+    d.coloring = DrawDevice.coloring;
+    d.textureFactor = DrawDevice.textureFactor;
     Transpose(d.world, DrawDevice.world);
     Transpose(d.view, DrawDevice.view);
     Transpose(d.projection, Projection);
@@ -3077,11 +3134,6 @@ static void Draw_From_Memory(uint32_t applied_bits, rhi::Topology topology, unsi
         Report_Missing("draws from memory of untransformed vertices");
         return;
     }
-    if (ActiveEffect != DrawEffect::Material)
-    {
-        Report_Missing("draws from memory in an effect");
-        return;
-    }
     const size_t size = size_t(vertex_count) * stride;
     if (size > ScreenVerticesSize)
     {
@@ -3089,11 +3141,31 @@ static void Draw_From_Memory(uint32_t applied_bits, rhi::Topology topology, unsi
         return;
     }
     const uint32_t bits = Device_Bits(applied_bits);
+    const unsigned alpha_test = (bits & render::w3d::MASK_ALPHATEST) ? 1 : 0;
     DrawShaders shaders;
     shaders.vertexShader = EffectShaders.screenVertexShader.get();
-    shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
-    shaders.id = 0x800 | ((bits & render::w3d::MASK_ALPHATEST) ? 1 : 0);
-    shaders.name = "Screen";
+    switch (ActiveEffect)
+    {
+    case DrawEffect::Material:
+        shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
+        shaders.id = 0x800 | alpha_test;
+        shaders.name = "Screen";
+        break;
+    case DrawEffect::VertexAlpha:
+        shaders.pixelShader = EffectShaders.smudgeScreenPixelShader[alpha_test].get();
+        shaders.id = 0xA00 | alpha_test; // 0x900 is the water
+        shaders.name = "ScreenVertexAlpha";
+        break;
+    case DrawEffect::Monochrome:
+        // monochrome.nvp replaces the stages; the filter draws with the opaque preset (no alpha test).
+        shaders.pixelShader = EffectShaders.monochromePixelShader.get();
+        shaders.id = 0xB00;
+        shaders.name = "Monochrome";
+        break;
+    default:
+        Report_Missing("draws from memory in this effect");
+        return;
+    }
     const rhi::Pipeline * pipeline = Draw_Pipeline(bits, format, topology, shaders);
     if (pipeline == nullptr)
     {
@@ -3127,6 +3199,11 @@ static void Draw_From_Memory(uint32_t applied_bits, rhi::Topology topology, unsi
     context.setConstantBuffer(rhi::ShaderStage::Vertex, render::w3dslot::VertexConstants, VertexConstants.get());
     context.setConstantBuffer(rhi::ShaderStage::Pixel, render::w3dslot::PixelConstants, PixelConstants.get());
     context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, ScreenConstants.get());
+    if (ActiveEffect == DrawEffect::Monochrome)
+    {
+        // MonochromeConstants, filled by Draw_Monochrome.
+        context.setConstantBuffer(rhi::ShaderStage::Pixel, render::effectslot::EffectConstants, EffectConstants.get());
+    }
     context.setPipeline(pipeline);
     context.setStencilRef(DrawDevice.stencilRef);
     Set_Draw_Viewport(context);
@@ -3891,22 +3968,199 @@ void Renderer::Reset_Terrain_Stages(bool all_stages)
     }
 }
 
+//-----------------------------------------------------------------------------
+// Screen filters (Backend/DX8Effects.cpp): what the filters of W3DShaderManager did in
+// postRender (set, the quad, reset), and the alpha fill of startRenderToTexture. The quads
+// are drawn from memory as Direct3D 8 drew them (DrawPrimitiveUP, the shader applied last).
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+// The quad as the game built it: pretransformed, half a pixel up and left so that the pixel
+// centres take the texels, a triangle strip from the bottom right corner.
+struct ScreenQuadVertex
+{
+    float x, y, z, rhw;
+    uint32_t colour;
+    float u, v;
+};
+static_assert(sizeof(ScreenQuadVertex) == 28, "XYZRHW | DIFFUSE | TEX1");
+
+struct ScreenQuadVertex2
+{
+    float x, y, z, rhw;
+    uint32_t colour;
+    float u, v;
+    float u1, v1;
+};
+static_assert(sizeof(ScreenQuadVertex2) == 36, "XYZRHW | DIFFUSE | TEX2");
+
+template <class Vertex>
+void Set_Screen_Positions(Vertex v[4], const RenderScreenQuad & quad)
+{
+    const int x = quad.x;
+    const int y = quad.y;
+    const int width = quad.width;
+    const int height = quad.height;
+    v[0].x = x + width - 0.5f;  v[0].y = y + height - 0.5f; // bottom right
+    v[1].x = x + width - 0.5f;  v[1].y = y - 0.5f;          // top right
+    v[2].x = x - 0.5f;          v[2].y = y + height - 0.5f; // bottom left
+    v[3].x = x - 0.5f;          v[3].y = y - 0.5f;          // top left
+    for (int i = 0; i < 4; ++i)
+    {
+        v[i].z = 0.0f;
+        v[i].rhw = 1.0f;
+        v[i].colour = quad.colour;
+    }
+}
+
+// uv: left, top, right, bottom
+template <class Vertex>
+void Set_Screen_UV(Vertex v[4], const float uv[4])
+{
+    v[0].u = uv[2];  v[0].v = uv[3];
+    v[1].u = uv[2];  v[1].v = uv[1];
+    v[2].u = uv[0];  v[2].v = uv[3];
+    v[3].u = uv[0];  v[3].v = uv[1];
+}
+
+void Draw_Screen_Quad(const RenderScreenQuad & quad, const float uv[4])
+{
+    ScreenQuadVertex v[4];
+    Set_Screen_Positions(v, quad);
+    Set_Screen_UV(v, uv);
+    Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2,
+        RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(ScreenQuadVertex));
+}
+
+// The start of each filter's set: the prelit material, the shader, no textures, applied;
+// then depth off.
+void Set_Screen_Filter_States(const ShaderClass & shader, bool clear_stage_1)
+{
+    Set_Prelit_Material();
+    Renderer::Set_Shader(shader);
+    Renderer::Set_Texture(0, nullptr);
+    if (clear_stage_1)
+    {
+        Renderer::Set_Texture(1, nullptr);
+    }
+    Renderer::Apply_Render_State_Changes();
+}
+
+void Set_Screen_Filter_Depth()
+{
+    DrawDevice.depthFunc = rhi::CompareFunc::Always;
+    DrawDevice.depthWrite = false;
+}
+
+} // namespace
+
+// ScreenBWFilter: monochrome.nvp as Shaders/Monochrome.hlsl, its constants c0 - c2.
 void Renderer::Draw_Monochrome(const RenderMonochromeDesc & filter)
 {
-    (void)filter;
-    Report_Missing("effect");
+    if (!Device)
+    {
+        return;
+    }
+    Set_Screen_Filter_States(ShaderClass::_PresetOpaqueShader, false);
+    Set_Screen_Filter_Depth();
+    Renderer::Apply_Render_State_Changes();
+
+    render::MonochromeConstants constants;
+    const float weights[4] = { 0.3f, 0.59f, 0.11f, 1.0f };
+    const float tint[4] = { filter.tint[0], filter.tint[1], filter.tint[2], 1.0f };
+    const float fade[4] = { filter.fade, filter.fade, filter.fade, 1.0f };
+    std::memcpy(constants.weights, weights, sizeof(weights));
+    std::memcpy(constants.tint, tint, sizeof(tint));
+    std::memcpy(constants.fade, fade, sizeof(fade));
+    static_assert(sizeof(render::MonochromeConstants) <= sizeof(render::ProjectedLayerConstants), "EffectConstants holds them");
+    rhi::CommandContext & context = Device->context();
+    std::memcpy(context.map(EffectConstants.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
+    context.unmap(EffectConstants.get());
+    ActiveEffect = DrawEffect::Monochrome;
+
+    Renderer::Bind_Texture(0, filter.copy);
+    Draw_Screen_Quad(filter.quad, filter.quad.uv);
+
+    Renderer::Bind_Texture(0, nullptr);
+    ActiveEffect = DrawEffect::Material; // Set_Pixel_Shader(0)
+    Renderer::Invalidate_Cached_Render_States();
 }
 
+// ScreenCrossFadeFilter: the alpha preset (copy times vertex colour), times the mask on
+// stage 1 (MODULATE TEXTURE, CURRENT for colour and alpha: the detail functions SCALE).
 void Renderer::Draw_Cross_Fade(const RenderCrossFadeDesc & filter)
 {
-    (void)filter;
-    Report_Missing("effect");
+    Set_Screen_Filter_States(ShaderClass::_PresetAlphaShader, true);
+
+    Set_Stage_Clamp(0, true);
+    if (filter.mask != nullptr)
+    {
+        DrawDevice.detailColorFunc = ShaderClass::DETAILCOLOR_SCALE;
+        DrawDevice.detailAlphaFunc = ShaderClass::DETAILALPHA_SCALE;
+        Set_Stage_UV_Set(1, 1);
+        Set_Stage_Clamp(1, true);
+        DrawDevice.stages[1].mipFilter = TexFilter::None;
+    }
+    Set_Screen_Filter_Depth();
+
+    Renderer::Bind_Texture(0, filter.copy);
+    if (filter.mask != nullptr)
+    {
+        Renderer::Bind_Texture(1, filter.mask);
+    }
+
+    ScreenQuadVertex2 v[4];
+    Set_Screen_Positions(v, filter.quad);
+    Set_Screen_UV(v, filter.quad.uv);
+    v[0].u1 = filter.mask_uv[2];  v[0].v1 = filter.mask_uv[3];
+    v[1].u1 = filter.mask_uv[2];  v[1].v1 = filter.mask_uv[1];
+    v[2].u1 = filter.mask_uv[0];  v[2].v1 = filter.mask_uv[3];
+    v[3].u1 = filter.mask_uv[0];  v[3].v1 = filter.mask_uv[1];
+    Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2,
+        RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV2, v, sizeof(ScreenQuadVertex2));
+
+    DrawDevice.detailColorFunc = ShaderClass::DETAILCOLOR_DISABLE;
+    DrawDevice.detailAlphaFunc = ShaderClass::DETAILALPHA_DISABLE;
+    Renderer::Bind_Texture(0, nullptr);
+    Renderer::Invalidate_Cached_Render_States();
 }
 
+// ScreenMotionBlurFilter: the copy unblended, then the layers blended over it. Stage 0's
+// alpha is the vertex alpha (ALPHAOP SELECTARG1 CURRENT) for the copy and the layers: the
+// applies in between change no stage (Shaders/Smudge.hlsl with SCREEN).
 void Renderer::Draw_Motion_Blur(const RenderMotionBlurDesc & filter)
 {
-    (void)filter;
-    Report_Missing("effect");
+    WWASSERT(filter.layer_count <= RenderMotionBlur_MaxLayers);
+
+    if (!filter.no_setup)
+    {
+        Set_Screen_Filter_States(ShaderClass::_PresetOpaqueShader, true);
+        Set_Screen_Filter_Depth();
+        Renderer::Apply_Render_State_Changes();
+    }
+
+    Renderer::Bind_Texture(0, filter.copy);
+    DrawDevice.srcBlend = rhi::BlendFactor::SrcAlpha;
+    DrawDevice.dstBlend = filter.additive ? rhi::BlendFactor::One : rhi::BlendFactor::InvSrcAlpha;
+    DrawDevice.blendEnable = false;
+    Renderer::Apply_Render_State_Changes();
+
+    ActiveEffect = DrawEffect::VertexAlpha;
+    Draw_Screen_Quad(filter.quad, filter.quad.uv);
+    DrawDevice.blendEnable = true;
+    Renderer::Apply_Render_State_Changes();
+
+    RenderScreenQuad layer = filter.quad;
+    layer.colour = filter.layer_colour;
+    for (unsigned i = 0; i < filter.layer_count; ++i)
+    {
+        Draw_Screen_Quad(layer, filter.layer_uv[i]);
+    }
+
+    Renderer::Bind_Texture(0, nullptr);
+    Renderer::Invalidate_Cached_Render_States();
 }
 
 // W3DShaderManager::startRenderToTexture with soft water edges (only under the motion blur and
@@ -3914,36 +4168,14 @@ void Renderer::Draw_Motion_Blur(const RenderMotionBlurDesc & filter)
 // (Backend/DX8Effects.cpp, Draw_Screen_Quad: corners half a pixel up and left).
 void Renderer::Fill_Screen_Alpha(const RenderScreenQuad & quad)
 {
-    struct QuadVertex
-    {
-        float x, y, z, rhw;
-        uint32_t colour;
-        float u, v;
-    };
-    static_assert(sizeof(QuadVertex) == 28, "XYZRHW | DIFFUSE | TEX1");
-
     DrawDevice.colorWrite = rhi::ColorWrite::A;
     ShaderClass shader = ShaderClass::_PresetOpaqueSolidShader;
     shader.Set_Depth_Compare(ShaderClass::PASS_ALWAYS);
     shader.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);
     Renderer::Set_Shader(shader);
-    VertexMaterialClass * material = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-    Renderer::Set_Material(material);
-    REF_PTR_RELEASE(material);
+    Set_Prelit_Material();
 
-    const float left = float(quad.x) - 0.5f;
-    const float top = float(quad.y) - 0.5f;
-    const float right = float(quad.x + quad.width) - 0.5f;
-    const float bottom = float(quad.y + quad.height) - 0.5f;
-    const QuadVertex v[4] =
-    {
-        { right, bottom, 0.0f, 1.0f, quad.colour, quad.uv[2], quad.uv[3] },
-        { right, top, 0.0f, 1.0f, quad.colour, quad.uv[2], quad.uv[1] },
-        { left, bottom, 0.0f, 1.0f, quad.colour, quad.uv[0], quad.uv[3] },
-        { left, top, 0.0f, 1.0f, quad.colour, quad.uv[0], quad.uv[1] },
-    };
-    Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2,
-        RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(QuadVertex));
+    Draw_Screen_Quad(quad, quad.uv);
     DrawDevice.colorWrite = rhi::ColorWrite(unsigned(rhi::ColorWrite::R) | unsigned(rhi::ColorWrite::G) | unsigned(rhi::ColorWrite::B));
 }
 
@@ -4025,6 +4257,7 @@ void Renderer::Draw_Grayscale_2D(unsigned int start_index, unsigned int polygon_
 {
     Renderer::Set_Shader(ShaderClass::_PresetOpaqueShader);
     Renderer::Apply_Render_State_Changes(); // force update of all regular W3D states.
+    DrawDevice.textureFactor = 0x80A5CA8E; // Shaders/Grayscale.hlsl holds it as a constant
     ActiveEffect = DrawEffect::Grayscale;
     Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
     ShaderClass::Invalidate(); // force both stages to be reset.
@@ -4047,13 +4280,13 @@ void Renderer::Begin_Smudges(TextureClass * copy)
     REF_PTR_RELEASE(vmat);
     Renderer::Apply_Render_State_Changes();
 
-    ActiveEffect = DrawEffect::Smudges;
+    ActiveEffect = DrawEffect::VertexAlpha;
 }
 
 void Renderer::End_Smudges()
 {
     // COLOROP and ALPHAOP of stage 0 back to MODULATE: the alpha preset's own.
-    if (ActiveEffect == DrawEffect::Smudges)
+    if (ActiveEffect == DrawEffect::VertexAlpha)
     {
         ActiveEffect = DrawEffect::Material;
     }
@@ -4182,26 +4415,53 @@ void Renderer::End_Trees()
     Invalidate_Cached_Render_States();
 }
 
+//-----------------------------------------------------------------------------
+// Scene passes (W3DScene: the alpha mask of the projected wireframe, the wireframe view) and
+// the wireframe pass of the terrain, as Backend/DX8Effects.cpp sets them.
+//-----------------------------------------------------------------------------
+
+// The alpha only pass also sets the depth bias to 0 on the device, past DX8Wrapper.
 void Renderer::Begin_Scene_Pass(const RenderScenePassDesc & pass)
 {
-    (void)pass;
-    Report_Missing("effect");
+    if (pass.alpha_only)
+    {
+        DrawDevice.colorWrite = rhi::ColorWrite::A;
+        DepthBias = 0;
+    }
+    if (pass.wireframe)
+    {
+        FillMode = RenderFill_Wireframe;
+    }
 }
 
 void Renderer::End_Scene_Pass(const RenderScenePassDesc & pass)
 {
-    (void)pass;
-    Report_Missing("effect");
+    if (pass.alpha_only)
+    {
+        DrawDevice.colorWrite = rhi::ColorWrite(unsigned(rhi::ColorWrite::R) | unsigned(rhi::ColorWrite::G) | unsigned(rhi::ColorWrite::B));
+    }
+    if (pass.wireframe)
+    {
+        FillMode = RenderFill_Solid;
+    }
 }
 
+// HeightMapRenderObjClass::Render, wireframe pass: textures off, coloring on. Coloring has
+// stage 0 select the texture factor already (Apply_Shader); the game set COLORARG2 TFACTOR
+// once more, which changes nothing then. Without coloring (the game never drew so) it would
+// combine the factor with the gradient's operation.
 void Renderer::Begin_Wireframe_Terrain()
 {
-    Report_Missing("effect");
+    if (!DrawDevice.coloring)
+    {
+        Report_Missing("wireframe terrain without coloring");
+    }
+    DrawDevice.textureFactor = 0xff808080;
 }
 
 void Renderer::End_Wireframe_Terrain()
 {
-    Report_Missing("effect");
+    DrawDevice.textureFactor = 0xff008000;
 }
 
 //-----------------------------------------------------------------------------
