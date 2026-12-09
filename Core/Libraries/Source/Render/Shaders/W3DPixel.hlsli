@@ -10,9 +10,20 @@ cbuffer PixelConstants : register(b1)
 	float4 fogColor;
 	float4 bumpMatrix;   // 00, 01, 10, 11
 	float4 bumpLuminance; // scale, offset
-	float4 alphaReference; // reference / 255: 0x60, lower while a mesh fades out
+	float4 alphaReference; // reference / 255: 0x60, lower while a mesh fades out; compare in 8 bits (1) or as float (0)
 	int4 trilinear;      // stage 0, stage 1: MIPFILTER LINEAR, mixed in sampleStage
 };
+
+/// The alpha test of DX8Wrapper::Apply_Shader: a pixel passes when alpha >= reference. How
+/// exactly Direct3D 8 compares depends on the card (render::alphaTestIn8Bits): on NVIDIA as
+/// the 8 bits it would write, on AMD more exactly, as the float.
+bool alphaTestDrops(float alpha)
+{
+	bool drops = alpha < alphaReference.x;
+	[branch] if (alphaReference.y != 0.0)
+		drops = round(saturate(alpha) * 255.0) < round(alphaReference.x * 255.0);
+	return drops;
+}
 
 /// A texture stage read as Direct3D 8 read it. With MIPFILTER LINEAR (trilinear) the two
 /// mip levels around the level of detail are each filtered by the sampler (MINFILTER) and

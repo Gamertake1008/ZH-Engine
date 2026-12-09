@@ -57,6 +57,17 @@ inline bool mixLevelsInShader(const rhi::AdapterInfo& adapter)
 	return adapter.vendorId == 0x1002; // AMD
 }
 
+/// The alpha test (ALPHAREF, pass when alpha >= reference) as Direct3D 8 drew it: on NVIDIA
+/// it compares the alpha as the 8 bits it would write (measured in Weg Schritt 6g4: the float
+/// compare let other edge texels of the trees through); on AMD it compares more exactly, the
+/// float compare is the one that matches (measured in 6g7: the 8-bit compare gave 35 - 130
+/// wrong edge pixels per image, the float compare none). Other vendors are not measured and
+/// compare 8 bits (W3DPixel.hlsli, alphaTestDrops).
+inline bool alphaTestIn8Bits(const rhi::AdapterInfo& adapter)
+{
+	return adapter.vendorId != 0x1002; // not AMD
+}
+
 namespace w3d
 {
 constexpr uint32_t SHIFT_DEPTHCOMPARE = 0, MASK_DEPTHCOMPARE = 7u << 0;
@@ -221,6 +232,8 @@ struct W3DMaterialDraw
 	/// MIPFILTER LINEAR on a device where mixLevelsInShader says so. Otherwise the sampler's
 	/// own mip filter does it.
 	bool trilinear[2] = { false, false };
+	/// The alpha test compares 8 bits (alphaTestIn8Bits), else the float alpha.
+	bool alphaTest8Bits = true;
 
 	bool sceneFog = false;          ///< fog of the scene is on (DX8Wrapper::Get_Fog_Enable)
 	uint32_t fogColor = 0;          ///< 0xRRGGBB
@@ -282,7 +295,7 @@ struct W3DPixelConstants
 	float fogColor[4];
 	float bumpMatrix[4];
 	float bumpLuminance[4];   // scale, offset
-	float alphaReference[4];  // reference / 255
+	float alphaReference[4];  // reference / 255, compare in 8 bits (1) or as float (0)
 	int32_t trilinear[4];     // stage 0, stage 1: mip levels mixed in the shader
 };
 static_assert(sizeof(W3DPixelConstants) % 16 == 0, "constant buffer size must be a multiple of 16");

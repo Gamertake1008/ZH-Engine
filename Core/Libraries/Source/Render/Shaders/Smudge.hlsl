@@ -7,7 +7,7 @@
 //
 //   colour = texture.rgb * vertex.rgb,  alpha = vertex.a
 //
-// ALPHA_TEST: the alpha test the device holds (alpha >= reference, in 8 bits).
+// ALPHA_TEST: the alpha test the device holds (alpha >= reference, W3DPixel.hlsli alphaTestDrops).
 
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
@@ -31,8 +31,7 @@ float4 psMain(VSOut pin) : SV_Target
 	c = saturate(c);
 
 #ifdef ALPHA_TEST
-	// Direct3D 8 compares the 8 bits (as W3DMaterial.hlsl).
-	if (round(c.a * 255.0f) < round(alphaReference.x * 255.0f))
+	if (alphaTestDrops(c.a))
 		discard;
 #endif
 	c.rgb = applyFog(c.rgb, pin.fog);

@@ -414,6 +414,8 @@ struct DrawDeviceState
 static DrawDeviceState DrawDevice;
 // Trilinear: the shaders mix the mip levels themselves (render::mixLevelsInShader).
 static bool MixLevelsInShader = false;
+// The alpha test compares 8 bits or the float alpha (render::alphaTestIn8Bits).
+static bool AlphaTestIn8Bits = true;
 
 // The filter of each TextureFilterClass::FilterType per stage, as DX8Wrapper::Init_Texture_Filters
 // fills them (Set_Texture_Filter_Mode).
@@ -947,6 +949,8 @@ static bool Create_Device()
         IsWindowed ? "window" : "full screen");
     MixLevelsInShader = render::mixLevelsInShader(Device->adapter());
     Backend_Log("trilinear: %s", MixLevelsInShader ? "mixed in the shaders" : "sampler");
+    AlphaTestIn8Bits = render::alphaTestIn8Bits(Device->adapter());
+    Backend_Log("alpha test: %s", AlphaTestIn8Bits ? "8 bits" : "float");
 
     FormatSupport = render::queryTextureFormatSupport(*Device);
     if (!Create_Draw_Resources())
@@ -2683,6 +2687,7 @@ static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const
         | DrawDevice.detailColorFunc << render::w3d::SHIFT_POSTDETAILCOLORFUNC
         | DrawDevice.detailAlphaFunc << render::w3d::SHIFT_POSTDETAILALPHAFUNC;
     d.alphaReference = DrawDevice.alphaReference;
+    d.alphaTest8Bits = AlphaTestIn8Bits;
     Transpose(d.world, DrawDevice.world);
     Transpose(d.view, DrawDevice.view);
     Transpose(d.projection, Projection);

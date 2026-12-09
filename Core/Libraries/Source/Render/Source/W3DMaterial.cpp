@@ -258,6 +258,7 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 	ps.bumpLuminance[0] = draw.bumpLuminance[0];
 	ps.bumpLuminance[1] = draw.bumpLuminance[1];
 	ps.alphaReference[0] = float(draw.alphaReference) / 255.0f;
+	ps.alphaReference[1] = draw.alphaTest8Bits ? 1.0f : 0.0f;
 }
 
 bool createW3DMaterialShaders(rhi::Device& device, W3DMaterialShaders& out)

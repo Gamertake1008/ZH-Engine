@@ -163,11 +163,7 @@ float4 shade(VSOut pin)
 	}
 
 #ifdef ALPHA_TEST
-	// Alpha test of DX8Wrapper::Apply_Shader: pass when alpha >= reference. The Direct3D 8
-	// hardware compares the alpha as the 8 bits it would write with ALPHAREF (measured on
-	// NVIDIA, Weg Schritt 6g4: the float compare let edge texels of the trees through that
-	// Direct3D 8 drops, and the other way round).
-	if (round(saturate(result.a) * 255.0f) < round(alphaReference.x * 255.0f))
+	if (alphaTestDrops(result.a))
 		discard;
 #endif
 

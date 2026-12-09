@@ -41,7 +41,7 @@ float4 psMain(VSOut pin) : SV_Target
 	c = saturate(c);
 
 #ifdef ALPHA_TEST
-	if (c.a < alphaReference.x)
+	if (alphaTestDrops(c.a))
 		discard;
 #endif
 	c.rgb = applyFog(c.rgb, pin.fog);
