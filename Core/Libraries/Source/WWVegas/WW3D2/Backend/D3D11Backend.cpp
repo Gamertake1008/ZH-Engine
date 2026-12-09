@@ -320,8 +320,10 @@ struct DeviceStage
     TexFilter minFilter = TexFilter::Point;
     TexFilter magFilter = TexFilter::Point;
     TexFilter mipFilter = TexFilter::None;
-    bool clampU = false;
-    bool clampV = false;
+    // ADDRESSU, ADDRESSV (wrap, clamp, border) and BORDERCOLOR (ARGB).
+    rhi::AddressMode addressU = rhi::AddressMode::Wrap;
+    rhi::AddressMode addressV = rhi::AddressMode::Wrap;
+    uint32_t borderColor = 0;
     unsigned maxAnisotropy = 1;
     // Texture coordinates: TEXCOORDINDEX and TEXTURETRANSFORMFLAGS with the texture matrix,
     // in W3D terms (a disabled transform is the identity on the vertex uv set).
@@ -375,6 +377,16 @@ struct DrawDeviceState
     rhi::StencilOp stencilFail = rhi::StencilOp::Keep;
     rhi::StencilOp stencilDepthFail = rhi::StencilOp::Keep;
     rhi::StencilOp stencilPass = rhi::StencilOp::Keep;
+    // BLENDOP: only the screen fade sets it.
+    rhi::BlendOp blendOp = rhi::BlendOp::Add;
+    // POINTSPRITEENABLE, POINTSCALEENABLE, POINTSIZE, POINTSIZE_MIN, POINTSIZE_MAX and
+    // POINTSCALE_A, _B, _C (Begin_Point_Sprites): defaults of a new device.
+    bool pointSprites = false;
+    bool pointScale = false;
+    float pointSize = 1.0f;
+    float pointSizeMin = 0.0f;
+    float pointSizeMax = 256.0f;
+    float pointScaleABC[3] = { 1.0f, 0.0f, 0.0f };
     // The operations of stage 1 (COLOROP, ALPHAOP) in W3D terms, the detail colour and alpha
     // functions (ShaderClass::DetailColorFuncType, DetailAlphaFuncType): as the last
     // Apply_Shader that set them left them, or a layer on stage 1 (Set_Cloud_Layer ...). The
@@ -417,7 +429,8 @@ static std::unique_ptr<rhi::Buffer> VertexDefaults;
 static std::unique_ptr<rhi::Buffer> VertexConstants;
 static std::unique_ptr<rhi::Buffer> PixelConstants;
 static std::unique_ptr<rhi::Buffer> EffectConstants;
-// The rectangles in screen pixels (Draw_Screen_Rectangle): their vertices and constants.
+// Draws from memory (Draw_From_Memory): their vertices and constants.
+constexpr size_t ScreenVerticesSize = 4096;
 static std::unique_ptr<rhi::Buffer> ScreenVertices;
 static std::unique_ptr<rhi::Buffer> ScreenConstants;
 static std::unique_ptr<rhi::Buffer> TreeConstantsBuffer;
@@ -435,6 +448,8 @@ enum class DrawEffect : uint8_t
     Road,
     Scorches, // until the stage operations are set again (Apply_Shader, Reset_Terrain_Stages)
     Trees,    // the tree shader's vertex part, the material's pixel shader
+    Smudges,  // until End_Smudges or the stage operations are set again (Apply_Shader)
+    Grayscale, // until the stage operations are set again (Apply_Shader after ShaderClass::Invalidate)
 };
 static DrawEffect ActiveEffect = DrawEffect::Material;
 static unsigned EffectLayers = 0;                       // projected layers in use (0 to 2)
@@ -504,7 +519,7 @@ static bool Create_Draw_Resources()
     EffectConstants = Device->createBuffer(
         { sizeof(render::ProjectedLayerConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Effect" });
     ScreenVertices = Device->createBuffer(
-        { 4 * 20, rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "ScreenVertices" });
+        { uint32_t(ScreenVerticesSize), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Dynamic, "ScreenVertices" });
     ScreenConstants = Device->createBuffer(
         { sizeof(render::ScreenConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Screen" });
     TreeConstantsBuffer = Device->createBuffer(
@@ -1987,12 +2002,12 @@ static void Apply_Shader(const ShaderClass & shader, unsigned long & current, bo
 
     // The operations of stages 0 and 1 (COLOROP ...): the material shader reads stage 0's from
     // the bits, stage 1's from the device copy. Setting stage 0's again ends the scorch marks,
-    // which had set their own over them.
+    // smudges and grayscale draws, which had set their own over them.
     const unsigned long pri_mask = ShaderClass::MASK_PRIGRADIENT | ShaderClass::MASK_TEXTURING;
     const unsigned long sec_mask = ShaderClass::MASK_POSTDETAILALPHAFUNC | ShaderClass::MASK_POSTDETAILCOLORFUNC | ShaderClass::MASK_TEXTURING;
     if (diff & pri_mask)
     {
-        if (ActiveEffect == DrawEffect::Scorches)
+        if (ActiveEffect == DrawEffect::Scorches || ActiveEffect == DrawEffect::Smudges || ActiveEffect == DrawEffect::Grayscale)
         {
             ActiveEffect = DrawEffect::Material;
         }
@@ -2470,7 +2485,8 @@ static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lo
     const bool anisotropic = stage.minFilter == TexFilter::Anisotropic || stage.magFilter == TexFilter::Anisotropic;
     const unsigned anisotropy = anisotropic ? std::min(stage.maxAnisotropy, 255u) : 1u;
     const uint64_t key = uint64_t(stage.minFilter) | uint64_t(stage.magFilter) << 2 | uint64_t(stage.mipFilter) << 4
-        | uint64_t(stage.clampU) << 6 | uint64_t(stage.clampV) << 7 | uint64_t(anisotropy) << 8 | uint64_t(lod) << 16;
+        | uint64_t(stage.addressU) << 6 | uint64_t(stage.addressV) << 8 | uint64_t(anisotropy) << 10 | uint64_t(lod) << 18
+        | uint64_t(stage.borderColor) << 32;
     auto it = Samplers.find(key);
     if (it != Samplers.end())
     {
@@ -2482,8 +2498,12 @@ static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lo
     desc.magFilter = To_RHI_Filter(stage.magFilter);
     desc.mipFilter = stage.mipFilter == TexFilter::Linear ? rhi::MipFilter::Linear
         : stage.mipFilter == TexFilter::None ? rhi::MipFilter::None : rhi::MipFilter::Point;
-    desc.addressU = stage.clampU ? rhi::AddressMode::Clamp : rhi::AddressMode::Wrap;
-    desc.addressV = stage.clampV ? rhi::AddressMode::Clamp : rhi::AddressMode::Wrap;
+    desc.addressU = stage.addressU;
+    desc.addressV = stage.addressV;
+    desc.borderColor[0] = ((stage.borderColor >> 16) & 0xff) / 255.0f;
+    desc.borderColor[1] = ((stage.borderColor >> 8) & 0xff) / 255.0f;
+    desc.borderColor[2] = (stage.borderColor & 0xff) / 255.0f;
+    desc.borderColor[3] = (stage.borderColor >> 24) / 255.0f;
     desc.maxAnisotropy = anisotropy;
     desc.minLod = float(lod);
     std::unique_ptr<rhi::Sampler> sampler = Device->createSampler(desc);
@@ -2546,6 +2566,19 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0x400 | alpha_test;
         shaders.name = "Trees";
         break;
+    case DrawEffect::Smudges:
+        shaders.vertexShader = EffectShaders.scorchVertexShader.get();
+        shaders.pixelShader = EffectShaders.smudgePixelShader[alpha_test].get();
+        shaders.id = 0x600 | alpha_test;
+        shaders.name = "Smudge";
+        break;
+    case DrawEffect::Grayscale:
+        // The opaque preset has no alpha test; ALPHATESTENABLE does not change the grayscale.
+        shaders.vertexShader = EffectShaders.scorchVertexShader.get();
+        shaders.pixelShader = EffectShaders.grayscalePixelShader.get();
+        shaders.id = 0x700;
+        shaders.name = "Grayscale";
+        break;
     default:
         shaders.vertexShader = MaterialShaders.vertexShader.get();
         shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
@@ -2560,7 +2593,7 @@ static DrawShaders Draw_Shaders(uint32_t bits)
 // depth states, blending and colour writes the device holds, the vertex format, fill mode,
 // depth bias, topology and the shaders.
 static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFormat & format, rhi::Topology topology,
-                                           const DrawShaders & shaders)
+                                           const DrawShaders & shaders, bool point_sprites = false)
 {
     const uint32_t keep = render::w3d::MASK_ALPHATEST;
     const bool wireframe = FillMode == RenderFill_Wireframe;
@@ -2575,7 +2608,8 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
         | uint64_t(DrawDevice.depthWrite) << 28 | uint64_t(DrawDevice.cull) << 29 | uint64_t(DrawDevice.stencilEnable) << 31
         | uint64_t(DrawDevice.stencilFunc) << 32 | uint64_t(DrawDevice.stencilReadMask) << 35
         | uint64_t(DrawDevice.stencilWriteMask) << 43 | uint64_t(DrawDevice.stencilFail) << 51
-        | uint64_t(DrawDevice.stencilDepthFail) << 54 | uint64_t(DrawDevice.stencilPass) << 57;
+        | uint64_t(DrawDevice.stencilDepthFail) << 54 | uint64_t(DrawDevice.stencilPass) << 57
+        | uint64_t(DrawDevice.blendOp) << 60 | uint64_t(point_sprites) << 63;
     const std::pair<uint64_t, uint64_t> key(states, more);
     auto it = Pipelines.find(key);
     if (it != Pipelines.end())
@@ -2585,6 +2619,8 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     render::MaterialPipelineState state = render::materialPipelineState(bits);
     state.blend = render::materialBlendState(DrawDevice.blendEnable, DrawDevice.srcBlend, DrawDevice.dstBlend);
     state.blend.writeMask = DrawDevice.colorWrite;
+    state.blend.colorOp = DrawDevice.blendOp;
+    state.blend.alphaOp = DrawDevice.blendOp;
     state.depthStencil.depthFunc = DrawDevice.depthFunc;
     state.depthStencil.depthWrite = DrawDevice.depthWrite;
     state.depthStencil.stencilEnable = DrawDevice.stencilEnable;
@@ -2595,14 +2631,23 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     state.depthStencil.front.depthFail = DrawDevice.stencilDepthFail;
     state.depthStencil.front.pass = DrawDevice.stencilPass;
     state.depthStencil.back = state.depthStencil.front;
-    state.raster.cull = DrawDevice.cull;
+    // Direct3D 8 does not cull points; the squares of point sprites are not either.
+    state.raster.cull = point_sprites ? rhi::CullMode::None : DrawDevice.cull;
     state.raster.fill = wireframe ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
     state.raster.multisample = multisample;
     // ZBIAS as measured (Wissen/D3D8-Verhalten.md): 2 units of the depth buffer and 0.15 of
     // the depth slope per step, towards the camera.
     state.raster.depthBias = -2 * int32_t(bias);
     state.raster.slopeScaledDepthBias = -0.15f * float(bias);
-    const render::VertexInputLayout layout = render::vertexInputLayout(format);
+    render::VertexInputLayout layout = render::vertexInputLayout(format);
+    if (point_sprites)
+    {
+        // One point per instance (Shaders/PointSprite.hlsl).
+        for (rhi::VertexElement & e : layout.elements)
+        {
+            e.perInstance = e.slot == 0 && e.semantic != nullptr;
+        }
+    }
     rhi::PipelineDesc desc;
     desc.vertexShader = shaders.vertexShader;
     desc.pixelShader = shaders.pixelShader;
@@ -2892,11 +2937,87 @@ void Renderer::Draw_Triangles(unsigned int start_index, unsigned int polygon_cou
     Draw_Indexed(ShaderClass::CurrentShader, rhi::Topology::TriangleList, index_count, dyn_ib_access.IndexBufferOffset);
 }
 
+// DrawPrimitive with a point list. The game draws points only as point sprites (the snow,
+// W3DSnow): squares from Shaders/PointSprite.hlsl, one instance per point.
 void Renderer::Draw_Points(unsigned int start_vertex, unsigned int count)
 {
-    // Point sprites: only the snow (W3DSnow), an effect (Weg Schritt 6g).
-    (void)start_vertex; (void)count;
-    Report_Missing("point sprites");
+    WWASSERT(Is_Main_Thread());
+    Apply_Render_State_Changes();
+    if (!TriangleDrawEnabled || !Device || count == 0)
+    {
+        return;
+    }
+    if (!DrawDevice.pointSprites)
+    {
+        Report_Missing("points without point sprites");
+        return;
+    }
+    if (ActiveEffect != DrawEffect::Material)
+    {
+        Report_Missing("point sprites in an effect");
+        return;
+    }
+    if (DrawDevice.vertexBuffer == nullptr)
+    {
+        Backend_Log("draw without a vertex buffer");
+        return;
+    }
+    render::VertexFormat format;
+    if (!render::decodeVertexFormat(DrawDevice.vertexFormat, format) || format.pretransformed)
+    {
+        Report_Missing("point sprites of this vertex format");
+        return;
+    }
+    const uint32_t bits = Device_Bits(ShaderClass::CurrentShader);
+    DrawShaders shaders;
+    shaders.vertexShader = EffectShaders.pointSpriteVertexShader.get();
+    shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
+    shaders.id = 0x500 | ((bits & render::w3d::MASK_ALPHATEST) ? 1 : 0);
+    shaders.name = "PointSprite";
+    const rhi::Pipeline * pipeline = Draw_Pipeline(bits, format, rhi::Topology::TriangleStrip, shaders, true);
+    if (pipeline == nullptr)
+    {
+        return;
+    }
+
+    rhi::CommandContext & context = Device->context();
+    render::W3DMaterialDraw draw;
+    Make_Material_Draw(draw, bits, format);
+    Set_Stage_Texture(context, 0, draw.hasTexture[0]);
+    Set_Stage_Texture(context, 1, draw.hasTexture[1]);
+    render::W3DVertexConstants vertex_constants;
+    render::W3DPixelConstants pixel_constants;
+    render::w3dMaterialConstants(draw, vertex_constants, pixel_constants);
+    std::memcpy(context.map(VertexConstants.get(), rhi::MapMode::WriteDiscard), &vertex_constants, sizeof(vertex_constants));
+    context.unmap(VertexConstants.get());
+    std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
+    context.unmap(PixelConstants.get());
+    render::PointSpriteConstants constants;
+    constants.viewport[0] = float(Viewport.x);
+    constants.viewport[1] = float(Viewport.y);
+    constants.viewport[2] = float(Viewport.width);
+    constants.viewport[3] = float(Viewport.height);
+    constants.pointSize[0] = DrawDevice.pointSize;
+    constants.pointSize[1] = DrawDevice.pointSizeMin;
+    constants.pointSize[2] = DrawDevice.pointSizeMax;
+    constants.pointSize[3] = DrawDevice.pointScale ? 1.0f : 0.0f;
+    constants.pointScale[0] = DrawDevice.pointScaleABC[0];
+    constants.pointScale[1] = DrawDevice.pointScaleABC[1];
+    constants.pointScale[2] = DrawDevice.pointScaleABC[2];
+    constants.pointScale[3] = 0.0f;
+    static_assert(sizeof(render::PointSpriteConstants) <= sizeof(render::ProjectedLayerConstants), "EffectConstants holds them");
+    std::memcpy(context.map(EffectConstants.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
+    context.unmap(EffectConstants.get());
+
+    context.setVertexBuffer(0, DrawDevice.vertexBuffer->resource->gpuBuffer(), DrawDevice.vertexStride, 0);
+    context.setVertexBuffer(render::VertexDefaultsSlot, VertexDefaults.get(), 0, 0);
+    context.setConstantBuffer(rhi::ShaderStage::Vertex, render::w3dslot::VertexConstants, VertexConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::w3dslot::PixelConstants, PixelConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, EffectConstants.get());
+    context.setPipeline(pipeline);
+    context.setStencilRef(DrawDevice.stencilRef);
+    Set_Draw_Viewport(context);
+    context.drawInstanced(4, count, 0, start_vertex);
 }
 
 void Renderer::Draw_Strip(unsigned int start_index, unsigned int polygon_count,
@@ -2918,12 +3039,107 @@ void Renderer::Draw_Strip(unsigned int start_index, unsigned int polygon_count,
     Draw_Indexed(ShaderClass::CurrentShader, rhi::Topology::TriangleStrip, polygon_count + 2, start_index + RenderState.iba_offset);
 }
 
+// DrawPrimitiveUP: vertices from memory, drawn with what the device holds and the applied
+// shader bits. The game draws only pretransformed vertices so (the smudges' hardware test,
+// the rectangles of the stencil effects): the vertex part of Shaders/Screen.hlsl with the
+// material shader's pixel part. Direct3D 8 leaves stream 0 unset after such a draw; the
+// vertex format is the one of the draw.
+static void Draw_From_Memory(uint32_t applied_bits, rhi::Topology topology, unsigned vertex_count,
+                             RenderVertexFormat vertex_format, const void * vertices, unsigned stride)
+{
+    DrawDevice.vertexBuffer = nullptr;
+    DrawDevice.vertexStride = 0;
+    DrawDevice.vertexFormat = vertex_format;
+    render::VertexFormat format;
+    if (!render::decodeVertexFormat(vertex_format, format) || format.stride != stride)
+    {
+        Backend_Log("draw from memory with the unknown vertex format %#x", (unsigned)vertex_format);
+        return;
+    }
+    if (!format.pretransformed)
+    {
+        Report_Missing("draws from memory of untransformed vertices");
+        return;
+    }
+    if (ActiveEffect != DrawEffect::Material)
+    {
+        Report_Missing("draws from memory in an effect");
+        return;
+    }
+    const size_t size = size_t(vertex_count) * stride;
+    if (size > ScreenVerticesSize)
+    {
+        Report_Missing("draws from memory of many vertices");
+        return;
+    }
+    const uint32_t bits = Device_Bits(applied_bits);
+    DrawShaders shaders;
+    shaders.vertexShader = EffectShaders.screenVertexShader.get();
+    shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
+    shaders.id = 0x800 | ((bits & render::w3d::MASK_ALPHATEST) ? 1 : 0);
+    shaders.name = "Screen";
+    const rhi::Pipeline * pipeline = Draw_Pipeline(bits, format, topology, shaders);
+    if (pipeline == nullptr)
+    {
+        return;
+    }
+
+    rhi::CommandContext & context = Device->context();
+    render::W3DMaterialDraw draw;
+    Make_Material_Draw(draw, bits, format);
+    Set_Stage_Texture(context, 0, draw.hasTexture[0]);
+    Set_Stage_Texture(context, 1, draw.hasTexture[1]);
+    render::W3DVertexConstants vertex_constants;
+    render::W3DPixelConstants pixel_constants;
+    render::w3dMaterialConstants(draw, vertex_constants, pixel_constants);
+    std::memcpy(context.map(VertexConstants.get(), rhi::MapMode::WriteDiscard), &vertex_constants, sizeof(vertex_constants));
+    context.unmap(VertexConstants.get());
+    std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
+    context.unmap(PixelConstants.get());
+    std::memcpy(context.map(ScreenVertices.get(), rhi::MapMode::WriteDiscard), vertices, size);
+    context.unmap(ScreenVertices.get());
+    render::ScreenConstants constants;
+    constants.viewport[0] = float(Viewport.x);
+    constants.viewport[1] = float(Viewport.y);
+    constants.viewport[2] = float(Viewport.width);
+    constants.viewport[3] = float(Viewport.height);
+    std::memcpy(context.map(ScreenConstants.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
+    context.unmap(ScreenConstants.get());
+
+    context.setVertexBuffer(0, ScreenVertices.get(), stride, 0);
+    context.setVertexBuffer(render::VertexDefaultsSlot, VertexDefaults.get(), 0, 0);
+    context.setConstantBuffer(rhi::ShaderStage::Vertex, render::w3dslot::VertexConstants, VertexConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::w3dslot::PixelConstants, PixelConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, ScreenConstants.get());
+    context.setPipeline(pipeline);
+    context.setStencilRef(DrawDevice.stencilRef);
+    Set_Draw_Viewport(context);
+    context.draw(vertex_count, 0);
+}
+
 void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive_count,
                                     RenderVertexFormat format, const void * vertices, unsigned int stride)
 {
-    // Pretransformed vertices from memory: only the smudges (W3DSmudge), an effect (Weg Schritt 6g).
-    (void)type; (void)primitive_count; (void)format; (void)vertices; (void)stride;
-    Report_Missing("draws from memory");
+    WWASSERT(Is_Main_Thread());
+    if (!Device)
+    {
+        return;
+    }
+    unsigned count = 0;
+    rhi::Topology topology = rhi::Topology::TriangleList;
+    switch (type)
+    {
+    case RenderPrimitive_PointList:     topology = rhi::Topology::PointList;     count = primitive_count; break;
+    case RenderPrimitive_LineList:      topology = rhi::Topology::LineList;      count = primitive_count * 2; break;
+    case RenderPrimitive_LineStrip:     topology = rhi::Topology::LineStrip;     count = primitive_count + 1; break;
+    case RenderPrimitive_TriangleList:  topology = rhi::Topology::TriangleList;  count = primitive_count * 3; break;
+    case RenderPrimitive_TriangleStrip: topology = rhi::Topology::TriangleStrip; count = primitive_count + 2; break;
+    default:
+        // Direct3D 11 has no fans; the game draws none from memory.
+        Report_Missing("triangle fans from memory");
+        return;
+    }
+    Draw_From_Memory(ShaderClass::CurrentShader, topology, count, format, vertices, stride);
 }
 
 //-----------------------------------------------------------------------------
@@ -2964,8 +3180,9 @@ static void Set_Stage_Filter(unsigned stage, TexFilter min, TexFilter mag)
 
 static void Set_Stage_Clamp(unsigned stage, bool clamp)
 {
-    DrawDevice.stages[stage].clampU = clamp;
-    DrawDevice.stages[stage].clampV = clamp;
+    const rhi::AddressMode mode = clamp ? rhi::AddressMode::Clamp : rhi::AddressMode::Wrap;
+    DrawDevice.stages[stage].addressU = mode;
+    DrawDevice.stages[stage].addressV = mode;
 }
 
 // TEXCOORDINDEX = uv set: the stage reads that vertex uv set, through the texture matrix it has.
@@ -3440,10 +3657,42 @@ void Renderer::Draw_Motion_Blur(const RenderMotionBlurDesc & filter)
     Report_Missing("effect");
 }
 
+// W3DShaderManager::startRenderToTexture with soft water edges (only under the motion blur and
+// cross fade filters): the view's alpha filled with the quad's, colour kept, as on the device
+// (Backend/DX8Effects.cpp, Draw_Screen_Quad: corners half a pixel up and left).
 void Renderer::Fill_Screen_Alpha(const RenderScreenQuad & quad)
 {
-    (void)quad;
-    Report_Missing("effect");
+    struct QuadVertex
+    {
+        float x, y, z, rhw;
+        uint32_t colour;
+        float u, v;
+    };
+    static_assert(sizeof(QuadVertex) == 28, "XYZRHW | DIFFUSE | TEX1");
+
+    DrawDevice.colorWrite = rhi::ColorWrite::A;
+    ShaderClass shader = ShaderClass::_PresetOpaqueSolidShader;
+    shader.Set_Depth_Compare(ShaderClass::PASS_ALWAYS);
+    shader.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);
+    Renderer::Set_Shader(shader);
+    VertexMaterialClass * material = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+    Renderer::Set_Material(material);
+    REF_PTR_RELEASE(material);
+
+    const float left = float(quad.x) - 0.5f;
+    const float top = float(quad.y) - 0.5f;
+    const float right = float(quad.x + quad.width) - 0.5f;
+    const float bottom = float(quad.y + quad.height) - 0.5f;
+    const QuadVertex v[4] =
+    {
+        { right, bottom, 0.0f, 1.0f, quad.colour, quad.uv[2], quad.uv[3] },
+        { right, top, 0.0f, 1.0f, quad.colour, quad.uv[2], quad.uv[1] },
+        { left, bottom, 0.0f, 1.0f, quad.colour, quad.uv[0], quad.uv[3] },
+        { left, top, 0.0f, 1.0f, quad.colour, quad.uv[0], quad.uv[1] },
+    };
+    Renderer::Draw_User_Primitives(RenderPrimitive_TriangleStrip, 2,
+        RenderVertex_XYZRHW | RenderVertex_Diffuse | RenderVertex_UV1, v, sizeof(QuadVertex));
+    DrawDevice.colorWrite = rhi::ColorWrite(unsigned(rhi::ColorWrite::R) | unsigned(rhi::ColorWrite::G) | unsigned(rhi::ColorWrite::B));
 }
 
 void Renderer::Begin_Water_Edge_Alpha()
@@ -3462,51 +3711,113 @@ void Renderer::Write_Colour_Without_Alpha()
     DrawDevice.colorWrite = rhi::ColorWrite(unsigned(rhi::ColorWrite::R) | unsigned(rhi::ColorWrite::G) | unsigned(rhi::ColorWrite::B));
 }
 
+// W3DStatusCircle::Render: the script fade, the blending set as the game did around the
+// draws of its quad (Backend/DX8Effects.cpp). What it sets stays set, as on the device:
+// SRCBLEND and DESTBLEND of saturate and multiply until the next Apply_Shader that writes them.
 void Renderer::Draw_Screen_Fade(RenderScreenFade fade, unsigned int start_index,
     unsigned int polygon_count, unsigned int min_vertex_index, unsigned int vertex_count)
 {
-    (void)fade; (void)start_index; (void)polygon_count; (void)min_vertex_index; (void)vertex_count;
-    Report_Missing("effect");
+    switch (fade)
+    {
+    default:
+    case RenderScreenFade_Add:
+        Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+        break;
+    case RenderScreenFade_Subtract:
+        DrawDevice.blendOp = rhi::BlendOp::ReverseSubtract;
+        Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+        DrawDevice.blendOp = rhi::BlendOp::Add;
+        break;
+    case RenderScreenFade_Saturate:
+        DrawDevice.srcBlend = rhi::BlendFactor::DestColor;
+        DrawDevice.dstBlend = rhi::BlendFactor::SrcColor;
+        Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+        Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+        break;
+    case RenderScreenFade_Multiply:
+        DrawDevice.srcBlend = rhi::BlendFactor::Zero;
+        DrawDevice.dstBlend = rhi::BlendFactor::SrcColor;
+        Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+        break;
+    }
 }
 
+// W3DSnowManager::render: the point sprite states as the game set them, ended by turning
+// sprites and scaling off again (size, limits and factors stay).
 void Renderer::Begin_Point_Sprites(const RenderPointSpriteDesc & sprites)
 {
-    (void)sprites;
-    Report_Missing("effect");
+    DrawDevice.pointSprites = true;
+    DrawDevice.pointScale = true;
+    DrawDevice.pointSize = sprites.size;
+    DrawDevice.pointSizeMin = sprites.min_size;
+    DrawDevice.pointSizeMax = sprites.max_size;
+    DrawDevice.pointScaleABC[0] = 0.0f;
+    DrawDevice.pointScaleABC[1] = 0.0f;
+    DrawDevice.pointScaleABC[2] = 1.0f;
 }
 
 void Renderer::End_Point_Sprites()
 {
-    Report_Missing("effect");
+    DrawDevice.pointSprites = false;
+    DrawDevice.pointScale = false;
 }
 
+// Render2DClass::Render with Enable_Grayscale: the opaque preset applied, then the stage
+// operations of Shaders/Grayscale.hlsl over it (every card of the minimum requirement has
+// DOTPRODUCT3), the draw, and the shader invalidated so the next draw sets both stages again.
 void Renderer::Draw_Grayscale_2D(unsigned int start_index, unsigned int polygon_count,
     unsigned int min_vertex_index, unsigned int vertex_count)
 {
-    (void)start_index; (void)polygon_count; (void)min_vertex_index; (void)vertex_count;
-    Report_Missing("effect");
+    Renderer::Set_Shader(ShaderClass::_PresetOpaqueShader);
+    Renderer::Apply_Render_State_Changes(); // force update of all regular W3D states.
+    ActiveEffect = DrawEffect::Grayscale;
+    Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+    ShaderClass::Invalidate(); // force both stages to be reset.
 }
 
+// W3DSmudgeManager::render: the states in the game's order. The stage states set before
+// Apply_Render_State_Changes are overwritten there by the copy's own filter and address
+// settings whenever the copy is newly set on stage 0 (see rendereffect.h). Then the alpha of
+// stage 0 is the vertex alpha alone (Shaders/Smudge.hlsl), until End_Smudges.
 void Renderer::Begin_Smudges(TextureClass * copy)
 {
-    (void)copy;
-    Report_Missing("effect");
+    Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
+
+    Renderer::Set_Texture(0, copy);
+    Set_Stage_Clamp(0, true);
+    Set_Stage_Filter(0, TexFilter::Linear, TexFilter::Linear);
+    DrawDevice.stages[0].mipFilter = TexFilter::None;
+    VertexMaterialClass * vmat = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+    Renderer::Set_Material(vmat);
+    REF_PTR_RELEASE(vmat);
+    Renderer::Apply_Render_State_Changes();
+
+    ActiveEffect = DrawEffect::Smudges;
 }
 
 void Renderer::End_Smudges()
 {
-    Report_Missing("effect");
+    // COLOROP and ALPHAOP of stage 0 back to MODULATE: the alpha preset's own.
+    if (ActiveEffect == DrawEffect::Smudges)
+    {
+        ActiveEffect = DrawEffect::Material;
+    }
 }
 
+// W3DTerrainParticles::updateSettings / restoreSettings: the states in the game's order.
+// Applied first, so the texture's own address settings (set when it is newly set on
+// stage 0) do not overwrite the border.
 void Renderer::Begin_Terrain_Particles()
 {
-    Report_Missing("effect");
+    Renderer::Apply_Render_State_Changes();
+    DrawDevice.stages[0].addressU = rhi::AddressMode::Border;
+    DrawDevice.stages[0].addressV = rhi::AddressMode::Border;
+    DrawDevice.stages[0].borderColor = 0x00000000;
 }
 
 void Renderer::End_Terrain_Particles(TextureClass * texture)
 {
-    (void)texture;
-    Report_Missing("effect");
+    Renderer::Apply_Texture_Filter(0, texture->Get_Filter());
 }
 
 //-----------------------------------------------------------------------------
@@ -3663,11 +3974,8 @@ static uint8_t Stencil_Bits(unsigned value)
     return uint8_t(value & 0xff);
 }
 
-// DrawPrimitiveUP of the game's rectangle over the view (top corners at 0, not at ypos): a
-// triangle strip of four XYZRHW | DIFFUSE vertices, drawn with what the device holds and the
-// applied shader bits
-// (Shaders/Screen.hlsl). Direct3D 8 leaves stream 0 unset after a draw from memory; the
-// vertex format is the one of the draw.
+// The game's rectangle over the view (Draw_Occluded_Colour, Draw_Shadow_Fill): a triangle
+// strip of four XYZRHW | DIFFUSE vertices from memory, top corners at 0, not at ypos.
 struct ScreenVertex
 {
     float x, y, z, rhw;
@@ -3688,43 +3996,7 @@ static void Draw_Screen_Rectangle(uint32_t applied_bits, int xpos, int ypos, int
         { float(xpos), float(ypos + height), 0.0f, 1.0f, colour },
         { float(xpos), 0.0f, 0.0f, 1.0f, colour },
     };
-    DrawDevice.vertexBuffer = nullptr;
-    DrawDevice.vertexStride = 0;
-    DrawDevice.vertexFormat = RenderVertex_XYZRHW | RenderVertex_Diffuse;
-    render::VertexFormat format;
-    if (!render::decodeVertexFormat(DrawDevice.vertexFormat, format))
-    {
-        return;
-    }
-    DrawShaders shaders;
-    shaders.vertexShader = EffectShaders.screenVertexShader.get();
-    shaders.pixelShader = EffectShaders.screenPixelShader.get();
-    shaders.id = 0x400;
-    shaders.name = "Screen";
-    const rhi::Pipeline * pipeline = Draw_Pipeline(Device_Bits(applied_bits), format, rhi::Topology::TriangleStrip, shaders);
-    if (pipeline == nullptr)
-    {
-        return;
-    }
-
-    rhi::CommandContext & context = Device->context();
-    std::memcpy(context.map(ScreenVertices.get(), rhi::MapMode::WriteDiscard), v, sizeof(v));
-    context.unmap(ScreenVertices.get());
-    render::ScreenConstants constants;
-    constants.viewport[0] = float(Viewport.x);
-    constants.viewport[1] = float(Viewport.y);
-    constants.viewport[2] = float(Viewport.width);
-    constants.viewport[3] = float(Viewport.height);
-    std::memcpy(context.map(ScreenConstants.get(), rhi::MapMode::WriteDiscard), &constants, sizeof(constants));
-    context.unmap(ScreenConstants.get());
-
-    context.setVertexBuffer(0, ScreenVertices.get(), sizeof(ScreenVertex), 0);
-    context.setVertexBuffer(render::VertexDefaultsSlot, VertexDefaults.get(), 0, 0);
-    context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, ScreenConstants.get());
-    context.setPipeline(pipeline);
-    context.setStencilRef(DrawDevice.stencilRef);
-    Set_Draw_Viewport(context);
-    context.draw(4, 0);
+    Draw_From_Memory(applied_bits, rhi::Topology::TriangleStrip, 4, RenderVertex_XYZRHW | RenderVertex_Diffuse, v, sizeof(ScreenVertex));
 }
 
 void Renderer::Set_Stencil(const RenderStencilDesc & stencil)
@@ -5028,6 +5300,6 @@ void Renderer::Apply_Texture_Filter(unsigned stage, const TextureFilterClass & f
     s.minFilter = MinTextureFilters[stage][filter.Get_Min_Filter()];
     s.magFilter = MagTextureFilters[stage][filter.Get_Mag_Filter()];
     s.mipFilter = MipMapFilters[stage][filter.Get_Mip_Mapping()];
-    s.clampU = filter.Get_U_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_CLAMP;
-    s.clampV = filter.Get_V_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_CLAMP;
+    s.addressU = filter.Get_U_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_CLAMP ? rhi::AddressMode::Clamp : rhi::AddressMode::Wrap;
+    s.addressV = filter.Get_V_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_CLAMP ? rhi::AddressMode::Clamp : rhi::AddressMode::Wrap;
 }

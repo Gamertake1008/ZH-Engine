@@ -245,6 +245,7 @@ struct VertexElement
 	Format format = Format::Unknown;
 	uint32_t slot = 0;              ///< Vertex buffer slot.
 	uint32_t offset = 0;            ///< Byte offset inside the vertex.
+	bool perInstance = false;       ///< Advances once per instance (drawInstanced), not per vertex.
 };
 
 struct PipelineDesc
@@ -337,6 +338,7 @@ public:
 	virtual void setSampler(ShaderStage stage, uint32_t slot, const Sampler* sampler) = 0;
 
 	virtual void draw(uint32_t vertexCount, uint32_t firstVertex) = 0;
+	virtual void drawInstanced(uint32_t vertexCountPerInstance, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) = 0;
 	virtual void drawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t baseVertex) = 0;
 
 	/// Only for ResourceUsage::Dynamic buffers.

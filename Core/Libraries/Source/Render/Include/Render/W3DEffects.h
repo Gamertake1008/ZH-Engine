@@ -59,7 +59,7 @@ static_assert(sizeof(ProjectedLayerConstants) % 16 == 0, "constant buffer size m
 constexpr uint32_t MaxProjectedLayers = 2;
 
 //-----------------------------------------------------------------------------
-// Screen rectangles (Shaders/Screen.hlsl)
+// Pretransformed vertices (Shaders/Screen.hlsl)
 //-----------------------------------------------------------------------------
 
 /// register b2: the device viewport in Direct3D 8 terms (x, y, width, height in pixels).
@@ -68,6 +68,16 @@ struct ScreenConstants
 	float viewport[4];
 };
 static_assert(sizeof(ScreenConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
+
+/// register b2 of Shaders/PointSprite.hlsl: the viewport, POINTSIZE, POINTSIZE_MIN,
+/// POINTSIZE_MAX, POINTSCALEENABLE and POINTSCALE_A, _B, _C.
+struct PointSpriteConstants
+{
+	float viewport[4];
+	float pointSize[4];  // size, min, max, scaling on
+	float pointScale[4]; // A, B, C
+};
+static_assert(sizeof(PointSpriteConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
 //-----------------------------------------------------------------------------
 // Trees (Shaders/Trees.hlsl): the vertex part of Trees.vso
@@ -98,11 +108,18 @@ struct W3DEffectShaders
 	/// Scorch marks (Shaders/Scorch.hlsl): texture.rgb * vertex.rgb, texture.a.
 	std::unique_ptr<rhi::Shader> scorchVertexShader;
 	std::unique_ptr<rhi::Shader> scorchPixelShader[2];
-	/// Rectangles in screen pixels with one colour (Shaders/Screen.hlsl), ScreenConstants in b2.
+	/// Smudges (Shaders/Smudge.hlsl, with the scorch marks' vertex shader): texture.rgb * vertex.rgb, vertex.a.
+	std::unique_ptr<rhi::Shader> smudgePixelShader[2];
+	/// Grayscale 2D (Shaders/Grayscale.hlsl, with the scorch marks' vertex shader).
+	std::unique_ptr<rhi::Shader> grayscalePixelShader;
+	/// The vertex part for pretransformed vertices (Shaders/Screen.hlsl), ScreenConstants in b2,
+	/// with the material shader's pixel part.
 	std::unique_ptr<rhi::Shader> screenVertexShader;
-	std::unique_ptr<rhi::Shader> screenPixelShader;
 	/// Trees (Shaders/Trees.hlsl): the vertex part only, drawn with the material's pixel shader.
 	std::unique_ptr<rhi::Shader> treeVertexShader;
+	/// Point sprites as squares (Shaders/PointSprite.hlsl), PointSpriteConstants in b2, with the
+	/// material shader's pixel part. One instance per point, four vertices per instance.
+	std::unique_ptr<rhi::Shader> pointSpriteVertexShader;
 };
 
 bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out);

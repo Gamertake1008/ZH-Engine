@@ -378,6 +378,7 @@ public:
 	void setTexture(ShaderStage stage, uint32_t slot, const Texture* texture) override;
 	void setSampler(ShaderStage stage, uint32_t slot, const Sampler* sampler) override;
 	void draw(uint32_t vertexCount, uint32_t firstVertex) override;
+	void drawInstanced(uint32_t vertexCountPerInstance, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) override;
 	void drawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t baseVertex) override;
 	void* map(Buffer* buffer, MapMode mode) override;
 	void unmap(Buffer* buffer) override;
@@ -861,7 +862,8 @@ std::unique_ptr<Pipeline> D3D11Device::createPipeline(const PipelineDesc& desc)
 			d.Format = toDxgi(e.format);
 			d.InputSlot = e.slot;
 			d.AlignedByteOffset = e.offset;
-			d.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+			d.InputSlotClass = e.perInstance ? D3D11_INPUT_PER_INSTANCE_DATA : D3D11_INPUT_PER_VERTEX_DATA;
+			d.InstanceDataStepRate = e.perInstance ? 1 : 0;
 			elements.push_back(d);
 		}
 		HRESULT hr = m_device->CreateInputLayout(elements.data(), static_cast<UINT>(elements.size()),
@@ -1130,6 +1132,11 @@ void D3D11Device::setSampler(ShaderStage stage, uint32_t slot, const Sampler* sa
 void D3D11Device::draw(uint32_t vertexCount, uint32_t firstVertex)
 {
 	m_context->Draw(vertexCount, firstVertex);
+}
+
+void D3D11Device::drawInstanced(uint32_t vertexCountPerInstance, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance)
+{
+	m_context->DrawInstanced(vertexCountPerInstance, instanceCount, firstVertex, firstInstance);
 }
 
 void D3D11Device::drawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t baseVertex)
