@@ -117,6 +117,7 @@ struct CSFHeader
 	Int langid;
 
 };
+static_assert(sizeof(CSFHeader) == 24, "CSFHeader: the header of .csf files, written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 //===============================
 // struct NoString

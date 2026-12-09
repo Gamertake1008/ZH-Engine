@@ -229,6 +229,7 @@ protected:
 		ObjectID m_targetObjectID;				///< target object ID of task
 		UnsignedInt m_taskOrderFrame;			///< logic frame we decided we wanted to do this task
 	} m_task[ DOZER_NUM_TASKS ];				///< tasks we want to do indexed by DozerTask
+	static_assert(sizeof(DozerTaskInfo) == 8, "DozerTaskInfo: saves (xferUser), written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 
 	DozerTask m_currentTask;						///< current task the dozer is attending to (if any)

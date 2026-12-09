@@ -85,6 +85,7 @@ typedef struct _TGAHeader
 	long ImageBytesPerPixel() const;
 	long ImageBufferSize() const;
 	} TGAHeader;
+static_assert(sizeof(TGAHeader) == 18, "TGAHeader: .tga files, written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 /* ImageType definiton */
 #define TGA_NOIMAGE           0  /* No image data included in file */
@@ -145,6 +146,7 @@ typedef struct _TGA2Footer
 	char BZST;
 	_TGA2Footer() {}
 	} TGA2Footer;
+static_assert(sizeof(TGA2Footer) == 26, "TGA2Footer: .tga files, written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 /* TGA2DateStamp - A series of 3 WORD values which define the integer value
  *                 for the date the image was saved.
@@ -237,6 +239,7 @@ typedef struct _TGA2Extension
 	long          ScanLine;
 	char          Attributes;
 	} TGA2Extension;
+static_assert(sizeof(TGA2Extension) == 495, "TGA2Extension: .tga files, written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 /* Alpha channel attributes (Extension Area) */
 #define EXTA_NOALPHA 0  /* No alpha data included */

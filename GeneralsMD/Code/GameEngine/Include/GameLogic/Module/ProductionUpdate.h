@@ -254,6 +254,7 @@ protected:
 		UnsignedInt m_doorClosedFrame;											///< frame any door was closed on
 		Bool				m_holdOpen;															///< if T, don't allow door to close
 	};
+	static_assert(sizeof(DoorInfo) == 16, "DoorInfo: saves (xferUser), written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 	const CommandButton *m_specialPowerConstructionCommandButton; ///< In a mode to construct a specific building via a special power. (NO NEED TO SAVE DATA ON THIS FIELD)
 	ProductionEntry*		m_productionQueue;							///< queue of things we want to build

@@ -886,11 +886,17 @@ void SpectreGunshipUpdate::xfer( Xfer *xfer )
 
 	if( version < 2 )
 	{
-		xfer->xferUser( &m_attackAreaDecal, sizeof( RadiusDecal ) );
-		xfer->xferUser( &m_targetingReticleDecal, sizeof( RadiusDecal ) );
+		// Version 1 wrote each decal as its memory: two pointers and a Bool, 12 bytes in the
+		// 32-bit game. Read back, the pointers were those of the saving game, never valid. They
+		// are skipped now and the decals stay empty (a version 2 save keeps none either). Fixed
+		// at 12 bytes so that a 64-bit build reads such a save the same (Plan/64-Bit, A11).
+		enum { OLD_RADIUS_DECAL_SIZE = 12 };
+		UnsignedByte oldDecal[ OLD_RADIUS_DECAL_SIZE ];
+		xfer->xferUser( oldDecal, OLD_RADIUS_DECAL_SIZE );
+		xfer->xferUser( oldDecal, OLD_RADIUS_DECAL_SIZE );
 
 #if defined TRACKERS
-		xfer->xferUser( &m_howitzerTrackerDecal, sizeof( RadiusDecal ) );
+		xfer->xferUser( oldDecal, OLD_RADIUS_DECAL_SIZE );
 #endif
 	}
 

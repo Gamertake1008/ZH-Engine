@@ -344,6 +344,7 @@ protected:
 	WWINLINE friend Vector3 operator * (const Matrix3D &A,const Vector3 &a);
 #endif
 };
+static_assert(sizeof(Matrix3D) == 48, "Matrix3D: saves (xferUser), written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 
 
