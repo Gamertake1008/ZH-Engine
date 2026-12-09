@@ -56,6 +56,7 @@
 #include	<conio.h>
 #include	<imagehlp.h>
 #include <crtdbg.h>
+#include <math.h>
 
 #ifdef WWDEBUG
 #define DebugString 	WWDebug_Printf
@@ -108,15 +109,26 @@ DynamicVectorClass<ThreadInfoType*> ThreadList;
 ** Definitions to allow run-time linking to the Imagehlp.dll functions.
 **
 */
+/*
+** Addresses are 32 bits wide in the 32-bit imagehlp API and 64 bits wide in the 64-bit one. On x64 the
+** Windows SDK defines _IMAGEHLP64 and maps STACKFRAME, IMAGEHLP_SYMBOL and the routine types below to
+** their ...64 versions; the functions are then loaded by their ...64 names.
+*/
+#ifdef _IMAGEHLP64
+typedef DWORD64 ImagehlpAddress;
+#else
+typedef DWORD ImagehlpAddress;
+#endif
+
 typedef BOOL  (WINAPI *SymCleanupType) (HANDLE hProcess);
-typedef BOOL  (WINAPI *SymGetSymFromAddrType) (HANDLE hProcess, DWORD Address, LPDWORD Displacement, PIMAGEHLP_SYMBOL Symbol);
+typedef BOOL  (WINAPI *SymGetSymFromAddrType) (HANDLE hProcess, ImagehlpAddress Address, ImagehlpAddress *Displacement, PIMAGEHLP_SYMBOL Symbol);
 typedef BOOL  (WINAPI *SymInitializeType) (HANDLE hProcess, LPSTR UserSearchPath, BOOL fInvadeProcess);
-typedef BOOL  (WINAPI *SymLoadModuleType) (HANDLE hProcess, HANDLE hFile, LPSTR ImageName, LPSTR ModuleName, DWORD BaseOfDll, DWORD SizeOfDll);
+typedef ImagehlpAddress (WINAPI *SymLoadModuleType) (HANDLE hProcess, HANDLE hFile, LPSTR ImageName, LPSTR ModuleName, ImagehlpAddress BaseOfDll, DWORD SizeOfDll);
 typedef DWORD (WINAPI *SymSetOptionsType) (DWORD SymOptions);
-typedef BOOL  (WINAPI *SymUnloadModuleType) (HANDLE hProcess, DWORD BaseOfDll);
+typedef BOOL  (WINAPI *SymUnloadModuleType) (HANDLE hProcess, ImagehlpAddress BaseOfDll);
 typedef BOOL  (WINAPI *StackWalkType) (DWORD MachineType, HANDLE hProcess, HANDLE hThread, LPSTACKFRAME StackFrame, LPVOID ContextRecord, PREAD_PROCESS_MEMORY_ROUTINE ReadMemoryRoutine, PFUNCTION_TABLE_ACCESS_ROUTINE FunctionTableAccessRoutine, PGET_MODULE_BASE_ROUTINE GetModuleBaseRoutine, PTRANSLATE_ADDRESS_ROUTINE TranslateAddress);
-typedef LPVOID (WINAPI *SymFunctionTableAccessType) (HANDLE hProcess, DWORD AddrBase);
-typedef DWORD (WINAPI *SymGetModuleBaseType) (HANDLE hProcess, DWORD dwAddr);
+typedef LPVOID (WINAPI *SymFunctionTableAccessType) (HANDLE hProcess, ImagehlpAddress AddrBase);
+typedef ImagehlpAddress (WINAPI *SymGetModuleBaseType) (HANDLE hProcess, ImagehlpAddress dwAddr);
 
 
 static SymCleanupType							_SymCleanup = nullptr;
@@ -131,6 +143,17 @@ static SymGetModuleBaseType				_SymGetModuleBase = nullptr;
 
 static char const *const ImagehelpFunctionNames[] =
 {
+#ifdef _IMAGEHLP64
+	"SymCleanup",
+	"SymGetSymFromAddr64",
+	"SymInitialize",
+	"SymLoadModule64",
+	"SymSetOptions",
+	"SymUnloadModule64",
+	"StackWalk64",
+	"SymFunctionTableAccess64",
+	"SymGetModuleBase64",
+#else
 	"SymCleanup",
 	"SymGetSymFromAddr",
 	"SymInitialize",
@@ -140,8 +163,32 @@ static char const *const ImagehelpFunctionNames[] =
 	"StackWalk",
 	"SymFunctionTableAccess",
 	"SymGetModuleBaseType",
+#endif
 	nullptr
 };
+
+#if defined(_M_X64) || defined(__x86_64__)
+/*
+** Converts an x87 register (10-byte extended real) to double. On x64 long double is a double, so it
+** cannot be done with a cast as on x86.
+*/
+static double X87_Extended_To_Double(const unsigned char *bytes)
+{
+	unsigned long long mantissa = 0;
+	for (int b = 7; b >= 0; --b) {
+		mantissa = (mantissa << 8) | bytes[b];
+	}
+	const int exponent = ((bytes[9] & 0x7F) << 8) | bytes[8];
+	const bool negative = (bytes[9] & 0x80) != 0;
+	double value;
+	if (exponent == 0x7FFF) {
+		value = (mantissa << 1) != 0 ? NAN : INFINITY;
+	} else {
+		value = ldexp((double)mantissa, (exponent == 0 ? 1 : exponent) - 16383 - 63);
+	}
+	return negative ? -value : value;
+}
+#endif
 
 
 
@@ -337,7 +384,7 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 		GetModuleFileName(nullptr, module_name, sizeof(module_name));
 
 		if (_SymLoadModule != nullptr) {
-			symload = _SymLoadModule(GetCurrentProcess(), nullptr, module_name, nullptr, 0, 0);
+			symload = _SymLoadModule(GetCurrentProcess(), nullptr, module_name, nullptr, 0, 0) != 0;
 		}
 
 		if (!symload) {
@@ -348,19 +395,26 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 
 
 	unsigned char symbol [256];
-	unsigned long displacement;
+	ImagehlpAddress displacement;
 	IMAGEHLP_SYMBOL *symptr = (IMAGEHLP_SYMBOL*)&symbol;
 
 	/*
 	** Get the exception address and the machine context at the time of the exception
 	*/
 	CONTEXT *context = e_info->ContextRecord;
+#if defined(_M_X64) || defined(__x86_64__)
+	const DWORD64 reg_pc = context->Rip;
+	const DWORD64 reg_sp = context->Rsp;
+#else
+	const DWORD reg_pc = context->Eip;
+	const DWORD reg_sp = context->Esp;
+#endif
 
 	/*
 	** The following are set for access violation only
 	*/
 	int access_read_write=-1;
-	unsigned long access_address = 0;
+	ULONG_PTR access_address = 0;
 
 	if (e_info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
 		DebugString("Exception Handler: Exception is access violation\n");
@@ -387,7 +441,7 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	** For access violations, print out the violation address and if it was read or write.
 	*/
 	if (e_info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
-		sprintf(scrap, "Access address:%08X ", access_address);
+		sprintf(scrap, "Access address:%08llX ", (unsigned long long)access_address);
 		Add_Txt(scrap);
 		if (access_read_write) {
 			Add_Txt("was written to.\r\n");
@@ -405,18 +459,18 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	symptr->SizeOfStruct = sizeof (IMAGEHLP_SYMBOL);
 	symptr->MaxNameLength = 256-sizeof (IMAGEHLP_SYMBOL);
 	symptr->Size = 0;
-	symptr->Address = context->Eip;
+	symptr->Address = reg_pc;
 
-	if (!IsBadCodePtr((FARPROC)context->Eip)) {
-		if (_SymGetSymFromAddr != nullptr && _SymGetSymFromAddr (GetCurrentProcess(), context->Eip, &displacement, symptr)) {
-			snprintf(scrap, ARRAY_SIZE(scrap), "Exception occurred at %08X - %s + %08X\r\n",
-				context->Eip, symptr->Name, displacement);
+	if (!IsBadCodePtr((FARPROC)(uintptr_t)reg_pc)) {
+		if (_SymGetSymFromAddr != nullptr && _SymGetSymFromAddr (GetCurrentProcess(), reg_pc, &displacement, symptr)) {
+			snprintf(scrap, ARRAY_SIZE(scrap), "Exception occurred at %08llX - %s + %08X\r\n",
+				(unsigned long long)reg_pc, symptr->Name, (unsigned int)displacement);
 		} else {
 			DebugString ("Exception Handler: Failed to get symbol for EIP\r\n");
 			if (_SymGetSymFromAddr != nullptr) {
 				DebugString ("Exception Handler: SymGetSymFromAddr failed with code %d - %s\n", GetLastError(), Last_Error_Text());
 			}
-			sprintf (scrap, "Exception occurred at %08X\r\n", context->Eip);
+			sprintf (scrap, "Exception occurred at %08llX\r\n", (unsigned long long)reg_pc);
 		}
 	} else {
 		DebugString ("Exception Handler: context->Eip is bad code pointer\n");
@@ -430,12 +484,12 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	DebugString("Stack walk...\n");
 	Add_Txt("\r\n  Stack walk...\r\n");
 
-	unsigned long return_addresses[256];
+	uintptr_t return_addresses[256];
 	int num_addresses = Stack_Walk(return_addresses, 256, context);
 
 	if (num_addresses) {
 		for (int s=0 ; s<num_addresses ; s++) {
-			unsigned long temp_addr = return_addresses[s];
+			uintptr_t temp_addr = return_addresses[s];
 			displacement = 0;
 
 			for (int space = 0 ; space <= s ; space++) {
@@ -450,12 +504,12 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 
 				if (_SymGetSymFromAddr != nullptr && _SymGetSymFromAddr (GetCurrentProcess(), temp_addr, &displacement, symptr)) {
 					char symbuf[256];
-					snprintf(symbuf, ARRAY_SIZE(symbuf), "%s + %08X\r\n", symptr->Name, displacement);
+					snprintf(symbuf, ARRAY_SIZE(symbuf), "%s + %08X\r\n", symptr->Name, (unsigned int)displacement);
 					Add_Txt(symbuf);
 				}
 			} else {
 				char symbuf[256];
-				sprintf(symbuf, "%08x\r\n", temp_addr);
+				sprintf(symbuf, "%08llx\r\n", (unsigned long long)temp_addr);
 				Add_Txt(symbuf);
 			}
 		}
@@ -525,12 +579,25 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	/*
 	** Dump the registers.
 	*/
+#if defined(_M_X64) || defined(__x86_64__)
+	sprintf(scrap, "Rip:%016llX\tRsp:%016llX\tRbp:%016llX\r\n", context->Rip, context->Rsp, context->Rbp);
+	Add_Txt(scrap);
+	sprintf(scrap, "Rax:%016llX\tRbx:%016llX\tRcx:%016llX\r\n", context->Rax, context->Rbx, context->Rcx);
+	Add_Txt(scrap);
+	sprintf(scrap, "Rdx:%016llX\tRsi:%016llX\tRdi:%016llX\r\n", context->Rdx, context->Rsi, context->Rdi);
+	Add_Txt(scrap);
+	sprintf(scrap, "R8:%016llX\tR9:%016llX\tR10:%016llX\tR11:%016llX\r\n", context->R8, context->R9, context->R10, context->R11);
+	Add_Txt(scrap);
+	sprintf(scrap, "R12:%016llX\tR13:%016llX\tR14:%016llX\tR15:%016llX\r\n", context->R12, context->R13, context->R14, context->R15);
+	Add_Txt(scrap);
+#else
 	sprintf(scrap, "Eip:%08X\tEsp:%08X\tEbp:%08X\r\n", context->Eip, context->Esp, context->Ebp);
 	Add_Txt(scrap);
 	sprintf(scrap, "Eax:%08X\tEbx:%08X\tEcx:%08X\r\n", context->Eax, context->Ebx, context->Ecx);
 	Add_Txt(scrap);
 	sprintf(scrap, "Edx:%08X\tEsi:%08X\tEdi:%08X\r\n", context->Edx, context->Esi, context->Edi);
 	Add_Txt(scrap);
+#endif
 	sprintf(scrap, "EFlags:%08X \r\n", context->EFlags);
 	Add_Txt(scrap);
 	sprintf(scrap, "CS:%04x  SS:%04x  DS:%04x  ES:%04x  FS:%04x  GS:%04x\r\n", context->SegCs, context->SegSs, context->SegDs, context->SegEs, context->SegFs, context->SegGs);
@@ -541,6 +608,36 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	** Now the FP registers.
 	*/
 	Add_Txt("\r\nFloating point status\r\n");
+#if defined(_M_X64) || defined(__x86_64__)
+	sprintf(scrap, "     Control word: %08x\r\n", context->FltSave.ControlWord);
+	Add_Txt(scrap);
+	sprintf(scrap, "      Status word: %08x\r\n", context->FltSave.StatusWord);
+	Add_Txt(scrap);
+	sprintf(scrap, "         Tag word: %08x\r\n", context->FltSave.TagWord);
+	Add_Txt(scrap);
+	sprintf(scrap, "     Error Offset: %08x\r\n", context->FltSave.ErrorOffset);
+	Add_Txt(scrap);
+	sprintf(scrap, "   Error Selector: %08x\r\n", context->FltSave.ErrorSelector);
+	Add_Txt(scrap);
+	sprintf(scrap, "      Data Offset: %08x\r\n", context->FltSave.DataOffset);
+	Add_Txt(scrap);
+	sprintf(scrap, "    Data Selector: %08x\r\n", context->FltSave.DataSelector);
+	Add_Txt(scrap);
+	sprintf(scrap, "            MxCsr: %08x\r\n", context->FltSave.MxCsr);
+	Add_Txt(scrap);
+
+	for (int fp=0 ; fp<8 ; fp++) {
+		const unsigned char *fp_bytes = (const unsigned char *)&context->FltSave.FloatRegisters[fp];
+		sprintf(scrap, "ST%d : ", fp);
+		Add_Txt(scrap);
+		for (int b=0 ; b<10 ; b++) {
+			sprintf(scrap, "%02X", fp_bytes[b]);
+			Add_Txt(scrap);
+		}
+		sprintf(scrap, "   %+#.17e\r\n", X87_Extended_To_Double(fp_bytes));
+		Add_Txt(scrap);
+	}
+#else
 	sprintf(scrap, "     Control word: %08x\r\n", context->FloatSave.ControlWord);
 	Add_Txt(scrap);
 	sprintf(scrap, "      Status word: %08x\r\n", context->FloatSave.StatusWord);
@@ -579,14 +676,15 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 		sprintf(scrap, "   %+#.17e\r\n", fp_value);
 		Add_Txt(scrap);
 	}
+#endif
 
 	/*
 	** Dump the bytes at EIP. This will make it easier to match the crash address with later versions of the game.
 	*/
 	DebugString("EIP bytes dump...\n");
-	sprintf(scrap, "\r\nBytes at CS:EIP (%08X)  : ", context->Eip);
+	sprintf(scrap, "\r\nBytes at CS:EIP (%08llX)  : ", (unsigned long long)reg_pc);
 
-	unsigned char *eip_ptr = (unsigned char *) (context->Eip);
+	unsigned char *eip_ptr = (unsigned char *) (uintptr_t) reg_pc;
 	char bytestr[32];
 
 	for (int c = 0 ; c < 32 ; c++) {
@@ -607,10 +705,10 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 	*/
 	DebugString("Stack dump...\n");
 	Add_Txt("Stack dump (* indicates possible code address) :\r\n");
-	unsigned long *stackptr = (unsigned long*) context->Esp;
+	ULONG_PTR *stackptr = (ULONG_PTR*) (uintptr_t) reg_sp;
 
 	for (int j=0 ; j<2048 ; j++) {
-		if (IsBadReadPtr(stackptr, 4)) {
+		if (IsBadReadPtr(stackptr, sizeof(*stackptr))) {
 			/*
 			** The stack contents cannot be read so just print up question marks.
 			*/
@@ -621,10 +719,10 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 			** If this stack address is in our memory space then try to match it with a code symbol.
 			*/
 			if (IsBadCodePtr((FARPROC)*stackptr)) {
-				sprintf(scrap, "%p: %08lX ", static_cast<void*>(stackptr), *stackptr);
+				sprintf(scrap, "%p: %0*llX ", static_cast<void*>(stackptr), (int)(sizeof(*stackptr) * 2), (unsigned long long)*stackptr);
 				strlcat(scrap, "DATA_PTR\r\n", ARRAY_SIZE(scrap));
 			} else {
-				sprintf(scrap, "%p: %08lX", static_cast<void*>(stackptr), *stackptr);
+				sprintf(scrap, "%p: %0*llX", static_cast<void*>(stackptr), (int)(sizeof(*stackptr) * 2), (unsigned long long)*stackptr);
 
 				if (symbols_available) {
 					symptr->SizeOfStruct = sizeof(symbol);
@@ -634,7 +732,7 @@ void Dump_Exception_Info(EXCEPTION_POINTERS *e_info)
 
 					if (_SymGetSymFromAddr != nullptr && _SymGetSymFromAddr (GetCurrentProcess(), *stackptr, &displacement, symptr)) {
 						char symbuf[256];
-						snprintf(symbuf, ARRAY_SIZE(symbuf), " - %s + %08X", symptr->Name, displacement);
+						snprintf(symbuf, ARRAY_SIZE(symbuf), " - %s + %08X", symptr->Name, (unsigned int)displacement);
 						strlcat(scrap, symbuf, ARRAY_SIZE(scrap));
 					}
 				} else {
@@ -923,7 +1021,7 @@ void Load_Image_Helper()
 			GetModuleFileName(nullptr, exe_name, sizeof(exe_name));
 
 			if (_SymLoadModule != nullptr) {
-				symload = _SymLoadModule(GetCurrentProcess(), nullptr, exe_name, nullptr, 0, 0);
+				symload = _SymLoadModule(GetCurrentProcess(), nullptr, exe_name, nullptr, 0, 0) != 0;
 			}
 
 			if (symload) {
@@ -978,12 +1076,14 @@ bool Lookup_Symbol(void *code_ptr, char *symbol, int &displacement)
 	symbol_struct_ptr->SizeOfStruct = sizeof (symbol_struct_buf);
 	symbol_struct_ptr->MaxNameLength = sizeof(symbol_struct_buf)-sizeof (IMAGEHLP_SYMBOL);
 	symbol_struct_ptr->Size = 0;
-	symbol_struct_ptr->Address = (unsigned long)code_ptr;
+	symbol_struct_ptr->Address = (ImagehlpAddress)(uintptr_t)code_ptr;
 
 	/*
 	** See if we have the symbol for that address.
 	*/
-	if (_SymGetSymFromAddr(GetCurrentProcess(), (unsigned long)code_ptr, (unsigned long *)&displacement, symbol_struct_ptr)) {
+	ImagehlpAddress symbol_displacement = 0;
+	if (_SymGetSymFromAddr(GetCurrentProcess(), (ImagehlpAddress)(uintptr_t)code_ptr, &symbol_displacement, symbol_struct_ptr)) {
+		displacement = (int)symbol_displacement;
 
 		/*
 		** Copy it back into the buffer provided.
@@ -998,7 +1098,7 @@ bool Lookup_Symbol(void *code_ptr, char *symbol, int &displacement)
 
 
 // A null context means the current context is used.
-int Stack_Walk(unsigned long *return_addresses, int num_addresses, CONTEXT *context)
+int Stack_Walk(uintptr_t *return_addresses, int num_addresses, CONTEXT *context)
 {
 	static HINSTANCE _imagehelp = (HINSTANCE) -1;
 
@@ -1023,6 +1123,28 @@ int Stack_Walk(unsigned long *return_addresses, int num_addresses, CONTEXT *cont
 	STACKFRAME stack_frame;
 	memset(&stack_frame, 0, sizeof(stack_frame));
 
+#if defined(_M_X64) || defined(__x86_64__)
+	/*
+	** x64 has no inline assembly and no frame pointer chain: StackWalk unwinds with the unwind tables
+	** of the exe and needs a context of its own, which it changes on every step. RtlCaptureContext
+	** gives the registers at the return into this function, so the walk starts here as on x86.
+	*/
+	CONTEXT walk_context;
+	if (context) {
+		walk_context = *context;
+	} else {
+		RtlCaptureContext(&walk_context);
+	}
+	const DWORD machine = IMAGE_FILE_MACHINE_AMD64;
+	PVOID walk_context_ptr = &walk_context;
+
+	stack_frame.AddrPC.Mode = AddrModeFlat;
+	stack_frame.AddrPC.Offset = walk_context.Rip;
+	stack_frame.AddrStack.Mode = AddrModeFlat;
+	stack_frame.AddrStack.Offset = walk_context.Rsp;
+	stack_frame.AddrFrame.Mode = AddrModeFlat;
+	stack_frame.AddrFrame.Offset = walk_context.Rbp;
+#else
 	unsigned long reg_eip, reg_ebp, reg_esp;
 
 #if defined(_MSC_VER)
@@ -1061,13 +1183,17 @@ here:
 		stack_frame.AddrFrame.Offset = context->Ebp;
 	}
 
+	const DWORD machine = IMAGE_FILE_MACHINE_I386;
+	PVOID walk_context_ptr = nullptr;
+#endif
+
 	int pointer_index = 0;
 
 	/*
 	** Walk the stack by the requested number of return address iterations.
 	*/
 	for (int i = 0; i < num_addresses + 1; i++) {
-		if (_StackWalk(IMAGE_FILE_MACHINE_I386, GetCurrentProcess(), GetCurrentThread(), &stack_frame, nullptr, nullptr, _SymFunctionTableAccess, _SymGetModuleBase, nullptr)) {
+		if (_StackWalk(machine, GetCurrentProcess(), GetCurrentThread(), &stack_frame, walk_context_ptr, nullptr, _SymFunctionTableAccess, _SymGetModuleBase, nullptr)) {
 
 			/*
 			** First result will always be the return address we were called from.
@@ -1075,7 +1201,7 @@ here:
 			if (i==0 && context == nullptr) {
 				continue;
 			}
-			unsigned long return_address = stack_frame.AddrReturn.Offset;
+			uintptr_t return_address = (uintptr_t)stack_frame.AddrReturn.Offset;
 			return_addresses[pointer_index++] = return_address;
 		} else {
 			break;
