@@ -357,6 +357,12 @@ struct DrawDeviceState
     // set them (roads ...). Defaults of a new device.
     rhi::CompareFunc depthFunc = rhi::CompareFunc::LessEqual;
     bool depthWrite = true;
+    // The operations of stage 1 (COLOROP, ALPHAOP) in W3D terms, the detail colour and alpha
+    // functions (ShaderClass::DetailColorFuncType, DetailAlphaFuncType): as the last
+    // Apply_Shader that set them left them, or a layer on stage 1 (Set_Cloud_Layer ...). The
+    // material shader takes them in place of the bits' own. Off on a new device.
+    unsigned detailColorFunc = ShaderClass::DETAILCOLOR_DISABLE;
+    unsigned detailAlphaFunc = ShaderClass::DETAILALPHA_DISABLE;
     // The material (SetMaterial, LIGHTING and the colour sources).
     render::MaterialColors material;
     // The lights (SetLight, LightEnable).
@@ -1940,8 +1946,9 @@ static void Apply_Shader(const ShaderClass & shader, unsigned long & current, bo
         }
     }
 
-    // The operations of stages 0 and 1 (COLOROP ...): the material shader reads them from the
-    // bits. Setting stage 0's again ends the scorch marks, which had set their own over them.
+    // The operations of stages 0 and 1 (COLOROP ...): the material shader reads stage 0's from
+    // the bits, stage 1's from the device copy. Setting stage 0's again ends the scorch marks,
+    // which had set their own over them.
     const unsigned long pri_mask = ShaderClass::MASK_PRIGRADIENT | ShaderClass::MASK_TEXTURING;
     const unsigned long sec_mask = ShaderClass::MASK_POSTDETAILALPHAFUNC | ShaderClass::MASK_POSTDETAILCOLORFUNC | ShaderClass::MASK_TEXTURING;
     if (diff & pri_mask)
@@ -1954,6 +1961,10 @@ static void Apply_Shader(const ShaderClass & shader, unsigned long & current, bo
     }
     if (diff & sec_mask)
     {
+        // Without texturing Direct3D 8 left stage 1 off.
+        const bool texturing = shader.Get_Texturing() == ShaderClass::TEXTURING_ENABLE;
+        DrawDevice.detailColorFunc = texturing ? unsigned(shader.Get_Post_Detail_Color_Func()) : unsigned(ShaderClass::DETAILCOLOR_DISABLE);
+        DrawDevice.detailAlphaFunc = texturing ? unsigned(shader.Get_Post_Detail_Alpha_Func()) : unsigned(ShaderClass::DETAILALPHA_DISABLE);
         diff &= ~(ShaderClass::MASK_POSTDETAILCOLORFUNC | ShaderClass::MASK_POSTDETAILALPHAFUNC | ShaderClass::MASK_TEXTURING);
     }
     if (!diff)
@@ -2555,7 +2566,10 @@ static void Unpack_Rgb(float out[3], uint32_t color)
 // The material shader's description of a draw from the device state.
 static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const render::VertexFormat & format)
 {
-    d.shaderBits = bits;
+    // Stage 1's operations as the device holds them.
+    d.shaderBits = (bits & ~(render::w3d::MASK_POSTDETAILCOLORFUNC | render::w3d::MASK_POSTDETAILALPHAFUNC))
+        | DrawDevice.detailColorFunc << render::w3d::SHIFT_POSTDETAILCOLORFUNC
+        | DrawDevice.detailAlphaFunc << render::w3d::SHIFT_POSTDETAILALPHAFUNC;
     d.alphaReference = DrawDevice.alphaReference;
     Transpose(d.world, DrawDevice.world);
     Transpose(d.view, DrawDevice.view);
@@ -2855,50 +2869,9 @@ void Renderer::Draw_Water_Grid(const RenderWaterDesc & water, const Matrix3D & w
     Report_Missing("effect");
 }
 
-void Renderer::Begin_Shroud_Pass(const RenderProjectedLayer & shroud, bool debug_alpha)
-{
-    (void)shroud; (void)debug_alpha;
-    Report_Missing("effect");
-}
-
-void Renderer::Set_Shroud_Layer(unsigned stage, const RenderProjectedLayer & shroud)
-{
-    (void)stage; (void)shroud;
-    Report_Missing("effect");
-}
-
-void Renderer::End_Shroud(unsigned stage)
-{
-    (void)stage;
-    Report_Missing("effect");
-}
-
 void Renderer::Set_Shroud_Colour_Layer(unsigned stage, const RenderProjectedLayer & shroud)
 {
     (void)stage; (void)shroud;
-    Report_Missing("effect");
-}
-
-void Renderer::Set_Cloud_Layer(unsigned stage, const RenderProjectedLayer & clouds)
-{
-    (void)stage; (void)clouds;
-    Report_Missing("effect");
-}
-
-void Renderer::End_Cloud_Layer(unsigned stage)
-{
-    (void)stage;
-    Report_Missing("effect");
-}
-
-void Renderer::Begin_Mask_Pass(const RenderProjectedLayer & mask)
-{
-    (void)mask;
-    Report_Missing("effect");
-}
-
-void Renderer::End_Mask_Pass()
-{
     Report_Missing("effect");
 }
 
@@ -2976,6 +2949,119 @@ static void Projected_Layer_Matrix(float out[4][4], const RenderProjectedLayer &
 static void Set_Effect_Layer(int index, const RenderProjectedLayer & layer)
 {
     Projected_Layer_Matrix(LayerEffect.layer[index], layer);
+}
+
+//-----------------------------------------------------------------------------
+// Layers on W3D materials (rendereffect.h): the shroud, the clouds and the cross-fade mask on
+// one stage of a W3D material, as W3DShaderManager's shaders set them up (Backend/
+// DX8Effects.cpp). They draw with the material shader: the stage takes its coordinates from
+// the camera-space position through the layer matrix (MappingInput::CameraPosition, the same
+// product as Direct3D 8's CAMERASPACEPOSITION with two coordinates), and a layer on stage 1
+// modulates colour and alpha with what stage 0 gave, which are the detail functions SCALE and
+// SCALE (texture * current). Stages 0 and 1 only: the game sets no layer on others.
+//-----------------------------------------------------------------------------
+
+// TEXCOORDINDEX = CAMERASPACEPOSITION, TEXTURETRANSFORMFLAGS = COUNT2, the layer matrix.
+static void Set_Projected_Stage(unsigned stage, const RenderProjectedLayer & layer)
+{
+    WWASSERT(stage < 2);
+    render::TextureMapping & m = DrawDevice.stages[stage].mapping;
+    m.input = render::MappingInput::CameraPosition;
+    m.projected = false;
+    Projected_Layer_Matrix(m.matrix, layer);
+}
+
+static void Set_Prelit_Material()
+{
+    VertexMaterialClass * material = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+    Renderer::Set_Material(material);
+    REF_PTR_RELEASE(material);
+}
+
+// ShroudTextureShader::set: on stage 0 with the shader of the shroud pass, always with the
+// depth compared for equal.
+static void Set_Shroud_Stage(unsigned stage, const RenderProjectedLayer & shroud, bool debug_alpha)
+{
+    Set_Prelit_Material();
+    Renderer::Set_Texture(stage, shroud.texture);
+    if (stage == 0)
+    {
+        Renderer::Set_Shader(debug_alpha ? ShaderClass::_PresetAlphaSpriteShader : ShaderClass::_PresetMultiplicativeSpriteShader);
+    }
+    Renderer::Apply_Render_State_Changes();
+
+    DrawDevice.depthFunc = rhi::CompareFunc::Equal;
+    Set_Projected_Stage(stage, shroud);
+}
+
+void Renderer::Begin_Shroud_Pass(const RenderProjectedLayer & shroud, bool debug_alpha)
+{
+    Set_Shroud_Stage(0, shroud, debug_alpha);
+}
+
+// The shore waves: the shroud stage, its colour and alpha times the shroud, the depth test
+// back to less or equal.
+void Renderer::Set_Shroud_Layer(unsigned stage, const RenderProjectedLayer & shroud)
+{
+    WWASSERT(stage == 1);
+    // A layer on stage 1 with texturing off was a combination the game never drew.
+    WWASSERT((ShaderClass::CurrentShader & ShaderClass::MASK_TEXTURING) != 0);
+    Set_Shroud_Stage(stage, shroud, false);
+    DrawDevice.detailColorFunc = ShaderClass::DETAILCOLOR_SCALE;
+    DrawDevice.detailAlphaFunc = ShaderClass::DETAILALPHA_SCALE;
+    DrawDevice.depthFunc = rhi::CompareFunc::LessEqual;
+}
+
+// ShroudTextureShader::reset: no texture, depth less or equal, the stage on its own uv set
+// without a texture matrix. Its operations stay as they were.
+void Renderer::End_Shroud(unsigned stage)
+{
+    Renderer::Set_Texture(stage, nullptr);
+    DrawDevice.depthFunc = rhi::CompareFunc::LessEqual;
+    Set_Stage_Passthrough(stage, stage);
+}
+
+// CloudTextureShader: linear, repeating, colour and alpha times the clouds. The texture is
+// bound as it is.
+void Renderer::Set_Cloud_Layer(unsigned stage, const RenderProjectedLayer & clouds)
+{
+    WWASSERT(stage == 1);
+    WWASSERT((ShaderClass::CurrentShader & ShaderClass::MASK_TEXTURING) != 0);
+    Set_Projected_Stage(stage, clouds);
+    Set_Stage_Filter(stage, TexFilter::Linear, TexFilter::Linear);
+    Set_Stage_Clamp(stage, false);
+    DrawDevice.detailColorFunc = ShaderClass::DETAILCOLOR_SCALE;
+    DrawDevice.detailAlphaFunc = ShaderClass::DETAILALPHA_SCALE;
+    Renderer::Bind_Texture(stage, clouds.texture);
+}
+
+void Renderer::End_Cloud_Layer(unsigned stage)
+{
+    WWASSERT(stage == 1);
+    Renderer::Bind_Texture(stage, nullptr);
+    Set_Stage_Passthrough(stage, stage);
+    DrawDevice.detailColorFunc = ShaderClass::DETAILCOLOR_DISABLE;
+    DrawDevice.detailAlphaFunc = ShaderClass::DETAILALPHA_DISABLE;
+}
+
+// MaskTextureShader: the prelit material, the mask on stage 0, opaque without lighting
+// gradient (the colour is the mask).
+void Renderer::Begin_Mask_Pass(const RenderProjectedLayer & mask)
+{
+    Set_Prelit_Material();
+    Renderer::Set_Texture(0, mask.texture);
+    ShaderClass shader = ShaderClass::_PresetOpaqueShader;
+    shader.Set_Primary_Gradient(ShaderClass::GRADIENT_DISABLE);
+    Renderer::Set_Shader(shader);
+    Renderer::Apply_Render_State_Changes();
+
+    Set_Projected_Stage(0, mask);
+}
+
+void Renderer::End_Mask_Pass()
+{
+    Renderer::Set_Texture(0, nullptr);
+    Set_Stage_Passthrough(0, 0);
 }
 
 // TerrainShaderPixelShader::set: the tiles on stages 0 and 1 (uv sets 0 and 1, clamped), the
