@@ -55,6 +55,14 @@ public:
 namespace DbgHelp
 {
 
+// Addresses are 32 bits wide in the 32-bit DbgHelp API and 64 bits wide in the 64-bit one. On x64
+// the Windows SDK defines _IMAGEHLP64 and maps the names below to their ...64 functions and types.
+#ifdef _IMAGEHLP64
+typedef DWORD64 DbgHelpAddress;
+#else
+typedef DWORD DbgHelpAddress;
+#endif
+
 BOOL WINAPI SymInitialize(
 	HANDLE hProcess,
 	PCSTR UserSearchPath,
@@ -63,31 +71,31 @@ BOOL WINAPI SymInitialize(
 BOOL WINAPI SymCleanup(
 	HANDLE hProcess);
 
-DWORD WINAPI SymLoadModule(
+DbgHelpAddress WINAPI SymLoadModule(
 	HANDLE hProcess,
 	HANDLE hFile,
 	PCSTR ImageName,
 	PCSTR ModuleName,
-	DWORD BaseOfDll,
+	DbgHelpAddress BaseOfDll,
 	DWORD SizeOfDll);
 
-DWORD WINAPI SymGetModuleBase(
+DbgHelpAddress WINAPI SymGetModuleBase(
 	HANDLE hProcess,
-	DWORD dwAddr);
+	DbgHelpAddress dwAddr);
 
 BOOL WINAPI SymUnloadModule(
 	HANDLE hProcess,
-	DWORD BaseOfDll);
+	DbgHelpAddress BaseOfDll);
 
 BOOL WINAPI SymGetSymFromAddr(
 	HANDLE hProcess,
-	DWORD dwAddr,
-	PDWORD pdwDisplacement,
+	DbgHelpAddress dwAddr,
+	DbgHelpAddress *pdwDisplacement,
 	PIMAGEHLP_SYMBOL Symbol);
 
 BOOL WINAPI SymGetLineFromAddr(
 	HANDLE hProcess,
-	DWORD dwAddr,
+	DbgHelpAddress dwAddr,
 	PDWORD pdwDisplacement,
 	PIMAGEHLP_LINE Line);
 
@@ -96,7 +104,7 @@ DWORD WINAPI SymSetOptions(
 
 PVOID WINAPI SymFunctionTableAccess(
 	HANDLE hProcess,
-	DWORD AddrBase);
+	DbgHelpAddress AddrBase);
 
 BOOL WINAPI StackWalk(
 	DWORD MachineType,
