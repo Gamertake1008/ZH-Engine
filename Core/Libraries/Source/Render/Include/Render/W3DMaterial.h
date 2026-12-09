@@ -46,6 +46,17 @@ namespace render
 // ShaderClass bits: same layout and enum values as WW3D2/shader.h, so the 32-bit
 // value of ShaderClass is passed through unchanged.
 //-----------------------------------------------------------------------------
+/// Trilinear filtering (MIPFILTER LINEAR) as Direct3D 8 drew it, measured with materialtest
+/// --scene mipfilter: Direct3D 8 mixes two mip levels linearly on AMD and NVIDIA. Direct3D 11
+/// on NVIDIA does the same, to the bit; Direct3D 11 on AMD shortens the blend. So only on AMD
+/// does the shader mix the levels itself (sampleStage); elsewhere the sampler does, which on
+/// NVIDIA is exact and the shader's mix is not (1 step off on 1.75 % of the pixels). Other
+/// vendors are not measured and use the sampler.
+inline bool mixLevelsInShader(const rhi::AdapterInfo& adapter)
+{
+	return adapter.vendorId == 0x1002; // AMD
+}
+
 namespace w3d
 {
 constexpr uint32_t SHIFT_DEPTHCOMPARE = 0, MASK_DEPTHCOMPARE = 7u << 0;
@@ -206,8 +217,9 @@ struct W3DMaterialDraw
 
 	TextureMapping mapping[2];
 	bool hasTexture[2] = { false, false }; ///< a missing texture switches its part of the colour equation off
-	/// MIPFILTER LINEAR on the stage: the shader mixes the two mip levels itself (W3DPixel.hlsli,
-	/// sampleStage), the sampler's own mip filter is not used for it.
+	/// The shader mixes the two mip levels of the stage itself (W3DPixel.hlsli, sampleStage):
+	/// MIPFILTER LINEAR on a device where mixLevelsInShader says so. Otherwise the sampler's
+	/// own mip filter does it.
 	bool trilinear[2] = { false, false };
 
 	bool sceneFog = false;          ///< fog of the scene is on (DX8Wrapper::Get_Fog_Enable)

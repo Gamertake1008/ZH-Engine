@@ -17,8 +17,9 @@ cbuffer PixelConstants : register(b1)
 /// A texture stage read as Direct3D 8 read it. With MIPFILTER LINEAR (trilinear) the two
 /// mip levels around the level of detail are each filtered by the sampler (MINFILTER) and
 /// mixed here by the fraction of the level of detail. The Direct3D 11 driver mixes them
-/// with a shortened blend (measured on AMD: one level only near whole levels, steeper in
-/// between); Direct3D 8 mixed linearly. materialtest --scene mipfilter shows both.
+/// with a shortened blend on AMD (one level only near whole levels, steeper in between);
+/// Direct3D 8 mixed linearly. materialtest --scene mipfilter shows both. Only on AMD
+/// (render::mixLevelsInShader): elsewhere mixLevels is 0 and the sampler mixes.
 /// Magnified (level of detail <= 0) the sampler reads as it is (MAGFILTER).
 float4 sampleStage(Texture2D t, SamplerState s, float2 uv, int mixLevels)
 {

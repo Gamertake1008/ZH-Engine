@@ -382,6 +382,8 @@ struct DrawDeviceState
     unsigned baseVertex = 0;
 };
 static DrawDeviceState DrawDevice;
+// Trilinear: the shaders mix the mip levels themselves (render::mixLevelsInShader).
+static bool MixLevelsInShader = false;
 
 // The filter of each TextureFilterClass::FilterType per stage, as DX8Wrapper::Init_Texture_Filters
 // fills them (Set_Texture_Filter_Mode).
@@ -894,6 +896,8 @@ static bool Create_Device()
     }
     Backend_Log("device: %s, %dx%d, %s", Device->adapter().name.c_str(), ResolutionWidth, ResolutionHeight,
         IsWindowed ? "window" : "full screen");
+    MixLevelsInShader = render::mixLevelsInShader(Device->adapter());
+    Backend_Log("trilinear: %s", MixLevelsInShader ? "mixed in the shaders" : "sampler");
 
     FormatSupport = render::queryTextureFormatSupport(*Device);
     if (!Create_Draw_Resources())
@@ -2603,7 +2607,7 @@ static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const
     for (int i = 0; i < 2; ++i)
     {
         d.mapping[i] = DrawDevice.stages[i].mapping;
-        d.trilinear[i] = DrawDevice.stages[i].mipFilter == TexFilter::Linear;
+        d.trilinear[i] = MixLevelsInShader && DrawDevice.stages[i].mipFilter == TexFilter::Linear;
     }
     d.sceneFog = DrawDevice.fogOn;
     d.fogColor = DrawDevice.fogColor;
@@ -2697,8 +2701,8 @@ static void Draw_Indexed(uint32_t bits, rhi::Topology topology, unsigned index_c
         {
             Set_Stage_Texture(context, stage, has_layer);
         }
-        LayerEffect.layerTrilinear[0] = DrawDevice.stages[first].mipFilter == TexFilter::Linear;
-        LayerEffect.layerTrilinear[1] = DrawDevice.stages[first + 1].mipFilter == TexFilter::Linear;
+        LayerEffect.layerTrilinear[0] = MixLevelsInShader && DrawDevice.stages[first].mipFilter == TexFilter::Linear;
+        LayerEffect.layerTrilinear[1] = MixLevelsInShader && DrawDevice.stages[first + 1].mipFilter == TexFilter::Linear;
         std::memcpy(context.map(EffectConstants.get(), rhi::MapMode::WriteDiscard), &LayerEffect, sizeof(LayerEffect));
         context.unmap(EffectConstants.get());
         context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, EffectConstants.get());

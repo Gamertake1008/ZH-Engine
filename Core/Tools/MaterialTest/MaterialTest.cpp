@@ -3261,6 +3261,9 @@ float channel(uint32_t argb, int shift)
 
 /// The W3D description of a test draw (what the engine's DX11 backend will fill
 /// from ShaderClass, VertexMaterialClass, the light environment and the mappers).
+/// Trilinear mixed in the shader on this device (render::mixLevelsInShader), as the game does.
+bool MixLevelsInShader = true;
+
 render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat& format, const Scene& scene, const float projection[4][4],
 	float fogEnd)
 {
@@ -3320,7 +3323,7 @@ render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat
 	d.hasTexture[0] = item.texture0 >= 0;
 	d.hasTexture[1] = item.texture1 >= 0;
 	// MIPFILTER of the scene's stages: LINEAR is mixed in the shader
-	d.trilinear[0] = d.trilinear[1] = scene.mipFilter == Scene::Mip::Linear;
+	d.trilinear[0] = d.trilinear[1] = MixLevelsInShader && scene.mipFilter == Scene::Mip::Linear;
 
 	d.sceneFog = item.fog;
 	d.fogColor = FogColor;
@@ -3343,6 +3346,7 @@ int renderW3D(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	std::unique_ptr<rhi::Device> device = rhi::createD3D11Device(dd, &error);
 	if (!device)
 		return fail("Geraet (D3D11)", error);
+	MixLevelsInShader = render::mixLevelsInShader(device->adapter());
 
 	render::W3DMaterialShaders shaders;
 	if (!render::createW3DMaterialShaders(*device, shaders))
