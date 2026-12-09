@@ -234,6 +234,10 @@ struct W3DMaterialDraw
 	bool trilinear[2] = { false, false };
 	/// The alpha test compares 8 bits (alphaTestIn8Bits), else the float alpha.
 	bool alphaTest8Bits = true;
+	/// WW3D::Enable_Coloring when stage 0 was last set (DX8Wrapper::Apply_Shader): stage 0's
+	/// colour and alpha are the texture factor (SELECTARG2 TFACTOR), lighting is off.
+	bool coloring = false;
+	uint32_t textureFactor = 0;     ///< TEXTUREFACTOR, 0xAARRGGBB
 
 	bool sceneFog = false;          ///< fog of the scene is on (DX8Wrapper::Get_Fog_Enable)
 	uint32_t fogColor = 0;          ///< 0xRRGGBB
@@ -297,6 +301,8 @@ struct W3DPixelConstants
 	float bumpLuminance[4];   // scale, offset
 	float alphaReference[4];  // reference / 255, compare in 8 bits (1) or as float (0)
 	int32_t trilinear[4];     // stage 0, stage 1: mip levels mixed in the shader
+	int32_t coloring[4];      // stage 0 selects the texture factor (WW3D::Enable_Coloring)
+	float textureFactor[4];   // TEXTUREFACTOR, r g b a
 };
 static_assert(sizeof(W3DPixelConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 

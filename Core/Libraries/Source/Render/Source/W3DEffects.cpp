@@ -44,6 +44,9 @@ using BYTE = unsigned char;
 #include "g_PointSprite_VS.h"
 #include "g_Smudge_PS.h"
 #include "g_Smudge_PS_AlphaTest.h"
+#include "g_Smudge_PS_Screen.h"
+#include "g_Smudge_PS_Screen_AlphaTest.h"
+#include "g_Monochrome_PS.h"
 #include "g_Trees_VS.h"
 
 namespace render
@@ -79,6 +82,9 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	out.scorchPixelShader[1] = pixelShader(device, g_Scorch_PS_AlphaTest, sizeof(g_Scorch_PS_AlphaTest), "Scorch_PS_AlphaTest");
 	out.smudgePixelShader[0] = pixelShader(device, g_Smudge_PS, sizeof(g_Smudge_PS), "Smudge_PS");
 	out.smudgePixelShader[1] = pixelShader(device, g_Smudge_PS_AlphaTest, sizeof(g_Smudge_PS_AlphaTest), "Smudge_PS_AlphaTest");
+	out.smudgeScreenPixelShader[0] = pixelShader(device, g_Smudge_PS_Screen, sizeof(g_Smudge_PS_Screen), "Smudge_PS_Screen");
+	out.smudgeScreenPixelShader[1] = pixelShader(device, g_Smudge_PS_Screen_AlphaTest, sizeof(g_Smudge_PS_Screen_AlphaTest), "Smudge_PS_Screen_AlphaTest");
+	out.monochromePixelShader = pixelShader(device, g_Monochrome_PS, sizeof(g_Monochrome_PS), "Monochrome_PS");
 	out.pointSpriteVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_PointSprite_VS, sizeof(g_PointSprite_VS) }, "PointSprite_VS" });
 	out.grayscalePixelShader = pixelShader(device, g_Grayscale_PS, sizeof(g_Grayscale_PS), "Grayscale_PS");
 	out.screenVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Screen_VS, sizeof(g_Screen_VS) }, "Screen_VS" });
@@ -86,7 +92,7 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 
 	if (!out.layerVertexShader || !out.scorchVertexShader || !out.scorchPixelShader[0] || !out.scorchPixelShader[1]
 		|| !out.screenVertexShader || !out.grayscalePixelShader || !out.pointSpriteVertexShader || !out.smudgePixelShader[0] || !out.smudgePixelShader[1]
-		|| !out.treeVertexShader)
+		|| !out.treeVertexShader || !out.smudgeScreenPixelShader[0] || !out.smudgeScreenPixelShader[1] || !out.monochromePixelShader)
 		return false;
 	for (const auto& variants : out.terrainPixelShader)
 		for (const auto& shader : variants)

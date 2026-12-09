@@ -69,6 +69,15 @@ struct ScreenConstants
 };
 static_assert(sizeof(ScreenConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
+/// register b2 of Shaders/Monochrome.hlsl: c0 - c2 of monochrome.nvp.
+struct MonochromeConstants
+{
+	float weights[4];
+	float tint[4];
+	float fade[4];
+};
+static_assert(sizeof(MonochromeConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
+
 /// register b2 of Shaders/PointSprite.hlsl: the viewport, POINTSIZE, POINTSIZE_MIN,
 /// POINTSIZE_MAX, POINTSCALEENABLE and POINTSCALE_A, _B, _C.
 struct PointSpriteConstants
@@ -110,6 +119,10 @@ struct W3DEffectShaders
 	std::unique_ptr<rhi::Shader> scorchPixelShader[2];
 	/// Smudges (Shaders/Smudge.hlsl, with the scorch marks' vertex shader): texture.rgb * vertex.rgb, vertex.a.
 	std::unique_ptr<rhi::Shader> smudgePixelShader[2];
+	/// The same for pretransformed quads (Smudge.hlsl with SCREEN, with Screen.hlsl): the zoom blur filter.
+	std::unique_ptr<rhi::Shader> smudgeScreenPixelShader[2];
+	/// The black and white filter (Shaders/Monochrome.hlsl, with Screen.hlsl), MonochromeConstants in b2.
+	std::unique_ptr<rhi::Shader> monochromePixelShader;
 	/// Grayscale 2D (Shaders/Grayscale.hlsl, with the scorch marks' vertex shader).
 	std::unique_ptr<rhi::Shader> grayscalePixelShader;
 	/// The vertex part for pretransformed vertices (Shaders/Screen.hlsl), ScreenConstants in b2,

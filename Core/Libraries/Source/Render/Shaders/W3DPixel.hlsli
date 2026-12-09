@@ -12,6 +12,8 @@ cbuffer PixelConstants : register(b1)
 	float4 bumpLuminance; // scale, offset
 	float4 alphaReference; // reference / 255: 0x60, lower while a mesh fades out; compare in 8 bits (1) or as float (0)
 	int4 trilinear;      // stage 0, stage 1: MIPFILTER LINEAR, mixed in sampleStage
+	int4 coloring;       // x: stage 0 selects the texture factor (WW3D::Enable_Coloring)
+	float4 textureFactor; // TEXTUREFACTOR
 };
 
 /// The alpha test of DX8Wrapper::Apply_Shader: a pixel passes when alpha >= reference. How
