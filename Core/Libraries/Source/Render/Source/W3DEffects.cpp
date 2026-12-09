@@ -23,13 +23,22 @@
 
 // fxc output declares the bytecode as `const BYTE[]`.
 using BYTE = unsigned char;
-#include "g_Terrain_VS.h"
+#include "g_Layers_VS.h"
 #include "g_Terrain_PS_0.h"
 #include "g_Terrain_PS_0_AlphaTest.h"
 #include "g_Terrain_PS_1.h"
 #include "g_Terrain_PS_1_AlphaTest.h"
 #include "g_Terrain_PS_2.h"
 #include "g_Terrain_PS_2_AlphaTest.h"
+#include "g_Road_PS_0.h"
+#include "g_Road_PS_0_AlphaTest.h"
+#include "g_Road_PS_1.h"
+#include "g_Road_PS_1_AlphaTest.h"
+#include "g_Road_PS_2.h"
+#include "g_Road_PS_2_AlphaTest.h"
+#include "g_Scorch_VS.h"
+#include "g_Scorch_PS.h"
+#include "g_Scorch_PS_AlphaTest.h"
 
 namespace render
 {
@@ -46,17 +55,30 @@ std::unique_ptr<rhi::Shader> pixelShader(rhi::Device& device, const BYTE* code, 
 
 bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 {
-	out.terrainVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Terrain_VS, sizeof(g_Terrain_VS) }, "Terrain_VS" });
+	out.layerVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Layers_VS, sizeof(g_Layers_VS) }, "Layers_VS" });
 	out.terrainPixelShader[0][0] = pixelShader(device, g_Terrain_PS_0, sizeof(g_Terrain_PS_0), "Terrain_PS_0");
 	out.terrainPixelShader[0][1] = pixelShader(device, g_Terrain_PS_0_AlphaTest, sizeof(g_Terrain_PS_0_AlphaTest), "Terrain_PS_0_AlphaTest");
 	out.terrainPixelShader[1][0] = pixelShader(device, g_Terrain_PS_1, sizeof(g_Terrain_PS_1), "Terrain_PS_1");
 	out.terrainPixelShader[1][1] = pixelShader(device, g_Terrain_PS_1_AlphaTest, sizeof(g_Terrain_PS_1_AlphaTest), "Terrain_PS_1_AlphaTest");
 	out.terrainPixelShader[2][0] = pixelShader(device, g_Terrain_PS_2, sizeof(g_Terrain_PS_2), "Terrain_PS_2");
 	out.terrainPixelShader[2][1] = pixelShader(device, g_Terrain_PS_2_AlphaTest, sizeof(g_Terrain_PS_2_AlphaTest), "Terrain_PS_2_AlphaTest");
+	out.roadPixelShader[0][0] = pixelShader(device, g_Road_PS_0, sizeof(g_Road_PS_0), "Road_PS_0");
+	out.roadPixelShader[0][1] = pixelShader(device, g_Road_PS_0_AlphaTest, sizeof(g_Road_PS_0_AlphaTest), "Road_PS_0_AlphaTest");
+	out.roadPixelShader[1][0] = pixelShader(device, g_Road_PS_1, sizeof(g_Road_PS_1), "Road_PS_1");
+	out.roadPixelShader[1][1] = pixelShader(device, g_Road_PS_1_AlphaTest, sizeof(g_Road_PS_1_AlphaTest), "Road_PS_1_AlphaTest");
+	out.roadPixelShader[2][0] = pixelShader(device, g_Road_PS_2, sizeof(g_Road_PS_2), "Road_PS_2");
+	out.roadPixelShader[2][1] = pixelShader(device, g_Road_PS_2_AlphaTest, sizeof(g_Road_PS_2_AlphaTest), "Road_PS_2_AlphaTest");
+	out.scorchVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Scorch_VS, sizeof(g_Scorch_VS) }, "Scorch_VS" });
+	out.scorchPixelShader[0] = pixelShader(device, g_Scorch_PS, sizeof(g_Scorch_PS), "Scorch_PS");
+	out.scorchPixelShader[1] = pixelShader(device, g_Scorch_PS_AlphaTest, sizeof(g_Scorch_PS_AlphaTest), "Scorch_PS_AlphaTest");
 
-	if (!out.terrainVertexShader)
+	if (!out.layerVertexShader || !out.scorchVertexShader || !out.scorchPixelShader[0] || !out.scorchPixelShader[1])
 		return false;
 	for (const auto& variants : out.terrainPixelShader)
+		for (const auto& shader : variants)
+			if (!shader)
+				return false;
+	for (const auto& variants : out.roadPixelShader)
 		for (const auto& shader : variants)
 			if (!shader)
 				return false;

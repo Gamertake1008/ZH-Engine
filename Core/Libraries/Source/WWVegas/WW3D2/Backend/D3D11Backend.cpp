@@ -353,6 +353,10 @@ struct DrawDeviceState
     // FOGENABLE and FOGCOLOR as the last Apply_Shader with changed fog bits left them.
     bool fogOn = false;
     uint32_t fogColor = 0;
+    // ZFUNC and ZWRITEENABLE as the last Apply_Shader that reached them left them, or an effect
+    // set them (roads ...). Defaults of a new device.
+    rhi::CompareFunc depthFunc = rhi::CompareFunc::LessEqual;
+    bool depthWrite = true;
     // The material (SetMaterial, LIGHTING and the colour sources).
     render::MaterialColors material;
     // The lights (SetLight, LightEnable).
@@ -398,10 +402,12 @@ enum class DrawEffect : uint8_t
 {
     Material, // no effect: the material shader
     Terrain,
+    Road,
+    Scorches, // until the stage operations are set again (Apply_Shader, Reset_Terrain_Stages)
 };
 static DrawEffect ActiveEffect = DrawEffect::Material;
-static unsigned TerrainLayers = 0;              // projected layers in use (0 to 2)
-static render::TerrainConstants TerrainEffect;  // the layers of the terrain begun last
+static unsigned EffectLayers = 0;                       // projected layers in use (0 to 2)
+static render::ProjectedLayerConstants LayerEffect;     // their matrices, of the effect begun last
 
 // The device state of a new or reset device (Direct3D 8's Reset sets every render, stage
 // and transform state to its default, measured: Wissen/D3D8-Verhalten.md), then what
@@ -464,7 +470,7 @@ static bool Create_Draw_Resources()
     PixelConstants = Device->createBuffer(
         { sizeof(render::W3DPixelConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "W3DPixel" });
     EffectConstants = Device->createBuffer(
-        { sizeof(render::TerrainConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Effect" });
+        { sizeof(render::ProjectedLayerConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Effect" });
     if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants)
     {
         Backend_Log("draw buffers failed: %s", Device->lastError().c_str());
@@ -1927,7 +1933,39 @@ static void Apply_Shader(const ShaderClass & shader, unsigned long & current, bo
                 break;
             }
         }
+        diff &= ~ShaderClass::MASK_FOG;
+        if (!diff)
+        {
+            return;
+        }
     }
+
+    // The operations of stages 0 and 1 (COLOROP ...): the material shader reads them from the
+    // bits. Setting stage 0's again ends the scorch marks, which had set their own over them.
+    const unsigned long pri_mask = ShaderClass::MASK_PRIGRADIENT | ShaderClass::MASK_TEXTURING;
+    const unsigned long sec_mask = ShaderClass::MASK_POSTDETAILALPHAFUNC | ShaderClass::MASK_POSTDETAILCOLORFUNC | ShaderClass::MASK_TEXTURING;
+    if (diff & pri_mask)
+    {
+        if (ActiveEffect == DrawEffect::Scorches)
+        {
+            ActiveEffect = DrawEffect::Material;
+        }
+        diff &= ~ShaderClass::MASK_PRIGRADIENT;
+    }
+    if (diff & sec_mask)
+    {
+        diff &= ~(ShaderClass::MASK_POSTDETAILCOLORFUNC | ShaderClass::MASK_POSTDETAILALPHAFUNC | ShaderClass::MASK_TEXTURING);
+    }
+    if (!diff)
+    {
+        return;
+    }
+
+    // With any other bit changed Direct3D 8 set SPECULARENABLE, ZFUNC, ZWRITEENABLE, CULLMODE and
+    // ALPHATESTENABLE from the bits. The material shader reads specular, culling and the alpha
+    // test from the bits themselves; the depth states are kept, effects set them too.
+    DrawDevice.depthFunc = static_cast<rhi::CompareFunc>(shader.Get_Depth_Compare());
+    DrawDevice.depthWrite = shader.Get_Depth_Mask() != ShaderClass::DEPTH_WRITE_DISABLE;
 }
 
 // TextureClass::Apply / Apply_Null (Bind_Texture_Handle) and Apply_Texture_Filter set the
@@ -2425,10 +2463,22 @@ static DrawShaders Draw_Shaders(uint32_t bits)
     switch (ActiveEffect)
     {
     case DrawEffect::Terrain:
-        shaders.vertexShader = EffectShaders.terrainVertexShader.get();
-        shaders.pixelShader = EffectShaders.terrainPixelShader[TerrainLayers][alpha_test].get();
-        shaders.id = 0x100 | TerrainLayers << 1 | alpha_test;
+        shaders.vertexShader = EffectShaders.layerVertexShader.get();
+        shaders.pixelShader = EffectShaders.terrainPixelShader[EffectLayers][alpha_test].get();
+        shaders.id = 0x100 | EffectLayers << 1 | alpha_test;
         shaders.name = "Terrain";
+        break;
+    case DrawEffect::Road:
+        shaders.vertexShader = EffectShaders.layerVertexShader.get();
+        shaders.pixelShader = EffectShaders.roadPixelShader[EffectLayers][alpha_test].get();
+        shaders.id = 0x200 | EffectLayers << 1 | alpha_test;
+        shaders.name = "Road";
+        break;
+    case DrawEffect::Scorches:
+        shaders.vertexShader = EffectShaders.scorchVertexShader.get();
+        shaders.pixelShader = EffectShaders.scorchPixelShader[alpha_test].get();
+        shaders.id = 0x300 | alpha_test;
+        shaders.name = "Scorch";
         break;
     default:
         shaders.vertexShader = MaterialShaders.vertexShader.get();
@@ -2440,13 +2490,13 @@ static DrawShaders Draw_Shaders(uint32_t bits)
     return shaders;
 }
 
-// The pipeline of a draw: the depth, culling and alpha test variant of the applied shader
-// bits, the blending and colour writes the device holds, the vertex format, fill mode, depth
-// bias, topology and the shaders.
+// The pipeline of a draw: the culling and alpha test variant of the applied shader bits, the
+// depth states, blending and colour writes the device holds, the vertex format, fill mode,
+// depth bias, topology and the shaders.
 static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFormat & format, rhi::Topology topology,
                                            const DrawShaders & shaders)
 {
-    const uint32_t keep = render::w3d::MASK_DEPTHCOMPARE | render::w3d::MASK_DEPTHMASK | render::w3d::MASK_CULLMODE | render::w3d::MASK_ALPHATEST;
+    const uint32_t keep = render::w3d::MASK_CULLMODE | render::w3d::MASK_ALPHATEST;
     const bool wireframe = FillMode == RenderFill_Wireframe;
     const unsigned bias = std::min(DepthBias, 255u);
     // D3DRS_MULTISAMPLEANTIALIAS is on (its default, the game never sets it): a multisampled
@@ -2455,7 +2505,8 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     const uint64_t states = uint64_t(bits & keep) | uint64_t(format.code & 0xffff) << 20 | uint64_t(DrawDevice.blendEnable) << 36
         | uint64_t(DrawDevice.srcBlend) << 37 | uint64_t(DrawDevice.dstBlend) << 42 | uint64_t(wireframe) << 47
         | uint64_t(topology) << 48 | uint64_t(bias) << 52 | uint64_t(multisample) << 60;
-    const uint64_t more = uint64_t(DrawDevice.colorWrite) | uint64_t(shaders.id) << 8;
+    const uint64_t more = uint64_t(DrawDevice.colorWrite) | uint64_t(shaders.id) << 8 | uint64_t(DrawDevice.depthFunc) << 24
+        | uint64_t(DrawDevice.depthWrite) << 28;
     const std::pair<uint64_t, uint64_t> key(states, more);
     auto it = Pipelines.find(key);
     if (it != Pipelines.end())
@@ -2465,6 +2516,8 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     render::MaterialPipelineState state = render::materialPipelineState(bits);
     state.blend = render::materialBlendState(DrawDevice.blendEnable, DrawDevice.srcBlend, DrawDevice.dstBlend);
     state.blend.writeMask = DrawDevice.colorWrite;
+    state.depthStencil.depthFunc = DrawDevice.depthFunc;
+    state.depthStencil.depthWrite = DrawDevice.depthWrite;
     state.raster.fill = wireframe ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
     state.raster.multisample = multisample;
     // ZBIAS as measured (Wissen/D3D8-Verhalten.md): 2 units of the depth buffer and 0.15 of
@@ -2620,15 +2673,19 @@ static void Draw_Indexed(uint32_t bits, rhi::Topology topology, unsigned index_c
     std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
     context.unmap(PixelConstants.get());
 
-    if (ActiveEffect == DrawEffect::Terrain)
+    if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::Road)
     {
-        // The layers on stages 2 and 3 with their layer matrices (from Begin_Terrain).
+        // The projected layers with their layer matrices (from Begin_<Effect>): of the terrain
+        // on stages 2 and 3, of the roads on stages 1 and 2.
+        const unsigned first = ActiveEffect == DrawEffect::Terrain ? 2 : 1;
         bool has_layer = false;
-        Set_Stage_Texture(context, 2, has_layer);
-        Set_Stage_Texture(context, 3, has_layer);
-        TerrainEffect.layerTrilinear[0] = DrawDevice.stages[2].mipFilter == TexFilter::Linear;
-        TerrainEffect.layerTrilinear[1] = DrawDevice.stages[3].mipFilter == TexFilter::Linear;
-        std::memcpy(context.map(EffectConstants.get(), rhi::MapMode::WriteDiscard), &TerrainEffect, sizeof(TerrainEffect));
+        for (unsigned stage = 2; stage < first + 2; ++stage)
+        {
+            Set_Stage_Texture(context, stage, has_layer);
+        }
+        LayerEffect.layerTrilinear[0] = DrawDevice.stages[first].mipFilter == TexFilter::Linear;
+        LayerEffect.layerTrilinear[1] = DrawDevice.stages[first + 1].mipFilter == TexFilter::Linear;
+        std::memcpy(context.map(EffectConstants.get(), rhi::MapMode::WriteDiscard), &LayerEffect, sizeof(LayerEffect));
         context.unmap(EffectConstants.get());
         context.setConstantBuffer(rhi::ShaderStage::Vertex, render::effectslot::EffectConstants, EffectConstants.get());
         context.setConstantBuffer(rhi::ShaderStage::Pixel, render::effectslot::EffectConstants, EffectConstants.get());
@@ -2916,9 +2973,9 @@ static void Projected_Layer_Matrix(float out[4][4], const RenderProjectedLayer &
     Transpose(out, m);
 }
 
-static void Set_Terrain_Layer(int index, const RenderProjectedLayer & layer)
+static void Set_Effect_Layer(int index, const RenderProjectedLayer & layer)
 {
-    Projected_Layer_Matrix(TerrainEffect.layer[index], layer);
+    Projected_Layer_Matrix(LayerEffect.layer[index], layer);
 }
 
 // TerrainShaderPixelShader::set: the tiles on stages 0 and 1 (uv sets 0 and 1, clamped), the
@@ -2949,10 +3006,10 @@ void Renderer::Begin_Terrain(const RenderTerrainDesc & terrain)
     }
 
     ActiveEffect = DrawEffect::Terrain;
-    TerrainEffect = render::TerrainConstants();
+    LayerEffect = render::ProjectedLayerConstants();
     if (!terrain.use_clouds && !terrain.use_light_map)
     {
-        TerrainLayers = 0;
+        EffectLayers = 0;
         return;
     }
 
@@ -2965,23 +3022,23 @@ void Renderer::Begin_Terrain(const RenderTerrainDesc & terrain)
         Bind_Texture(3, terrain.light_map.texture);
         Set_Stage_Filter(2, TexFilter::Linear, TexFilter::Linear);
         Set_Stage_Filter(3, TexFilter::Point, TexFilter::Linear);
-        Set_Terrain_Layer(0, terrain.clouds);
-        Set_Terrain_Layer(1, terrain.light_map);
-        TerrainLayers = 2;
+        Set_Effect_Layer(0, terrain.clouds);
+        Set_Effect_Layer(1, terrain.light_map);
+        EffectLayers = 2;
     }
     else if (terrain.use_clouds)
     {
         Bind_Texture(2, terrain.clouds.texture);
         Set_Stage_Filter(2, TexFilter::Linear, TexFilter::Linear);
-        Set_Terrain_Layer(0, terrain.clouds);
-        TerrainLayers = 1;
+        Set_Effect_Layer(0, terrain.clouds);
+        EffectLayers = 1;
     }
     else
     {
         Bind_Texture(2, terrain.light_map.texture);
         Set_Stage_Filter(2, TexFilter::Point, TexFilter::Linear);
-        Set_Terrain_Layer(0, terrain.light_map);
-        TerrainLayers = 1;
+        Set_Effect_Layer(0, terrain.light_map);
+        EffectLayers = 1;
     }
 }
 
@@ -3007,29 +3064,176 @@ void Renderer::Begin_Flat_Terrain(const RenderFlatTerrainDesc & terrain)
     Report_Missing("effect");
 }
 
+//-----------------------------------------------------------------------------
+// Roads (Shaders/Road.hlsl) and scorch marks (Shaders/Scorch.hlsl), with the device changes of
+// the road shaders and the scorch texture in Backend/DX8Effects.cpp. The textures they set
+// (Renderer::Set_Texture) are applied with the next Apply_Render_State_Changes and may set
+// their own filters and addressing then, as in Direct3D 8.
+//-----------------------------------------------------------------------------
+
+// What Begin_Road drew with, for End_Road: with both layers the game's pixel shader, else the
+// texture stages; they were reset differently.
+static bool RoadWithBothLayers = false;
+
+// The terrain's filter on a stage, as the game's terrain textures set it when applied.
+static void Set_Terrain_Texture_Filter(unsigned stage, RenderTerrainFilter filter)
+{
+    const TexFilter f = filter != RenderTerrainFilter_Point ? TexFilter::Linear : TexFilter::Point;
+    Set_Stage_Filter(stage, f, f);
+    DrawDevice.stages[stage].mipFilter = filter == RenderTerrainFilter_Trilinear ? TexFilter::Linear : TexFilter::Point;
+}
+
+// Blended over by alpha.
+static void Set_Road_Blending()
+{
+    DrawDevice.blendEnable = true;
+    DrawDevice.srcBlend = rhi::BlendFactor::SrcAlpha;
+    DrawDevice.dstBlend = rhi::BlendFactor::InvSrcAlpha;
+}
+
+// Depth tested (less or equal) but not written, unlit.
+static void Set_Road_States()
+{
+    DrawDevice.depthFunc = rhi::CompareFunc::LessEqual;
+    DrawDevice.depthWrite = false;
+    DrawDevice.material.lighting = false;
+}
+
+// The road texture on stage 0, applied. For the terrain's tile atlas also what the game's alpha
+// terrain texture set up when applied (clamped, the terrain's filter, uv set 1, blended; its
+// stage operations are the effect's shader), which the road then sets over.
+static void Set_Road_Texture(const RenderRoadDesc & road)
+{
+    Renderer::Set_Texture(0, road.texture);
+    Renderer::Apply_Render_State_Changes();
+    if (!road.terrain_tiles)
+    {
+        return;
+    }
+    Set_Terrain_Texture_Filter(0, road.filter);
+    Set_Stage_Clamp(0, true);
+    Set_Stage_UV_Set(0, 1);
+    Set_Road_Blending();
+}
+
+// RoadShaderPixelShader::set: both layers, the clouds on stage 1, the light map on stage 2.
+static void Begin_Road_Both_Layers(const RenderRoadDesc & road)
+{
+    Set_Road_Texture(road);
+    Set_Stage_UV_Set(0, 0);
+    Set_Road_States();
+    Set_Road_Blending();
+
+    const TexFilter mip = road.filter == RenderTerrainFilter_Trilinear ? TexFilter::Linear : TexFilter::Point;
+    DrawDevice.stages[0].mipFilter = mip;
+    DrawDevice.stages[1].mipFilter = mip;
+
+    Set_Stage_Clamp(1, false);
+    Set_Stage_Clamp(2, false);
+    Renderer::Set_Texture(1, road.clouds.texture);
+    Renderer::Set_Texture(2, road.light_map.texture);
+    Set_Stage_Filter(1, TexFilter::Linear, TexFilter::Linear);
+    Set_Stage_Filter(2, TexFilter::Point, TexFilter::Linear);
+    Set_Effect_Layer(0, road.clouds);
+    Set_Effect_Layer(1, road.light_map);
+    EffectLayers = 2;
+}
+
+// RoadShader2Stage::set: no layer, or one on stage 1.
+static void Begin_Road_Stages(const RenderRoadDesc & road)
+{
+    Set_Road_Texture(road);
+    Set_Road_States();
+    Set_Stage_UV_Set(0, 0);
+    Set_Road_Blending();
+
+    if (!road.use_clouds && !road.use_light_map)
+    {
+        EffectLayers = 0;
+        return;
+    }
+    DrawDevice.stages[1].mipFilter = road.filter == RenderTerrainFilter_Trilinear ? TexFilter::Linear : TexFilter::Point;
+    Set_Stage_Clamp(1, false);
+    if (road.use_clouds)
+    {
+        Renderer::Set_Texture(1, road.clouds.texture);
+        Set_Stage_Filter(1, TexFilter::Linear, TexFilter::Linear);
+        Set_Effect_Layer(0, road.clouds);
+    }
+    else
+    {
+        Renderer::Set_Texture(1, road.light_map.texture);
+        Set_Stage_Filter(1, TexFilter::Point, TexFilter::Linear);
+        Set_Effect_Layer(0, road.light_map);
+    }
+    EffectLayers = 1;
+}
+
 void Renderer::Begin_Road(const RenderRoadDesc & road)
 {
-    (void)road;
-    Report_Missing("effect");
+    LayerEffect = render::ProjectedLayerConstants();
+    RoadWithBothLayers = road.use_clouds && road.use_light_map;
+    if (RoadWithBothLayers)
+    {
+        Begin_Road_Both_Layers(road);
+    }
+    else
+    {
+        Begin_Road_Stages(road);
+    }
+    ActiveEffect = DrawEffect::Road;
 }
 
+// RoadShaderPixelShader::reset / RoadShader2Stage::reset: the stages back on their own uv set
+// without a texture matrix (all four, or the two in use), the cached states invalidated or
+// the shader set again with the next draw.
 void Renderer::End_Road()
 {
-    Report_Missing("effect");
+    if (RoadWithBothLayers)
+    {
+        for (unsigned stage = 0; stage < 4; ++stage)
+        {
+            Set_Stage_Passthrough(stage, stage);
+        }
+        Invalidate_Cached_Render_States();
+    }
+    else
+    {
+        ShaderClass::Invalidate();
+        Set_Stage_Passthrough(0, 0);
+        Set_Stage_Passthrough(1, 1);
+    }
+    ActiveEffect = DrawEffect::Material;
 }
 
+// W3DScorch set W3D's alpha shader and the scorch texture, whose Apply set up stage 0 after
+// the shader: clamped, the terrain's filter, uv set 0 without a texture matrix, blended. The
+// game reset nothing afterwards: the scorch marks' stage operations (the effect's shader) stay
+// until the shader's are set again (Apply_Shader with changed bits, Reset_Terrain_Stages).
 void Renderer::Begin_Scorches(const RenderScorchDesc & scorches)
 {
-    (void)scorches;
-    Report_Missing("effect");
+    Renderer::Set_Shader(ShaderClass::_PresetAlphaShader);
+    Renderer::Set_Texture(0, scorches.texture);
+    Renderer::Apply_Render_State_Changes();
+
+    Set_Terrain_Texture_Filter(0, scorches.filter);
+    Set_Stage_Passthrough(0, 0);
+    Set_Stage_Clamp(0, true);
+    Set_Road_Blending();
+    ActiveEffect = DrawEffect::Scorches;
 }
 
 // CloudMapTerrainTextureClass::restore: stages 0 and 1 repeat and read uv set 0 without a
 // texture matrix, blending off with the factors of alpha blending; with all_stages also every
-// stage without a texture and on its own uv set. (Their colour operations are the material
-// shader's, from the shader bits.)
+// stage without a texture and on its own uv set. It set the stage operations too, which ends
+// the scorch marks. Those operations are not kept: the game invalidates the shader after each
+// call (ShaderClass::Invalidate), so they are set again from the bits before the next draw.
 void Renderer::Reset_Terrain_Stages(bool all_stages)
 {
+    if (ActiveEffect == DrawEffect::Scorches)
+    {
+        ActiveEffect = DrawEffect::Material;
+    }
     for (unsigned stage = 0; stage < 2; ++stage)
     {
         Set_Stage_Clamp(stage, false);

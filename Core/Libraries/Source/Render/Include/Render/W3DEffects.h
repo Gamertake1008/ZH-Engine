@@ -21,7 +21,7 @@
 // their own instead of a W3D material (WW3D2/rendereffect.h describes each effect and what
 // it computes). Each effect is one hand written HLSL file; its constants are here.
 //
-// Effects drawn over the W3D material and shader the caller set (terrain ...) take their
+// Effects drawn over the W3D material and shader the caller set (terrain, roads ...) take their
 // vertex part from the material shader (Shaders/W3DVertex.hlsli: lighting, texture mappers,
 // fog) and its constant buffers b0 and b1 (W3DVertexConstants, W3DPixelConstants, filled by
 // w3dMaterialConstants); their own constants are in b2.
@@ -38,35 +38,39 @@
 namespace render
 {
 
+//-----------------------------------------------------------------------------
+// Projected layers (Shaders/Layers.hlsli): terrain (Terrain.hlsl) and roads (Road.hlsl)
+//-----------------------------------------------------------------------------
+
 // A texture laid over the world from above (WW3D2 RenderProjectedLayer) has a layer matrix
 // in the effect's constants: the camera-space position of the vertex (x, y, z, 1) times it
 // gives u and v. The renderer builds it as Direct3D 8 built the stage's texture matrix
 // (inverse view, then the layer's origin, scale and offset), so the coordinates have the
 // same bits.
 
-//-----------------------------------------------------------------------------
-// Terrain (Shaders/Terrain.hlsl)
-//-----------------------------------------------------------------------------
-
 /// register b2. Layer 0 is the clouds or (alone) the light map, layer 1 the light map.
-struct TerrainConstants
+struct ProjectedLayerConstants
 {
 	float layer[2][4][4];       // layer matrices
 	int32_t layerTrilinear[4];  // layer 0, layer 1: MIPFILTER LINEAR on their stage (sampleStage)
 };
-static_assert(sizeof(TerrainConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
+static_assert(sizeof(ProjectedLayerConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
-constexpr uint32_t MaxTerrainLayers = 2;
+constexpr uint32_t MaxProjectedLayers = 2;
 
 //-----------------------------------------------------------------------------
 // Shaders
 //-----------------------------------------------------------------------------
 
+/// Pixel shader variants: [layers in use][1 with the alpha test of the applied shader].
 struct W3DEffectShaders
 {
-	std::unique_ptr<rhi::Shader> terrainVertexShader;
-	/// By the number of layers; [1] with the alpha test of the applied shader.
-	std::unique_ptr<rhi::Shader> terrainPixelShader[MaxTerrainLayers + 1][2];
+	std::unique_ptr<rhi::Shader> layerVertexShader; ///< terrain and roads
+	std::unique_ptr<rhi::Shader> terrainPixelShader[MaxProjectedLayers + 1][2];
+	std::unique_ptr<rhi::Shader> roadPixelShader[MaxProjectedLayers + 1][2];
+	/// Scorch marks (Shaders/Scorch.hlsl): texture.rgb * vertex.rgb, texture.a.
+	std::unique_ptr<rhi::Shader> scorchVertexShader;
+	std::unique_ptr<rhi::Shader> scorchPixelShader[2];
 };
 
 bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out);
