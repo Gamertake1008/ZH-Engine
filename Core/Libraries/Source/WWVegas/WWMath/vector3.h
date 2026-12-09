@@ -159,6 +159,7 @@ public:
 	WWINLINE unsigned	long	Convert_To_ARGB() const;
 	WWINLINE unsigned	long	Convert_To_ARGB( float alpha ) const;
 };
+static_assert(sizeof(Vector3) == 12, "Vector3: saves (xferUser), written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 
 WWINLINE Vector3 operator * (const Vector3 &a,float k)

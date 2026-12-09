@@ -43,6 +43,8 @@
 #include "Common/Science.h"
 #include "Common/Upgrade.h"
 
+#include <type_traits>
+
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class Snapshot;
 typedef Int Color;
@@ -51,6 +53,7 @@ enum DrawableID CPP_11(: Int);
 enum KindOfType CPP_11(: Int);
 enum ScienceType CPP_11(: Int);
 class Matrix3D;
+class Vector3;
 
 // ------------------------------------------------------------------------------------------------
 typedef UnsignedByte XferVersion;
@@ -112,6 +115,15 @@ static_assert(sizeof(XferBlockSize) == 4, "XferBlockSize: saves, written as raw 
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+/// Types that xferUser may save as bytes although they are not trivially copyable: their copy
+/// constructor copies plain values only. Each with its reason; the size is pinned where the
+/// type is defined.
+template <typename Type> struct XferUserBytes { static const bool value = false; };
+/// Matrix3D: three rows of four floats (Vector4 Row[3]), copied row by row; 48 bytes (matrix3d.h).
+template <> struct XferUserBytes<Matrix3D> { static const bool value = true; };
+/// Vector3: three floats, copied one by one; 12 bytes (vector3.h).
+template <> struct XferUserBytes<Vector3> { static const bool value = true; };
+
 class Xfer
 {
 
@@ -177,6 +189,21 @@ public:
 	virtual void xferKindOf( KindOfType *kindOfData );
 	virtual void xferUpgradeMask( UpgradeMaskType *upgradeMaskData );
 	virtual void xferUser( void *data, Int dataSize );
+	/// The memory of a value, byte for byte, into saves, CRCs and loads. Only for types whose
+	/// bytes mean the same in the next game and in a 64-bit build: no pointers and nothing a copy
+	/// constructor looks after. Checked here when compiling (Plan/64-Bit): a type that is not
+	/// trivially copyable (as RadiusDecal was, with its pointers) or a pointer itself stops the
+	/// build. Pointers inside a plain struct can't be seen this way; the static_asserts on the
+	/// sizes of such structs catch a size that differs between 32 and 64 bit.
+	template <typename Type>
+	void xferUser( Type *data, Int dataSize )
+	{
+		typedef typename std::remove_all_extents<Type>::type Element;	// arrays by their element
+		static_assert( std::is_trivially_copyable<Element>::value || XferUserBytes<Element>::value,
+			"xferUser: the type is not trivially copyable, its bytes can't be saved as they are" );
+		static_assert( !std::is_pointer<Element>::value, "xferUser: a pointer can't be saved as it is" );
+		xferUser( static_cast<void *>( data ), dataSize );
+	}
 	virtual void xferMatrix3D( Matrix3D* mtx );
 	virtual void xferMapName( AsciiString *mapNameData );
 
