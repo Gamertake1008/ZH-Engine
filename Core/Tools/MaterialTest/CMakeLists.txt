@@ -19,8 +19,10 @@ if(RTS_BUILD_OPTION_TESTS)
     endforeach()
     # The material shader of the renderer (W3DMaterial) against real Direct3D 8. mipfilter
     # only here: the check library filters trilinear with the hardware, which mixes the mip
-    # levels differently under Direct3D 11 (W3DPixel.hlsli, sampleStage).
-    foreach(scene material lighting texcoord w3d mipfilter)
+    # levels differently under Direct3D 11 (W3DPixel.hlsli, sampleStage). sixteenbit keeps
+    # the 16-bit texture formats (R5G6B5, A1R5G5B5, A4R4G4B4) read between two texels
+    # and multiplied with the vertex colour.
+    foreach(scene material lighting texcoord w3d mipfilter sixteenbit)
         add_test(NAME ${scene}_d3d8_vs_w3d
             COMMAND ${CMAKE_COMMAND}
                 -DMATERIALTEST=$<TARGET_FILE:core_materialtest>

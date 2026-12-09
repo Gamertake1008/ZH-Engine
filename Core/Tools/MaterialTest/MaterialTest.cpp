@@ -30,7 +30,7 @@
 //               (Render/W3DMaterial.h). Compared with `--api d3d8 --w3d`: --w3d keeps
 //               only draws that exist in W3D terms (see w3dExpressible) on both sides.
 //
-// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|drawstates|shaders] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|sixteenbit|drawstates|shaders] --screenshot file.bmp [--list]
 
 #include "RenderCheck/Lighting.h"
 #include "RenderCheck/ShaderBits.h"
@@ -1514,6 +1514,71 @@ Scene buildMipFilterScene(bool list)
 		}
 		if (list)
 			std::printf("Mess-Zeilen: Stufen einfarbig schwarz/weiss, Groessen 64..17\n");
+	}
+	return scene;
+}
+
+/// 16-bit textures read between two texels (bilinear, magnified 16 times) and then
+/// multiplied: every level of each channel, drawn directly and modulated with a flat grey
+/// vertex colour. The A8R8G8B8 rows hold the bit-replicated values of the R5G6B5 row.
+/// With the native formats each Direct3D 11 matches its own Direct3D 8 (AMD widens the
+/// texels exactly, NVIDIA by bit replication), so the scene has no rows for the
+/// B8G8R8A8 conversion path (forceExpand): that one can match only one of the two.
+Scene buildSixteenBitScene(bool list)
+{
+	using namespace render::d3dfmt;
+	Scene scene;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	auto rep = [](uint32_t v, uint32_t bits) { return bits == 5 ? (v << 3) | (v >> 2) : bits == 6 ? (v << 2) | (v >> 4) : (v << 4) | v; };
+	auto texture = [&](uint32_t format) {
+		TestTexture t;
+		t.format = format;
+		t.width = 64;
+		t.height = 4;
+		const uint32_t bpp = format == A8R8G8B8 ? 4 : 2;
+		t.data.assign(size_t(t.width) * t.height * bpp, 0);
+		for (uint32_t y = 0; y < t.height; ++y)
+			for (uint32_t x = 0; x < t.width; ++x)
+			{
+				const uint32_t h = x >> 1, q = x >> 2;   // 5-bit and 4-bit level of this texel
+				uint32_t v = 0;
+				if (format == R5G6B5)
+					v = h << 11 | x << 5 | (31 - h);
+				else if (format == A1R5G5B5)
+					v = 0x8000u | h << 10 | (31 - h) << 5 | (h ^ 0x15);
+				else if (format == A4R4G4B4)
+					v = 0xF000u | q << 8 | (15 - q) << 4 | (q ^ 5);
+				else
+					v = 0xFF000000u | rep(h, 5) << 16 | rep(x, 6) << 8 | rep(31 - h, 5);
+				std::memcpy(&t.data[(size_t(y) * t.width + x) * bpp], &v, bpp);
+			}
+		const int index = int(scene.textures.size());
+		scene.textures.push_back(std::move(t));
+		return index;
+	};
+
+	const uint32_t Direct = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	const uint32_t Modulate = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1);
+	struct Mode { const char* name; uint32_t bits; uint32_t diffuse; };
+	const Mode modes[] = { { "direct", Direct, 0xFFFFFFFFu }, { "times 0x80", Modulate, 0xFF808080u }, { "times 0xB4", Modulate, 0xFFB4B4B4u } };
+	const uint32_t formats[] = { R5G6B5, A1R5G5B5, A4R4G4B4, A8R8G8B8 };
+	float y = 8.0f;
+	for (uint32_t f : formats)
+	{
+		const int tex = texture(f);
+		for (const Mode& m : modes)
+		{
+			makeQuad(quad, 16.0f, y, 16.0f + 64.0f * 16.0f, y + 20.0f, 50.0f, 50.0f, false, false);
+			for (Vertex& v : quad)
+				v.diffuse = m.diffuse;
+			scene.items.push_back(quadItem(m.bits, false, quad, tex, -1));
+			if (list)
+				std::printf("y %3d: %s %s\n", int(y), render::textureFormatInfo(f)->name, m.name);
+			y += 24.0f;
+		}
 	}
 	return scene;
 }
@@ -3531,6 +3596,8 @@ int main(int argc, char** argv)
 		scene = buildResourceScene(list);
 	else if (sceneName == "mipfilter")
 		scene = buildMipFilterScene(list);
+	else if (sceneName == "sixteenbit")
+		scene = buildSixteenBitScene(list);
 	else if (sceneName == "drawstates")
 		scene = buildDrawStateScene(list);
 	else if (sceneName == "shaders")
