@@ -21,8 +21,10 @@
 //
 // What is done here so far: the device list (one device per monitor output, as Direct3D 8
 // lists them), the device with its swap chain and depth buffer, clearing and presenting,
-// the device questions (answered as Direct3D 8 answered them on the measured card), and
-// the deferred draw state (renderstate.h) with the reference counting of Direct3D 8's.
+// the device questions (answered as Direct3D 8 answered them on the measured card), the
+// deferred draw state (renderstate.h) with the reference counting of Direct3D 8's, and the
+// resources: buffers, surfaces and textures (core_render), render targets, the screen copy,
+// the back buffer as a surface and reading the render target back.
 // Everything else reports itself once in the log the first time it is called (see
 // Report_Missing) and does nothing; the plan (Plan/DirectX11.md, Weg Schritt 6) says which
 // step brings it.
@@ -32,6 +34,8 @@
 #include "WW3D2/Renderer.h"
 
 #include "RHI/RHI.h"
+#include "Render/BufferResource.h"
+#include "Render/DeviceResources.h"
 
 #include "WW3D2/devicesubsystems.h"
 #include "WW3D2/dx8indexbuffer.h"
@@ -44,6 +48,8 @@
 #include "WW3D2/shader.h"
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/texture.h"
+#include "WW3D2/textureloader.h"
+#include "WW3D2/vertexformat.h"
 #include "WW3D2/vertmaterial.h"
 #include "WW3D2/ww3d.h"
 #include "WWDebug/wwdebug.h"
@@ -64,6 +70,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <bit>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <utility>
@@ -120,16 +128,16 @@ static void Backend_Log(const char * format, ...)
 // Get_Pixel_Shader_Version).
 //-----------------------------------------------------------------------------
 
-static const unsigned D3D8_MAX_TEXTURE_SIZE = 16384;
-static const unsigned D3D8_MAX_VOLUME_EXTENT = 8192;
-static const unsigned D3D8_MAX_TEXTURE_ASPECT_RATIO = 8192;
-static const int D3D8_MAX_SIMULTANEOUS_TEXTURES = 8;
-static const int D3D8_PIXEL_SHADER_MAJOR = 1;
-static const int D3D8_PIXEL_SHADER_MINOR = 4;
+static const unsigned MEASURED_MAX_TEXTURE_SIZE = 16384;
+static const unsigned MEASURED_MAX_VOLUME_EXTENT = 8192;
+static const unsigned MEASURED_MAX_TEXTURE_ASPECT_RATIO = 8192;
+static const int MEASURED_MAX_SIMULTANEOUS_TEXTURES = 8;
+static const int MEASURED_PIXEL_SHADER_MAJOR = 1;
+static const int MEASURED_PIXEL_SHADER_MINOR = 4;
 
 // CheckDeviceFormat for textures (display format X8R8G8B8): R8G8B8, R3G3B2, A8R3G3B2,
 // X4R4G4B4, A8P8, P8 and L6V5U5 were refused, the others the engine knows were taken.
-static bool D3D8_Took_Texture_Format(WW3DFormat format)
+static bool Measured_Texture_Format(WW3DFormat format)
 {
     switch (format)
     {
@@ -213,8 +221,43 @@ static unsigned long FrameCount = 0;
 
 static std::unique_ptr<rhi::Device> Device;
 static std::unique_ptr<rhi::Texture> DepthBuffer;
+static render::TextureFormatSupport FormatSupport;
 
 static RenderViewport Viewport = {};
+
+// The render target as the game set it (DX8Wrapper's CurrentRenderTarget, IsRenderToTexture):
+// nullptr = the back buffer. TargetDepth is its own depth texture, nullptr = the back buffer's.
+static render::Texture * TargetTexture = nullptr;
+static render::Texture * TargetDepth = nullptr;
+static bool RenderToTexture = false;
+
+// What the device draws into now (Direct3D 8's current render target and depth buffer).
+// width, height: the size the game draws into. proxied: a texture smaller than the back
+// buffer that shares the back buffer's depth buffer; it is drawn through Proxy (see
+// Bind_Texture_Target).
+struct BoundTarget
+{
+    rhi::Texture * color = nullptr;   // nullptr = the back buffer
+    rhi::Texture * depth = nullptr;
+    uint32_t format = 0;              // D3DFORMAT of what is drawn into
+    unsigned width = 0;
+    unsigned height = 0;
+    render::Texture * proxied = nullptr;
+    // The texture drawn into, with a reference while it is bound: Direct3D 8's device held
+    // its render target, so a texture the game lets go of stays alive while bound (a refused
+    // target leaves the one before bound).
+    render::Texture * texture = nullptr;
+};
+static BoundTarget Bound;
+static std::unique_ptr<rhi::Texture> Proxy;
+
+// The screen copy (Create_Screen_Copy): set while the copy exists. When the rendering into
+// it stops, the game's own target is bound again (Rebind_Game_Target).
+static bool ScreenCopyReady = false;
+
+// The back buffer as a surface (Get_Back_Buffer): an image of the back buffer's size,
+// filled from the back buffer whenever it is read.
+static render::Surface * BackBufferSurface = nullptr;
 
 // The deferred draw state.
 static RenderStateStruct RenderState;
@@ -236,6 +279,10 @@ static TextureFilterClass::TextureFilterMode FilterMode = TextureFilterClass::TE
 static TextureFilterClass::AnisotropicFilterMode Anisotropy = TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_2X;
 
 static void Release_Device();
+static void Set_Back_Buffer_Target();
+static void Leave_Texture_Target();
+static void Release_Resource_State();
+static void Refill_Proxy();
 
 //-----------------------------------------------------------------------------
 // Start and end
@@ -454,18 +501,40 @@ static bool Create_Depth_Buffer()
     return true;
 }
 
-// The back buffer and its depth buffer as the render target, the viewport over all of it.
-static void Set_Back_Buffer_Target()
+// Binds a colour target and depth buffer; the viewport covers all of the target, as
+// Direct3D 8's SetRenderTarget set it (measured, Wissen/D3D8-Verhalten.md).
+static void Bind_Target(const BoundTarget & target)
 {
-    Device->context().setRenderTargets(nullptr, DepthBuffer.get());
+    if (target.texture != nullptr)
+    {
+        target.texture->addRef();
+    }
+    if (Bound.texture != nullptr)
+    {
+        Bound.texture->release();
+    }
+    Bound = target;
+    Device->context().setRenderTargets(target.proxied != nullptr ? Proxy.get() : target.color, target.depth);
     RenderViewport viewport;
     viewport.x = 0;
     viewport.y = 0;
-    viewport.width = Device->backBufferWidth();
-    viewport.height = Device->backBufferHeight();
+    viewport.width = target.width;
+    viewport.height = target.height;
     viewport.min_z = 0.0f;
     viewport.max_z = 1.0f;
     Renderer::Set_Viewport(viewport);
+}
+
+// The back buffer and its depth buffer as the render target, the viewport over all of it.
+static void Set_Back_Buffer_Target()
+{
+    BoundTarget target;
+    target.color = nullptr;
+    target.depth = DepthBuffer.get();
+    target.format = render::d3dfmt::A8R8G8B8; // Get_Back_Buffer_Format
+    target.width = Device->backBufferWidth();
+    target.height = Device->backBufferHeight();
+    Bind_Target(target);
 }
 
 static bool Create_Device()
@@ -510,6 +579,7 @@ static bool Create_Device()
     Backend_Log("device: %s, %dx%d, %s", Device->adapter().name.c_str(), ResolutionWidth, ResolutionHeight,
         IsWindowed ? "window" : "full screen");
 
+    FormatSupport = render::queryTextureFormatSupport(*Device);
     Set_Back_Buffer_Target();
     Renderer::Set_Texture_Filter_Mode(
         (TextureFilterClass::TextureFilterMode)WW3D::Get_Texture_Filter(),
@@ -528,6 +598,7 @@ static void Release_Device()
     // first, then the subsystems.
     Renderer::Release_Render_State();
     DeviceSubsystems::Shutdown();
+    Release_Resource_State();
     DepthBuffer.reset();
     Device.reset();
 }
@@ -536,6 +607,9 @@ static void Release_Device()
 // display mode), so a reset only brings the swap chain and depth buffer to the resolution.
 static bool Resize_Device()
 {
+    // Direct3D 8's Reset set the back buffer as the render target again.
+    Leave_Texture_Target();
+    Proxy.reset();
     if (!Device->resize(ResolutionWidth, ResolutionHeight, !IsWindowed))
     {
         Backend_Log("resize to %dx%d failed: %s", ResolutionWidth, ResolutionHeight, Device->lastError().c_str());
@@ -673,7 +747,17 @@ void Renderer::Get_Device_Resolution(int & width, int & height, int & bits, bool
 
 void Renderer::Get_Render_Target_Resolution(int & width, int & height, int & bits, bool & windowed)
 {
-    // Render targets come with the resources (Weg Schritt 6e); until then it is the back buffer.
+    // As DX8Wrapper: the size of the render target the game set (also when Direct3D 8 had
+    // refused it), bit depth and window mode of the device.
+    WWASSERT(Initialized);
+    if (TargetTexture != nullptr)
+    {
+        width = TargetTexture->levelWidth(0);
+        height = TargetTexture->levelHeight(0);
+        bits = BitDepth;
+        windowed = IsWindowed;
+        return;
+    }
     Get_Device_Resolution(width, height, bits, windowed);
 }
 
@@ -703,10 +787,60 @@ WW3DFormat Renderer::Get_Back_Buffer_Format()
     return WW3D_FORMAT_A8R8G8B8;
 }
 
+// The back buffer as a surface. Direct3D 8 made the back buffer without
+// D3DPRESENTFLAG_LOCKABLE_BACKBUFFER, so it could not be locked: the game copies it into a
+// surface of its own (Copy_Surface_Rects; screenshots, frame captures, film) and reads that.
+// Here the surface is an image that is filled from the back buffer (alpha as drawn) each
+// time it is copied from.
 SurfaceClass * Renderer::Get_Back_Buffer()
 {
-    Report_Missing("back buffer as a surface");
-    return nullptr;
+    if (!Device)
+    {
+        return nullptr;
+    }
+    const unsigned width = Device->backBufferWidth();
+    const unsigned height = Device->backBufferHeight();
+    if (BackBufferSurface != nullptr && (BackBufferSurface->width() != width || BackBufferSurface->height() != height))
+    {
+        // A surface of the old size that the game still holds stays an image of its own.
+        BackBufferSurface->release();
+        BackBufferSurface = nullptr;
+    }
+    if (BackBufferSurface == nullptr)
+    {
+        std::string error;
+        BackBufferSurface = render::Surface::createImage(width, height, render::d3dfmt::A8R8G8B8, &error);
+        if (BackBufferSurface == nullptr)
+        {
+            Backend_Log("back buffer surface %ux%u failed: %s", width, height, error.c_str());
+            return nullptr;
+        }
+    }
+    return NEW_REF(SurfaceClass, (reinterpret_cast<RenderSurfaceHandle*>(BackBufferSurface)));
+}
+
+// Fills the back buffer surface with what the back buffer holds now.
+static bool Refresh_Back_Buffer_Surface()
+{
+    std::vector<uint8_t> data;
+    if (!Device->readTexture(nullptr, 0, data))
+    {
+        Backend_Log("reading the back buffer failed: %s", Device->lastError().c_str());
+        return false;
+    }
+    const render::LevelLock lock = BackBufferSurface->lock(nullptr, 0);
+    if (lock.bits == nullptr)
+    {
+        return false;
+    }
+    // B8G8R8A8 has the memory layout of A8R8G8B8.
+    const uint32_t row_bytes = BackBufferSurface->width() * 4;
+    for (unsigned y = 0; y < BackBufferSurface->height(); ++y)
+    {
+        memcpy(static_cast<uint8_t*>(lock.bits) + size_t(y) * lock.pitch, data.data() + size_t(y) * row_bytes, row_bytes);
+    }
+    BackBufferSurface->unlock();
+    return true;
 }
 
 bool Renderer::Copy_Back_Buffer_Scaled(SurfaceClass * dest)
@@ -718,7 +852,7 @@ bool Renderer::Copy_Back_Buffer_Scaled(SurfaceClass * dest)
 
 bool Renderer::Supports_Texture_Format(WW3DFormat format)
 {
-    return D3D8_Took_Texture_Format(format);
+    return Measured_Texture_Format(format);
 }
 
 bool Renderer::Supports_DXTC()
@@ -753,27 +887,27 @@ bool Renderer::Supports_ZBias()
 
 int Renderer::Get_Max_Textures_Per_Pass()
 {
-    return D3D8_MAX_SIMULTANEOUS_TEXTURES;
+    return MEASURED_MAX_SIMULTANEOUS_TEXTURES;
 }
 
 void Renderer::Get_Pixel_Shader_Version(int & major, int & minor)
 {
-    major = D3D8_PIXEL_SHADER_MAJOR;
-    minor = D3D8_PIXEL_SHADER_MINOR;
+    major = MEASURED_PIXEL_SHADER_MAJOR;
+    minor = MEASURED_PIXEL_SHADER_MINOR;
 }
 
 int Renderer::Get_Max_Simultaneous_Textures()
 {
-    return D3D8_MAX_SIMULTANEOUS_TEXTURES;
+    return MEASURED_MAX_SIMULTANEOUS_TEXTURES;
 }
 
 void Renderer::Get_Texture_Limits(unsigned & max_width, unsigned & max_height, unsigned & max_volume_extent,
                                   unsigned & max_aspect_ratio)
 {
-    max_width = D3D8_MAX_TEXTURE_SIZE;
-    max_height = D3D8_MAX_TEXTURE_SIZE;
-    max_volume_extent = D3D8_MAX_VOLUME_EXTENT;
-    max_aspect_ratio = D3D8_MAX_TEXTURE_ASPECT_RATIO;
+    max_width = MEASURED_MAX_TEXTURE_SIZE;
+    max_height = MEASURED_MAX_TEXTURE_SIZE;
+    max_volume_extent = MEASURED_MAX_VOLUME_EXTENT;
+    max_aspect_ratio = MEASURED_MAX_TEXTURE_ASPECT_RATIO;
 }
 
 RenderDeviceState Renderer::Get_Device_State()
@@ -827,7 +961,7 @@ void Renderer::End_Scene(bool flip_frame)
     // Each frame, release all of the buffers and textures (as Direct3D 8's End_Scene).
     Set_Vertex_Buffer(nullptr);
     Set_Index_Buffer(static_cast<const IndexBufferClass *>(nullptr), 0);
-    for (int i = 0; i < D3D8_MAX_SIMULTANEOUS_TEXTURES; ++i)
+    for (int i = 0; i < MEASURED_MAX_SIMULTANEOUS_TEXTURES; ++i)
     {
         Set_Texture(i, nullptr);
     }
@@ -851,8 +985,7 @@ void Renderer::Clear(bool clear_color, bool clear_z_stencil, const Vector3 & col
     }
     // Direct3D 8 clears the viewport only. A clear of part of the target comes with the
     // draws (Weg Schritt 6f).
-    if (Viewport.x != 0 || Viewport.y != 0
-        || Viewport.width != Device->backBufferWidth() || Viewport.height != Device->backBufferHeight())
+    if (Viewport.x != 0 || Viewport.y != 0 || Viewport.width != Bound.width || Viewport.height != Bound.height)
     {
         Report_Missing("clear of a part of the target");
         return;
@@ -863,11 +996,23 @@ void Renderer::Clear(bool clear_color, bool clear_z_stencil, const Vector3 & col
         // The colour as Direct3D 8 got it: packed into 8 bits per channel.
         const Vector4 packed = Unpack_Color(Pack_Color(color, dest_alpha));
         const float rgba[4] = { packed.X, packed.Y, packed.Z, packed.W };
-        context.clearColor(nullptr, rgba);
+        // A texture drawn through the proxy is cleared whole in itself, then goes into the
+        // proxy again (Bind_Texture_Target).
+        context.clearColor(Bound.color, rgba);
+        Refill_Proxy();
     }
-    if (clear_z_stencil && DepthBuffer)
+    if (clear_z_stencil && Bound.depth != nullptr)
     {
-        context.clearDepthStencil(DepthBuffer.get(), rhi::ClearFlags::DepthStencil, z, (uint8_t)stencil);
+        if (Bound.proxied != nullptr)
+        {
+            // Direct3D 8 cleared the corner of the shared depth buffer under the target. The
+            // game never does (the texture shadows clear colour only, TexProjectClass).
+            Report_Missing("clear of the depth buffer under a render target smaller than the back buffer");
+        }
+        else
+        {
+            context.clearDepthStencil(Bound.depth, rhi::ClearFlags::DepthStencil, z, (uint8_t)stencil);
+        }
     }
 }
 
@@ -887,64 +1032,397 @@ void Renderer::Invalidate_Cached_Render_States()
 }
 
 //-----------------------------------------------------------------------------
-// Render targets and the screen copy (Weg Schritt 6e)
+// Render targets, the screen copy and reading the target back
+//
+// Direct3D 8 draws into a texture with the back buffer's depth buffer when the texture has
+// no depth texture of its own (DX8Wrapper::Set_Render_Target with the default depth buffer):
+// the depth buffer may be larger than the texture, and the draws test against and write
+// into its top left corner. Direct3D 11 binds a depth buffer only with a colour target of
+// the same size. A texture smaller than the back buffer is therefore drawn through Proxy, a
+// colour target of the back buffer's size in the texture's format: on binding, the texture
+// is copied into Proxy's top left corner, the draws use the real depth buffer, and on
+// leaving (or before the texture is read) the corner is copied back. Depth and stencil are
+// then exactly what Direct3D 8 had, also what is left in the depth buffer afterwards.
+// The game's only such target is the 512 x 512 one of the texture shadows
+// (W3DProjectedShadow, Shadow = SHADOW_PROJECTION, mods only); it is drawn before the
+// frame clears the depth buffer, so it tests against the depth of the frame before.
+// A texture larger than the depth buffer Direct3D 8 refused (D3DERR_INVALIDCALL): the
+// draws went on into the target bound before. The same here.
 //-----------------------------------------------------------------------------
 
-TextureClass * Renderer::Create_Render_Target(int width, int height, WW3DFormat format)
+static render::Texture * Texture_Of(RenderTextureHandle * texture)
 {
-    (void)width; (void)height; (void)format;
-    Report_Missing("render targets");
-    return nullptr;
+    return reinterpret_cast<render::Texture*>(texture);
 }
 
-void Renderer::Set_Render_Target_With_Z(TextureClass * texture, ZTextureClass * ztexture)
+// A colour target of the back buffer's size in the storage format of the texture.
+static bool Make_Proxy(const render::Texture & texture)
 {
-    (void)texture; (void)ztexture;
-    Report_Missing("render targets");
+    const rhi::Format format = texture.resource()->storage().format;
+    if (Proxy && Proxy->desc().format == format
+        && Proxy->desc().width == Device->backBufferWidth() && Proxy->desc().height == Device->backBufferHeight())
+    {
+        return true;
+    }
+    Proxy.reset();
+    rhi::TextureDesc desc;
+    desc.width = Device->backBufferWidth();
+    desc.height = Device->backBufferHeight();
+    desc.mipLevels = 1;
+    desc.format = format;
+    desc.bind = rhi::BindFlags::RenderTarget;
+    desc.debugName = "RenderTargetProxy";
+    Proxy = Device->createTexture(desc);
+    if (!Proxy)
+    {
+        Backend_Log("render target proxy failed: %s", Device->lastError().c_str());
+        return false;
+    }
+    return true;
 }
 
-void Renderer::Set_Default_Render_Target()
+// What was drawn into the proxied texture, from the proxy's corner into the texture.
+static void Flush_Proxy()
 {
-    if (Device)
+    if (Bound.proxied != nullptr)
+    {
+        const rhi::Rect corner = { 0, 0, (int32_t)Bound.width, (int32_t)Bound.height };
+        Device->context().copyTextureRegion(Bound.color, 0, 0, Proxy.get(), &corner);
+    }
+}
+
+// The proxied texture into the proxy's corner, so the draws go on from what it holds.
+static void Refill_Proxy()
+{
+    if (Bound.proxied != nullptr)
+    {
+        Device->context().copyTextureRegion(Proxy.get(), 0, 0, Bound.color, nullptr);
+    }
+}
+
+// Before the CPU reads or copies a texture: what was drawn into it so far.
+static void Sync_From_Target(const render::Texture * texture)
+{
+    if (texture != nullptr && texture == Bound.proxied)
+    {
+        Flush_Proxy();
+    }
+}
+
+// After the CPU changed a texture: the draws into it go on from the new content.
+static void Sync_To_Target(const render::Texture * texture)
+{
+    if (texture != nullptr && texture == Bound.proxied)
+    {
+        Refill_Proxy();
+    }
+}
+
+// Binds level 0 of a texture (and its own depth texture, if any) as Direct3D 8's
+// SetRenderTarget did. False if Direct3D 8 would have refused it; the target bound before
+// stays then.
+static bool Bind_Texture_Target(render::Texture * texture, render::Texture * depth)
+{
+    rhi::Texture * color = texture->gpuTexture();
+    if (color == nullptr)
+    {
+        Backend_Log("render target: the texture has no GPU texture");
+        return false;
+    }
+    // The target bound so far gets what was drawn into it before Proxy may change.
+    Flush_Proxy();
+
+    const unsigned width = texture->levelWidth(0);
+    const unsigned height = texture->levelHeight(0);
+    BoundTarget target;
+    target.color = color;
+    target.format = texture->format();
+    target.width = width;
+    target.height = height;
+    target.texture = texture;
+    if (depth != nullptr)
+    {
+        // A depth texture of its own: DX8Wrapper::Create_Render_Target with a depth format
+        // makes both the same size. Nothing in the game makes one (no ZTextureClass is
+        // created); another size is not done.
+        if (depth->levelWidth(0) != width || depth->levelHeight(0) != height || depth->gpuTexture() == nullptr)
+        {
+            Report_Missing("render target with a depth texture of another size");
+            return false;
+        }
+        target.depth = depth->gpuTexture();
+    }
+    else if (width > Device->backBufferWidth() || height > Device->backBufferHeight())
+    {
+        Backend_Log("render target %ux%u larger than the depth buffer %ux%u: refused, as Direct3D 8 refused it",
+            width, height, Device->backBufferWidth(), Device->backBufferHeight());
+        return false;
+    }
+    else
+    {
+        target.depth = DepthBuffer.get();
+        if (width != Device->backBufferWidth() || height != Device->backBufferHeight())
+        {
+            if (!Make_Proxy(*texture))
+            {
+                return false;
+            }
+            target.proxied = texture;
+        }
+    }
+    Bind_Target(target);
+    Refill_Proxy();
+    return true;
+}
+
+// The game's render target is the back buffer again (DX8Wrapper::Set_Render_Target(nullptr)).
+static void Leave_Texture_Target()
+{
+    Flush_Proxy();
+    Bound.proxied = nullptr;
+    if (TargetTexture != nullptr)
+    {
+        TargetTexture->release();
+        TargetTexture = nullptr;
+    }
+    if (TargetDepth != nullptr)
+    {
+        TargetDepth->release();
+        TargetDepth = nullptr;
+    }
+    RenderToTexture = false;
+}
+
+// Binds the render target the game set (after the screen copy).
+static void Rebind_Game_Target()
+{
+    if (TargetTexture == nullptr || !Bind_Texture_Target(TargetTexture, TargetDepth))
     {
         Set_Back_Buffer_Target();
     }
 }
 
-bool Renderer::Is_Render_To_Texture()
+static void Release_Resource_State()
 {
-    return false;
+    Leave_Texture_Target();
+    if (Bound.texture != nullptr)
+    {
+        Bound.texture->release();
+    }
+    Bound = BoundTarget();
+    Proxy.reset();
+    ScreenCopyReady = false;
+    if (BackBufferSurface != nullptr)
+    {
+        BackBufferSurface->release();
+        BackBufferSurface = nullptr;
+    }
 }
 
+TextureClass * Renderer::Create_Render_Target(int width, int height, WW3DFormat format)
+{
+    // As DX8Wrapper::Create_Render_Target.
+    if (!Device)
+    {
+        return nullptr;
+    }
+    // No format: the display format, the desktop's in a window (32 bits today), else the
+    // chosen mode's.
+    if (format == WW3D_FORMAT_UNKNOWN)
+    {
+        format = BitDepth == 16 ? WW3D_FORMAT_R5G6B5 : WW3D_FORMAT_X8R8G8B8;
+    }
+    // Direct3D 8 asked the card whether the format can be a render target
+    // (Support_Render_To_Texture_Format, not measured; the game asks for A8R8G8B8 only).
+    // Here the texture creation answers: it refuses formats that cannot be drawn into.
+
+    // The width and height become equal and a power of two, from the smaller side.
+    unsigned size = width;
+    if (height > 0 && height < width)
+    {
+        size = height;
+    }
+    size = std::bit_ceil(size);
+    size = std::min(size, MEASURED_MAX_TEXTURE_SIZE);
+
+    TextureClass * texture = NEW_REF(TextureClass, (size, size, format, MIP_LEVELS_1, TextureClass::POOL_DEFAULT, true));
+    if (texture->Peek_Render_Texture() == nullptr)
+    {
+        Backend_Log("render target %ux%u failed", size, size);
+        REF_PTR_RELEASE(texture);
+    }
+    return texture;
+}
+
+void Renderer::Set_Render_Target_With_Z(TextureClass * texture, ZTextureClass * ztexture)
+{
+    WWASSERT(texture != nullptr);
+    if (!Device || texture == nullptr)
+    {
+        return;
+    }
+    render::Texture * color = Texture_Of(texture->Peek_Render_Texture());
+    render::Texture * depth = ztexture != nullptr ? Texture_Of(ztexture->Peek_Render_Texture()) : nullptr;
+    WWASSERT(color != nullptr);
+    if (color != nullptr && (color != TargetTexture || depth != TargetDepth))
+    {
+        color->addRef();
+        if (depth != nullptr)
+        {
+            depth->addRef();
+        }
+        if (TargetTexture != nullptr)
+        {
+            TargetTexture->release();
+        }
+        if (TargetDepth != nullptr)
+        {
+            TargetDepth->release();
+        }
+        TargetTexture = color;
+        TargetDepth = depth;
+        Bind_Texture_Target(color, depth);
+    }
+    RenderToTexture = true;
+}
+
+void Renderer::Set_Default_Render_Target()
+{
+    // As DX8Wrapper::Set_Render_Target(nullptr): the device is set only when a texture was
+    // the target, so the viewport stays otherwise.
+    if (!Device)
+    {
+        return;
+    }
+    if (TargetTexture != nullptr)
+    {
+        Leave_Texture_Target();
+        Set_Back_Buffer_Target();
+    }
+    RenderToTexture = false;
+}
+
+bool Renderer::Is_Render_To_Texture()
+{
+    return RenderToTexture;
+}
+
+// The screen copy (W3DShaderManager, screen filters): a render target of the size and
+// format of the current target, drawn into with the current depth buffer. Starting and
+// stopping set the device's target only, not the game's (as the Direct3D 8 renderer).
 TextureClass * Renderer::Create_Screen_Copy()
 {
-    Report_Missing("screen copy");
-    return nullptr;
+    if (!Device)
+    {
+        return nullptr;
+    }
+    ScreenCopyReady = false;
+    // With multisampling Direct3D 8's back buffer was multisampled and the copy was refused
+    // (TheSuperHackers fix in the Direct3D 8 renderer): the screen filters are off then.
+    // The same answer here until multisampling comes (Weg Schritt 6f).
+    if (MultisampleCount > 0)
+    {
+        return nullptr;
+    }
+    std::string error;
+    render::Texture * texture = render::Texture::create2D(*Device, FormatSupport, Bound.width, Bound.height,
+        Bound.format, 1, render::TexturePool::Default, true, &error);
+    if (texture == nullptr)
+    {
+        Backend_Log("screen copy %ux%u failed: %s", Bound.width, Bound.height, error.c_str());
+        return nullptr;
+    }
+    TextureClass * copy = NEW_REF(TextureClass, (reinterpret_cast<RenderTextureHandle*>(texture)));
+    texture->release(); // the TextureClass holds its own reference
+    ScreenCopyReady = true;
+    return copy;
 }
 
 bool Renderer::Start_Rendering_To_Screen_Copy(TextureClass * copy)
 {
-    (void)copy;
-    Report_Missing("screen copy");
-    return false;
+    if (!Device || copy == nullptr || !ScreenCopyReady)
+    {
+        return false;
+    }
+    render::Texture * texture = Texture_Of(copy->Peek_Render_Texture());
+    if (texture == nullptr || texture->gpuTexture() == nullptr)
+    {
+        return false;
+    }
+    // Made with the back buffer's size; after a resolution change it is made again.
+    if (texture->levelWidth(0) != Device->backBufferWidth() || texture->levelHeight(0) != Device->backBufferHeight())
+    {
+        Backend_Log("screen copy %ux%u does not fit the depth buffer", texture->levelWidth(0), texture->levelHeight(0));
+        return false;
+    }
+    Flush_Proxy();
+    BoundTarget target;
+    target.color = texture->gpuTexture();
+    target.depth = DepthBuffer.get();
+    target.format = texture->format();
+    target.width = texture->levelWidth(0);
+    target.height = texture->levelHeight(0);
+    target.texture = texture;
+    Bind_Target(target);
+    return true;
 }
 
 bool Renderer::Stop_Rendering_To_Screen_Copy()
 {
-    Report_Missing("screen copy");
-    return false;
+    if (!Device || !ScreenCopyReady)
+    {
+        return false;
+    }
+    Rebind_Game_Target();
+    // The Direct3D 8 renderer also leaves stage 0 at clamp, linear, no mip here (the copy is
+    // not a power of 2 in size). The screen filter effects (Weg Schritt 6g) sample the copy
+    // that way; every other draw sets its stages itself.
+    return true;
 }
 
 void Renderer::Release_Screen_Copy(TextureClass * copy)
 {
     REF_PTR_RELEASE(copy);
+    ScreenCopyReady = false;
 }
 
+// Copies a rectangle of the current render target into buf, rows of width texels each
+// padded to 4 bytes (a Direct3D 8 image surface of that size). Returns the bytes copied, at
+// most buf_size; 0 if the rectangle is not inside the target.
 int Renderer::Read_Render_Target_Rect(int x, int y, int width, int height, void * buf, int buf_size)
 {
-    (void)x; (void)y; (void)width; (void)height; (void)buf; (void)buf_size;
-    Report_Missing("reading the render target");
-    return 0;
+    if (!Device || x < 0 || y < 0 || width <= 0 || height <= 0
+        || unsigned(x + width) > Bound.width || unsigned(y + height) > Bound.height)
+    {
+        return 0;
+    }
+    const render::TextureFormatInfo * info = render::textureFormatInfo(Bound.format);
+    if (info == nullptr || info->compressed)
+    {
+        return 0;
+    }
+    // A proxied texture is the proxy's top left corner; render targets are stored in their
+    // Direct3D 8 layout (TextureResource), the back buffer as B8G8R8A8 = A8R8G8B8.
+    const rhi::Texture * source = Bound.proxied != nullptr ? Proxy.get() : Bound.color;
+    std::vector<uint8_t> data;
+    if (!Device->readTexture(source, 0, data))
+    {
+        Backend_Log("reading the render target failed: %s", Device->lastError().c_str());
+        return 0;
+    }
+    const size_t source_pitch = source != nullptr
+        ? rhi::rowPitch(source->desc().format, source->desc().width)
+        : rhi::rowPitch(rhi::Format::B8G8R8A8_UNorm, Device->backBufferWidth());
+    const size_t row_bytes = size_t(width) * info->bytes;
+    const size_t pitch = (row_bytes + 3) & ~size_t(3);
+    std::vector<uint8_t> image(pitch * height, 0);
+    for (int row = 0; row < height; ++row)
+    {
+        memcpy(image.data() + row * pitch, data.data() + (y + row) * source_pitch + size_t(x) * info->bytes, row_bytes);
+    }
+    const int result = (int)image.size() < buf_size ? (int)image.size() : buf_size;
+    memcpy(buf, image.data(), result);
+    return result;
 }
 
 //-----------------------------------------------------------------------------
@@ -971,7 +1449,7 @@ void Renderer::Set_Material(const VertexMaterialClass * material)
 
 void Renderer::Set_Texture(unsigned stage, TextureBaseClass * texture)
 {
-    WWASSERT(stage < (unsigned)D3D8_MAX_SIMULTANEOUS_TEXTURES);
+    WWASSERT(stage < (unsigned)MEASURED_MAX_SIMULTANEOUS_TEXTURES);
     if (texture == RenderState.Textures[stage])
     {
         return;
@@ -1740,38 +2218,184 @@ void Renderer::Set_Fog(bool enable, const Vector3 & color, float start, float en
 }
 
 //-----------------------------------------------------------------------------
-// Buffers, surfaces and textures (Weg Schritt 6e)
+// Formats. WW3DFormat and WW3DZFormat are Direct3D 8 formats (formconv.cpp of the
+// Direct3D 8 renderer); core_render takes their D3DFORMAT numbers (Render/TextureFormat.h).
 //-----------------------------------------------------------------------------
+
+static uint32_t To_D3D_Format(WW3DFormat format)
+{
+    using namespace render::d3dfmt;
+    switch (format)
+    {
+    case WW3D_FORMAT_R8G8B8:   return R8G8B8;
+    case WW3D_FORMAT_A8R8G8B8: return A8R8G8B8;
+    case WW3D_FORMAT_X8R8G8B8: return X8R8G8B8;
+    case WW3D_FORMAT_R5G6B5:   return R5G6B5;
+    case WW3D_FORMAT_X1R5G5B5: return X1R5G5B5;
+    case WW3D_FORMAT_A1R5G5B5: return A1R5G5B5;
+    case WW3D_FORMAT_A4R4G4B4: return A4R4G4B4;
+    case WW3D_FORMAT_R3G3B2:   return R3G3B2;
+    case WW3D_FORMAT_A8:       return A8;
+    case WW3D_FORMAT_A8R3G3B2: return A8R3G3B2;
+    case WW3D_FORMAT_X4R4G4B4: return X4R4G4B4;
+    case WW3D_FORMAT_A8P8:     return A8P8;
+    case WW3D_FORMAT_P8:       return P8;
+    case WW3D_FORMAT_L8:       return L8;
+    case WW3D_FORMAT_A8L8:     return A8L8;
+    case WW3D_FORMAT_A4L4:     return A4L4;
+    case WW3D_FORMAT_U8V8:     return V8U8;
+    case WW3D_FORMAT_L6V5U5:   return L6V5U5;
+    case WW3D_FORMAT_X8L8V8U8: return X8L8V8U8;
+    case WW3D_FORMAT_DXT1:     return DXT1;
+    case WW3D_FORMAT_DXT2:     return DXT2;
+    case WW3D_FORMAT_DXT3:     return DXT3;
+    case WW3D_FORMAT_DXT4:     return DXT4;
+    case WW3D_FORMAT_DXT5:     return DXT5;
+    default:                   return 0; // D3DFMT_UNKNOWN
+    }
+}
+
+static WW3DFormat From_D3D_Format(uint32_t code)
+{
+    for (int format = WW3D_FORMAT_UNKNOWN + 1; format < WW3D_FORMAT_COUNT; ++format)
+    {
+        if (To_D3D_Format((WW3DFormat)format) == code)
+        {
+            return (WW3DFormat)format;
+        }
+    }
+    return WW3D_FORMAT_UNKNOWN;
+}
+
+// D3DFORMAT numbers of the depth formats (d3d8types.h).
+static uint32_t To_D3D_ZFormat(WW3DZFormat format)
+{
+    switch (format)
+    {
+    case WW3D_ZFORMAT_D16_LOCKABLE: return 70;
+    case WW3D_ZFORMAT_D32:          return 71;
+    case WW3D_ZFORMAT_D15S1:        return 73;
+    case WW3D_ZFORMAT_D24S8:        return 75;
+    case WW3D_ZFORMAT_D24X8:        return 77;
+    case WW3D_ZFORMAT_D24X4S4:      return 79;
+    case WW3D_ZFORMAT_D16:          return 80;
+    default:                        return 0;
+    }
+}
+
+static WW3DZFormat From_D3D_ZFormat(uint32_t code)
+{
+    for (int format = WW3D_ZFORMAT_UNKNOWN + 1; format < WW3D_ZFORMAT_COUNT; ++format)
+    {
+        if (To_D3D_ZFormat((WW3DZFormat)format) == code)
+        {
+            return (WW3DZFormat)format;
+        }
+    }
+    return WW3D_ZFORMAT_UNKNOWN;
+}
+
+// RenderLockFlags as the D3DLOCK_* values core_render takes.
+static uint32_t To_D3D_Lock_Flags(RenderLockFlags flags)
+{
+    WWASSERT((flags & ~(RenderLock_ReadOnly | RenderLock_Discard | RenderLock_NoOverwrite | RenderLock_NoSysLock)) == 0);
+    uint32_t d3d_flags = 0;
+    if (flags & RenderLock_ReadOnly)    d3d_flags |= render::lock::ReadOnly;      // D3DLOCK_READONLY
+    if (flags & RenderLock_Discard)     d3d_flags |= render::lock::Discard;       // D3DLOCK_DISCARD
+    if (flags & RenderLock_NoOverwrite) d3d_flags |= render::bufferLock::NoOverwrite; // D3DLOCK_NOOVERWRITE
+    // RenderLock_NoSysLock is a hint without a result (Renderer.h).
+    return d3d_flags;
+}
+
+static render::TexturePool To_Texture_Pool(RenderTexturePool pool)
+{
+    switch (pool)
+    {
+    case RenderTexturePool_Default:      return render::TexturePool::Default;
+    case RenderTexturePool_SystemMemory: return render::TexturePool::SystemMemory;
+    case RenderTexturePool_Managed:
+    default:                             return render::TexturePool::Managed;
+    }
+}
+
+//-----------------------------------------------------------------------------
+// Buffers: the handle is a BufferObject (core_render BufferResource, with the behaviour of
+// a Direct3D 8 buffer: static ones written now and then, dynamic ones as a ring).
+//-----------------------------------------------------------------------------
+
+struct BufferObject
+{
+    std::unique_ptr<render::BufferResource> resource;
+    RenderVertexFormat format = 0; // vertex buffers: the vertex format of the draws (Weg Schritt 6f)
+};
+
+static BufferObject * Buffer_Of(RenderBuffer buffer)
+{
+    return reinterpret_cast<BufferObject*>(buffer);
+}
+
+static RenderBuffer Create_Buffer(render::BufferKind kind, unsigned size_bytes, RenderVertexFormat format,
+                                  unsigned usage, bool last_attempt)
+{
+    if (!Device)
+    {
+        return nullptr;
+    }
+    render::BufferCreateInfo info;
+    info.kind = kind;
+    info.sizeBytes = size_bytes;
+    info.dynamic = (usage & RenderBufferUsage_Dynamic) != 0;
+    info.debugName = kind == render::BufferKind::Vertex ? "VertexBuffer" : "IndexBuffer";
+    std::string error;
+    std::unique_ptr<render::BufferResource> resource = render::BufferResource::create(*Device, info, &error);
+    if (!resource)
+    {
+        // The caller frees memory and tries again; the last attempt is an error (Renderer.h).
+        if (last_attempt)
+        {
+            Backend_Log("buffer of %u bytes failed: %s", size_bytes, error.c_str());
+        }
+        return nullptr;
+    }
+    BufferObject * buffer = new BufferObject;
+    buffer->resource = std::move(resource);
+    buffer->format = format;
+    return reinterpret_cast<RenderBuffer>(buffer);
+}
 
 RenderBuffer Renderer::Create_Vertex_Buffer(unsigned size_bytes, RenderVertexFormat format, unsigned usage, bool last_attempt)
 {
-    (void)size_bytes; (void)format; (void)usage; (void)last_attempt;
-    Report_Missing("buffers");
-    return nullptr;
+    WWASSERT(Is_Valid_Vertex_Format(format));
+    // Points, N-patches and software processing change nothing for Direct3D 11.
+    return Create_Buffer(render::BufferKind::Vertex, size_bytes, format, usage, last_attempt);
 }
 
 RenderBuffer Renderer::Create_Index_Buffer(unsigned size_bytes, unsigned usage, bool last_attempt)
 {
-    (void)size_bytes; (void)usage; (void)last_attempt;
-    Report_Missing("buffers");
-    return nullptr;
+    return Create_Buffer(render::BufferKind::Index16, size_bytes, 0, usage, last_attempt);
 }
 
 void Renderer::Release_Buffer(RenderBuffer buffer)
 {
-    (void)buffer;
+    delete Buffer_Of(buffer);
 }
 
 void * Renderer::Lock_Buffer(RenderBuffer buffer, unsigned offset, unsigned size_bytes, RenderLockFlags flags)
 {
-    (void)buffer; (void)offset; (void)size_bytes; (void)flags;
-    Report_Missing("buffers");
-    return nullptr;
+    void * data = Buffer_Of(buffer)->resource->lock(offset, size_bytes, To_D3D_Lock_Flags(flags));
+    if (data == nullptr)
+    {
+        Backend_Log("buffer lock %u+%u of %u bytes failed", offset, size_bytes, Buffer_Of(buffer)->resource->sizeBytes());
+    }
+    return data;
 }
 
 void Renderer::Unlock_Buffer(RenderBuffer buffer)
 {
-    (void)buffer;
+    if (!Buffer_Of(buffer)->resource->unlock())
+    {
+        Backend_Log("buffer unlock without a lock");
+    }
 }
 
 void Renderer::Discard_Managed_Resources()
@@ -1780,189 +2404,409 @@ void Renderer::Discard_Managed_Resources()
     // their memory copy and the driver manages video memory: nothing to free.
 }
 
+//-----------------------------------------------------------------------------
+// Surfaces: the handle is a core_render Surface (an image of its own or a texture level,
+// reference counted like IDirect3DSurface8).
+//-----------------------------------------------------------------------------
+
+static render::Surface * Surface_Of(RenderSurface surface)
+{
+    return reinterpret_cast<render::Surface*>(surface);
+}
+
+static bool To_Surface_Rect(const RenderRect & rect, render::SurfaceRect & out)
+{
+    if (rect.left < 0 || rect.top < 0 || rect.right < rect.left || rect.bottom < rect.top)
+    {
+        return false;
+    }
+    out.left = (uint32_t)rect.left;
+    out.top = (uint32_t)rect.top;
+    out.right = (uint32_t)rect.right;
+    out.bottom = (uint32_t)rect.bottom;
+    return true;
+}
+
 RenderSurface Renderer::Create_Surface(unsigned width, unsigned height, WW3DFormat format)
 {
-    (void)width; (void)height; (void)format;
-    Report_Missing("surfaces");
-    return nullptr;
+    WWASSERT(format != WW3D_FORMAT_P8);
+    std::string error;
+    render::Surface * surface = render::Surface::createImage(width, height, To_D3D_Format(format), &error);
+    if (surface == nullptr)
+    {
+        Backend_Log("surface %ux%u failed: %s", width, height, error.c_str());
+    }
+    return reinterpret_cast<RenderSurface>(surface);
 }
 
 RenderSurface Renderer::Create_Surface_From_File(const char * filename)
 {
-    (void)filename;
-    Report_Missing("surfaces");
-    return nullptr;
+    return TextureLoader::Load_Surface_From_File(filename);
 }
 
 void Renderer::Add_Ref_Surface(RenderSurface surface)
 {
-    (void)surface;
+    if (surface)
+    {
+        Surface_Of(surface)->addRef();
+    }
 }
 
 void Renderer::Release_Surface(RenderSurface surface)
 {
-    (void)surface;
+    if (surface)
+    {
+        Surface_Of(surface)->release();
+    }
 }
 
 void Renderer::Get_Surface_Description(RenderSurface surface, unsigned & width, unsigned & height, WW3DFormat & format)
 {
-    (void)surface;
-    Report_Missing("surfaces");
-    width = 0;
-    height = 0;
-    format = WW3D_FORMAT_UNKNOWN;
+    const render::Surface * s = Surface_Of(surface);
+    width = s->width();
+    height = s->height();
+    format = From_D3D_Format(s->format());
 }
 
 void * Renderer::Lock_Surface(RenderSurface surface, const RenderRect * rect, RenderLockFlags flags, int * pitch)
 {
-    (void)surface; (void)rect; (void)flags;
-    Report_Missing("surfaces");
     *pitch = 0;
-    return nullptr;
+    render::Surface * s = Surface_Of(surface);
+    if (s == BackBufferSurface)
+    {
+        // Direct3D 8's back buffer was not lockable (Get_Back_Buffer).
+        Backend_Log("lock of the back buffer refused, as on Direct3D 8");
+        return nullptr;
+    }
+    render::SurfaceRect r;
+    if (rect != nullptr && !To_Surface_Rect(*rect, r))
+    {
+        return nullptr;
+    }
+    Sync_From_Target(s->texture());
+    const render::LevelLock lock = s->lock(rect != nullptr ? &r : nullptr, To_D3D_Lock_Flags(flags));
+    if (lock.bits == nullptr)
+    {
+        Backend_Log("surface lock failed (%ux%u)", s->width(), s->height());
+        return nullptr;
+    }
+    *pitch = (int)lock.pitch;
+    return lock.bits;
 }
 
 void Renderer::Unlock_Surface(RenderSurface surface)
 {
-    (void)surface;
+    render::Surface * s = Surface_Of(surface);
+    if (!s->unlock())
+    {
+        Backend_Log("surface unlock without a lock");
+        return;
+    }
+    Sync_To_Target(s->texture());
 }
 
 void Renderer::Copy_Surface_Rects(RenderSurface src, const RenderRect * rects, unsigned count,
     RenderSurface dst, const RenderPoint * points)
 {
-    (void)src; (void)rects; (void)count; (void)dst; (void)points;
-    Report_Missing("surfaces");
+    render::Surface * from = Surface_Of(src);
+    render::Surface * to = Surface_Of(dst);
+    if (to == BackBufferSurface)
+    {
+        // Nothing in the game copies into the back buffer.
+        Report_Missing("copying into the back buffer");
+        return;
+    }
+    if (from == BackBufferSurface && !Refresh_Back_Buffer_Surface())
+    {
+        return;
+    }
+    std::vector<render::SurfaceRect> surface_rects(count);
+    std::vector<render::SurfacePoint> surface_points(points != nullptr ? count : 0);
+    for (unsigned i = 0; i < count; ++i)
+    {
+        if (!To_Surface_Rect(rects[i], surface_rects[i]) || (points != nullptr && (points[i].x < 0 || points[i].y < 0)))
+        {
+            Backend_Log("Copy_Surface_Rects: negative rectangle or point");
+            return;
+        }
+        if (points != nullptr)
+        {
+            surface_points[i].x = (uint32_t)points[i].x;
+            surface_points[i].y = (uint32_t)points[i].y;
+        }
+    }
+    Sync_From_Target(from->texture());
+    Sync_From_Target(to->texture());
+    if (!render::copySurfaceRects(*from, count ? surface_rects.data() : nullptr, count, *to,
+                                  points != nullptr ? surface_points.data() : nullptr))
+    {
+        Backend_Log("Copy_Surface_Rects failed (%ux%u to %ux%u)", from->width(), from->height(), to->width(), to->height());
+        return;
+    }
+    Sync_To_Target(to->texture());
 }
 
 void Renderer::Load_Surface(RenderSurface dst, const RenderRect & dst_rect,
     RenderSurface src, const RenderRect & src_rect, RenderSurfaceFilter filter)
 {
-    (void)dst; (void)dst_rect; (void)src; (void)src_rect; (void)filter;
-    Report_Missing("surfaces");
+    render::Surface * to = Surface_Of(dst);
+    render::Surface * from = Surface_Of(src);
+    if (to == BackBufferSurface || from == BackBufferSurface)
+    {
+        // Nothing in the game converts from or into the back buffer (what D3DX 8 did with
+        // the unlockable back buffer is not measured).
+        Report_Missing("converting from or into the back buffer");
+        return;
+    }
+    render::SurfaceRect d, s;
+    if (!To_Surface_Rect(dst_rect, d) || !To_Surface_Rect(src_rect, s))
+    {
+        Backend_Log("Load_Surface: negative rectangle");
+        return;
+    }
+    Sync_From_Target(from->texture());
+    Sync_From_Target(to->texture());
+    const render::SurfaceFilter surface_filter =
+        filter == RenderSurfaceFilter_Triangle ? render::SurfaceFilter::Triangle : render::SurfaceFilter::None;
+    if (!render::loadSurfaceFromSurface(*to, d, *from, s, surface_filter))
+    {
+        Backend_Log("Load_Surface failed (%ux%u to %ux%u)", from->width(), from->height(), to->width(), to->height());
+        return;
+    }
+    Sync_To_Target(to->texture());
+}
+
+//-----------------------------------------------------------------------------
+// Textures: the handle is a core_render Texture (2D, depth, cube or volume, reference
+// counted like IDirect3DBaseTexture8).
+//-----------------------------------------------------------------------------
+
+static RenderTexture Render_Texture(render::Texture * texture)
+{
+    return reinterpret_cast<RenderTexture>(texture);
 }
 
 RenderTexture Renderer::Create_Texture(unsigned width, unsigned height, WW3DFormat format, unsigned mip_level_count,
     RenderTexturePool pool, bool render_target)
 {
-    (void)width; (void)height; (void)format; (void)mip_level_count; (void)pool; (void)render_target;
-    Report_Missing("textures");
-    return nullptr;
+    // The game passes formats the card takes (Get_Valid_Texture_Format, Supports_Texture_Format).
+    WWASSERT(format != WW3D_FORMAT_P8);
+    if (!Device)
+    {
+        return nullptr;
+    }
+    std::string error;
+    render::Texture * texture = render::Texture::create2D(*Device, FormatSupport, width, height, To_D3D_Format(format),
+        mip_level_count, To_Texture_Pool(pool), render_target, &error);
+    if (texture == nullptr)
+    {
+        Backend_Log("texture %ux%u format %d%s failed: %s", width, height, (int)format,
+            render_target ? " (render target)" : "", error.c_str());
+    }
+    return Render_Texture(texture);
 }
 
 RenderTexture Renderer::Create_Texture_From_Surface(RenderSurface surface, unsigned mip_level_count)
 {
-    (void)surface; (void)mip_level_count;
-    Report_Missing("textures");
-    return nullptr;
+    // As DX8Wrapper::_Create_DX8_Texture(surface): a managed texture of the surface's size
+    // and format, level 0 loaded from the surface (D3DXLoadSurfaceFromSurface, box filter),
+    // the other levels made from it (D3DXFilterTexture, box filter).
+    if (!Device)
+    {
+        return nullptr;
+    }
+    render::Surface * source = Surface_Of(surface);
+    std::string error;
+    render::Texture * texture = render::Texture::create2D(*Device, FormatSupport, source->width(), source->height(),
+        source->format(), mip_level_count, render::TexturePool::Managed, false, &error);
+    if (texture == nullptr)
+    {
+        Backend_Log("texture from surface %ux%u failed: %s", source->width(), source->height(), error.c_str());
+        return nullptr;
+    }
+    render::Surface * level = render::Surface::createLevel(*texture, 0);
+    Sync_From_Target(source->texture());
+    const render::SurfaceRect whole = { 0, 0, source->width(), source->height() };
+    if (source == BackBufferSurface || !render::loadSurfaceFromSurface(*level, whole, *source, whole, render::SurfaceFilter::Box))
+    {
+        Backend_Log("texture from surface: loading level 0 failed");
+    }
+    level->release();
+    if (mip_level_count != MIP_LEVELS_1 && !render::generateMipLevels(*texture))
+    {
+        Backend_Log("texture from surface: mip levels failed");
+    }
+    return Render_Texture(texture);
 }
 
 RenderTexture Renderer::Create_Depth_Texture(unsigned width, unsigned height, WW3DZFormat format,
     unsigned mip_level_count, RenderTexturePool pool)
 {
-    (void)width; (void)height; (void)format; (void)mip_level_count; (void)pool;
-    Report_Missing("textures");
-    return nullptr;
+    // Nothing in the game makes a depth texture (no ZTextureClass is created). Direct3D 11
+    // has the depth formats with 24 bits of depth (stencil or not) as they are; the others
+    // are not done. One level in the default pool, as Direct3D 8 made depth textures.
+    (void)mip_level_count;
+    (void)pool;
+    if (!Device)
+    {
+        return nullptr;
+    }
+    if (format != WW3D_ZFORMAT_D24S8 && format != WW3D_ZFORMAT_D24X8)
+    {
+        Report_Missing("depth textures other than D24S8 and D24X8");
+        return nullptr;
+    }
+    std::string error;
+    render::Texture * texture = render::Texture::createDepth(*Device, width, height, rhi::Format::D24_UNorm_S8_UInt,
+        To_D3D_ZFormat(format), &error);
+    if (texture == nullptr)
+    {
+        Backend_Log("depth texture %ux%u failed: %s", width, height, error.c_str());
+    }
+    return Render_Texture(texture);
 }
 
 RenderTexture Renderer::Create_Cube_Texture(unsigned width, unsigned height, WW3DFormat format,
     unsigned mip_level_count, RenderTexturePool pool, bool render_target)
 {
-    (void)width; (void)height; (void)format; (void)mip_level_count; (void)pool; (void)render_target;
-    Report_Missing("textures");
-    return nullptr;
+    // The engine creates cube textures for its asset types but draws none (DeviceResources.h):
+    // they live in memory only, and none is a render target.
+    WWASSERT(width == height);
+    (void)height;
+    if (render_target)
+    {
+        Report_Missing("cube render targets");
+        return nullptr;
+    }
+    std::string error;
+    render::Texture * texture = render::Texture::createCube(width, To_D3D_Format(format), mip_level_count,
+        To_Texture_Pool(pool), &error);
+    if (texture == nullptr)
+    {
+        Backend_Log("cube texture %u failed: %s", width, error.c_str());
+    }
+    return Render_Texture(texture);
 }
 
 RenderTexture Renderer::Create_Volume_Texture(unsigned width, unsigned height, unsigned depth, WW3DFormat format,
     unsigned mip_level_count, RenderTexturePool pool)
 {
-    (void)width; (void)height; (void)depth; (void)format; (void)mip_level_count; (void)pool;
-    Report_Missing("textures");
-    return nullptr;
+    std::string error;
+    render::Texture * texture = render::Texture::createVolume(width, height, depth, To_D3D_Format(format),
+        mip_level_count, To_Texture_Pool(pool), &error);
+    if (texture == nullptr)
+    {
+        Backend_Log("volume texture %ux%ux%u failed: %s", width, height, depth, error.c_str());
+    }
+    return Render_Texture(texture);
 }
 
 void Renderer::Add_Ref_Texture(RenderTexture texture)
 {
-    (void)texture;
+    if (texture)
+    {
+        Texture_Of(texture)->addRef();
+    }
 }
 
 void Renderer::Release_Texture(RenderTexture texture)
 {
-    (void)texture;
+    if (texture)
+    {
+        Texture_Of(texture)->release();
+    }
 }
 
 unsigned Renderer::Get_Texture_Level_Count(RenderTexture texture)
 {
-    (void)texture;
-    Report_Missing("textures");
-    return 0;
+    return Texture_Of(texture)->levelCount();
 }
 
 void Renderer::Get_Texture_Level_Description(RenderTexture texture, unsigned level, RenderTextureLevelDescription & desc)
 {
-    (void)texture; (void)level;
-    Report_Missing("textures");
-    desc.width = 0;
-    desc.height = 0;
-    desc.depth = 1;
-    desc.format = WW3D_FORMAT_UNKNOWN;
-    desc.depth_format = WW3D_ZFORMAT_UNKNOWN;
-    desc.size_bytes = 0;
+    const render::Texture * t = Texture_Of(texture);
+    desc.width = t->levelWidth(level);
+    desc.height = t->levelHeight(level);
+    desc.depth = t->kind() == render::TextureKind::Volume ? t->levelDepth(level) : 1;
+    // As the Direct3D 8 renderer: the one format read both ways, the other way gives unknown.
+    desc.format = From_D3D_Format(t->format());
+    desc.depth_format = From_D3D_ZFormat(t->format());
+    desc.size_bytes = t->levelSizeBytes(level);
 }
 
 RenderSurface Renderer::Get_Texture_Surface(RenderTexture texture, unsigned level)
 {
-    (void)texture; (void)level;
-    Report_Missing("textures");
-    return nullptr;
+    render::Surface * surface = render::Surface::createLevel(*Texture_Of(texture), level);
+    if (surface == nullptr)
+    {
+        Backend_Log("surface of texture level %u failed", level);
+    }
+    return reinterpret_cast<RenderSurface>(surface);
 }
 
 void * Renderer::Lock_Texture_Level(RenderTexture texture, unsigned face, unsigned level, RenderLockFlags flags,
     int * pitch, int * slice_pitch)
 {
-    (void)texture; (void)face; (void)level; (void)flags;
-    Report_Missing("textures");
-    *pitch = 0;
+    render::Texture * t = Texture_Of(texture);
+    Sync_From_Target(t);
+    const render::LevelLock lock = t->lock(face, level, nullptr, To_D3D_Lock_Flags(flags));
+    if (lock.bits == nullptr)
+    {
+        Backend_Log("texture lock of face %u level %u failed", face, level);
+    }
+    *pitch = (int)lock.pitch;
     if (slice_pitch)
     {
-        *slice_pitch = 0;
+        *slice_pitch = (int)lock.slicePitch;
     }
-    return nullptr;
+    return lock.bits;
 }
 
 void Renderer::Unlock_Texture_Level(RenderTexture texture, unsigned face, unsigned level)
 {
-    (void)texture; (void)face; (void)level;
+    render::Texture * t = Texture_Of(texture);
+    if (!t->unlock(face, level))
+    {
+        Backend_Log("texture unlock of face %u level %u without a lock", face, level);
+        return;
+    }
+    Sync_To_Target(t);
 }
 
 void Renderer::Update_Texture(RenderTexture src, RenderTexture dst)
 {
-    (void)src; (void)dst;
-    Report_Missing("textures");
+    if (!render::updateTexture(*Texture_Of(src), *Texture_Of(dst)))
+    {
+        Backend_Log("Update_Texture failed");
+        return;
+    }
+    Sync_To_Target(Texture_Of(dst));
 }
 
 void Renderer::Generate_Mip_Levels(RenderTexture texture)
 {
-    (void)texture;
-    Report_Missing("textures");
+    render::Texture * t = Texture_Of(texture);
+    Sync_From_Target(t);
+    if (!render::generateMipLevels(*t))
+    {
+        Backend_Log("Generate_Mip_Levels failed");
+    }
 }
 
 void Renderer::Set_Texture_LOD(RenderTexture texture, unsigned lod)
 {
-    (void)texture; (void)lod;
-    Report_Missing("textures");
+    // Kept for the draws (Weg Schritt 6f): the sampler starts at this level.
+    Texture_Of(texture)->setLod(lod);
 }
 
 unsigned Renderer::Get_Texture_Priority(RenderTexture texture)
 {
-    (void)texture;
-    Report_Missing("textures");
-    return 0;
+    return Texture_Of(texture)->priority();
 }
 
 unsigned Renderer::Set_Texture_Priority(RenderTexture texture, unsigned priority)
 {
-    (void)texture; (void)priority;
-    Report_Missing("textures");
-    return 0;
+    return Texture_Of(texture)->setPriority(priority);
 }
 
 void Renderer::Bind_Texture_Handle(unsigned stage, RenderTexture texture)

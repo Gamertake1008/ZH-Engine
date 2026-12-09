@@ -64,6 +64,10 @@ public:
 		WW3DFormat surface_format,		// Pass WW3D_FORMAT_UNKNOWN if you don't care
 		bool allow_compression);
 
+	// The surface of an image file (Renderer::Create_Surface_From_File): a .tga that is
+	// missing is looked for as .dds, a file that is missing as both gives the missing texture.
+	static RenderSurfaceHandle *		Load_Surface_From_File(const char * filename);
+
 	static void	Request_Thumbnail(TextureBaseClass* tc);
 
 	// Adds a loading task to the system. The task if processed in a separate

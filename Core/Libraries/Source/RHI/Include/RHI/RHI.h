@@ -345,6 +345,10 @@ public:
 
 	/// Copies (and resolves, if multisampled) one colour texture into another of equal size.
 	virtual void copyTexture(Texture* dst, const Texture* src) = 0;
+	/// Copies a rectangle of mip level 0 of one colour texture to (dstX, dstY) in mip level 0
+	/// of another of the same format, neither multisampled; nullptr = the back buffer,
+	/// srcRect nullptr = all of src. The rectangle must lie inside both.
+	virtual void copyTextureRegion(Texture* dst, uint32_t dstX, uint32_t dstY, const Texture* src, const Rect* srcRect) = 0;
 };
 
 //-----------------------------------------------------------------------------
@@ -407,8 +411,9 @@ public:
 	virtual bool captureBackBuffer(Image& out) = 0;
 
 	/// Reads one mip level of a (non-multisampled) texture in its own format, rows
-	/// tightly packed (rowPitch(format, width) bytes). Waits for the GPU; for
-	/// lock-for-read of render targets, screenshots and tests.
+	/// tightly packed (rowPitch(format, width) bytes); texture nullptr = the back buffer
+	/// (B8G8R8A8, alpha as drawn). Waits for the GPU; for lock-for-read of render targets,
+	/// screenshots and tests.
 	virtual bool readTexture(const Texture* texture, uint32_t mipLevel, std::vector<uint8_t>& data) = 0;
 
 	/// Last error from a failed create* call, for logging.

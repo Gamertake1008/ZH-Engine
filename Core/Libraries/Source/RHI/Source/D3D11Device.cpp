@@ -384,6 +384,7 @@ public:
 	void updateBuffer(Buffer* buffer, const void* data, uint32_t sizeBytes, uint32_t offset) override;
 	void updateTexture(Texture* texture, uint32_t mipLevel, const Rect* rect, const void* data, uint32_t rowPitch) override;
 	void copyTexture(Texture* dst, const Texture* src) override;
+	void copyTextureRegion(Texture* dst, uint32_t dstX, uint32_t dstY, const Texture* src, const Rect* srcRect) override;
 
 private:
 	bool createBackBufferViews();
@@ -927,7 +928,7 @@ bool D3D11Device::captureBackBuffer(Image& out)
 
 bool D3D11Device::readTexture(const Texture* texture, uint32_t mipLevel, std::vector<uint8_t>& data)
 {
-	const auto* t = static_cast<const D3D11Texture*>(texture);
+	const auto* t = texture ? static_cast<const D3D11Texture*>(texture) : m_backBuffer.get();
 	if (!t || t->desc().sampleCount > 1 || mipLevel >= t->desc().mipLevels)
 	{
 		fail("readTexture: invalid texture or mip level");
@@ -1161,6 +1162,21 @@ void D3D11Device::copyTexture(Texture* dst, const Texture* src)
 		m_context->ResolveSubresource(d->texture(), 0, s->texture(), 0, toDxgi(s->desc().format));
 	else
 		m_context->CopyResource(d->texture(), s->texture());
+}
+
+void D3D11Device::copyTextureRegion(Texture* dst, uint32_t dstX, uint32_t dstY, const Texture* src, const Rect* srcRect)
+{
+	auto* d = dst ? static_cast<D3D11Texture*>(dst) : m_backBuffer.get();
+	const auto* s = src ? static_cast<const D3D11Texture*>(src) : m_backBuffer.get();
+	if (!d || !s || d->desc().sampleCount > 1 || s->desc().sampleCount > 1)
+		return;
+	D3D11_BOX box = { 0, 0, 0, s->desc().width, s->desc().height, 1 };
+	if (srcRect)
+		box = { UINT(srcRect->left), UINT(srcRect->top), 0, UINT(srcRect->right), UINT(srcRect->bottom), 1 };
+	if (box.left >= box.right || box.top >= box.bottom || box.right > s->desc().width || box.bottom > s->desc().height
+		|| dstX + (box.right - box.left) > d->desc().width || dstY + (box.bottom - box.top) > d->desc().height)
+		return;
+	m_context->CopySubresourceRegion(d->texture(), 0, dstX, dstY, 0, s->texture(), 0, &box);
 }
 
 } // namespace
