@@ -66,7 +66,7 @@ struct Light
 cbuffer VertexConstants : register(b0)
 {
 	float4x4 worldView;
-	float4x4 projection;
+	float4x4 worldViewProjection; // made on the CPU (w3dMaterialConstants)
 	float4x4 normalMatrix;
 	float4x4 mapping0;
 	float4x4 mapping1;
@@ -201,7 +201,7 @@ VSOut vsMain(VSIn vin)
 {
 	VSOut o;
 	const float4 viewPos = mul(float4(vin.position.xyz, 1.0f), worldView);
-	o.position = mul(viewPos, projection);
+	o.position = mul(float4(vin.position.xyz, 1.0f), worldViewProjection);
 
 	float3 N = mul(vin.normal, (float3x3)normalMatrix);
 	if (lighting.z != 0)

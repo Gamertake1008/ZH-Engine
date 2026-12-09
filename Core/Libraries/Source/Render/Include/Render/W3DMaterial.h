@@ -104,6 +104,14 @@ struct MaterialPipelineState
 /// Blending, depth and culling of ShaderClass bits (DX8Wrapper::Apply_Shader).
 MaterialPipelineState materialPipelineState(uint32_t shaderBits);
 
+/// The source and destination blend factors of ShaderClass bits (srcBlendLUT, dstBlendLUT;
+/// colour writes off = ZERO / ONE). Blending is on unless they are ONE / ZERO.
+void materialBlendFactors(uint32_t shaderBits, rhi::BlendFactor& src, rhi::BlendFactor& dst);
+
+/// Blending with these factors, as the Direct3D 8 device did it: the alpha channel blends
+/// with the colour factors (their alpha equivalent in Direct3D 11).
+rhi::BlendState materialBlendState(bool enable, rhi::BlendFactor src, rhi::BlendFactor dst);
+
 //-----------------------------------------------------------------------------
 // Lights and material colours
 //-----------------------------------------------------------------------------
@@ -232,7 +240,7 @@ struct W3DLightConstants
 struct W3DVertexConstants
 {
 	float worldView[4][4];
-	float projection[4][4];
+	float worldViewProjection[4][4]; // world * view * projection
 	float normalMatrix[4][4]; // inverse transpose of worldView (upper 3x3 used)
 	float mapping0[4][4];
 	float mapping1[4][4];

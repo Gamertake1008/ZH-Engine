@@ -193,6 +193,7 @@ class SortingIndexBufferClass : public IndexBufferClass
 	W3DMPO_CODE(SortingIndexBufferClass)
 
 	friend DX8Wrapper;
+	friend class Renderer; // the Direct3D 11 renderer copies sorting buffers like DX8Wrapper
 	friend SortingRendererClass;
 	friend IndexBufferClass::WriteLockClass;
 	friend IndexBufferClass::AppendLockClass;

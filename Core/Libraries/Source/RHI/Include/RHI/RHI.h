@@ -125,6 +125,9 @@ struct TextureDesc
 	BindFlags bind = BindFlags::ShaderResource;
 	ResourceUsage usage = ResourceUsage::Default;
 	uint32_t sampleCount = 1;
+	/// B8G8R8A8_UNorm render targets only: the texture can be resolved in linear light
+	/// (CommandContext::resolveGammaCorrect). It is drawn into and read as B8G8R8A8_UNorm.
+	bool gammaResolve = false;
 	const char* debugName = nullptr;
 };
 
@@ -277,6 +280,7 @@ struct SamplerDesc
 	AddressMode addressW = AddressMode::Wrap;
 	uint32_t maxAnisotropy = 1;
 	float mipLodBias = 0.0f;
+	float minLod = 0.0f;                 ///< most detailed mip level sampled (Direct3D 8 SetLOD of a managed texture)
 	float borderColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 };
 
@@ -345,6 +349,11 @@ public:
 
 	/// Copies (and resolves, if multisampled) one colour texture into another of equal size.
 	virtual void copyTexture(Texture* dst, const Texture* src) = 0;
+	/// Resolves a multisampled texture made with gammaResolve into dst of equal size (nullptr =
+	/// the back buffer), averaging the samples in linear light (sRGB) instead of in the stored
+	/// values: "gamma-correct antialiasing", as the Direct3D 9 drivers of AMD resolve. False
+	/// (and nothing resolved) if the device cannot resolve so.
+	virtual bool resolveGammaCorrect(Texture* dst, const Texture* src) = 0;
 	/// Copies a rectangle of mip level 0 of one colour texture to (dstX, dstY) in mip level 0
 	/// of another of the same format, neither multisampled; nullptr = the back buffer,
 	/// srcRect nullptr = all of src. The rectangle must lie inside both.

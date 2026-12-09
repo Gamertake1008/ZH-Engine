@@ -36,11 +36,17 @@
 #include "RHI/RHI.h"
 #include "Render/BufferResource.h"
 #include "Render/DeviceResources.h"
+#include "Render/GammaRamp.h"
+#include "Render/TextureResource.h"
+#include "Render/VertexFormat.h"
+#include "Render/W3DMaterial.h"
 
 #include "WW3D2/devicesubsystems.h"
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/lightenvironment.h"
+#include "WW3D2/mapper.h"
+#include "WW3D2/sortingrenderer.h"
 #include "WW3D2/rddesc.h"
 #include "WW3D2/render2d.h"
 #include "WW3D2/renderstate.h"
@@ -72,6 +78,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -175,6 +182,7 @@ enum
     WORLD_CHANGED = 1 << 0,
     VIEW_CHANGED = 1 << 1,
     LIGHT0_CHANGED = 1 << 2,
+    LIGHTS_CHANGED = LIGHT0_CHANGED * 0xf,
     TEXTURE0_CHANGED = 1 << 6,
     MATERIAL_CHANGED = 1 << 14,
     SHADER_CHANGED = 1 << 15,
@@ -221,6 +229,17 @@ static unsigned long FrameCount = 0;
 
 static std::unique_ptr<rhi::Device> Device;
 static std::unique_ptr<rhi::Texture> DepthBuffer;
+// With multisampling (the AntiAliasing option) the back buffer of the draws: Direct3D 8's
+// back buffer was multisampled. It is resolved into the swap chain's at the end of the frame
+// and before the back buffer is read. nullptr without multisampling.
+static std::unique_ptr<rhi::Texture> MultisampleColor;
+// With a gamma ramp in full screen (Set_Gamma) the picture the game draws and reads: the ramp
+// goes on it into the swap chain's back buffer at the end of the frame, as Direct3D 8's ramp
+// went on it in the display (GammaRamp.h). nullptr otherwise: the swap chain's back buffer.
+static std::unique_ptr<rhi::Texture> GammaPicture;
+static std::unique_ptr<render::GammaRamp> Gamma;
+static bool GammaSet = false;
+static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
 
 static RenderViewport Viewport = {};
@@ -275,8 +294,167 @@ static RenderFillMode FillMode = RenderFill_Solid;
 static Matrix4x4 Projection(true);
 static float ZNear = 0.0f;
 static float ZFar = 0.0f;
-static TextureFilterClass::TextureFilterMode FilterMode = TextureFilterClass::TEXTURE_FILTER_BILINEAR;
-static TextureFilterClass::AnisotropicFilterMode Anisotropy = TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_2X;
+
+// What the device holds for the draws. Direct3D 8 is a state machine: Apply_Render_State_Changes
+// moves the parts of the deferred draw state that changed onto the device, Apply_Shader only the
+// states whose ShaderClass bits changed, and some calls set device states directly
+// (Set_Depth_Bias, Set_Alpha_Test_Reference, Set_Double_Multiply_Blend, Set_Transform_Now).
+// What the device holds stays until something sets it again, across draws and frames, and
+// every draw draws with all of it. DrawDevice is that device state in the terms of the material
+// shader (W3DMaterial); it changes exactly where the Direct3D 8 renderer changed the device
+// (DX8Wrapper::Apply_Render_State_Changes, Apply_Shader, Apply_Vertex_Material,
+// Apply_Texture_Mapping, Apply_Texture_Filter). The values that are set directly and nowhere
+// else (ambient, fog range, normalisation, depth bias, fill mode, projection, viewport) are
+// the plain statics above. Start values: those of a new Direct3D 8 device, then
+// Set_Default_Global_Render_States (Reset_Draw_Device).
+
+// Texture filters as the device takes them (D3DTEXF_*).
+enum class TexFilter : uint8_t { None, Point, Linear, Anisotropic };
+
+struct DeviceStage
+{
+    // The texture of the stage, with a reference (the Direct3D 8 device held its textures).
+    render::Texture * texture = nullptr;
+    TexFilter minFilter = TexFilter::Point;
+    TexFilter magFilter = TexFilter::Point;
+    TexFilter mipFilter = TexFilter::None;
+    bool clampU = false;
+    bool clampV = false;
+    unsigned maxAnisotropy = 1;
+    // Texture coordinates: TEXCOORDINDEX and TEXTURETRANSFORMFLAGS with the texture matrix,
+    // in W3D terms (a disabled transform is the identity on the vertex uv set).
+    render::TextureMapping mapping;
+    float bumpMatrix[4] = { 1, 0, 0, 1 }; // BUMPENVMAT00, 01, 10, 11
+};
+
+// A vertex or index buffer of the backend (RenderBuffer): a core_render BufferResource, with
+// the behaviour of a Direct3D 8 buffer (static ones written now and then, dynamic ones as a ring).
+struct BufferObject
+{
+    std::unique_ptr<render::BufferResource> resource;
+};
+
+static BufferObject * Buffer_Of(RenderBuffer buffer)
+{
+    return reinterpret_cast<BufferObject*>(buffer);
+}
+
+struct DrawDeviceState
+{
+    // Blending and alpha test (ALPHABLENDENABLE, SRCBLEND, DESTBLEND, ALPHATESTENABLE, ALPHAREF).
+    bool blendEnable = false;
+    rhi::BlendFactor srcBlend = rhi::BlendFactor::One;
+    rhi::BlendFactor dstBlend = rhi::BlendFactor::Zero;
+    unsigned alphaReference = 0;
+    // FOGENABLE and FOGCOLOR as the last Apply_Shader with changed fog bits left them.
+    bool fogOn = false;
+    uint32_t fogColor = 0;
+    // The material (SetMaterial, LIGHTING and the colour sources).
+    render::MaterialColors material;
+    // The lights (SetLight, LightEnable).
+    RenderLightDesc lights[4];
+    bool lightOn[4] = {};
+    // World and view (SetTransform).
+    Matrix4x4 world = Matrix4x4(true);
+    Matrix4x4 view = Matrix4x4(true);
+    DeviceStage stages[MAX_TEXTURE_STAGES];
+    // Stream 0 with its stride and vertex format (SetStreamSource, the FVF vertex shader) and
+    // the indices with their base vertex (SetIndices). A draw from sorting buffers leaves
+    // its dynamic copies bound, as in Direct3D 8.
+    BufferObject * vertexBuffer = nullptr;
+    unsigned vertexStride = 0;
+    RenderVertexFormat vertexFormat = 0;
+    BufferObject * indexBuffer = nullptr;
+    unsigned baseVertex = 0;
+};
+static DrawDeviceState DrawDevice;
+
+// The filter of each TextureFilterClass::FilterType per stage, as DX8Wrapper::Init_Texture_Filters
+// fills them (Set_Texture_Filter_Mode).
+static TexFilter MinTextureFilters[MAX_TEXTURE_STAGES][TextureFilterClass::FILTER_TYPE_COUNT];
+static TexFilter MagTextureFilters[MAX_TEXTURE_STAGES][TextureFilterClass::FILTER_TYPE_COUNT];
+static TexFilter MipMapFilters[MAX_TEXTURE_STAGES][TextureFilterClass::FILTER_TYPE_COUNT];
+
+// What the draws need on the device: the material shader, the vertex defaults (attributes a
+// vertex format lacks), its constant buffers, and pipelines and samplers made on first use.
+static render::W3DMaterialShaders MaterialShaders;
+static std::unique_ptr<rhi::Buffer> VertexDefaults;
+static std::unique_ptr<rhi::Buffer> VertexConstants;
+static std::unique_ptr<rhi::Buffer> PixelConstants;
+static std::map<uint64_t, std::unique_ptr<rhi::Pipeline>> Pipelines;
+static std::map<uint64_t, std::unique_ptr<rhi::Sampler>> Samplers;
+
+// The device state of a new or reset device (Direct3D 8's Reset sets every render, stage
+// and transform state to its default, measured: Wissen/D3D8-Verhalten.md), then what
+// DX8Wrapper::Set_Default_Global_Render_States sets after it: ZBIAS 0 and the bump matrix of
+// stage 0 to the identity (the bump luminance it sets on stage 1 is not read, the material
+// shader takes stage 0's, 0 / 0). The defaults of a new device: lighting on, diffuse from
+// vertex colour 1, a black material (the game sets a material before it draws), fog range
+// 0 to 1, no normalisation, solid fill, identity transforms. The viewport comes with the
+// render target (Set_Back_Buffer_Target).
+static void Reset_Draw_Device()
+{
+    for (DeviceStage & stage : DrawDevice.stages)
+    {
+        if (stage.texture != nullptr)
+        {
+            stage.texture->release();
+        }
+    }
+    DrawDevice = DrawDeviceState();
+    DrawDevice.material.lighting = true;
+    DrawDevice.material.ambient[0] = DrawDevice.material.ambient[1] = DrawDevice.material.ambient[2] = 0.0f;
+    DrawDevice.material.diffuse[0] = DrawDevice.material.diffuse[1] = DrawDevice.material.diffuse[2] = 0.0f;
+    DrawDevice.material.opacity = 0.0f;
+    DrawDevice.material.shininess = 0.0f;
+    DrawDevice.material.diffuseSource = render::MaterialColorSource::Color1;
+    for (unsigned i = 0; i < MAX_TEXTURE_STAGES; ++i)
+    {
+        DrawDevice.stages[i].mapping.uvSet = i; // TEXCOORDINDEX = the stage
+    }
+    Ambient = 0;
+    DepthBias = 0;
+    FogStart = 0.0f;
+    FogEnd = 1.0f;
+    NormalizeNormals = false;
+    FillMode = RenderFill_Solid;
+    Projection.Make_Identity();
+    ZNear = 0.0f;
+    ZFar = 0.0f;
+    ShaderClass::Invalidate();
+}
+
+static bool Create_Draw_Resources()
+{
+    if (!render::createW3DMaterialShaders(*Device, MaterialShaders))
+    {
+        Backend_Log("material shader failed: %s", Device->lastError().c_str());
+        return false;
+    }
+    const render::VertexDefaults defaults;
+    VertexDefaults = Device->createBuffer(
+        { sizeof(defaults), rhi::BindFlags::VertexBuffer, rhi::ResourceUsage::Immutable, "VertexDefaults" }, &defaults);
+    VertexConstants = Device->createBuffer(
+        { sizeof(render::W3DVertexConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "W3DVertex" });
+    PixelConstants = Device->createBuffer(
+        { sizeof(render::W3DPixelConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "W3DPixel" });
+    if (!VertexDefaults || !VertexConstants || !PixelConstants)
+    {
+        Backend_Log("draw buffers failed: %s", Device->lastError().c_str());
+        return false;
+    }
+    return true;
+}
+
+static void Release_Draw_Resources()
+{
+    Pipelines.clear();
+    Samplers.clear();
+    PixelConstants.reset();
+    VertexConstants.reset();
+    VertexDefaults.reset();
+    MaterialShaders = render::W3DMaterialShaders();
+}
 
 static void Release_Device();
 static void Set_Back_Buffer_Target();
@@ -482,23 +660,116 @@ const RenderDeviceDescClass & Renderer::Get_Render_Device_Desc(int device_index)
     return DeviceDescs[device_index];
 }
 
-// The depth buffer of the back buffer: D24S8, which Direct3D 8 chose (Find_Z_Mode takes
-// D24S8 first when the card offers it, as the measured one does).
-static bool Create_Depth_Buffer()
+// The gamma ramp works in full screen only: Direct3D 8 ignored SetGammaRamp in a window
+// (the game does not set it there either, W3DDisplay::setGamma).
+static bool Gamma_Active()
 {
-    DepthBuffer.reset();
+    return GammaSet && !IsWindowed;
+}
+
+static bool Create_Gamma_Picture()
+{
+    GammaPicture.reset();
+    if (!Gamma_Active())
+    {
+        return true;
+    }
+    if (!Gamma)
+    {
+        std::string error;
+        Gamma = render::GammaRamp::create(*Device, &error);
+        if (!Gamma || !Gamma->setRamp(*Device, GammaValues, GammaValues, GammaValues))
+        {
+            Backend_Log("gamma ramp failed: %s", Gamma ? Device->lastError().c_str() : error.c_str());
+            Gamma.reset();
+            return true; // the picture without the ramp
+        }
+    }
     rhi::TextureDesc desc;
     desc.width = Device->backBufferWidth();
     desc.height = Device->backBufferHeight();
+    desc.format = rhi::Format::B8G8R8A8_UNorm;
+    desc.bind = rhi::BindFlags::RenderTarget | rhi::BindFlags::ShaderResource;
+    desc.debugName = "GammaPicture";
+    GammaPicture = Device->createTexture(desc);
+    if (!GammaPicture)
+    {
+        Backend_Log("gamma picture %ux%u failed: %s", desc.width, desc.height, Device->lastError().c_str());
+        return false;
+    }
+    return true;
+}
+
+// The depth buffer of the back buffer: D24S8, which Direct3D 8 chose (Find_Z_Mode takes
+// D24S8 first when the card offers it, as the measured one does). With multisampling also
+// the multisampled colour target, and the depth buffer multisampled like it.
+static bool Create_Back_Buffer_Targets()
+{
+    DepthBuffer.reset();
+    MultisampleColor.reset();
+    if (MultisampleCount > 0)
+    {
+        // DX8Wrapper::Set_Render_Device: a sample count the card refuses for the back buffer
+        // or the depth buffer means no multisampling (it took 2, 4 and 8 on the measured
+        // card, as feature level 11_0 does for these formats).
+        if (Device->maxSampleCount(rhi::Format::B8G8R8A8_UNorm, MultisampleCount) != (uint32_t)MultisampleCount
+            || Device->maxSampleCount(rhi::Format::D24_UNorm_S8_UInt, MultisampleCount) != (uint32_t)MultisampleCount)
+        {
+            Backend_Log("%d samples refused: no multisampling", MultisampleCount);
+            MultisampleCount = 0;
+        }
+    }
+    rhi::TextureDesc desc;
+    desc.width = Device->backBufferWidth();
+    desc.height = Device->backBufferHeight();
+    desc.sampleCount = MultisampleCount > 0 ? MultisampleCount : 1;
+    if (MultisampleCount > 0)
+    {
+        desc.format = rhi::Format::B8G8R8A8_UNorm; // the swap chain's format
+        desc.bind = rhi::BindFlags::RenderTarget;
+        desc.gammaResolve = true; // Resolve_Back_Buffer
+        desc.debugName = "MultisampleBackBuffer";
+        MultisampleColor = Device->createTexture(desc);
+        if (!MultisampleColor)
+        {
+            Backend_Log("multisampled back buffer %ux%u failed: %s", desc.width, desc.height, Device->lastError().c_str());
+            return false;
+        }
+    }
     desc.format = rhi::Format::D24_UNorm_S8_UInt;
     desc.bind = rhi::BindFlags::DepthStencil;
+    desc.gammaResolve = false;
+    desc.debugName = "DepthBuffer";
     DepthBuffer = Device->createTexture(desc);
     if (!DepthBuffer)
     {
         Backend_Log("depth buffer %ux%u failed: %s", desc.width, desc.height, Device->lastError().c_str());
         return false;
     }
-    return true;
+    return Create_Gamma_Picture();
+}
+
+// What was drawn into the multisampled back buffer so far, into the swap chain's back buffer.
+// The samples are averaged in linear light (sRGB), not in the stored values: measured on the
+// Direct3D 8 renderer (AMD Radeon RX 9060 XT, 8 samples, the menu's frame lines), its resolve
+// gave the sRGB average to within 1 (blue 125 where the plain average is 103). A device that
+// cannot resolve so takes the plain average.
+static void Resolve_Back_Buffer()
+{
+    if (!MultisampleColor)
+    {
+        return;
+    }
+    if (!Device->context().resolveGammaCorrect(GammaPicture.get(), MultisampleColor.get()))
+    {
+        static bool logged = false;
+        if (!logged)
+        {
+            Backend_Log("%s: resolving the plain average", Device->lastError().c_str());
+            logged = true;
+        }
+        Device->context().copyTexture(GammaPicture.get(), MultisampleColor.get());
+    }
 }
 
 // Binds a colour target and depth buffer; the viewport covers all of the target, as
@@ -529,7 +800,8 @@ static void Bind_Target(const BoundTarget & target)
 static void Set_Back_Buffer_Target()
 {
     BoundTarget target;
-    target.color = nullptr;
+    // nullptr: the swap chain's back buffer
+    target.color = MultisampleColor ? MultisampleColor.get() : GammaPicture.get();
     target.depth = DepthBuffer.get();
     target.format = render::d3dfmt::A8R8G8B8; // Get_Back_Buffer_Format
     target.width = Device->backBufferWidth();
@@ -564,8 +836,11 @@ static bool Create_Device()
         Backend_Log("device creation failed: %s", error.c_str());
         return false;
     }
-    if (!Create_Depth_Buffer())
+    if (!Create_Back_Buffer_Targets())
     {
+        MultisampleColor.reset();
+        GammaPicture.reset();
+        Gamma.reset();
         Device.reset();
         return false;
     }
@@ -580,6 +855,17 @@ static bool Create_Device()
         IsWindowed ? "window" : "full screen");
 
     FormatSupport = render::queryTextureFormatSupport(*Device);
+    if (!Create_Draw_Resources())
+    {
+        Release_Draw_Resources();
+        DepthBuffer.reset();
+        MultisampleColor.reset();
+        GammaPicture.reset();
+        Gamma.reset();
+        Device.reset();
+        return false;
+    }
+    Reset_Draw_Device();
     Set_Back_Buffer_Target();
     Renderer::Set_Texture_Filter_Mode(
         (TextureFilterClass::TextureFilterMode)WW3D::Get_Texture_Filter(),
@@ -587,6 +873,8 @@ static bool Create_Device()
     DeviceSubsystems::Init();
     return true;
 }
+
+static void Release_Device_Cursor();
 
 static void Release_Device()
 {
@@ -599,7 +887,14 @@ static void Release_Device()
     Renderer::Release_Render_State();
     DeviceSubsystems::Shutdown();
     Release_Resource_State();
+    Reset_Draw_Device();
+    Release_Draw_Resources();
+    Release_Device_Cursor();
     DepthBuffer.reset();
+    MultisampleColor.reset();
+    GammaPicture.reset();
+    Gamma.reset();
+    GammaSet = false; // a new device has the display's own ramp
     Device.reset();
 }
 
@@ -615,10 +910,13 @@ static bool Resize_Device()
         Backend_Log("resize to %dx%d failed: %s", ResolutionWidth, ResolutionHeight, Device->lastError().c_str());
         return false;
     }
-    if (!Create_Depth_Buffer())
+    if (!Create_Back_Buffer_Targets())
     {
         return false;
     }
+    // Direct3D 8's Reset set every device state to its default; DX8Wrapper::Reset_Device
+    // then invalidated its caches and set the global defaults again.
+    Reset_Draw_Device();
     Renderer::Invalidate_Cached_Render_States();
     Set_Back_Buffer_Target();
     return true;
@@ -651,19 +949,13 @@ bool Renderer::Set_Render_Device(int dev, int width, int height, int bits, int w
     Render_Is_Windowed = IsWindowed;
 
     // A window shows the desktop's format, 32 bits today (Direct3D 8 took the bit depth from it).
+    // 16 bits in full screen asks only W3DDisplay::init's fallback after the 32-bit device
+    // failed (cards of the Voodoo kind); a 32-bit Direct3D 11 device does not fail for its bit
+    // depth on feature level 11_0, the minimum, so the picture is always drawn in 32 bits.
     if (IsWindowed)
     {
         BitDepth = 32;
     }
-    else if (BitDepth == 16)
-    {
-        Report_Missing("16-bit back buffer (the picture is drawn in 32 bits)");
-    }
-    if (MultisampleCount > 0)
-    {
-        Report_Missing("multisampling");
-    }
-
     if (resize_window)
     {
         Fit_Render_Window(Window, ResolutionWidth, ResolutionHeight, IsWindowed);
@@ -731,8 +1023,7 @@ void Renderer::Set_Multisample_Count(int samples)
 
 int Renderer::Get_Multisample_Count()
 {
-    // The setting as asked: Direct3D 8 took 2, 4 and 8 on the measured card. Until this
-    // renderer draws with it (reported as missing), the game's option keeps its value.
+    // The count drawn with: 0 when the card refused the asked one (Create_Back_Buffer_Targets).
     return MultisampleCount;
 }
 
@@ -822,8 +1113,11 @@ SurfaceClass * Renderer::Get_Back_Buffer()
 // Fills the back buffer surface with what the back buffer holds now.
 static bool Refresh_Back_Buffer_Surface()
 {
+    // Multisampled, the back buffer is resolved first. Direct3D 8 could not copy from a
+    // multisampled back buffer (not measured); here screenshots show the picture as drawn.
+    Resolve_Back_Buffer();
     std::vector<uint8_t> data;
-    if (!Device->readTexture(nullptr, 0, data))
+    if (!Device->readTexture(GammaPicture.get(), 0, data))
     {
         Backend_Log("reading the back buffer failed: %s", Device->lastError().c_str());
         return false;
@@ -934,10 +1228,54 @@ bool Renderer::Get_Adapter_Info(unsigned int & vendor_id, unsigned int & device_
     return true;
 }
 
+// DX8Wrapper::Set_Gamma: the same ramp, one for all three channels. calibrate (use a
+// calibrator, D3DSGR_CALIBRATE) changed nothing without one installed.
+static float Gamma_Bound(float x, float lo, float hi)
+{
+    return x < lo ? lo : (x > hi ? hi : x);
+}
+
 void Renderer::Set_Gamma(float gamma, float bright, float contrast, bool calibrate, bool uselimit)
 {
-    (void)gamma; (void)bright; (void)contrast; (void)calibrate; (void)uselimit;
-    Report_Missing("gamma");
+    (void)calibrate;
+    gamma = Gamma_Bound(gamma, 0.6f, 6.0f);
+    bright = Gamma_Bound(bright, -0.5f, 0.5f);
+    contrast = Gamma_Bound(contrast, 0.5f, 2.0f);
+    const float oo_gamma = 1.0f / gamma;
+    const float limit = uselimit ? (contrast - 1) / 2 * contrast : 0.0f;
+    for (int i = 0; i < 256; i++)
+    {
+        const float in = i / 256.0f;
+        float x = Gamma_Bound(in - limit, 0.0f, 1.0f);
+        x = powf(x, oo_gamma);
+        const float out = Gamma_Bound(contrast * x + bright, 0.0f, 1.0f);
+        GammaValues[i] = (uint16_t)(out * 65535);
+    }
+    GammaSet = true;
+    if (!Device)
+    {
+        return;
+    }
+    if (Gamma && !Gamma->setRamp(*Device, GammaValues, GammaValues, GammaValues))
+    {
+        Backend_Log("gamma ramp failed: %s", Device->lastError().c_str());
+        Gamma.reset();
+    }
+    // A picture of its own from now on: the back buffer, if bound, is bound again (the
+    // viewport stays, as SetGammaRamp leaves it).
+    rhi::Texture * old_picture = MultisampleColor ? MultisampleColor.get() : GammaPicture.get();
+    std::unique_ptr<rhi::Texture> keep = std::move(GammaPicture);
+    if (!Create_Gamma_Picture())
+    {
+        GammaPicture = std::move(keep);
+        return;
+    }
+    rhi::Texture * new_picture = MultisampleColor ? MultisampleColor.get() : GammaPicture.get();
+    if (Bound.texture == nullptr && Bound.proxied == nullptr && Bound.color == old_picture)
+    {
+        Bound.color = new_picture;
+        Device->context().setRenderTargets(Bound.color, Bound.depth);
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -954,6 +1292,13 @@ void Renderer::End_Scene(bool flip_frame)
     WWASSERT(Is_Main_Thread());
     if (flip_frame && Device)
     {
+        Resolve_Back_Buffer();
+        if (GammaPicture)
+        {
+            rhi::CommandContext & context = Device->context();
+            Gamma->apply(context, *GammaPicture, Device->backBufferWidth(), Device->backBufferHeight());
+            context.setRenderTargets(Bound.proxied != nullptr ? Proxy.get() : Bound.color, Bound.depth);
+        }
         Device->present();
         ++FrameCount;
     }
@@ -1018,14 +1363,23 @@ void Renderer::Clear(bool clear_color, bool clear_z_stencil, const Vector3 & col
 
 void Renderer::Set_Viewport(const RenderViewport & viewport)
 {
-    // Kept for Clear and the draws; the device gets it with the draws (Weg Schritt 6f: the
-    // half pixel goes in at one place there).
+    // Kept for Clear and the draws; the device gets it with each draw (Set_Draw_Viewport,
+    // where the half pixel goes in).
     Viewport = viewport;
 }
+
+static void Bind_Stage_Texture(unsigned stage, render::Texture * texture);
 
 void Renderer::Invalidate_Cached_Render_States()
 {
     RenderChanged = 0;
+    // DX8Wrapper::Invalidate_Cached_Render_States sets every stage's texture to null on the
+    // device ("otherwise app will not be able to set it to null because of redundant state
+    // checker").
+    for (unsigned i = 0; i < MAX_TEXTURE_STAGES; ++i)
+    {
+        Bind_Stage_Texture(i, nullptr);
+    }
     ShaderClass::Invalidate();
     // Need to explicitly set render_state texture pointers to null. MW
     Release_Render_State();
@@ -1157,6 +1511,14 @@ static bool Bind_Texture_Target(render::Texture * texture, render::Texture * dep
         Backend_Log("render target %ux%u larger than the depth buffer %ux%u: refused, as Direct3D 8 refused it",
             width, height, Device->backBufferWidth(), Device->backBufferHeight());
         return false;
+    }
+    else if (MultisampleCount > 0)
+    {
+        // Direct3D 8 paired the texture with the multisampled depth buffer; what it drew
+        // then is not measured (only the texture shadows of mods get here; the screen copy
+        // is refused with multisampling). Direct3D 11 cannot pair them: drawn without depth.
+        Report_Missing("drawing into a texture with the multisampled depth buffer (drawn without depth)");
+        target.depth = nullptr;
     }
     else
     {
@@ -1319,7 +1681,7 @@ TextureClass * Renderer::Create_Screen_Copy()
     ScreenCopyReady = false;
     // With multisampling Direct3D 8's back buffer was multisampled and the copy was refused
     // (TheSuperHackers fix in the Direct3D 8 renderer): the screen filters are off then.
-    // The same answer here until multisampling comes (Weg Schritt 6f).
+    // The same answer here (resolving into the copy would allow them: a later improvement).
     if (MultisampleCount > 0)
     {
         return nullptr;
@@ -1404,6 +1766,12 @@ int Renderer::Read_Render_Target_Rect(int x, int y, int width, int height, void 
     // A proxied texture is the proxy's top left corner; render targets are stored in their
     // Direct3D 8 layout (TextureResource), the back buffer as B8G8R8A8 = A8R8G8B8.
     const rhi::Texture * source = Bound.proxied != nullptr ? Proxy.get() : Bound.color;
+    if (source != nullptr && source == MultisampleColor.get())
+    {
+        // Read from the resolved back buffer (as Refresh_Back_Buffer_Surface).
+        Resolve_Back_Buffer();
+        source = GammaPicture.get();
+    }
     std::vector<uint8_t> data;
     if (!Device->readTexture(source, 0, data))
     {
@@ -1458,9 +1826,326 @@ void Renderer::Set_Texture(unsigned stage, TextureBaseClass * texture)
     RenderChanged |= (TEXTURE0_CHANGED << stage);
 }
 
+//-----------------------------------------------------------------------------
+// Applying the draw state to the device (DrawDevice), as DX8Wrapper::Apply_Render_State_Changes
+// and the Apply_* functions of the Direct3D 8 renderer change the device.
+//-----------------------------------------------------------------------------
+
+// DX8Wrapper::Apply_Shader: only the states whose bits changed since the last apply (all of
+// them after ShaderClass::Invalidate). What the material shader reads from the bits
+// themselves (colour equation, specular, depth, culling) needs no device copy; the device
+// copy is kept for what other calls also set (blending, alpha reference) and for fog, which
+// also depends on the scene fog at the time of the apply. current and dirty are
+// ShaderClass::CurrentShader and ShaderDirty (the renderer's, passed by Renderer).
+static void Apply_Shader(const ShaderClass & shader, unsigned long & current, bool & dirty)
+{
+    const unsigned long bits = shader.Get_Bits();
+    unsigned long diff = dirty ? 0xffffffffUL : (current ^ bits);
+    if (!diff)
+    {
+        return;
+    }
+    current = bits;
+    dirty = false;
+
+    if (diff & (ShaderClass::MASK_COLORMASK | ShaderClass::MASK_SRCBLEND | ShaderClass::MASK_DSTBLEND | ShaderClass::MASK_ALPHATEST))
+    {
+        rhi::BlendFactor sf, df;
+        render::materialBlendFactors(bits, sf, df);
+        const bool on = sf != rhi::BlendFactor::One || df != rhi::BlendFactor::Zero;
+        // SRCBLEND and DESTBLEND are written only when blending is on.
+        if (on)
+        {
+            DrawDevice.srcBlend = sf;
+            DrawDevice.dstBlend = df;
+        }
+        DrawDevice.blendEnable = on;
+        // Direct3D 8 turns the test around (0xff - 0x60, LESSEQUAL) for a source blend of
+        // INVSRCALPHA, which no ShaderClass value gives (entry 3 of the source table blends
+        // with DESTCOLOR): alpha >= reference always.
+        if (shader.Get_Alpha_Test() == ShaderClass::ALPHATEST_ENABLE)
+        {
+            DrawDevice.alphaReference = render::w3d::AlphaTestReference;
+        }
+        diff &= ~(ShaderClass::MASK_COLORMASK | ShaderClass::MASK_SRCBLEND | ShaderClass::MASK_DSTBLEND | ShaderClass::MASK_ALPHATEST);
+        if (!diff)
+        {
+            return;
+        }
+    }
+
+    if (diff & ShaderClass::MASK_FOG)
+    {
+        // Is_Fog_Allowed is false only on PowerVR cards, below the minimum requirement.
+        DrawDevice.fogOn = false;
+        if (FogEnable)
+        {
+            switch (shader.Get_Fog_Func())
+            {
+            case ShaderClass::FOG_ENABLE:
+                DrawDevice.fogOn = true;
+                DrawDevice.fogColor = FogColor;
+                break;
+            case ShaderClass::FOG_SCALE_FRAGMENT:
+                DrawDevice.fogOn = true;
+                DrawDevice.fogColor = 0;
+                break;
+            case ShaderClass::FOG_WHITE:
+                DrawDevice.fogOn = true;
+                DrawDevice.fogColor = 0xffffff;
+                break;
+            default:
+                break;
+            }
+        }
+    }
+}
+
+// TextureClass::Apply / Apply_Null (Bind_Texture_Handle) and Apply_Texture_Filter set the
+// stage's texture and filter.
+static void Bind_Stage_Texture(unsigned stage, render::Texture * texture)
+{
+    DeviceStage & s = DrawDevice.stages[stage];
+    if (texture != nullptr)
+    {
+        texture->addRef();
+    }
+    if (s.texture != nullptr)
+    {
+        s.texture->release();
+    }
+    s.texture = texture;
+}
+
+static void Transpose(float out[4][4], const Matrix4x4 & m)
+{
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            out[r][c] = m[c][r];
+        }
+    }
+}
+
+// DX8Wrapper::Apply_Texture_Mapping: matrix, coordinate source and count on the mapper's own
+// stage, the bump matrix only from a bump mapper.
+static void Apply_Texture_Mapping(unsigned stage, const TextureMapperClass::MappingStruct & mapping)
+{
+    if (stage >= MAX_TEXTURE_STAGES)
+    {
+        return;
+    }
+    DeviceStage & s = DrawDevice.stages[stage];
+    Transpose(s.mapping.matrix, mapping.Matrix);
+    switch (mapping.Input)
+    {
+    case TextureMapperClass::MAPPING_INPUT_CAMERA_NORMAL:     s.mapping.input = render::MappingInput::CameraNormal; break;
+    case TextureMapperClass::MAPPING_INPUT_CAMERA_POSITION:   s.mapping.input = render::MappingInput::CameraPosition; break;
+    case TextureMapperClass::MAPPING_INPUT_CAMERA_REFLECTION: s.mapping.input = render::MappingInput::CameraReflection; break;
+    default:
+        s.mapping.input = render::MappingInput::VertexUV;
+        s.mapping.uvSet = mapping.UVSource;
+        break;
+    }
+    s.mapping.projected = mapping.Projected;
+    if (mapping.HasBumpMatrix)
+    {
+        s.bumpMatrix[0] = mapping.BumpMatrix[0][0];
+        s.bumpMatrix[1] = mapping.BumpMatrix[0][1];
+        s.bumpMatrix[2] = mapping.BumpMatrix[1][0];
+        s.bumpMatrix[3] = mapping.BumpMatrix[1][1];
+    }
+}
+
+// TEXCOORDINDEX = PASSTHRU | uv set, TEXTURETRANSFORMFLAGS = DISABLE: the vertex uv set as it is.
+static void Set_Stage_Passthrough(unsigned stage, unsigned uv_set)
+{
+    render::TextureMapping & m = DrawDevice.stages[stage].mapping;
+    m = render::TextureMapping();
+    m.input = render::MappingInput::VertexUV;
+    m.uvSet = uv_set;
+}
+
+static void Set_Material_Color(float out[3], const Vector4 & color)
+{
+    out[0] = color.X;
+    out[1] = color.Y;
+    out[2] = color.Z;
+}
+
+static render::MaterialColorSource To_Color_Source(VertexMaterialClass::ColorSourceType source)
+{
+    switch (source)
+    {
+    case VertexMaterialClass::COLOR1: return render::MaterialColorSource::Color1;
+    case VertexMaterialClass::COLOR2: return render::MaterialColorSource::Color2;
+    default:                          return render::MaterialColorSource::Material;
+    }
+}
+
+// DX8Wrapper::Apply_Vertex_Material.
+static void Apply_Vertex_Material(const VertexMaterialClass * material)
+{
+    render::MaterialColors & m = DrawDevice.material;
+    if (material == nullptr)
+    {
+        // Lighting off, a white material from itself, the stages straight on their own uv set.
+        m = render::MaterialColors();
+        m.lighting = false;
+        m.ambient[0] = m.ambient[1] = m.ambient[2] = 1.0f;
+        m.diffuse[0] = m.diffuse[1] = m.diffuse[2] = 1.0f;
+        m.opacity = 1.0f;
+        m.specular[0] = m.specular[1] = m.specular[2] = 0.0f;
+        m.emissive[0] = m.emissive[1] = m.emissive[2] = 0.0f;
+        m.shininess = 1.0f;
+        m.ambientSource = m.diffuseSource = m.emissiveSource = render::MaterialColorSource::Material;
+        for (int i = 0; i < MeshBuilderClass::MAX_STAGES; ++i)
+        {
+            Set_Stage_Passthrough(i, i);
+        }
+        return;
+    }
+
+    const VertexMaterialClass::ColorsType & colors = material->Peek_Colors();
+    Set_Material_Color(m.diffuse, colors.Diffuse);
+    m.opacity = colors.Diffuse.W;
+    Set_Material_Color(m.ambient, colors.Ambient);
+    Set_Material_Color(m.specular, colors.Specular);
+    Set_Material_Color(m.emissive, colors.Emissive);
+    m.shininess = colors.Power;
+    // Colouring (WW3D::Enable_Coloring) switches the lighting off, as in the Direct3D 8 renderer.
+    m.lighting = WW3D::Is_Coloring_Enabled() ? false : material->Get_Lighting();
+    m.ambientSource = To_Color_Source(material->Get_Ambient_Color_Source());
+    m.diffuseSource = To_Color_Source(material->Get_Diffuse_Color_Source());
+    m.emissiveSource = To_Color_Source(material->Get_Emissive_Color_Source());
+
+    for (int i = 0; i < MeshBuilderClass::MAX_STAGES; ++i)
+    {
+        TextureMapperClass * mapper = material->Peek_Mapper(i);
+        if (mapper)
+        {
+            // Get_Mapping advances time-variant mappers: once per apply, as Direct3D 8.
+            TextureMapperClass::MappingStruct mapping;
+            mapper->Get_Mapping(material->Get_UV_Source(i), mapping);
+            Apply_Texture_Mapping(mapper->Get_Stage(), mapping);
+        }
+        else
+        {
+            Set_Stage_Passthrough(i, material->Get_UV_Source(i));
+        }
+    }
+}
+
 void Renderer::Apply_Render_State_Changes()
 {
-    // The draw state reaches the device with the draws (Weg Schritt 6f).
+    if (!RenderChanged)
+    {
+        return;
+    }
+    if (RenderChanged & SHADER_CHANGED)
+    {
+        Apply_Shader(RenderState.shader, ShaderClass::CurrentShader, ShaderClass::ShaderDirty);
+    }
+
+    unsigned mask = TEXTURE0_CHANGED;
+    for (int i = 0; i < MEASURED_MAX_SIMULTANEOUS_TEXTURES; ++i, mask <<= 1)
+    {
+        if (RenderChanged & mask)
+        {
+            if (RenderState.Textures[i])
+            {
+                RenderState.Textures[i]->Apply(i);
+            }
+            else
+            {
+                TextureBaseClass::Apply_Null(i);
+            }
+        }
+    }
+
+    if (RenderChanged & MATERIAL_CHANGED)
+    {
+        Apply_Vertex_Material(RenderState.material);
+    }
+
+    if (RenderChanged & LIGHTS_CHANGED)
+    {
+        unsigned light_mask = LIGHT0_CHANGED;
+        for (unsigned index = 0; index < 4; ++index, light_mask <<= 1)
+        {
+            if (RenderChanged & light_mask)
+            {
+                DrawDevice.lightOn[index] = RenderState.LightEnable[index];
+                if (RenderState.LightEnable[index])
+                {
+                    DrawDevice.lights[index] = RenderState.Lights[index];
+                }
+            }
+        }
+    }
+
+    if (RenderChanged & WORLD_CHANGED)
+    {
+        DrawDevice.world = RenderState.world;
+    }
+    if (RenderChanged & VIEW_CHANGED)
+    {
+        DrawDevice.view = RenderState.view;
+    }
+    if (RenderChanged & VERTEX_BUFFER_CHANGED)
+    {
+        // Stream 0 only: the second stream is never set (MAX_VERTEX_STREAMS, legacy pipeline).
+        const VertexBufferClass * vb = RenderState.vertex_buffers[0];
+        if (vb)
+        {
+            switch (RenderState.vertex_buffer_types[0])
+            {
+            case BUFFER_TYPE_DX8:
+            case BUFFER_TYPE_DYNAMIC_DX8:
+                DrawDevice.vertexBuffer = Buffer_Of(static_cast<DX8VertexBufferClass*>(const_cast<VertexBufferClass*>(vb))->Peek_Render_Buffer());
+                DrawDevice.vertexStride = vb->Format_Info().Get_Vertex_Size();
+                DrawDevice.vertexFormat = vb->Format_Info().Get_Format();
+                break;
+            case BUFFER_TYPE_SORTING:
+            case BUFFER_TYPE_DYNAMIC_SORTING:
+                break;
+            default:
+                WWASSERT(0);
+            }
+        }
+        else
+        {
+            DrawDevice.vertexBuffer = nullptr;
+            DrawDevice.vertexStride = 0;
+        }
+    }
+    if (RenderChanged & INDEX_BUFFER_CHANGED)
+    {
+        const IndexBufferClass * ib = RenderState.index_buffer;
+        if (ib)
+        {
+            switch (RenderState.index_buffer_type)
+            {
+            case BUFFER_TYPE_DX8:
+            case BUFFER_TYPE_DYNAMIC_DX8:
+                DrawDevice.indexBuffer = Buffer_Of(static_cast<DX8IndexBufferClass*>(const_cast<IndexBufferClass*>(ib))->Peek_Render_Buffer());
+                DrawDevice.baseVertex = RenderState.index_base_offset + RenderState.vba_offset;
+                break;
+            case BUFFER_TYPE_SORTING:
+            case BUFFER_TYPE_DYNAMIC_SORTING:
+                break;
+            default:
+                WWASSERT(0);
+            }
+        }
+        else
+        {
+            DrawDevice.indexBuffer = nullptr;
+            DrawDevice.baseVertex = 0;
+        }
+    }
+
     RenderChanged &= (WORLD_IDENTITY | VIEW_IDENTITY);
 }
 
@@ -1541,13 +2226,14 @@ void Renderer::Set_Depth_Bias(unsigned int bias)
 
 void Renderer::Set_Alpha_Test_Reference(unsigned int reference)
 {
-    (void)reference;
-    Report_Missing("alpha test reference");
+    // ALPHAREF on the device.
+    DrawDevice.alphaReference = reference;
 }
 
 void Renderer::Set_Double_Multiply_Blend()
 {
-    Report_Missing("double multiply blend");
+    // SRCBLEND = DESTCOLOR on the device (blending stays as the applied shader left it).
+    DrawDevice.srcBlend = rhi::BlendFactor::DestColor;
 }
 
 void Renderer::Set_Fill_Mode(RenderFillMode mode)
@@ -1644,41 +2330,369 @@ void Renderer::Set_Index_Buffer_Index_Offset(unsigned offset)
 }
 
 //-----------------------------------------------------------------------------
-// Draws (Weg Schritt 6f)
+// Draws: what the device holds (DrawDevice) drawn with the material shader (W3DMaterial).
 //-----------------------------------------------------------------------------
+
+static rhi::Filter To_RHI_Filter(TexFilter filter)
+{
+    switch (filter)
+    {
+    case TexFilter::Anisotropic: return rhi::Filter::Anisotropic;
+    case TexFilter::Linear:      return rhi::Filter::Linear;
+    default:                     return rhi::Filter::Point;
+    }
+}
+
+// The sampler of a stage's filter and address states. lod is the texture's SetLOD level:
+// the most detailed level it is sampled from.
+static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lod)
+{
+    // MAXANISOTROPY counts only for anisotropic filters: kept out of the key otherwise.
+    const bool anisotropic = stage.minFilter == TexFilter::Anisotropic || stage.magFilter == TexFilter::Anisotropic;
+    const unsigned anisotropy = anisotropic ? std::min(stage.maxAnisotropy, 255u) : 1u;
+    const uint64_t key = uint64_t(stage.minFilter) | uint64_t(stage.magFilter) << 2 | uint64_t(stage.mipFilter) << 4
+        | uint64_t(stage.clampU) << 6 | uint64_t(stage.clampV) << 7 | uint64_t(anisotropy) << 8 | uint64_t(lod) << 16;
+    auto it = Samplers.find(key);
+    if (it != Samplers.end())
+    {
+        return it->second.get();
+    }
+    rhi::SamplerDesc desc;
+    desc.filter = To_RHI_Filter(stage.minFilter);
+    desc.separateMag = true;
+    desc.magFilter = To_RHI_Filter(stage.magFilter);
+    desc.mipFilter = stage.mipFilter == TexFilter::Linear ? rhi::MipFilter::Linear
+        : stage.mipFilter == TexFilter::None ? rhi::MipFilter::None : rhi::MipFilter::Point;
+    desc.addressU = stage.clampU ? rhi::AddressMode::Clamp : rhi::AddressMode::Wrap;
+    desc.addressV = stage.clampV ? rhi::AddressMode::Clamp : rhi::AddressMode::Wrap;
+    desc.maxAnisotropy = anisotropy;
+    desc.minLod = float(lod);
+    std::unique_ptr<rhi::Sampler> sampler = Device->createSampler(desc);
+    if (!sampler)
+    {
+        Backend_Log("sampler failed: %s", Device->lastError().c_str());
+        return nullptr;
+    }
+    const rhi::Sampler * raw = sampler.get();
+    Samplers.emplace(key, std::move(sampler));
+    return raw;
+}
+
+// The pipeline of a draw: the depth, culling and alpha test variant of the applied shader
+// bits, the blending the device holds, the vertex format, fill mode, depth bias and topology.
+static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFormat & format, rhi::Topology topology)
+{
+    const uint32_t keep = render::w3d::MASK_DEPTHCOMPARE | render::w3d::MASK_DEPTHMASK | render::w3d::MASK_CULLMODE | render::w3d::MASK_ALPHATEST;
+    const bool wireframe = FillMode == RenderFill_Wireframe;
+    const unsigned bias = std::min(DepthBias, 255u);
+    // D3DRS_MULTISAMPLEANTIALIAS is on (its default, the game never sets it): a multisampled
+    // target is drawn with all its samples (for lines too).
+    const bool multisample = MultisampleColor && Bound.color == MultisampleColor.get();
+    const uint64_t key = uint64_t(bits & keep) | uint64_t(format.code & 0xffff) << 20 | uint64_t(DrawDevice.blendEnable) << 36
+        | uint64_t(DrawDevice.srcBlend) << 37 | uint64_t(DrawDevice.dstBlend) << 42 | uint64_t(wireframe) << 47
+        | uint64_t(topology) << 48 | uint64_t(bias) << 52 | uint64_t(multisample) << 60;
+    auto it = Pipelines.find(key);
+    if (it != Pipelines.end())
+    {
+        return it->second.get();
+    }
+    render::MaterialPipelineState state = render::materialPipelineState(bits);
+    state.blend = render::materialBlendState(DrawDevice.blendEnable, DrawDevice.srcBlend, DrawDevice.dstBlend);
+    state.raster.fill = wireframe ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
+    state.raster.multisample = multisample;
+    // ZBIAS as measured (Wissen/D3D8-Verhalten.md): 2 units of the depth buffer and 0.15 of
+    // the depth slope per step, towards the camera.
+    state.raster.depthBias = -2 * int32_t(bias);
+    state.raster.slopeScaledDepthBias = -0.15f * float(bias);
+    const render::VertexInputLayout layout = render::vertexInputLayout(format);
+    rhi::PipelineDesc desc;
+    desc.vertexShader = MaterialShaders.vertexShader.get();
+    desc.pixelShader = MaterialShaders.pixelShaderFor(bits);
+    desc.vertexLayout = layout.elements;
+    desc.blend = state.blend;
+    desc.depthStencil = state.depthStencil;
+    desc.raster = state.raster;
+    desc.topology = topology;
+    desc.debugName = "W3DMaterial";
+    std::unique_ptr<rhi::Pipeline> pipeline = Device->createPipeline(desc);
+    if (!pipeline)
+    {
+        Backend_Log("pipeline failed: %s", Device->lastError().c_str());
+        return nullptr;
+    }
+    const rhi::Pipeline * raw = pipeline.get();
+    Pipelines.emplace(key, std::move(pipeline));
+    return raw;
+}
+
+static void Unpack_Rgb(float out[3], uint32_t color)
+{
+    out[0] = ((color >> 16) & 0xff) / 255.0f;
+    out[1] = ((color >> 8) & 0xff) / 255.0f;
+    out[2] = (color & 0xff) / 255.0f;
+}
+
+// The material shader's description of a draw from the device state.
+static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const render::VertexFormat & format)
+{
+    d.shaderBits = bits;
+    d.alphaReference = DrawDevice.alphaReference;
+    Transpose(d.world, DrawDevice.world);
+    Transpose(d.view, DrawDevice.view);
+    Transpose(d.projection, Projection);
+    d.normalizeNormals = NormalizeNormals;
+    d.vertexHasColor1 = format.diffuseOffset >= 0;
+    d.vertexHasColor2 = format.specularOffset >= 0;
+    d.material = DrawDevice.material;
+
+    // The enabled lights in index order (Direct3D 8 lights the enabled ones).
+    Unpack_Rgb(d.lights.sceneAmbient, Ambient);
+    d.lights.count = 0;
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        if (!DrawDevice.lightOn[i])
+        {
+            continue;
+        }
+        const RenderLightDesc & l = DrawDevice.lights[i];
+        render::RenderLight & o = d.lights.lights[d.lights.count++];
+        o.kind = l.type == RenderLight_Point ? render::RenderLightKind::Point : render::RenderLightKind::Directional;
+        std::memcpy(o.diffuse, l.diffuse, sizeof(o.diffuse));
+        std::memcpy(o.specular, l.specular, sizeof(o.specular));
+        std::memcpy(o.ambient, l.ambient, sizeof(o.ambient));
+        std::memcpy(o.position, l.position, sizeof(o.position));
+        std::memcpy(o.direction, l.direction, sizeof(o.direction));
+        o.range = l.range;
+        std::memcpy(o.attenuation, l.attenuation, sizeof(o.attenuation));
+    }
+
+    for (int i = 0; i < 2; ++i)
+    {
+        d.mapping[i] = DrawDevice.stages[i].mapping;
+    }
+    d.sceneFog = DrawDevice.fogOn;
+    d.fogColor = DrawDevice.fogColor;
+    d.fogStart = FogStart;
+    d.fogEnd = FogEnd;
+    std::memcpy(d.bumpMatrix, DrawDevice.stages[0].bumpMatrix, sizeof(d.bumpMatrix));
+}
+
+// The texture of a stage the material shader samples (slot = stage).
+static void Set_Stage_Texture(rhi::CommandContext & context, unsigned stage, bool & has_texture)
+{
+    const DeviceStage & s = DrawDevice.stages[stage];
+    const rhi::Texture * gpu = nullptr;
+    unsigned lod = 0;
+    if (s.texture != nullptr)
+    {
+        gpu = s.texture->gpuTexture();
+        lod = s.texture->lod();
+        if (gpu == nullptr)
+        {
+            Report_Missing("cube, volume and system memory textures in draws");
+        }
+    }
+    has_texture = gpu != nullptr;
+    context.setTexture(rhi::ShaderStage::Pixel, stage, gpu);
+    context.setSampler(rhi::ShaderStage::Pixel, stage, Stage_Sampler(s, lod));
+}
+
+// The viewport of the draws. Direct3D 8 puts the pixel centres on whole coordinates: the
+// whole image moves by half a pixel, here at this one place (Entscheidungen in the vault).
+static void Set_Draw_Viewport(rhi::CommandContext & context)
+{
+    rhi::Viewport viewport;
+    viewport.x = float(Viewport.x) + 0.5f;
+    viewport.y = float(Viewport.y) + 0.5f;
+    viewport.width = float(Viewport.width);
+    viewport.height = float(Viewport.height);
+    viewport.minDepth = Viewport.min_z;
+    viewport.maxDepth = Viewport.max_z;
+    context.setViewport(viewport);
+}
+
+// DrawIndexedPrimitive with what the device holds; bits = ShaderClass::CurrentShader, the
+// shader applied last.
+static void Draw_Indexed(uint32_t bits, rhi::Topology topology, unsigned index_count, unsigned first_index)
+{
+    if (DrawDevice.vertexBuffer == nullptr || DrawDevice.indexBuffer == nullptr)
+    {
+        Backend_Log("draw without a vertex or index buffer");
+        return;
+    }
+    render::VertexFormat format;
+    if (!render::decodeVertexFormat(DrawDevice.vertexFormat, format))
+    {
+        Backend_Log("draw with the unknown vertex format %#x", (unsigned)DrawDevice.vertexFormat);
+        return;
+    }
+    if (format.pretransformed)
+    {
+        // The game draws such vertices only in effects (Weg Schritt 6g).
+        Report_Missing("draws of pretransformed vertices");
+        return;
+    }
+    const rhi::Pipeline * pipeline = Draw_Pipeline(bits, format, topology);
+    if (pipeline == nullptr)
+    {
+        return;
+    }
+
+    rhi::CommandContext & context = Device->context();
+    render::W3DMaterialDraw draw;
+    Make_Material_Draw(draw, bits, format);
+    Set_Stage_Texture(context, 0, draw.hasTexture[0]);
+    Set_Stage_Texture(context, 1, draw.hasTexture[1]);
+    render::W3DVertexConstants vertex_constants;
+    render::W3DPixelConstants pixel_constants;
+    render::w3dMaterialConstants(draw, vertex_constants, pixel_constants);
+    std::memcpy(context.map(VertexConstants.get(), rhi::MapMode::WriteDiscard), &vertex_constants, sizeof(vertex_constants));
+    context.unmap(VertexConstants.get());
+    std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
+    context.unmap(PixelConstants.get());
+
+    context.setVertexBuffer(0, DrawDevice.vertexBuffer->resource->gpuBuffer(), DrawDevice.vertexStride, 0);
+    context.setVertexBuffer(render::VertexDefaultsSlot, VertexDefaults.get(), 0, 0);
+    context.setIndexBuffer(DrawDevice.indexBuffer->resource->gpuBuffer(), rhi::Format::R16_UInt, 0);
+    context.setConstantBuffer(rhi::ShaderStage::Vertex, render::w3dslot::VertexConstants, VertexConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::w3dslot::PixelConstants, PixelConstants.get());
+    context.setPipeline(pipeline);
+    Set_Draw_Viewport(context);
+    context.drawIndexed(index_count, first_index, int32_t(DrawDevice.baseVertex));
+}
 
 void Renderer::Draw_Triangles(unsigned int buffer_type, unsigned int start_index, unsigned int polygon_count,
                               unsigned int min_vertex_index, unsigned int vertex_count)
 {
-    (void)buffer_type; (void)start_index; (void)polygon_count; (void)min_vertex_index; (void)vertex_count;
-    Report_Missing("draws");
+    if (buffer_type == BUFFER_TYPE_SORTING || buffer_type == BUFFER_TYPE_DYNAMIC_SORTING)
+    {
+        SortingRendererClass::Insert_Triangles(check_cast<unsigned short>(start_index), check_cast<unsigned short>(polygon_count),
+                                               check_cast<unsigned short>(min_vertex_index), check_cast<unsigned short>(vertex_count));
+    }
+    else
+    {
+        Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+    }
+}
+
+// DX8Wrapper::Draw: the count of the vertices used when the caller gives fewer than 3.
+static unsigned Draw_Vertex_Count(unsigned min_vertex_index, unsigned vertex_count)
+{
+    if (vertex_count >= 3)
+    {
+        return vertex_count;
+    }
+    switch (RenderState.vertex_buffer_types[0])
+    {
+    case BUFFER_TYPE_DX8:
+    case BUFFER_TYPE_SORTING:
+        return RenderState.vertex_buffers[0]->Get_Vertex_Count() - RenderState.index_base_offset - RenderState.vba_offset - min_vertex_index;
+    case BUFFER_TYPE_DYNAMIC_DX8:
+    case BUFFER_TYPE_DYNAMIC_SORTING:
+        return RenderState.vba_count;
+    default:
+        return vertex_count;
+    }
+}
+
+static bool Is_Sorting_Type(unsigned type)
+{
+    return type == BUFFER_TYPE_SORTING || type == BUFFER_TYPE_DYNAMIC_SORTING;
 }
 
 void Renderer::Draw_Triangles(unsigned int start_index, unsigned int polygon_count,
                               unsigned int min_vertex_index, unsigned int vertex_count)
 {
-    (void)start_index; (void)polygon_count; (void)min_vertex_index; (void)vertex_count;
-    Report_Missing("draws");
+    WWASSERT(Is_Main_Thread());
+    Apply_Render_State_Changes();
+    if (!TriangleDrawEnabled || !Device)
+    {
+        return;
+    }
+    if (vertex_count < 3)
+    {
+        min_vertex_index = 0;
+        vertex_count = Draw_Vertex_Count(min_vertex_index, vertex_count);
+    }
+
+    const bool sorting_vb = Is_Sorting_Type(RenderState.vertex_buffer_types[0]);
+    const bool sorting_ib = Is_Sorting_Type(RenderState.index_buffer_type);
+    if (sorting_vb != sorting_ib)
+    {
+        WWASSERT_PRINT(0, "VB and IB must of same type (sorting or dx8)");
+        return;
+    }
+    if (!sorting_vb)
+    {
+        Draw_Indexed(ShaderClass::CurrentShader, rhi::Topology::TriangleList, polygon_count * 3, start_index + RenderState.iba_offset);
+        return;
+    }
+
+    // DX8Wrapper::Draw_Sorting_IB_VB: the vertices and indices of the sorting buffers into
+    // the dynamic buffers, which stay bound on the device afterwards.
+    DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DX8, dynamic_vertex_format, check_cast<unsigned short>(vertex_count));
+    {
+        DynamicVBAccessClass::WriteLockClass lock(&dyn_vb_access);
+        const VertexFormatXYZNDUV2 * src = static_cast<SortingVertexBufferClass*>(RenderState.vertex_buffers[0])->VertexBuffer;
+        src += RenderState.vba_offset + RenderState.index_base_offset + min_vertex_index;
+        std::memcpy(lock.Get_Formatted_Vertex_Array(), src, dyn_vb_access.Format_Info().Get_Vertex_Size() * vertex_count);
+    }
+    DrawDevice.vertexBuffer = Buffer_Of(static_cast<DX8VertexBufferClass*>(dyn_vb_access.VertexBuffer)->Peek_Render_Buffer());
+    DrawDevice.vertexStride = dyn_vb_access.Format_Info().Get_Vertex_Size();
+    DrawDevice.vertexFormat = dyn_vb_access.Format_Info().Get_Format();
+
+    const unsigned index_count = polygon_count * 3;
+    DynamicIBAccessClass dyn_ib_access(BUFFER_TYPE_DYNAMIC_DX8, check_cast<unsigned short>(index_count));
+    {
+        DynamicIBAccessClass::WriteLockClass lock(&dyn_ib_access);
+        unsigned short * dest = lock.Get_Index_Array();
+        const unsigned short * src = static_cast<SortingIndexBufferClass*>(RenderState.index_buffer)->index_buffer;
+        src += RenderState.iba_offset + start_index;
+        for (unsigned i = 0; i < index_count; ++i)
+        {
+            const unsigned short index = (unsigned short)(*src++ - min_vertex_index);
+            WWASSERT(index < vertex_count);
+            *dest++ = index;
+        }
+    }
+    DrawDevice.indexBuffer = Buffer_Of(static_cast<DX8IndexBufferClass*>(dyn_ib_access.IndexBuffer)->Peek_Render_Buffer());
+    DrawDevice.baseVertex = dyn_vb_access.VertexBufferOffset;
+
+    Draw_Indexed(ShaderClass::CurrentShader, rhi::Topology::TriangleList, index_count, dyn_ib_access.IndexBufferOffset);
 }
 
 void Renderer::Draw_Points(unsigned int start_vertex, unsigned int count)
 {
+    // Point sprites: only the snow (W3DSnow), an effect (Weg Schritt 6g).
     (void)start_vertex; (void)count;
-    Report_Missing("draws");
+    Report_Missing("point sprites");
 }
 
 void Renderer::Draw_Strip(unsigned int start_index, unsigned int polygon_count,
                           unsigned int min_vertex_index, unsigned int vertex_count)
 {
-    (void)start_index; (void)polygon_count; (void)min_vertex_index; (void)vertex_count;
-    Report_Missing("draws");
+    WWASSERT(Is_Main_Thread());
+    Apply_Render_State_Changes();
+    if (!TriangleDrawEnabled || !Device)
+    {
+        return;
+    }
+    (void)min_vertex_index; (void)vertex_count; // the vertex range only matters to sorting buffers
+    if (Is_Sorting_Type(RenderState.vertex_buffer_types[0]) || Is_Sorting_Type(RenderState.index_buffer_type))
+    {
+        // The only strips are the water tracks' (W3DWaterTracks), from DX8 buffers.
+        Report_Missing("strips from sorting buffers");
+        return;
+    }
+    Draw_Indexed(ShaderClass::CurrentShader, rhi::Topology::TriangleStrip, polygon_count + 2, start_index + RenderState.iba_offset);
 }
 
 void Renderer::Draw_User_Primitives(RenderPrimitive type, unsigned int primitive_count,
                                     RenderVertexFormat format, const void * vertices, unsigned int stride)
 {
+    // Pretransformed vertices from memory: only the smudges (W3DSmudge), an effect (Weg Schritt 6g).
     (void)type; (void)primitive_count; (void)format; (void)vertices; (void)stride;
-    Report_Missing("draws");
+    Report_Missing("draws from memory");
 }
 
 //-----------------------------------------------------------------------------
@@ -1973,27 +2987,157 @@ void Renderer::End_Projected_Shadow()
 // The cursor drawn by the device (mouse cursor mode "DX8")
 //-----------------------------------------------------------------------------
 
+// Direct3D 8 on Windows 10 makes the device cursor a cursor of the system (a "hardware"
+// cursor: it is not in the frame, so screenshots and the frame captures do not show it, and
+// it moves with the mouse without a frame). The same here: the image becomes a Windows
+// cursor, shown with SetCursor. The mouse thread of the game (W3DMouse, its animation
+// frames) calls in as well: the state is guarded, and a thread other than the window's
+// shares the window thread's input state so its SetCursor takes effect.
+static CRITICAL_SECTION * Cursor_Lock()
+{
+    static CRITICAL_SECTION section;
+    static const bool made = (InitializeCriticalSection(&section), true);
+    (void)made;
+    return &section;
+}
+
+static HCURSOR DeviceCursor = nullptr;
+static bool DeviceCursorShown = false;
+
+static void Attach_To_Window_Thread()
+{
+    static thread_local bool attached = false;
+    const DWORD window_thread = GetWindowThreadProcessId(Window, nullptr);
+    if (!attached && window_thread != 0 && window_thread != GetCurrentThreadId())
+    {
+        attached = AttachThreadInput(GetCurrentThreadId(), window_thread, TRUE) != FALSE;
+    }
+}
+
+static void Apply_Device_Cursor()
+{
+    Attach_To_Window_Thread();
+    SetCursor(DeviceCursorShown ? DeviceCursor : nullptr);
+}
+
+static void Release_Device_Cursor()
+{
+    EnterCriticalSection(Cursor_Lock());
+    if (DeviceCursor != nullptr)
+    {
+        if (DeviceCursorShown)
+        {
+            SetCursor(nullptr);
+        }
+        DestroyCursor(DeviceCursor);
+        DeviceCursor = nullptr;
+    }
+    DeviceCursorShown = false;
+    LeaveCriticalSection(Cursor_Lock());
+}
+
+// A Windows cursor of an A8R8G8B8 surface, the only format IDirect3DDevice8::SetCursorProperties
+// took (D3DERR_INVALIDCALL else); its alpha is kept (an alpha blended cursor).
+static render::Surface * Surface_Of(RenderSurface surface);
+
+static HCURSOR Make_Cursor(render::Surface & surface, int hot_spot_x, int hot_spot_y)
+{
+    if (surface.format() != render::d3dfmt::A8R8G8B8)
+    {
+        Backend_Log("device cursor: format %u refused, as Direct3D 8 refused it", surface.format());
+        return nullptr;
+    }
+    const int width = (int)surface.width();
+    const int height = (int)surface.height();
+    BITMAPV5HEADER header = {};
+    header.bV5Size = sizeof(header);
+    header.bV5Width = width;
+    header.bV5Height = -height; // top down, as the surface
+    header.bV5Planes = 1;
+    header.bV5BitCount = 32;
+    header.bV5Compression = BI_BITFIELDS;
+    header.bV5RedMask = 0x00ff0000;
+    header.bV5GreenMask = 0x0000ff00;
+    header.bV5BlueMask = 0x000000ff;
+    header.bV5AlphaMask = 0xff000000;
+    void * bits = nullptr;
+    HDC dc = GetDC(nullptr);
+    HBITMAP color = CreateDIBSection(dc, reinterpret_cast<BITMAPINFO*>(&header), DIB_RGB_COLORS, &bits, nullptr, 0);
+    ReleaseDC(nullptr, dc);
+    if (color == nullptr)
+    {
+        return nullptr;
+    }
+    // Read only: a texture level is only read from its memory copy (nothing goes to the GPU,
+    // so the mouse thread may do it).
+    const render::LevelLock lock = surface.lock(nullptr, render::lock::ReadOnly);
+    if (lock.bits == nullptr)
+    {
+        DeleteObject(color);
+        return nullptr;
+    }
+    for (int y = 0; y < height; ++y)
+    {
+        memcpy(static_cast<uint8_t*>(bits) + size_t(y) * width * 4, static_cast<const uint8_t*>(lock.bits) + size_t(y) * lock.pitch, size_t(width) * 4);
+    }
+    surface.unlock();
+    HBITMAP mask = CreateBitmap(width, height, 1, 1, nullptr);
+    ICONINFO info = {};
+    info.fIcon = FALSE;
+    info.xHotspot = (DWORD)std::max(hot_spot_x, 0);
+    info.yHotspot = (DWORD)std::max(hot_spot_y, 0);
+    info.hbmMask = mask;
+    info.hbmColor = color;
+    HCURSOR cursor = (HCURSOR)CreateIconIndirect(&info);
+    DeleteObject(mask);
+    DeleteObject(color);
+    return cursor;
+}
+
 bool Renderer::Show_Device_Cursor(bool show)
 {
-    (void)show;
     if (!Device)
     {
         return false;
     }
-    Report_Missing("device cursor");
+    EnterCriticalSection(Cursor_Lock());
+    DeviceCursorShown = show;
+    Apply_Device_Cursor();
+    LeaveCriticalSection(Cursor_Lock());
     return true;
 }
 
 void Renderer::Set_Device_Cursor_Image(int hot_spot_x, int hot_spot_y, SurfaceClass * image)
 {
-    (void)hot_spot_x; (void)hot_spot_y; (void)image;
-    Report_Missing("device cursor");
+    if (!Device || image == nullptr)
+    {
+        return;
+    }
+    HCURSOR cursor = Make_Cursor(*Surface_Of(image->Peek_Render_Surface()), hot_spot_x, hot_spot_y);
+    if (cursor == nullptr)
+    {
+        return; // Direct3D 8 kept the image it had
+    }
+    EnterCriticalSection(Cursor_Lock());
+    HCURSOR old = DeviceCursor;
+    DeviceCursor = cursor;
+    if (DeviceCursorShown)
+    {
+        Apply_Device_Cursor();
+    }
+    if (old != nullptr)
+    {
+        DestroyCursor(old);
+    }
+    LeaveCriticalSection(Cursor_Lock());
 }
 
 void Renderer::Set_Device_Cursor_Position(int x, int y)
 {
+    // The game sets the position the system cursor has (GetCursorPos, in full screen only):
+    // a cursor of the system is there already. Moving it (SetCursorPos) would be wrong on a
+    // monitor that does not start at the desktop's origin.
     (void)x; (void)y;
-    Report_Missing("device cursor");
 }
 
 //-----------------------------------------------------------------------------
@@ -2025,10 +3169,16 @@ void Renderer::Set_Pixel_Shader_Constant(unsigned reg, const float * values, uns
     Report_Missing("shader constants");
 }
 
+// Past the draw state, as DX8Wrapper::Set_DX8_Texture: the texture as it is now (not loaded
+// first), the stage holds it until something else is set. W3DShaderInterface::reset unbinds
+// stages 0 and 1 this way after a shader of the game.
 void Renderer::Bind_Texture(unsigned stage, TextureBaseClass * texture)
 {
-    (void)stage; (void)texture;
-    Report_Missing("binding textures past the draw state");
+    if (stage >= MAX_TEXTURE_STAGES)
+    {
+        return;
+    }
+    Bind_Stage_Texture(stage, texture != nullptr ? Texture_Of(texture->Peek_Render_Texture()) : nullptr);
 }
 
 RenderVertexShader Renderer::Create_Vertex_Shader(const char * name, const unsigned long * declaration,
@@ -2122,11 +3272,16 @@ void Renderer::Get_Transform(RenderTransform transform, Matrix4x4 & m)
 
 void Renderer::Set_Transform_Now(RenderTransform transform, const Matrix4x4 & m)
 {
-    // World or view straight to the device, past the deferred state (Renderer.h): with the
-    // draws (Weg Schritt 6f).
+    // World or view straight to the device, past the deferred state (Renderer.h).
     WWASSERT(transform == RenderTransform_World || transform == RenderTransform_View);
-    (void)transform; (void)m;
-    Report_Missing("transform past the draw state");
+    if (transform == RenderTransform_World)
+    {
+        DrawDevice.world = m;
+    }
+    else
+    {
+        DrawDevice.view = m;
+    }
 }
 
 void Renderer::Set_World_Identity()
@@ -2323,19 +3478,8 @@ static render::TexturePool To_Texture_Pool(RenderTexturePool pool)
 // a Direct3D 8 buffer: static ones written now and then, dynamic ones as a ring).
 //-----------------------------------------------------------------------------
 
-struct BufferObject
-{
-    std::unique_ptr<render::BufferResource> resource;
-    RenderVertexFormat format = 0; // vertex buffers: the vertex format of the draws (Weg Schritt 6f)
-};
 
-static BufferObject * Buffer_Of(RenderBuffer buffer)
-{
-    return reinterpret_cast<BufferObject*>(buffer);
-}
-
-static RenderBuffer Create_Buffer(render::BufferKind kind, unsigned size_bytes, RenderVertexFormat format,
-                                  unsigned usage, bool last_attempt)
+static RenderBuffer Create_Buffer(render::BufferKind kind, unsigned size_bytes, unsigned usage, bool last_attempt)
 {
     if (!Device)
     {
@@ -2359,24 +3503,34 @@ static RenderBuffer Create_Buffer(render::BufferKind kind, unsigned size_bytes, 
     }
     BufferObject * buffer = new BufferObject;
     buffer->resource = std::move(resource);
-    buffer->format = format;
     return reinterpret_cast<RenderBuffer>(buffer);
 }
 
 RenderBuffer Renderer::Create_Vertex_Buffer(unsigned size_bytes, RenderVertexFormat format, unsigned usage, bool last_attempt)
 {
     WWASSERT(Is_Valid_Vertex_Format(format));
+    (void)format; // the draws take the format from the buffer class (Format_Info), as Direct3D 8
     // Points, N-patches and software processing change nothing for Direct3D 11.
-    return Create_Buffer(render::BufferKind::Vertex, size_bytes, format, usage, last_attempt);
+    return Create_Buffer(render::BufferKind::Vertex, size_bytes, usage, last_attempt);
 }
 
 RenderBuffer Renderer::Create_Index_Buffer(unsigned size_bytes, unsigned usage, bool last_attempt)
 {
-    return Create_Buffer(render::BufferKind::Index16, size_bytes, 0, usage, last_attempt);
+    return Create_Buffer(render::BufferKind::Index16, size_bytes, usage, last_attempt);
 }
 
 void Renderer::Release_Buffer(RenderBuffer buffer)
 {
+    // The Direct3D 8 device held the buffers bound to it. The game binds a buffer anew
+    // before it draws from it again; one let go of while bound is no longer drawn from.
+    if (DrawDevice.vertexBuffer == Buffer_Of(buffer))
+    {
+        DrawDevice.vertexBuffer = nullptr;
+    }
+    if (DrawDevice.indexBuffer == Buffer_Of(buffer))
+    {
+        DrawDevice.indexBuffer = nullptr;
+    }
     delete Buffer_Of(buffer);
 }
 
@@ -2811,28 +3965,131 @@ unsigned Renderer::Set_Texture_Priority(RenderTexture texture, unsigned priority
 
 void Renderer::Bind_Texture_Handle(unsigned stage, RenderTexture texture)
 {
-    (void)stage; (void)texture;
-    Report_Missing("binding textures past the draw state");
+    // IDirect3DDevice8::SetTexture: the stage holds the texture until something else is set.
+    if (stage >= MAX_TEXTURE_STAGES)
+    {
+        return;
+    }
+    Bind_Stage_Texture(stage, texture != nullptr ? Texture_Of(texture) : nullptr);
 }
 
 //-----------------------------------------------------------------------------
-// Texture filters (kept for the draws, Weg Schritt 6f)
+// Texture filters: what DX8Wrapper::Init_Texture_Filters makes of the TextureFilter option
+// per stage and filter type, and the stage states Apply_Texture_Filter sets from them.
 //-----------------------------------------------------------------------------
 
 void Renderer::Set_Texture_Filter_Mode(TextureFilterClass::TextureFilterMode mode,
                                        TextureFilterClass::AnisotropicFilterMode anisotropy)
 {
-    FilterMode = mode;
-    Anisotropy = anisotropy;
+    // Init_Texture_Filters asks the Direct3D 8 caps for linear, linear mip and anisotropic
+    // filtering. Direct3D 8 reports all of them on this card (measured, MaxAnisotropy 16),
+    // and feature level 11_0 has all of them: the branches without them are left out.
+    const int NONE = TextureFilterClass::FILTER_TYPE_NONE;
+    const int FAST = TextureFilterClass::FILTER_TYPE_FAST;
+    const int BEST = TextureFilterClass::FILTER_TYPE_BEST;
+    const int DEFAULT = TextureFilterClass::FILTER_TYPE_DEFAULT;
+
+    MinTextureFilters[0][NONE] = TexFilter::Point;
+    MagTextureFilters[0][NONE] = TexFilter::Point;
+    MipMapFilters[0][NONE] = TexFilter::None;
+
+    MinTextureFilters[0][FAST] = TexFilter::Linear;
+    MagTextureFilters[0][FAST] = TexFilter::Linear;
+    MipMapFilters[0][FAST] = TexFilter::Point;
+
+    MinTextureFilters[0][BEST] = TexFilter::Anisotropic;
+    MagTextureFilters[0][BEST] = TexFilter::Anisotropic;
+    MipMapFilters[0][BEST] = TexFilter::Linear;
+
+    switch (mode)
+    {
+    default:
+        DEBUG_CRASH(("Invalid filter type passed into Renderer::Set_Texture_Filter_Mode()"));
+        FALLTHROUGH;
+
+    case TextureFilterClass::TEXTURE_FILTER_NONE:
+        MinTextureFilters[0][FAST] = TexFilter::Point;
+        MagTextureFilters[0][FAST] = TexFilter::Point;
+        MipMapFilters[0][FAST] = TexFilter::None;
+        MinTextureFilters[0][BEST] = TexFilter::Point;
+        MagTextureFilters[0][BEST] = TexFilter::Point;
+        MipMapFilters[0][BEST] = TexFilter::None;
+        break;
+
+    case TextureFilterClass::TEXTURE_FILTER_POINT:
+        MinTextureFilters[0][FAST] = TexFilter::Point;
+        MagTextureFilters[0][FAST] = TexFilter::Point;
+        MipMapFilters[0][FAST] = TexFilter::Point;
+        MinTextureFilters[0][BEST] = TexFilter::Point;
+        MagTextureFilters[0][BEST] = TexFilter::Point;
+        MipMapFilters[0][BEST] = TexFilter::Point;
+        break;
+
+    case TextureFilterClass::TEXTURE_FILTER_BILINEAR:
+        MinTextureFilters[0][BEST] = TexFilter::Linear;
+        MagTextureFilters[0][BEST] = TexFilter::Linear;
+        MipMapFilters[0][BEST] = TexFilter::Point;
+        break;
+
+    case TextureFilterClass::TEXTURE_FILTER_TRILINEAR:
+        MinTextureFilters[0][BEST] = TexFilter::Linear;
+        MagTextureFilters[0][BEST] = TexFilter::Linear;
+        MipMapFilters[0][BEST] = TexFilter::Linear;
+        break;
+
+    case TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC:
+        // The level for all stages (on the device, it lasts until set again).
+        Set_Max_Anisotropy(anisotropy);
+        MinTextureFilters[0][BEST] = TexFilter::Anisotropic;
+        MagTextureFilters[0][BEST] = TexFilter::Anisotropic;
+        MipMapFilters[0][BEST] = TexFilter::Linear;
+        break;
+    }
+
+    // The stages above zero as stage zero, but linear where stage zero is anisotropic.
+    for (int i = 1; i < (int)MAX_TEXTURE_STAGES; ++i)
+    {
+        MinTextureFilters[i][NONE] = MinTextureFilters[0][NONE];
+        MagTextureFilters[i][NONE] = MagTextureFilters[0][NONE];
+        MipMapFilters[i][NONE] = MipMapFilters[0][NONE];
+
+        MinTextureFilters[i][FAST] = MinTextureFilters[0][FAST];
+        MagTextureFilters[i][FAST] = MagTextureFilters[0][FAST];
+        MipMapFilters[i][FAST] = MipMapFilters[0][FAST];
+
+        MagTextureFilters[i][BEST] = MagTextureFilters[0][BEST] == TexFilter::Anisotropic ? TexFilter::Linear : MagTextureFilters[0][BEST];
+        MinTextureFilters[i][BEST] = MinTextureFilters[0][BEST] == TexFilter::Anisotropic ? TexFilter::Linear : MinTextureFilters[0][BEST];
+        MipMapFilters[i][BEST] = MipMapFilters[0][BEST];
+    }
+
+    // DEFAULT is BEST.
+    for (int i = 0; i < (int)MAX_TEXTURE_STAGES; ++i)
+    {
+        MinTextureFilters[i][DEFAULT] = MinTextureFilters[i][BEST];
+        MagTextureFilters[i][DEFAULT] = MagTextureFilters[i][BEST];
+        MipMapFilters[i][DEFAULT] = MipMapFilters[i][BEST];
+    }
 }
 
 void Renderer::Set_Max_Anisotropy(TextureFilterClass::AnisotropicFilterMode anisotropy)
 {
-    Anisotropy = anisotropy;
+    // MAXANISOTROPY of all stages.
+    for (DeviceStage & stage : DrawDevice.stages)
+    {
+        stage.maxAnisotropy = (unsigned)anisotropy;
+    }
 }
 
 void Renderer::Apply_Texture_Filter(unsigned stage, const TextureFilterClass & filter)
 {
-    (void)stage; (void)filter;
-    Report_Missing("texture filters on the stages");
+    if (stage >= MAX_TEXTURE_STAGES)
+    {
+        return;
+    }
+    DeviceStage & s = DrawDevice.stages[stage];
+    s.minFilter = MinTextureFilters[stage][filter.Get_Min_Filter()];
+    s.magFilter = MagTextureFilters[stage][filter.Get_Mag_Filter()];
+    s.mipFilter = MipMapFilters[stage][filter.Get_Mip_Mapping()];
+    s.clampU = filter.Get_U_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_CLAMP;
+    s.clampV = filter.Get_V_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_CLAMP;
 }
