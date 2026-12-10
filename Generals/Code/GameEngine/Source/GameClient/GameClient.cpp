@@ -107,6 +107,7 @@ GameClient::GameClient()
 	m_drawableList = nullptr;
 
 	m_nextDrawableID = (DrawableID)1;
+	m_xferDrawableIDCounter = (DrawableID)1;
 	TheDrawGroupInfo = new DrawGroupInfo;
 
 	m_intro = nullptr;
@@ -1573,10 +1574,12 @@ void GameClient::loadPostProcess()
 {
 
 	//
-	// due to the fact that during the load process we have called newDrawable for drawables
-	// without objects, and then overwrote their ids with data from the save file, our allocator
-	// id may be far higher than it needs to be.  We'll pull it back down as low as we can
+	// The counter came from the save (GameStateMap) before the objects were made. Making them
+	// drew a new id for every drawable, and the save overwrote those ids afterwards, so the counter
+	// stood higher by one per drawable after every load. Go back to the saved counter: only a
+	// drawable that is not in the save and kept an id drawn while loading must lift it.
 	//
+	m_nextDrawableID = m_xferDrawableIDCounter;
 	Drawable *draw;
 	for( draw = getDrawableList(); draw; draw = draw->getNextDrawable() )
 		if( draw->getID() >= m_nextDrawableID )
