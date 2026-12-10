@@ -108,13 +108,13 @@ bool ScaledCopy::read(rhi::Device& device, const rhi::Texture& source, const rhi
 		{
 			return false;
 		}
+		// New memory, as Direct3D 8's first target of this size had: 0.
+		const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		device.context().clearColor(m_target.get(), zero);
 	}
 
 	rhi::CommandContext& context = device.context();
 	context.setRenderTargets(m_target.get(), nullptr);
-	// A new target each time in Direct3D 8: what the blending and the write mask leave is 0.
-	const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	context.clearColor(m_target.get(), zero);
 	rhi::Viewport viewport;
 	viewport.width = float(width);
 	viewport.height = float(height);

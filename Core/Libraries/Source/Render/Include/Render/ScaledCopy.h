@@ -22,9 +22,12 @@
 // drew the back buffer's copy with a quad (one level) through a pixel shader that swapped red
 // and blue, into a new A8R8G8B8 target, so that the bytes in memory were R, G, B, A. It drew
 // with the blending and colour write mask the game had set last (the terrain leaves alpha
-// unwritten). Here the target is R8G8B8A8: the format stores the bytes in that order, no swap
-// is drawn. Each pixel centre falls on a texel centre when the size divides evenly (1280 x 720
-// to 256 x 144), so the filter does not change the result there.
+// unwritten), and the new target had the memory of the last one (measured on NVIDIA: where the
+// back buffer's alpha is 0 the image is the last image). The target is kept here, so the
+// blending meets the last image as well, and alpha stays as made (0). Here the target is
+// R8G8B8A8: the format stores the bytes in that order, no swap is drawn. Each pixel centre
+// falls on a texel centre when the size divides evenly (1280 x 720 to 256 x 144), so the
+// filter does not change the result there.
 
 #pragma once
 
@@ -45,7 +48,7 @@ public:
 	static std::unique_ptr<ScaledCopy> create(rhi::Device& device, std::string* error = nullptr);
 
 	/// Draws source (any colour format) scaled to width x height, bilinear, with blend (factors,
-	/// operation and write mask) into a target cleared to 0 and reads it back: height rows of
+	/// operation and write mask) over the last image of that size and reads it back: height rows of
 	/// width * 4 bytes, R, G, B, A. Changes the render targets, pipeline, viewport and pixel
 	/// shader texture and sampler 0; the caller binds its own again.
 	bool read(rhi::Device& device, const rhi::Texture& source, const rhi::BlendState& blend, uint32_t width, uint32_t height,
