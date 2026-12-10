@@ -242,6 +242,7 @@ static std::unique_ptr<rhi::Texture> MultisampleColor;
 static std::unique_ptr<rhi::Texture> GammaPicture;
 static std::unique_ptr<render::GammaRamp> Gamma;
 static std::unique_ptr<render::ScaledCopy> ProfilerImage; // Copy_Back_Buffer_Scaled, made on first use
+static std::unique_ptr<rhi::Texture> ProfilerPicture;     // its copy of the swap chain's buffer, made on first use
 static bool GammaSet = false;
 static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
@@ -949,6 +950,7 @@ static bool Create_Device()
         GammaPicture.reset();
         Gamma.reset();
         ProfilerImage.reset();
+        ProfilerPicture.reset();
         Device.reset();
         return false;
     }
@@ -975,6 +977,7 @@ static bool Create_Device()
         GammaPicture.reset();
         Gamma.reset();
         ProfilerImage.reset();
+        ProfilerPicture.reset();
         Device.reset();
         return false;
     }
@@ -1008,6 +1011,7 @@ static void Release_Device()
     GammaPicture.reset();
     Gamma.reset();
     ProfilerImage.reset();
+    ProfilerPicture.reset();
     GammaSet = false; // a new device has the display's own ramp
     Device.reset();
 }
@@ -1278,8 +1282,32 @@ bool Renderer::Copy_Back_Buffer_Scaled(SurfaceClass * dest)
         }
     }
     Resolve_Back_Buffer();
+    // The picture: GammaPicture, or without it (a window, no gamma ramp) the swap chain's
+    // buffer, which cannot be sampled: it is copied into a texture that can.
+    const rhi::Texture * picture = GammaPicture.get();
+    if (picture == nullptr)
+    {
+        if (!ProfilerPicture || ProfilerPicture->desc().width != Device->backBufferWidth()
+            || ProfilerPicture->desc().height != Device->backBufferHeight())
+        {
+            rhi::TextureDesc desc;
+            desc.width = Device->backBufferWidth();
+            desc.height = Device->backBufferHeight();
+            desc.format = rhi::Format::B8G8R8A8_UNorm;
+            desc.bind = rhi::BindFlags::ShaderResource;
+            desc.debugName = "ProfilerPicture";
+            ProfilerPicture = Device->createTexture(desc);
+            if (!ProfilerPicture)
+            {
+                Backend_Log("profiler picture failed: %s", Device->lastError().c_str());
+                return false;
+            }
+        }
+        Device->context().copyTextureRegion(ProfilerPicture.get(), 0, 0, nullptr, nullptr);
+        picture = ProfilerPicture.get();
+    }
     std::vector<uint8_t> pixels;
-    const bool read = ProfilerImage->read(*Device, *GammaPicture, surface->width(), surface->height(), pixels);
+    const bool read = ProfilerImage->read(*Device, *picture, surface->width(), surface->height(), pixels);
     Device->context().setRenderTargets(Bound.proxied != nullptr ? Proxy.get() : Bound.color, Bound.depth);
     if (!read)
     {
