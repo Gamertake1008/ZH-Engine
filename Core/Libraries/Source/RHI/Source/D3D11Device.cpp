@@ -31,6 +31,7 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <unordered_map>
 
 namespace rhi
@@ -392,6 +393,7 @@ private:
 	bool createBackBufferViews();
 	bool fail(std::string message) { m_lastError = std::move(message); return false; }
 	void applyOutputMergerState();
+	void trackUpload(uint64_t bytes);
 
 	ID3D11BlendState* cachedBlendState(const BlendState& state);
 	ID3D11DepthStencilState* cachedDepthStencilState(const DepthStencilState& state);
@@ -415,6 +417,10 @@ private:
 	uint32_t m_gammaResolveHeight = 0;
 	AdapterInfo m_adapter;
 	std::string m_lastError;
+
+	// Upload memory in flight (trackUpload): one event query per kUploadFenceBytes.
+	std::deque<ComPtr<ID3D11Query>> m_uploadFences;
+	uint64_t m_uploadBytesSinceFence = 0;
 
 	// Output merger state (D3D11 sets these together, the RHI sets them separately).
 	const D3D11Pipeline* m_pipeline = nullptr;
@@ -658,6 +664,8 @@ std::unique_ptr<Buffer> D3D11Device::createBuffer(const BufferDesc& desc, const 
 		fail(hresultText("CreateBuffer", hr));
 		return nullptr;
 	}
+	if (initialData)
+		trackUpload(bd.ByteWidth);
 	setDebugName(buffer.get(), desc.debugName);
 	return std::make_unique<D3D11Buffer>(desc, std::move(buffer));
 }
@@ -709,6 +717,10 @@ std::unique_ptr<Texture> D3D11Device::createTexture(const TextureDesc& desc, std
 		fail(hresultText("CreateTexture2D", hr));
 		return nullptr;
 	}
+	uint64_t initialBytes = 0;
+	for (size_t level = 0; level < init.size(); ++level)
+		initialBytes += uint64_t(init[level].SysMemPitch) * rowCount(desc.format, std::max(1u, desc.height >> level));
+	trackUpload(initialBytes);
 	setDebugName(texture.get(), desc.debugName);
 
 	// Record the real mip count (mipLevels == 0 requests the full chain).
@@ -1174,6 +1186,7 @@ void D3D11Device::updateBuffer(Buffer* buffer, const void* data, uint32_t sizeBy
 	}
 	D3D11_BOX box = { offset, 0, 0, offset + sizeBytes, 1, 1 };
 	m_context->UpdateSubresource(b->get(), 0, &box, data, 0, 0);
+	trackUpload(sizeBytes);
 }
 
 void D3D11Device::updateTexture(Texture* texture, uint32_t mipLevel, const Rect* rect, const void* data, uint32_t pitch)
@@ -1187,10 +1200,51 @@ void D3D11Device::updateTexture(Texture* texture, uint32_t mipLevel, const Rect*
 		D3D11_BOX box = { static_cast<UINT>(rect->left), static_cast<UINT>(rect->top), 0,
 			static_cast<UINT>(rect->right), static_cast<UINT>(rect->bottom), 1 };
 		m_context->UpdateSubresource(t->texture(), subresource, &box, data, pitch, 0);
+		trackUpload(uint64_t(pitch) * rowCount(t->desc().format, uint32_t(rect->bottom - rect->top)));
 	}
 	else
 	{
 		m_context->UpdateSubresource(t->texture(), subresource, nullptr, data, pitch, 0);
+		trackUpload(uint64_t(pitch) * rowCount(t->desc().format, std::max(1u, t->desc().height >> mipLevel)));
+	}
+}
+
+/// UpdateSubresource and initial data go through upload memory that the driver keeps
+/// in the process until the GPU has copied the data. Loading a map uploads several
+/// hundred MB with almost no GPU work in between; the AMD driver then held over 1 GB
+/// of write-combined memory (tournament-city: 1.4 GB private against 355 MB with
+/// Direct3D 8), and the 32-bit game ran out of address space. So after every
+/// kUploadFenceBytes an event query marks the uploads, and with more than
+/// kUploadFencesInFlight marks open the oldest is waited for. A normal frame uploads
+/// far less and never waits.
+void D3D11Device::trackUpload(uint64_t bytes)
+{
+	constexpr uint64_t kUploadFenceBytes = 32ull << 20;
+	constexpr size_t kUploadFencesInFlight = 2;
+
+	m_uploadBytesSinceFence += bytes;
+	if (m_uploadBytesSinceFence < kUploadFenceBytes)
+		return;
+	m_uploadBytesSinceFence = 0;
+
+	while (!m_uploadFences.empty()
+		&& m_context->GetData(m_uploadFences.front().get(), nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK)
+		m_uploadFences.pop_front();
+
+	const D3D11_QUERY_DESC qd = { D3D11_QUERY_EVENT, 0 };
+	ComPtr<ID3D11Query> fence;
+	if (FAILED(m_device->CreateQuery(&qd, fence.put())))
+		return;
+	m_context->End(fence.get());
+	m_context->Flush();
+	m_uploadFences.push_back(std::move(fence));
+
+	while (m_uploadFences.size() > kUploadFencesInFlight)
+	{
+		HRESULT hr;
+		while ((hr = m_context->GetData(m_uploadFences.front().get(), nullptr, 0, 0)) == S_FALSE)
+			SwitchToThread();
+		m_uploadFences.pop_front(); // S_OK, or an error (device removed): nothing left to wait for
 	}
 }
 
