@@ -224,6 +224,14 @@ void SupplyWarehouseDockUpdate::loadPostProcess()
 	Object *us = getObject();
 	Drawable *draw = us->getDrawable();
 	if( draw )
+	{
+		// the drawable's model condition came back from the save already. A warehouse that never
+		// traded has no CARRYING (onObjectCreated runs before the drawable exists), so keep the
+		// saved flag and only let the call set up the supply bones
+		const Bool wasCarrying = draw->getModelConditionFlags().test( MODELCONDITION_CARRYING );
 		draw->updateDrawableSupplyStatus( modData->m_startingBoxesData, m_boxesStored );
+		if( !wasCarrying && draw->getModelConditionFlags().test( MODELCONDITION_CARRYING ) )
+			draw->clearModelConditionState( MODELCONDITION_CARRYING );
+	}
 
 }

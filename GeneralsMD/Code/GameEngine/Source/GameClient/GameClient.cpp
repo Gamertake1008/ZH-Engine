@@ -1472,6 +1472,8 @@ void GameClient::xfer( Xfer *xfer )
 		UnsignedShort tocID;
 		const ThingTemplate *thingTemplate;
 		Int dataSize;
+		std::vector<Drawable *> loadedDrawables;
+		loadedDrawables.reserve( drawableCount );
 
 		// read all entries
 		for( UnsignedShort i = 0; i < drawableCount; ++i )
@@ -1576,10 +1578,22 @@ void GameClient::xfer( Xfer *xfer )
 
 			// xfer the drawable data
 			xfer->xferSnapshot( draw );
+			loadedDrawables.push_back( draw );
 
 			// end block (not necessary since this is a no-op but symettrically nice)
 			xfer->endBlock();
 
+		}
+
+		//
+		// the drawables came into the list in the order their objects were loaded, which is the
+		// reverse of the saved list. Put them back into the saved order; drawables the save did not
+		// hold stay behind them
+		//
+		for( std::vector<Drawable *>::reverse_iterator it = loadedDrawables.rbegin(); it != loadedDrawables.rend(); ++it )
+		{
+			(*it)->removeFromList( &m_drawableList );
+			(*it)->prependToList( &m_drawableList );
 		}
 
 	}

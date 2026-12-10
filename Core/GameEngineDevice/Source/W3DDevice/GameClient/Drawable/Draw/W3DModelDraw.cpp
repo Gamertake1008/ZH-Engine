@@ -4200,6 +4200,23 @@ void W3DModelDraw::xfer( Xfer *xfer )
 				xfer->xferReal( &percent );
 
 				//
+				// animation data is only saved outside of transition states. Restoring the model
+				// condition earlier in the load may have started a transition the saved drawable
+				// was not in: finish it the way doDrawModule would, so the saved animation
+				// applies to the state it was saved from
+				//
+				if( m_curState && m_curState->m_transitionSig != NO_TRANSITION && m_nextState )
+				{
+					const ModelConditionInfo* nextState = m_nextState;
+					UnsignedInt nextDuration = m_nextStateAnimLoopDuration;
+					m_nextState = nullptr;
+					m_nextStateAnimLoopDuration = NO_NEXT_DURATION;
+					setModelState( nextState );
+					if( nextDuration != NO_NEXT_DURATION )
+						setAnimationLoopDuration( nextDuration );
+				}
+
+				//
 				// cast render object to HLod, if this is no longer possible we have read the
 				// data already and can just ignore it
 				//

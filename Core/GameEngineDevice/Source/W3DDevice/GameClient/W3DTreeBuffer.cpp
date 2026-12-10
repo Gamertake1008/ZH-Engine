@@ -1875,6 +1875,9 @@ void W3DTreeBuffer::xfer( Xfer *xfer )
 			addTree(tree.drawableID, pos, tree.scale, angle, 0, m_treeTypes[treeType].m_data);
 			if (m_numTrees) {
 				TTree *curTree = &m_trees[m_numTrees-1];
+				// addTree was given no angle: take the saved rotation, or every tree faces the same way after a load
+				curTree->sin = tree.sin;
+				curTree->cos = tree.cos;
 				curTree->m_angularAcceleration = tree.m_angularAcceleration;
 				curTree->m_angularVelocity = tree.m_angularVelocity;
 				curTree->m_toppleDirection = tree.m_toppleDirection;
