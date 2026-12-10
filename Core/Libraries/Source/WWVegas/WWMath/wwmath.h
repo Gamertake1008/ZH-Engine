@@ -213,6 +213,10 @@ static WWINLINE double	Div_Safe(double dividend, double divisor, double epsilon 
 
 };
 
+// The float functions below call the double C runtime function and round the result to float,
+// instead of calling sinf, cosf, acosf and so on. On x86 the C runtime header (corecrt_math.h) defines
+// those float functions in exactly this way, so the x86 build does not change. On x64 the C runtime has
+// float functions of its own that round differently, which would make the logic differ from x86.
 WWINLINE double WWMath::Pow(double x, double y)
 {
 #if USE_DETERMINISTIC_MATH
@@ -227,7 +231,7 @@ WWINLINE float WWMath::Powf(float x, float y)
 #if USE_DETERMINISTIC_MATH
 	return gm_powf(x, y);
 #else
-	return powf(x, y);
+	return (float)pow((double)x, (double)y);
 #endif
 }
 
@@ -418,7 +422,7 @@ WWINLINE float WWMath::Acosf(float x)
 #if USE_DETERMINISTIC_MATH
 	return gm_acosf(x);
 #else
-	return acosf(x);
+	return (float)acos((double)x);
 #endif
 }
 
@@ -445,7 +449,7 @@ WWINLINE float WWMath::Asinf(float x)
 #if USE_DETERMINISTIC_MATH
 	return gm_asinf(x);
 #else
-	return asinf(x);
+	return (float)asin((double)x);
 #endif
 }
 
@@ -472,7 +476,7 @@ WWINLINE float WWMath::Atanf(float x)
 #if USE_DETERMINISTIC_MATH
 	return gm_atanf(x);
 #else
-	return atanf(x);
+	return (float)atan((double)x);
 #endif
 }
 
@@ -499,7 +503,7 @@ WWINLINE float WWMath::Atan2f(float x, float y)
 #if USE_DETERMINISTIC_MATH
 	return gm_atan2f(x, y);
 #else
-	return atan2f(x, y);
+	return (float)atan2((double)x, (double)y);
 #endif
 }
 
@@ -603,7 +607,7 @@ WWINLINE float WWMath::Cosf(float val)
 #if USE_DETERMINISTIC_MATH
 	return gm_cosf(val);
 #else
-	return cosf(val);
+	return (float)cos((double)val);
 #endif
 }
 
@@ -622,7 +626,7 @@ WWINLINE float WWMath::Cosf_Legacy(float val)
 	return retval;
 
 #else
-	return cosf(val);
+	return (float)cos((double)val);
 #endif
 }
 
@@ -649,7 +653,7 @@ WWINLINE float WWMath::Sinf(float val)
 #if USE_DETERMINISTIC_MATH
 	return gm_sinf(val);
 #else
-	return sinf(val);
+	return (float)sin((double)val);
 #endif
 }
 
@@ -668,7 +672,7 @@ WWINLINE float WWMath::Sinf_Legacy(float val)
 	return retval;
 
 #else
-	return sinf(val);
+	return (float)sin((double)val);
 #endif
 }
 
@@ -695,7 +699,7 @@ WWINLINE float WWMath::Tanf(float x)
 #if USE_DETERMINISTIC_MATH
 	return gm_tanf(x);
 #else
-	return tanf(x);
+	return (float)tan((double)x);
 #endif
 }
 
@@ -845,7 +849,7 @@ WWINLINE float WWMath::Expf(float x)
 #if USE_DETERMINISTIC_MATH
 	return gm_expf(x);
 #else
-	return expf(x);
+	return (float)exp((double)x);
 #endif
 }
 
@@ -863,7 +867,7 @@ WWINLINE float WWMath::Log10f(float x)
 #if USE_DETERMINISTIC_MATH
 	return gm_log10f(x);
 #else
-	return log10f(x);
+	return (float)log10((double)x);
 #endif
 }
 
@@ -881,7 +885,7 @@ WWINLINE float WWMath::Logf(float x)
 #if USE_DETERMINISTIC_MATH
 	return gm_logf(x);
 #else
-	return logf(x);
+	return (float)log((double)x);
 #endif
 }
 

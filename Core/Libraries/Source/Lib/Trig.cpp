@@ -36,12 +36,16 @@
 #include <gmath.h>
 #endif
 
+// Without deterministic math these call the double C runtime function and round to float, like
+// WWMath does (see wwmath.h): on x86 that is how the C runtime header defines sinf and the others,
+// on x64 the float functions of the C runtime round differently.
+
 Real Sin(Real x)
 {
 #if USE_DETERMINISTIC_MATH
 	return gm_sinf(x);
 #else
-	return sinf(x);
+	return (Real)sin((double)x);
 #endif
 }
 
@@ -50,7 +54,7 @@ Real Cos(Real x)
 #if USE_DETERMINISTIC_MATH
 	return gm_cosf(x);
 #else
-	return cosf(x);
+	return (Real)cos((double)x);
 #endif
 }
 
@@ -59,7 +63,7 @@ Real Tan(Real x)
 #if USE_DETERMINISTIC_MATH
 	return gm_tanf(x);
 #else
-	return tanf(x);
+	return (Real)tan((double)x);
 #endif
 }
 
@@ -68,7 +72,7 @@ Real ACos(Real x)
 #if USE_DETERMINISTIC_MATH
 	return gm_acosf(x);
 #else
-	return acosf(x);
+	return (Real)acos((double)x);
 #endif
 }
 
@@ -77,7 +81,7 @@ Real ASin(Real x)
 #if USE_DETERMINISTIC_MATH
 	return gm_asinf(x);
 #else
-	return asinf(x);
+	return (Real)asin((double)x);
 #endif
 }
 
