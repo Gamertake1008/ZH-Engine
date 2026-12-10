@@ -2176,6 +2176,7 @@ static void Apply_Texture_Mapping(unsigned stage, const TextureMapperClass::Mapp
     }
     DeviceStage & s = DrawDevice.stages[stage];
     Transpose(s.mapping.matrix, mapping.Matrix);
+    s.mapping.transformed = true;
     switch (mapping.Input)
     {
     case TextureMapperClass::MAPPING_INPUT_CAMERA_NORMAL:     s.mapping.input = render::MappingInput::CameraNormal; break;
@@ -3418,6 +3419,7 @@ static void Set_Projected_Mapping(unsigned stage, const RenderProjectedLayer & l
     render::TextureMapping & m = DrawDevice.stages[stage].mapping;
     m.input = render::MappingInput::CameraPosition;
     m.projected = false;
+    m.transformed = true;
     Projected_Layer_Matrix(m.matrix, layer);
 }
 
@@ -3634,6 +3636,7 @@ static void Set_Projected_Stage(unsigned stage, const RenderProjectedLayer & lay
     render::TextureMapping & m = DrawDevice.stages[stage].mapping;
     m.input = render::MappingInput::CameraPosition;
     m.projected = false;
+    m.transformed = true;
     Projected_Layer_Matrix(m.matrix, layer);
 }
 

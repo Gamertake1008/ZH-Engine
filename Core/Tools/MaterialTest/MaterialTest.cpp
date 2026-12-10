@@ -30,8 +30,9 @@
 //               (Render/W3DMaterial.h). Compared with `--api d3d8 --w3d`: --w3d keeps
 //               only draws that exist in W3D terms (see w3dExpressible) on both sides.
 //
-// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|sixteenbit|drawstates|shaders] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|mipaniso|mippoint|nanuv|nanuvpoint|nanuvlinear|sixteenbit|drawstates|shaders] --screenshot file.bmp [--list]
 
+#include <limits>
 #include "RenderCheck/Lighting.h"
 #include "RenderCheck/ShaderBits.h"
 #include "Render/BufferResource.h"
@@ -383,6 +384,7 @@ struct Scene
 	std::vector<DrawItem> items;
 	enum class Mip { None, Point, Linear };
 	Mip mipFilter = Mip::None;   // MIPFILTER of every stage
+	uint32_t maxAnisotropy = 1;  // MAXANISOTROPY of every stage (the game sets it with MINFILTER LINEAR too)
 	bool staticBuffers = false;  // one static vertex + index buffer filled through range locks
 	float view[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	bool centered = false; // projection origin in the middle of the screen
@@ -1515,6 +1517,136 @@ Scene buildMipFilterScene(bool list)
 		if (list)
 			std::printf("Mess-Zeilen: Stufen einfarbig schwarz/weiss, Groessen 64..17\n");
 	}
+	return scene;
+}
+
+/// Trilinear filtering of stretched and turned surfaces (a railing or a fence seen from the
+/// side: Weg Schritt 7, thefrontline). The level of detail follows the longer side of the
+/// footprint; mipfilter has only axis-aligned quads up to about 3:1. Here rectangles with
+/// the sides 1:1 to 1:16, axis-aligned and turned by 30, 45 and 60 degrees, each with a
+/// mip chain whose levels are flat black and white in turn: every pixel shows the level
+/// and the blend weight, so any other level of detail changes the picture. mippoint: the
+/// same with MIPFILTER POINT (the railing of thefrontline), where the level is rounded.
+Scene buildMipAnisoScene(bool list, Scene::Mip mip)
+{
+	using namespace render::d3dfmt;
+	Scene scene;
+	scene.mipFilter = mip;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	TestTexture t;
+	t.format = A8R8G8B8;
+	t.width = t.height = 64;
+	auto level = [](uint32_t size, uint32_t k) {
+		const uint32_t v = (k & 1) ? 0xFFFFFFFFu : 0xFF000000u;
+		std::vector<uint8_t> out(size_t(size) * size * 4);
+		for (size_t i = 0; i < size_t(size) * size; ++i)
+			std::memcpy(&out[i * 4], &v, 4);
+		return out;
+	};
+	t.data = level(64, 0);
+	for (uint32_t k = 1; (64u >> k) >= 1; ++k)
+		t.moreLevels.push_back(level(64u >> k, k));
+	const int texture = int(scene.textures.size());
+	scene.textures.push_back(std::move(t));
+
+	const uint32_t Opaque = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	// One rectangle: centre, length along the turned axis, width across it.
+	auto rect = [&](float cx, float cy, float length, float width, float degrees) {
+		const float r = degrees * 3.14159265f / 180.0f;
+		const float ax = std::cos(r) * length * 0.5f, ay = std::sin(r) * length * 0.5f;
+		const float bx = -std::sin(r) * width * 0.5f, by = std::cos(r) * width * 0.5f;
+		Vertex v[4];
+		const float pos[4][2] = { { cx - ax - bx, cy - ay - by }, { cx + ax - bx, cy + ay - by }, { cx - ax + bx, cy - ay + by }, { cx + ax + bx, cy + ay + by } };
+		const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
+		for (int i = 0; i < 4; ++i)
+			v[i] = { { pos[i][0], pos[i][1], 50.0f }, { 0, 0, -1 }, 0xFFFFFFFF, 0, { uv[i][0], uv[i][1] }, { 0, 0 } };
+		// tl, bl, br, tl, br, tr as makeQuad (counter-clockwise on screen)
+		const Vertex q[6] = { v[0], v[2], v[3], v[0], v[3], v[1] };
+		scene.items.push_back(quadItem(Opaque, false, q, texture, -1));
+	};
+	const float ratios[] = { 1.0f, 2.0f, 4.0f, 8.0f, 16.0f };
+	const float angles[] = { 0.0f, 30.0f, 45.0f, 60.0f };
+	const float lengths[] = { 120.0f, 90.0f, 64.0f, 45.0f };
+	float y = 20.0f;
+	for (float angle : angles)
+	{
+		float x = 20.0f;
+		for (float ratio : ratios)
+			for (float length : lengths)
+			{
+				const float width = std::max(2.0f, length / ratio);
+				rect(x + 30.0f, y + 70.0f, length, width, angle);
+				x += 61.0f;
+			}
+		y += 170.0f;
+	}
+	if (list)
+		std::printf("Zeilen: 0, 30, 45, 60 Grad; je Seitenverhaeltnis 1, 2, 4, 8, 16 vier Laengen; Stufen schwarz/weiss, %s\n",
+			mip == Scene::Mip::Linear ? "trilinear" : "Mip-Filter Punkt");
+	return scene;
+}
+
+/// Texture coordinates that are not numbers: the railing of ZBValvStat.W3D (thefrontline)
+/// stores NaN in some texture coordinates, and what a sampler reads there is left open by
+/// both APIs. Level 0 shows the position it was read at (red = u, green = v), the smaller
+/// levels flat colours, so each pixel tells the texel and the level. Rows: mip filter none,
+/// point, linear; columns: u NaN at all corners, u NaN at one corner, v NaN, both NaN,
+/// u +infinity, u -infinity.
+Scene buildNanUvScene(bool list)
+{
+	using namespace render::d3dfmt;
+	Scene scene;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	TestTexture t;
+	t.format = A8R8G8B8;
+	t.width = t.height = 64;
+	auto level = [](uint32_t size, uint32_t k) {
+		std::vector<uint8_t> out(size_t(size) * size * 4);
+		for (uint32_t y = 0; y < size; ++y)
+			for (uint32_t x = 0; x < size; ++x)
+			{
+				const uint32_t v = k == 0 ? 0xFF000080u | (x * 4u) << 16 | (y * 4u) << 8 : 0xFF000000u | (k * 40u);
+				std::memcpy(&out[(size_t(y) * size + x) * 4], &v, 4);
+			}
+		return out;
+	};
+	t.data = level(64, 0);
+	for (uint32_t k = 1; (64u >> k) >= 1; ++k)
+		t.moreLevels.push_back(level(64u >> k, k));
+	const int texture = int(scene.textures.size());
+	scene.textures.push_back(std::move(t));
+
+	const uint32_t Opaque = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+	for (int column = 0; column < 6; ++column)
+	{
+		Vertex v[4];
+		const float x0 = 20.0f + column * 120.0f, y0 = 20.0f, s = 90.0f;
+		const float pos[4][2] = { { x0, y0 }, { x0 + s, y0 }, { x0, y0 + s }, { x0 + s, y0 + s } };
+		float uv[4][2] = { { 0.2f, 0.3f }, { 0.7f, 0.3f }, { 0.2f, 0.8f }, { 0.7f, 0.8f } };
+		for (int i = 0; i < 4; ++i)
+		{
+			if (column == 0 || column == 3 || (column == 1 && i == 2))
+				uv[i][0] = nan;
+			if (column == 2 || column == 3)
+				uv[i][1] = nan;
+			if (column == 4)
+				uv[i][0] = inf;
+			if (column == 5)
+				uv[i][0] = -inf;
+			v[i] = { { pos[i][0], pos[i][1], 50.0f }, { 0, 0, -1 }, 0xFFFFFFFF, 0, { uv[i][0], uv[i][1] }, { 0, 0 } };
+		}
+		const Vertex q[6] = { v[0], v[2], v[3], v[0], v[3], v[1] };
+		scene.items.push_back(quadItem(Opaque, false, q, texture, -1));
+	}
+	if (list)
+		std::printf("Spalten: u NaN, u NaN an einer Ecke, v NaN, beide NaN, u +inf, u -inf; rot = u, gruen = v, blau = Stufe\n");
 	return scene;
 }
 
@@ -2783,6 +2915,7 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 			: scene.mipFilter == Scene::Mip::Point ? D3DTEXF_POINT : D3DTEXF_NONE);
 		dev->SetTextureStageState(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 		dev->SetTextureStageState(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+		dev->SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, scene.maxAnisotropy);
 	}
 	dev->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
 	dev->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
@@ -3384,7 +3517,8 @@ render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat
 		t.input = render::MappingInput(int32_t(c.source));
 		t.uvSet = c.uvIndex;
 		t.projected = c.transform.projected;
-		if (c.transform.count != 0)
+		t.transformed = c.transform.count != 0;
+		if (t.transformed)
 			std::memcpy(t.matrix, c.matrix, sizeof(t.matrix));
 	}
 	d.hasTexture[0] = item.texture0 >= 0;
@@ -3600,6 +3734,20 @@ int main(int argc, char** argv)
 		scene = buildResourceScene(list);
 	else if (sceneName == "mipfilter")
 		scene = buildMipFilterScene(list);
+	else if (sceneName == "mipaniso")
+		scene = buildMipAnisoScene(list, Scene::Mip::Linear);
+	else if (sceneName == "mippoint")
+		scene = buildMipAnisoScene(list, Scene::Mip::Point);
+	else if (sceneName == "nanuv" || sceneName == "nanuvpoint" || sceneName == "nanuvlinear")
+	{
+		scene = buildNanUvScene(list);
+		scene.mipFilter = sceneName == "nanuv" ? Scene::Mip::None : sceneName == "nanuvpoint" ? Scene::Mip::Point : Scene::Mip::Linear;
+	}
+	else if (sceneName == "mipaniso2" || sceneName == "mippoint2")
+	{
+		scene = buildMipAnisoScene(list, sceneName == "mipaniso2" ? Scene::Mip::Linear : Scene::Mip::Point);
+		scene.maxAnisotropy = 2;
+	}
 	else if (sceneName == "sixteenbit")
 		scene = buildSixteenBitScene(list);
 	else if (sceneName == "drawstates")

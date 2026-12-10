@@ -198,12 +198,16 @@ enum class MappingInput : int32_t
 
 /// One texture stage: mapped = input * matrix, uv = mapped.xy; projected mappers
 /// (ScreenMapperClass, MatrixMapperClass PERSPECTIVE) divide by mapped.z per pixel.
-/// Without a mapper: VertexUV with the identity matrix.
+/// Without a mapper: VertexUV, not transformed.
 struct TextureMapping
 {
 	MappingInput input = MappingInput::VertexUV;
 	uint32_t uvSet = 0;
 	bool projected = false;
+	/// TEXTURETRANSFORMFLAGS on: input * matrix. Off: input.xy as it is. Not the same as the
+	/// identity matrix: a NaN in one coordinate (ZBValvStat.W3D stores some) would reach the
+	/// other one through NaN * 0, while Direct3D 8 keeps it in its own coordinate.
+	bool transformed = false;
 	float matrix[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 };
 
@@ -277,7 +281,7 @@ struct W3DVertexConstants
 	float mapping0[4][4];
 	float mapping1[4][4];
 	int32_t mappingInput[4];  // input0, uvSet0, input1, uvSet1
-	int32_t projected[4];     // stage 0, stage 1
+	int32_t projected[4];     // projected stage 0, stage 1; transformed stage 0, stage 1
 	int32_t lighting[4];      // on, lightCount, normalizeNormals, specular
 	int32_t colorSources[4];  // ambient, diffuse, emissive
 	int32_t vertexColors[4];  // has colour 1, has colour 2

@@ -193,6 +193,8 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 	vs.mappingInput[3] = int32_t(draw.mapping[1].uvSet);
 	vs.projected[0] = draw.mapping[0].projected;
 	vs.projected[1] = draw.mapping[1].projected;
+	vs.projected[2] = draw.mapping[0].transformed;
+	vs.projected[3] = draw.mapping[1].transformed;
 
 	// Lighting. The secondary gradient also switches the specular part of the lighting on.
 	const bool specular = field(bits, MASK_SECGRADIENT, SHIFT_SECGRADIENT) != 0;
