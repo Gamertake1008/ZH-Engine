@@ -30,6 +30,14 @@ using BYTE = unsigned char;
 #include "g_Terrain_PS_1_AlphaTest.h"
 #include "g_Terrain_PS_2.h"
 #include "g_Terrain_PS_2_AlphaTest.h"
+#include "g_FlatTerrain_PS_0.h"
+#include "g_FlatTerrain_PS_0_AlphaTest.h"
+#include "g_FlatTerrain_PS_1.h"
+#include "g_FlatTerrain_PS_1_AlphaTest.h"
+#include "g_FlatTerrain_PS_2.h"
+#include "g_FlatTerrain_PS_2_AlphaTest.h"
+#include "g_FlatTerrain_PS_3.h"
+#include "g_FlatTerrain_PS_3_AlphaTest.h"
 #include "g_Road_PS_0.h"
 #include "g_Road_PS_0_AlphaTest.h"
 #include "g_Road_PS_1.h"
@@ -77,6 +85,14 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	out.terrainPixelShader[1][1] = pixelShader(device, g_Terrain_PS_1_AlphaTest, sizeof(g_Terrain_PS_1_AlphaTest), "Terrain_PS_1_AlphaTest");
 	out.terrainPixelShader[2][0] = pixelShader(device, g_Terrain_PS_2, sizeof(g_Terrain_PS_2), "Terrain_PS_2");
 	out.terrainPixelShader[2][1] = pixelShader(device, g_Terrain_PS_2_AlphaTest, sizeof(g_Terrain_PS_2_AlphaTest), "Terrain_PS_2_AlphaTest");
+	out.flatTerrainPixelShader[0][0] = pixelShader(device, g_FlatTerrain_PS_0, sizeof(g_FlatTerrain_PS_0), "FlatTerrain_PS_0");
+	out.flatTerrainPixelShader[0][1] = pixelShader(device, g_FlatTerrain_PS_0_AlphaTest, sizeof(g_FlatTerrain_PS_0_AlphaTest), "FlatTerrain_PS_0_AlphaTest");
+	out.flatTerrainPixelShader[1][0] = pixelShader(device, g_FlatTerrain_PS_1, sizeof(g_FlatTerrain_PS_1), "FlatTerrain_PS_1");
+	out.flatTerrainPixelShader[1][1] = pixelShader(device, g_FlatTerrain_PS_1_AlphaTest, sizeof(g_FlatTerrain_PS_1_AlphaTest), "FlatTerrain_PS_1_AlphaTest");
+	out.flatTerrainPixelShader[2][0] = pixelShader(device, g_FlatTerrain_PS_2, sizeof(g_FlatTerrain_PS_2), "FlatTerrain_PS_2");
+	out.flatTerrainPixelShader[2][1] = pixelShader(device, g_FlatTerrain_PS_2_AlphaTest, sizeof(g_FlatTerrain_PS_2_AlphaTest), "FlatTerrain_PS_2_AlphaTest");
+	out.flatTerrainPixelShader[3][0] = pixelShader(device, g_FlatTerrain_PS_3, sizeof(g_FlatTerrain_PS_3), "FlatTerrain_PS_3");
+	out.flatTerrainPixelShader[3][1] = pixelShader(device, g_FlatTerrain_PS_3_AlphaTest, sizeof(g_FlatTerrain_PS_3_AlphaTest), "FlatTerrain_PS_3_AlphaTest");
 	out.roadPixelShader[0][0] = pixelShader(device, g_Road_PS_0, sizeof(g_Road_PS_0), "Road_PS_0");
 	out.roadPixelShader[0][1] = pixelShader(device, g_Road_PS_0_AlphaTest, sizeof(g_Road_PS_0_AlphaTest), "Road_PS_0_AlphaTest");
 	out.roadPixelShader[1][0] = pixelShader(device, g_Road_PS_1, sizeof(g_Road_PS_1), "Road_PS_1");
@@ -109,6 +125,10 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 		|| !out.waterPixelShader[1][0] || !out.waterPixelShader[1][1])
 		return false;
 	for (const auto& variants : out.terrainPixelShader)
+		for (const auto& shader : variants)
+			if (!shader)
+				return false;
+	for (const auto& variants : out.flatTerrainPixelShader)
 		for (const auto& shader : variants)
 			if (!shader)
 				return false;

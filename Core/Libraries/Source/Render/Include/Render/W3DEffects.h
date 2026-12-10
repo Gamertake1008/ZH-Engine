@@ -114,6 +114,8 @@ struct W3DEffectShaders
 	std::unique_ptr<rhi::Shader> layerVertexShader; ///< terrain and roads
 	std::unique_ptr<rhi::Shader> terrainPixelShader[MaxProjectedLayers + 1][2];
 	std::unique_ptr<rhi::Shader> roadPixelShader[MaxProjectedLayers + 1][2];
+	/// Flat terrain (Shaders/FlatTerrain.hlsl, with layerVertexShader): [layers 0..3][alpha test].
+	std::unique_ptr<rhi::Shader> flatTerrainPixelShader[4][2];
 	/// Scorch marks (Shaders/Scorch.hlsl): texture.rgb * vertex.rgb, texture.a.
 	std::unique_ptr<rhi::Shader> scorchVertexShader;
 	std::unique_ptr<rhi::Shader> scorchPixelShader[2];

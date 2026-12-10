@@ -26,6 +26,7 @@ add_library(core_render STATIC
     Source/W3DEffects.cpp
     Shaders/Layers.hlsli
     Shaders/Terrain.hlsl
+    Shaders/FlatTerrain.hlsl
     Shaders/Road.hlsl
     Shaders/Scorch.hlsl
     Shaders/Trees.hlsl
@@ -43,7 +44,7 @@ add_library(core_render STATIC
     Shaders/ScaledCopy.hlsl
 )
 set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli
-    Shaders/Terrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
@@ -62,6 +63,11 @@ foreach(_layers 0 1 2)
     rhi_add_shader(core_render Shaders/Terrain.hlsl psMain ps_5_0 g_Terrain_PS_${_layers}_AlphaTest DEFINES LAYERS=${_layers} ALPHA_TEST INCLUDES ${_layer_includes})
     rhi_add_shader(core_render Shaders/Road.hlsl psMain ps_5_0 g_Road_PS_${_layers} DEFINES LAYERS=${_layers} INCLUDES ${_layer_includes})
     rhi_add_shader(core_render Shaders/Road.hlsl psMain ps_5_0 g_Road_PS_${_layers}_AlphaTest DEFINES LAYERS=${_layers} ALPHA_TEST INCLUDES ${_layer_includes})
+endforeach()
+# Flat terrain: up to three projected layers (stage 0 through the material's mapping).
+foreach(_layers 0 1 2 3)
+    rhi_add_shader(core_render Shaders/FlatTerrain.hlsl psMain ps_5_0 g_FlatTerrain_PS_${_layers} DEFINES LAYERS=${_layers} INCLUDES ${_layer_includes})
+    rhi_add_shader(core_render Shaders/FlatTerrain.hlsl psMain ps_5_0 g_FlatTerrain_PS_${_layers}_AlphaTest DEFINES LAYERS=${_layers} ALPHA_TEST INCLUDES ${_layer_includes})
 endforeach()
 rhi_add_shader(core_render Shaders/Scorch.hlsl vsMain vs_5_0 g_Scorch_VS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Scorch.hlsl psMain ps_5_0 g_Scorch_PS INCLUDES ${_w3d_includes})

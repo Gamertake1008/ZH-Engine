@@ -455,6 +455,7 @@ enum class DrawEffect : uint8_t
 {
     Material, // no effect: the material shader
     Terrain,
+    FlatTerrain, // until End_Terrain (the game's reset of the flat terrain was the terrain's)
     Road,
     Scorches, // until the stage operations are set again (Apply_Shader, Reset_Terrain_Stages)
     Trees,    // the tree shader's vertex part, the material's pixel shader
@@ -466,6 +467,7 @@ enum class DrawEffect : uint8_t
 };
 static DrawEffect ActiveEffect = DrawEffect::Material;
 static unsigned EffectLayers = 0;                       // projected layers in use (0 to 2)
+static unsigned FlatLayers = 0;                         // of the flat terrain: 0 to 3, on stages 0, 2, 3
 static render::ProjectedLayerConstants LayerEffect;     // their matrices, of the effect begun last
 static render::TreeConstants TreeEffect;                // Trees.vso's constants (Begin_Trees)
 static unsigned WaterKind = 0;                          // 0 river, 1 area (Shaders/Water.hlsl)
@@ -2650,6 +2652,12 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0x100 | EffectLayers << 1 | alpha_test;
         shaders.name = "Terrain";
         break;
+    case DrawEffect::FlatTerrain:
+        shaders.vertexShader = EffectShaders.layerVertexShader.get();
+        shaders.pixelShader = EffectShaders.flatTerrainPixelShader[FlatLayers][alpha_test].get();
+        shaders.id = 0xC00 | FlatLayers << 1 | alpha_test;
+        shaders.name = "FlatTerrain";
+        break;
     case DrawEffect::Road:
         shaders.vertexShader = EffectShaders.layerVertexShader.get();
         shaders.pixelShader = EffectShaders.roadPixelShader[EffectLayers][alpha_test].get();
@@ -2911,11 +2919,13 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
     context.unmap(PixelConstants.get());
 
-    if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::Road || ActiveEffect == DrawEffect::Water)
+    if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::FlatTerrain || ActiveEffect == DrawEffect::Road
+        || ActiveEffect == DrawEffect::Water)
     {
         // The projected layers with their layer matrices (from Begin_<Effect>): of the terrain
         // on stages 2 and 3, of the roads on stages 1 and 2. The water reads stages 2 and 3
-        // (the noise, and the alpha edge or the shroud).
+        // (the noise, and the alpha edge or the shroud), the flat terrain stages 2 and 3 (a
+        // layer on stage 0 goes through the material's mapping).
         const unsigned first = ActiveEffect == DrawEffect::Road ? 1 : 2;
         bool has_layer = false;
         for (unsigned stage = 2; stage < first + 2; ++stage)
@@ -3812,10 +3822,85 @@ void Renderer::End_Terrain()
     Invalidate_Cached_Render_States();
 }
 
+// The flat terrain (Shaders/FlatTerrain.hlsl), as FlatTerrainShaderPixelShader::set set up the
+// stages (Backend/DX8Effects.cpp): the tile on stage 1 from uv set 0, the layers in use
+// (shroud, clouds, light map) on stage 0, 2, 3 in turn, each as a projected layer.
+static unsigned Next_Flat_Layer_Stage(unsigned stage)
+{
+    ++stage;
+    if (stage == 1)
+    {
+        ++stage;
+    }
+    return stage;
+}
+
+// A projected layer of the flat terrain on a stage: the stage's mapping (stage 0 is read
+// through it) and, on stages 2 and 3, the effect's layer matrix (Layers.hlsli).
+static void Set_Flat_Projected_Layer(unsigned stage, const RenderProjectedLayer & layer)
+{
+    Set_Projected_Mapping(stage, layer);
+    if (stage >= 2)
+    {
+        Set_Effect_Layer(int(stage - 2), layer);
+    }
+}
+
+// A cloud or light map layer of the flat terrain (Set_Flat_Terrain_Layer).
+static void Set_Flat_Terrain_Layer(unsigned stage, const RenderProjectedLayer & layer)
+{
+    Set_Stage_Clamp(stage, false);
+    Renderer::Bind_Texture(stage, layer.texture);
+    Set_Flat_Projected_Layer(stage, layer);
+    Set_Stage_Filter(stage, TexFilter::Linear, TexFilter::Linear);
+}
+
 void Renderer::Begin_Flat_Terrain(const RenderFlatTerrainDesc & terrain)
 {
-    (void)terrain;
-    Report_Missing("effect");
+    Set_Stage_Clamp(0, true);
+    Set_Texture(0, terrain.clouds.texture);
+    Set_Texture(1, terrain.clouds.texture);
+    Apply_Render_State_Changes();
+
+    // the tile on stage 1
+    Set_Stage_Clamp(1, true);
+    Set_Stage_Passthrough(1, 0);
+    const TexFilter filter = terrain.filter != RenderTerrainFilter_Point ? TexFilter::Linear : TexFilter::Point;
+    Set_Stage_Filter(1, filter, filter);
+    DrawDevice.stages[1].mipFilter = terrain.filter == RenderTerrainFilter_Trilinear ? TexFilter::Linear : TexFilter::Point;
+
+    LayerEffect = render::ProjectedLayerConstants();
+    unsigned stage = 0;
+    unsigned layers = 0;
+    if (terrain.use_shroud)
+    {
+        Set_Flat_Projected_Layer(stage, terrain.shroud);
+        Set_Stage_Clamp(stage, true);
+        Set_Stage_Filter(stage, TexFilter::Linear, TexFilter::Linear);
+        Bind_Texture(stage, terrain.shroud.texture);
+        stage = Next_Flat_Layer_Stage(stage);
+        ++layers;
+    }
+    if (terrain.use_clouds)
+    {
+        Set_Flat_Terrain_Layer(stage, terrain.clouds);
+        stage = Next_Flat_Layer_Stage(stage);
+        ++layers;
+    }
+    if (terrain.use_light_map)
+    {
+        Set_Flat_Terrain_Layer(stage, terrain.light_map);
+        stage = Next_Flat_Layer_Stage(stage);
+        ++layers;
+    }
+    // Set_Pixel_Shader(FlatTerrainShaders[layers])
+    ActiveEffect = DrawEffect::FlatTerrain;
+    FlatLayers = layers;
+
+    DrawDevice.blendEnable = false;
+    Apply_Render_State_Changes();
+    // The game bound the light map once more, on the stage after the last layer.
+    Bind_Texture(stage, terrain.light_map.texture);
 }
 
 //-----------------------------------------------------------------------------
