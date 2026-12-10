@@ -1438,25 +1438,6 @@ Bool W3DShaderManager::testMinimumRequirements(ChipsetType *videoChipType, CpuTy
 	return TRUE;
 }
 
-// W3DShaderManager::setShroudTex =======================================================
-/** Puts the shroud texture into a texture stage.
- */
-//=============================================================================
-Int W3DShaderManager::setShroudTex(Int stage)
-{
-	W3DShroud *shroud;
-	if ((shroud=TheTerrainRenderObject->getShroud()) != nullptr)
-	{
-		RenderProjectedLayer layer;
-		shroud->getProjectedLayer(layer);
-		Renderer::Set_Shroud_Colour_Layer(stage, layer);
-		return TRUE;
-	}
-	return FALSE;
-}
-
-
-
 Int FlatTerrainShaderPixelShader::init()
 {
 	//the pixel shaders are in the renderer (Renderer::Begin_Flat_Terrain)

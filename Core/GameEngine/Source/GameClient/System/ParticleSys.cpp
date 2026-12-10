@@ -955,7 +955,10 @@ void ParticleSystemInfo::xfer( Xfer *xfer )
 	xfer->xferUser( &m_angleX, sizeof( GameClientRandomVariable ) );
 	xfer->xferUser( &m_angleY, sizeof( GameClientRandomVariable ) );
 #else
-	GameClientRandomVariable	tempRandom;	//for backwards compatibility when we supported x,y
+	// Value-initialised (all zero): the type has no constructor, and without a value 48 bytes
+	// of the stack went into every save (discarded on loading, but no save could be repeated
+	// byte for byte; Plan/64-Bit, A11).
+	GameClientRandomVariable	tempRandom{};	//for backwards compatibility when we supported x,y
 	xfer->xferUser( &tempRandom, sizeof( GameClientRandomVariable ) );
 	xfer->xferUser( &tempRandom, sizeof( GameClientRandomVariable ) );
 #endif

@@ -30,7 +30,7 @@
 //               (Render/W3DMaterial.h). Compared with `--api d3d8 --w3d`: --w3d keeps
 //               only draws that exist in W3D terms (see w3dExpressible) on both sides.
 //
-// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|drawstates|shaders] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|sixteenbit|drawstates|shaders] --screenshot file.bmp [--list]
 
 #include "RenderCheck/Lighting.h"
 #include "RenderCheck/ShaderBits.h"
@@ -381,7 +381,8 @@ struct Scene
 {
 	std::vector<TestTexture> textures = standardTextures();
 	std::vector<DrawItem> items;
-	bool mipFilter = false;      // point mip filter instead of none
+	enum class Mip { None, Point, Linear };
+	Mip mipFilter = Mip::None;   // MIPFILTER of every stage
 	bool staticBuffers = false;  // one static vertex + index buffer filled through range locks
 	float view[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
 	bool centered = false; // projection origin in the middle of the screen
@@ -1378,6 +1379,7 @@ std::vector<uint8_t> makeResourceLevel(uint32_t format, uint32_t width, uint32_t
 			{
 			case A8R8G8B8: v = 0xFF000000u | (quantize(r, 8) << 16) | (quantize(g, 8) << 8) | quantize(b, 8); std::memcpy(p, &v, 4); break;
 			case R5G6B5: v = encode565(r, g, b); std::memcpy(p, &v, 2); break;
+			case A1R5G5B5: v = 0x8000u | (quantize(r, 5) << 10) | (quantize(g, 5) << 5) | quantize(b, 5); std::memcpy(p, &v, 2); break;
 			case L8: p[0] = uint8_t(quantize((r + g + b) / 3.0f, 8)); break;
 			}
 		}
@@ -1410,7 +1412,7 @@ Scene buildResourceScene(bool list)
 {
 	using namespace render::d3dfmt;
 	Scene scene;
-	scene.mipFilter = true;
+	scene.mipFilter = Scene::Mip::Point;
 	scene.staticBuffers = true;
 	Vertex quad[6];
 	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
@@ -1435,6 +1437,148 @@ Scene buildResourceScene(bool list)
 		if (list)
 			std::printf("Zeile %d: %s, 7 Mip-Stufen, 3 Teil-Locks\n", texture - TextureCount, render::textureFormatInfo(f)->name);
 		y += 160.0f;
+	}
+	return scene;
+}
+
+/// Trilinear filtering (MIPFILTER LINEAR, as the terrain and the trees with the trilinear
+/// option): mip chains drawn smaller than the texture at sizes between two levels, so the
+/// GPU blends two levels with a fraction. Square and stretched quads (the larger side
+/// decides the level). A1R5G5B5 is the terrain's tile format.
+Scene buildMipFilterScene(bool list)
+{
+	using namespace render::d3dfmt;
+	Scene scene;
+	scene.mipFilter = Scene::Mip::Linear;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	Lcg rng;
+	const uint32_t formats[] = { A8R8G8B8, R5G6B5, A1R5G5B5, L8 };
+	const uint32_t Opaque = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	const float sizes[] = { 61.0f, 53.0f, 45.0f, 37.0f, 29.0f, 23.0f, 19.0f, 13.0f, 9.0f, 6.0f };
+	float y = 16.0f;
+	for (uint32_t f : formats)
+	{
+		const int texture = int(scene.textures.size());
+		scene.textures.push_back(makeResourceTexture(f, 64, rng));
+		float x = 16.0f;
+		for (float size : sizes)
+		{
+			makeQuad(quad, x, y, x + size, y + size, 50.0f, 50.0f, false, false);
+			scene.items.push_back(quadItem(Opaque, false, quad, texture, -1));
+			x += size + 12.0f;
+		}
+		for (float size : sizes)
+		{
+			makeQuad(quad, x, y, x + size * 1.7f, y + size * 0.6f, 50.0f, 50.0f, false, false);
+			scene.items.push_back(quadItem(Opaque, false, quad, texture, -1));
+			x += size * 1.7f + 12.0f;
+		}
+		if (list)
+			std::printf("Zeile %d: %s, 7 Mip-Stufen, trilinear\n", texture - TextureCount, render::textureFormatInfo(f)->name);
+		y += 90.0f;
+	}
+
+	// The blend weight itself: every level one flat grey, black and white in turn (level 0
+	// black), so a pixel is weight * 255 between levels 0 and 1, (1 - weight) * 255 between
+	// 1 and 2. One quad per size from 64 down to 17 pixels: level 0 to almost 2.
+	{
+		TestTexture t;
+		t.format = A8R8G8B8;
+		t.width = t.height = 64;
+		auto level = [](uint32_t size, uint32_t k) {
+			const uint32_t v = (k & 1) ? 0xFFFFFFFFu : 0xFF000000u;
+			std::vector<uint8_t> out(size_t(size) * size * 4);
+			for (size_t i = 0; i < size_t(size) * size; ++i)
+				std::memcpy(&out[i * 4], &v, 4);
+			return out;
+		};
+		t.data = level(64, 0);
+		for (uint32_t k = 1; (64u >> k) >= 1; ++k)
+			t.moreLevels.push_back(level(64u >> k, k));
+		const int texture = int(scene.textures.size());
+		scene.textures.push_back(std::move(t));
+		float x = 16.0f;
+		for (int size = 64; size >= 17; --size)
+		{
+			if (x + size > float(Width) - 16.0f)
+			{
+				x = 16.0f;
+				y += 72.0f;
+			}
+			makeQuad(quad, x, y, x + float(size), y + float(size), 50.0f, 50.0f, false, false);
+			scene.items.push_back(quadItem(Opaque, false, quad, texture, -1));
+			x += float(size) + 6.0f;
+		}
+		if (list)
+			std::printf("Mess-Zeilen: Stufen einfarbig schwarz/weiss, Groessen 64..17\n");
+	}
+	return scene;
+}
+
+/// 16-bit textures read between two texels (bilinear, magnified 16 times) and then
+/// multiplied: every level of each channel, drawn directly and modulated with a flat grey
+/// vertex colour. The A8R8G8B8 rows hold the bit-replicated values of the R5G6B5 row.
+/// With the native formats each Direct3D 11 matches its own Direct3D 8 (AMD widens the
+/// texels exactly, NVIDIA by bit replication), so the scene has no rows for the
+/// B8G8R8A8 conversion path (forceExpand): that one can match only one of the two.
+Scene buildSixteenBitScene(bool list)
+{
+	using namespace render::d3dfmt;
+	Scene scene;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	auto rep = [](uint32_t v, uint32_t bits) { return bits == 5 ? (v << 3) | (v >> 2) : bits == 6 ? (v << 2) | (v >> 4) : (v << 4) | v; };
+	auto texture = [&](uint32_t format) {
+		TestTexture t;
+		t.format = format;
+		t.width = 64;
+		t.height = 4;
+		const uint32_t bpp = format == A8R8G8B8 ? 4 : 2;
+		t.data.assign(size_t(t.width) * t.height * bpp, 0);
+		for (uint32_t y = 0; y < t.height; ++y)
+			for (uint32_t x = 0; x < t.width; ++x)
+			{
+				const uint32_t h = x >> 1, q = x >> 2;   // 5-bit and 4-bit level of this texel
+				uint32_t v = 0;
+				if (format == R5G6B5)
+					v = h << 11 | x << 5 | (31 - h);
+				else if (format == A1R5G5B5)
+					v = 0x8000u | h << 10 | (31 - h) << 5 | (h ^ 0x15);
+				else if (format == A4R4G4B4)
+					v = 0xF000u | q << 8 | (15 - q) << 4 | (q ^ 5);
+				else
+					v = 0xFF000000u | rep(h, 5) << 16 | rep(x, 6) << 8 | rep(31 - h, 5);
+				std::memcpy(&t.data[(size_t(y) * t.width + x) * bpp], &v, bpp);
+			}
+		const int index = int(scene.textures.size());
+		scene.textures.push_back(std::move(t));
+		return index;
+	};
+
+	const uint32_t Direct = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	const uint32_t Modulate = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE, 1);
+	struct Mode { const char* name; uint32_t bits; uint32_t diffuse; };
+	const Mode modes[] = { { "direct", Direct, 0xFFFFFFFFu }, { "times 0x80", Modulate, 0xFF808080u }, { "times 0xB4", Modulate, 0xFFB4B4B4u } };
+	const uint32_t formats[] = { R5G6B5, A1R5G5B5, A4R4G4B4, A8R8G8B8 };
+	float y = 8.0f;
+	for (uint32_t f : formats)
+	{
+		const int tex = texture(f);
+		for (const Mode& m : modes)
+		{
+			makeQuad(quad, 16.0f, y, 16.0f + 64.0f * 16.0f, y + 20.0f, 50.0f, 50.0f, false, false);
+			for (Vertex& v : quad)
+				v.diffuse = m.diffuse;
+			scene.items.push_back(quadItem(m.bits, false, quad, tex, -1));
+			if (list)
+				std::printf("y %3d: %s %s\n", int(y), render::textureFormatInfo(f)->name, m.name);
+			y += 24.0f;
+		}
 	}
 	return scene;
 }
@@ -2635,7 +2779,8 @@ int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	{
 		dev->SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		dev->SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-		dev->SetTextureStageState(stage, D3DTSS_MIPFILTER, scene.mipFilter ? D3DTEXF_POINT : D3DTEXF_NONE);
+		dev->SetTextureStageState(stage, D3DTSS_MIPFILTER, scene.mipFilter == Scene::Mip::Linear ? D3DTEXF_LINEAR
+			: scene.mipFilter == Scene::Mip::Point ? D3DTEXF_POINT : D3DTEXF_NONE);
 		dev->SetTextureStageState(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 		dev->SetTextureStageState(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 	}
@@ -2888,7 +3033,8 @@ int renderD3D11(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		return result;
 	rhi::SamplerDesc sd;
 	sd.filter = rhi::Filter::Linear;
-	sd.mipFilter = scene.mipFilter ? rhi::MipFilter::Point : rhi::MipFilter::None;
+	sd.mipFilter = scene.mipFilter == Scene::Mip::Linear ? rhi::MipFilter::Linear
+		: scene.mipFilter == Scene::Mip::Point ? rhi::MipFilter::Point : rhi::MipFilter::None;
 	auto sampler = device->createSampler(sd);
 
 	rhi::TextureDesc dsd;
@@ -3180,6 +3326,11 @@ float channel(uint32_t argb, int shift)
 
 /// The W3D description of a test draw (what the engine's DX11 backend will fill
 /// from ShaderClass, VertexMaterialClass, the light environment and the mappers).
+/// Trilinear mixed in the shader on this device (render::mixLevelsInShader), as the game does.
+bool MixLevelsInShader = true;
+/// The alpha test in 8 bits or as float on this device (render::alphaTestIn8Bits), as the game does.
+bool AlphaTestIn8Bits = true;
+
 render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat& format, const Scene& scene, const float projection[4][4],
 	float fogEnd)
 {
@@ -3238,6 +3389,9 @@ render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat
 	}
 	d.hasTexture[0] = item.texture0 >= 0;
 	d.hasTexture[1] = item.texture1 >= 0;
+	// MIPFILTER of the scene's stages: LINEAR is mixed in the shader
+	d.trilinear[0] = d.trilinear[1] = MixLevelsInShader && scene.mipFilter == Scene::Mip::Linear;
+	d.alphaTest8Bits = AlphaTestIn8Bits;
 
 	d.sceneFog = item.fog;
 	d.fogColor = FogColor;
@@ -3260,6 +3414,8 @@ int renderW3D(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 	std::unique_ptr<rhi::Device> device = rhi::createD3D11Device(dd, &error);
 	if (!device)
 		return fail("Geraet (D3D11)", error);
+	MixLevelsInShader = render::mixLevelsInShader(device->adapter());
+	AlphaTestIn8Bits = render::alphaTestIn8Bits(device->adapter());
 
 	render::W3DMaterialShaders shaders;
 	if (!render::createW3DMaterialShaders(*device, shaders))
@@ -3272,7 +3428,8 @@ int renderW3D(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		return result;
 	rhi::SamplerDesc sd;
 	sd.filter = rhi::Filter::Linear;
-	sd.mipFilter = scene.mipFilter ? rhi::MipFilter::Point : rhi::MipFilter::None;
+	sd.mipFilter = scene.mipFilter == Scene::Mip::Linear ? rhi::MipFilter::Linear
+		: scene.mipFilter == Scene::Mip::Point ? rhi::MipFilter::Point : rhi::MipFilter::None;
 	auto sampler = device->createSampler(sd);
 	rhi::TextureDesc dsd;
 	dsd.width = Width;
@@ -3441,6 +3598,10 @@ int main(int argc, char** argv)
 		scene = buildTextureFormatScene(list);
 	else if (sceneName == "resources")
 		scene = buildResourceScene(list);
+	else if (sceneName == "mipfilter")
+		scene = buildMipFilterScene(list);
+	else if (sceneName == "sixteenbit")
+		scene = buildSixteenBitScene(list);
 	else if (sceneName == "drawstates")
 		scene = buildDrawStateScene(list);
 	else if (sceneName == "shaders")

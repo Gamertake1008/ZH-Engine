@@ -267,6 +267,7 @@ struct LANMessage
 
 	};
 };
+static_assert(sizeof(LANMessage) == 471, "LANMessage: sent over the LAN, written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 #pragma pack(pop)
 
 static_assert(sizeof(LANMessage) <= MAX_LANAPI_PACKET_SIZE, "LANMessage struct cannot be larger than the max packet size");

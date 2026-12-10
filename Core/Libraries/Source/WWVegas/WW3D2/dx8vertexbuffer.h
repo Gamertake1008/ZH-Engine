@@ -249,6 +249,7 @@ class SortingVertexBufferClass : public VertexBufferClass
 	W3DMPO_CODE(SortingVertexBufferClass)
 
 	friend DX8Wrapper;
+	friend class Renderer; // the Direct3D 11 renderer copies sorting buffers like DX8Wrapper
 	friend SortingRendererClass;
 	friend VertexBufferClass::WriteLockClass;
 	friend VertexBufferClass::AppendLockClass;

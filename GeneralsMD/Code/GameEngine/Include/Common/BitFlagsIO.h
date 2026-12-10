@@ -215,7 +215,10 @@ void BitFlags<NUMBITS, TAG>::xfer(Xfer* xfer)
 
 		// just call the xfer implementation on the data values
 #if RETAIL_COMPATIBLE_CRC
-		xfer->xferUser( this, sizeof( this ) );
+		// The retail game took the size of the pointer here: the first 4 bytes of the mask go
+		// into the CRC. Written as 4 bytes, so that a 64-bit build takes the same 4 bytes, not 8
+		// (Plan/64-Bit, A11). The mask's storage starts with the same 4 bytes on both.
+		xfer->xferUser( this, 4 );
 #else
 		xfer->xferUser( this, sizeof( *this ) );
 #endif

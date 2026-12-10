@@ -314,7 +314,26 @@ WWINLINE float WWMath::Inv_Sqrt_Legacy(float a)
 	return retval;
 
 #else
-	return 1.0f / (float)sqrt((double)a);
+	// The x87 steps above in float, without assembler, so that x64 (which has no __asm)
+	// computes what x86 does: the logic normalises vectors with this (Vector2/3/4::Normalize),
+	// so a different result is a mismatch. setFPMode runs the x87 unit at 24 bits, rounding to
+	// nearest: each x87 step rounds like a float operation. Checked by the colleague against the
+	// assembler for all 2.16 billion positive bit patterns: equal from 1e-30 to 1e30; only
+	// beyond (where x87 keeps its wider exponent) do results differ, far from any length the
+	// game normalises (Plan/64-Bit, FPU study A5).
+	const unsigned int bits = std::bit_cast<unsigned int>(a);
+	const float r = std::bit_cast<float>((0xBE6EB508u - bits) >> 1);	// first approximation
+	const float y0 = std::bit_cast<float>(bits - 0x800000u);			// a / 2
+	float y = (r * r) * y0;
+	float x = r;
+	float k = 1.5f - y;
+	y = (y * k) * k;
+	x = x * k;
+	k = 1.5f - y;
+	y = (y * k) * k;
+	x = x * k;
+	k = 1.5f - y;
+	return x * k;
 #endif
 }
 
@@ -1000,7 +1019,8 @@ WWINLINE long WWMath::Float_To_Long(float f)
 	return i;
 
 #else
-	return (long)f;
+	// As fistp: rounded to nearest in the current rounding mode (a cast would truncate).
+	return lrintf(f);
 #endif
 }
 
@@ -1018,7 +1038,8 @@ WWINLINE long WWMath::Float_To_Long(double f)
 	return retval;
 
 #else
-	return (long)f;
+	// As fistp: rounded to nearest in the current rounding mode (a cast would truncate).
+	return lrint(f);
 #endif
 }
 

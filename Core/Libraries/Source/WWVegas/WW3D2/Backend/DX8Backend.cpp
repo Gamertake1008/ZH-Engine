@@ -30,6 +30,7 @@
 #include "WW3D2/formconv.h"
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/texture.h"
+#include "WW3D2/textureloader.h"
 #include <cstring>
 #include <d3dx8.h>
 #include "WWMath/vector3.h"
@@ -976,7 +977,7 @@ RenderSurface Renderer::Create_Surface(unsigned width, unsigned height, WW3DForm
 
 RenderSurface Renderer::Create_Surface_From_File(const char * filename)
 {
-	return reinterpret_cast<RenderSurface>(DX8Wrapper::_Create_DX8_Surface(filename));
+	return TextureLoader::Load_Surface_From_File(filename);
 }
 
 void Renderer::Add_Ref_Surface(RenderSurface surface)

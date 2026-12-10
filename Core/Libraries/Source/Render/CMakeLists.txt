@@ -20,12 +20,76 @@ add_library(core_render STATIC
     Include/Render/W3DMaterial.h
     Source/W3DMaterial.cpp
     Shaders/W3DMaterial.hlsl
+    Shaders/W3DVertex.hlsli
+    Shaders/W3DPixel.hlsli
+    Include/Render/W3DEffects.h
+    Source/W3DEffects.cpp
+    Shaders/Layers.hlsli
+    Shaders/Terrain.hlsl
+    Shaders/FlatTerrain.hlsl
+    Shaders/Road.hlsl
+    Shaders/Scorch.hlsl
+    Shaders/Trees.hlsl
+    Shaders/Screen.hlsl
+    Shaders/Smudge.hlsl
+    Shaders/PointSprite.hlsl
+    Shaders/Grayscale.hlsl
+    Shaders/Water.hlsl
+    Shaders/Monochrome.hlsl
+    Include/Render/GammaRamp.h
+    Source/GammaRamp.cpp
+    Shaders/GammaRamp.hlsl
+    Include/Render/ScaledCopy.h
+    Source/ScaledCopy.cpp
+    Shaders/ScaledCopy.hlsl
 )
-set_source_files_properties(Shaders/W3DMaterial.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli
+    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
 
-rhi_add_shader(core_render Shaders/W3DMaterial.hlsl vsMain vs_5_0 g_W3DMaterial_VS)
-rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS)
-rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_AlphaTest DEFINES ALPHA_TEST)
+set(_w3d_includes Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli)
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl vsMain vs_5_0 g_W3DMaterial_VS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
+
+# Effects (Render/W3DEffects.h): the vertex shaders and the pixel shader variants of each.
+# Terrain and roads share the vertex part with the projected layers (Layers.hlsli).
+set(_layer_includes ${_w3d_includes} Shaders/Layers.hlsli)
+rhi_add_shader(core_render Shaders/Terrain.hlsl vsMain vs_5_0 g_Layers_VS INCLUDES ${_layer_includes})
+foreach(_layers 0 1 2)
+    rhi_add_shader(core_render Shaders/Terrain.hlsl psMain ps_5_0 g_Terrain_PS_${_layers} DEFINES LAYERS=${_layers} INCLUDES ${_layer_includes})
+    rhi_add_shader(core_render Shaders/Terrain.hlsl psMain ps_5_0 g_Terrain_PS_${_layers}_AlphaTest DEFINES LAYERS=${_layers} ALPHA_TEST INCLUDES ${_layer_includes})
+    rhi_add_shader(core_render Shaders/Road.hlsl psMain ps_5_0 g_Road_PS_${_layers} DEFINES LAYERS=${_layers} INCLUDES ${_layer_includes})
+    rhi_add_shader(core_render Shaders/Road.hlsl psMain ps_5_0 g_Road_PS_${_layers}_AlphaTest DEFINES LAYERS=${_layers} ALPHA_TEST INCLUDES ${_layer_includes})
+endforeach()
+# Flat terrain: up to three projected layers (stage 0 through the material's mapping).
+foreach(_layers 0 1 2 3)
+    rhi_add_shader(core_render Shaders/FlatTerrain.hlsl psMain ps_5_0 g_FlatTerrain_PS_${_layers} DEFINES LAYERS=${_layers} INCLUDES ${_layer_includes})
+    rhi_add_shader(core_render Shaders/FlatTerrain.hlsl psMain ps_5_0 g_FlatTerrain_PS_${_layers}_AlphaTest DEFINES LAYERS=${_layers} ALPHA_TEST INCLUDES ${_layer_includes})
+endforeach()
+rhi_add_shader(core_render Shaders/Scorch.hlsl vsMain vs_5_0 g_Scorch_VS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Scorch.hlsl psMain ps_5_0 g_Scorch_PS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Scorch.hlsl psMain ps_5_0 g_Scorch_PS_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS_Screen DEFINES SCREEN INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS_Screen_AlphaTest DEFINES SCREEN ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Monochrome.hlsl psMain ps_5_0 g_Monochrome_PS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/PointSprite.hlsl vsMain vs_5_0 g_PointSprite_VS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Grayscale.hlsl psMain ps_5_0 g_Grayscale_PS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Screen.hlsl vsMain vs_5_0 g_Screen_VS INCLUDES ${_w3d_includes})
+# Trees: their own vertex part (Trees.vso), the colour from the material's pixel shader.
+rhi_add_shader(core_render Shaders/Trees.hlsl vsMain vs_5_0 g_Trees_VS INCLUDES Shaders/W3DVertex.hlsli)
+# Water: rivers (RIVER) and areas (the grid too), the two ps.1.1 shaders of the game.
+rhi_add_shader(core_render Shaders/Water.hlsl vsMain vs_5_0 g_Water_VS_River DEFINES RIVER INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl vsMain vs_5_0 g_Water_VS_Area INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl psMain ps_5_0 g_Water_PS_River DEFINES RIVER INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl psMain ps_5_0 g_Water_PS_River_AlphaTest DEFINES RIVER ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl psMain ps_5_0 g_Water_PS_Area INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Water.hlsl psMain ps_5_0 g_Water_PS_Area_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/GammaRamp.hlsl vsMain vs_5_0 g_GammaRamp_VS)
+rhi_add_shader(core_render Shaders/GammaRamp.hlsl psMain ps_5_0 g_GammaRamp_PS)
+rhi_add_shader(core_render Shaders/ScaledCopy.hlsl vsMain vs_5_0 g_ScaledCopy_VS)
+rhi_add_shader(core_render Shaders/ScaledCopy.hlsl psMain ps_5_0 g_ScaledCopy_PS)

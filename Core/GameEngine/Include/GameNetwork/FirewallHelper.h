@@ -92,6 +92,7 @@ struct ManglerData {
 		unsigned char		BlitzMe;
 		unsigned short	Padding;
 };
+static_assert(sizeof(ManglerData) == 20, "ManglerData: sent to the mangler servers, written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 // size = TransportMessageHeader + ManglerData + 10 bytes = 26 bytes
 struct ManglerMessage {

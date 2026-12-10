@@ -91,6 +91,7 @@ struct ChunkHeader
 	uint32 ChunkType;
 	uint32 ChunkSize;
 };
+static_assert(sizeof(ChunkHeader) == 8, "ChunkHeader: chunk files (.w3d and others), written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 struct MicroChunkHeader
 {
@@ -106,6 +107,7 @@ struct MicroChunkHeader
 	uint8	ChunkType;
 	uint8	ChunkSize;
 };
+static_assert(sizeof(MicroChunkHeader) == 2, "MicroChunkHeader: chunk files (.w3d and others), written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 
 /**************************************************************************************

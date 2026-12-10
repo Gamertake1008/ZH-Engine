@@ -125,6 +125,9 @@ struct TextureDesc
 	BindFlags bind = BindFlags::ShaderResource;
 	ResourceUsage usage = ResourceUsage::Default;
 	uint32_t sampleCount = 1;
+	/// B8G8R8A8_UNorm render targets only: the texture can be resolved in linear light
+	/// (CommandContext::resolveGammaCorrect). It is drawn into and read as B8G8R8A8_UNorm.
+	bool gammaResolve = false;
 	const char* debugName = nullptr;
 };
 
@@ -242,6 +245,7 @@ struct VertexElement
 	Format format = Format::Unknown;
 	uint32_t slot = 0;              ///< Vertex buffer slot.
 	uint32_t offset = 0;            ///< Byte offset inside the vertex.
+	bool perInstance = false;       ///< Advances once per instance (drawInstanced), not per vertex.
 };
 
 struct PipelineDesc
@@ -277,6 +281,7 @@ struct SamplerDesc
 	AddressMode addressW = AddressMode::Wrap;
 	uint32_t maxAnisotropy = 1;
 	float mipLodBias = 0.0f;
+	float minLod = 0.0f;                 ///< most detailed mip level sampled (Direct3D 8 SetLOD of a managed texture)
 	float borderColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 };
 
@@ -333,6 +338,7 @@ public:
 	virtual void setSampler(ShaderStage stage, uint32_t slot, const Sampler* sampler) = 0;
 
 	virtual void draw(uint32_t vertexCount, uint32_t firstVertex) = 0;
+	virtual void drawInstanced(uint32_t vertexCountPerInstance, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) = 0;
 	virtual void drawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t baseVertex) = 0;
 
 	/// Only for ResourceUsage::Dynamic buffers.
@@ -345,6 +351,15 @@ public:
 
 	/// Copies (and resolves, if multisampled) one colour texture into another of equal size.
 	virtual void copyTexture(Texture* dst, const Texture* src) = 0;
+	/// Resolves a multisampled texture made with gammaResolve into dst of equal size (nullptr =
+	/// the back buffer), averaging the samples in linear light (sRGB) instead of in the stored
+	/// values: "gamma-correct antialiasing", as the Direct3D 9 drivers of AMD resolve. False
+	/// (and nothing resolved) if the device cannot resolve so.
+	virtual bool resolveGammaCorrect(Texture* dst, const Texture* src) = 0;
+	/// Copies a rectangle of mip level 0 of one colour texture to (dstX, dstY) in mip level 0
+	/// of another of the same format, neither multisampled; nullptr = the back buffer,
+	/// srcRect nullptr = all of src. The rectangle must lie inside both.
+	virtual void copyTextureRegion(Texture* dst, uint32_t dstX, uint32_t dstY, const Texture* src, const Rect* srcRect) = 0;
 };
 
 //-----------------------------------------------------------------------------
@@ -407,8 +422,9 @@ public:
 	virtual bool captureBackBuffer(Image& out) = 0;
 
 	/// Reads one mip level of a (non-multisampled) texture in its own format, rows
-	/// tightly packed (rowPitch(format, width) bytes). Waits for the GPU; for
-	/// lock-for-read of render targets, screenshots and tests.
+	/// tightly packed (rowPitch(format, width) bytes); texture nullptr = the back buffer
+	/// (B8G8R8A8, alpha as drawn). Waits for the GPU; for lock-for-read of render targets,
+	/// screenshots and tests.
 	virtual bool readTexture(const Texture* texture, uint32_t mipLevel, std::vector<uint8_t>& data) = 0;
 
 	/// Last error from a failed create* call, for logging.

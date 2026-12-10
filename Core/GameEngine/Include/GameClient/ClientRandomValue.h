@@ -85,5 +85,6 @@ protected:
 	friend DebugWindowDialog;
 
 };
+static_assert(sizeof(GameClientRandomVariable) == 12, "GameClientRandomVariable: saves (xferUser), written as raw bytes; must be the same in 32 and 64 bit (Plan/64-Bit, A11)");
 
 //--------------------------------------------------------------------------------------------------------------

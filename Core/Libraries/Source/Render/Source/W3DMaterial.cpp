@@ -125,25 +125,38 @@ void unpackColor(float out[4], uint32_t rgb)
 
 } // namespace
 
+void materialBlendFactors(uint32_t shaderBits, rhi::BlendFactor& src, rhi::BlendFactor& dst)
+{
+	// Colour writes off are done with ZERO/ONE blending, as in the original.
+	src = rhi::BlendFactor::Zero;
+	dst = rhi::BlendFactor::One;
+	if (field(shaderBits, MASK_COLORMASK, SHIFT_COLORMASK) != 0)
+	{
+		const uint32_t s = field(shaderBits, MASK_SRCBLEND, SHIFT_SRCBLEND);
+		const uint32_t d = field(shaderBits, MASK_DSTBLEND, SHIFT_DSTBLEND);
+		src = s < SRCBLEND_MAX ? SrcBlendTable[s] : rhi::BlendFactor::One;
+		dst = d < DSTBLEND_MAX ? DstBlendTable[d] : rhi::BlendFactor::Zero;
+	}
+}
+
+rhi::BlendState materialBlendState(bool enable, rhi::BlendFactor src, rhi::BlendFactor dst)
+{
+	rhi::BlendState blend;
+	blend.enable = enable;
+	blend.srcColor = src;
+	blend.dstColor = dst;
+	blend.srcAlpha = alphaFactor(src);
+	blend.dstAlpha = alphaFactor(dst);
+	return blend;
+}
+
 MaterialPipelineState materialPipelineState(uint32_t shaderBits)
 {
 	MaterialPipelineState state;
 
-	// Blending. Colour writes off are done with ZERO/ONE blending, as in the original.
-	rhi::BlendFactor sf = rhi::BlendFactor::Zero;
-	rhi::BlendFactor df = rhi::BlendFactor::One;
-	if (field(shaderBits, MASK_COLORMASK, SHIFT_COLORMASK) != 0)
-	{
-		const uint32_t src = field(shaderBits, MASK_SRCBLEND, SHIFT_SRCBLEND);
-		const uint32_t dst = field(shaderBits, MASK_DSTBLEND, SHIFT_DSTBLEND);
-		sf = src < SRCBLEND_MAX ? SrcBlendTable[src] : rhi::BlendFactor::One;
-		df = dst < DSTBLEND_MAX ? DstBlendTable[dst] : rhi::BlendFactor::Zero;
-	}
-	state.blend.enable = sf != rhi::BlendFactor::One || df != rhi::BlendFactor::Zero;
-	state.blend.srcColor = sf;
-	state.blend.dstColor = df;
-	state.blend.srcAlpha = alphaFactor(sf);
-	state.blend.dstAlpha = alphaFactor(df);
+	rhi::BlendFactor sf, df;
+	materialBlendFactors(shaderBits, sf, df);
+	state.blend = materialBlendState(sf != rhi::BlendFactor::One || df != rhi::BlendFactor::Zero, sf, df);
 
 	// Depth: the ShaderClass value + 1 is the compare function, which is rhi::CompareFunc.
 	state.depthStencil.depthTest = true;
@@ -165,7 +178,10 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 
 	// Transforms
 	multiply(vs.worldView, draw.world, draw.view);
-	std::memcpy(vs.projection, draw.projection, sizeof(vs.projection));
+	// The position goes through one matrix made here, (world * view) * projection, as Direct3D 8
+	// transformed: measured in the game's replays against the Direct3D 8 renderer, the two steps
+	// on the GPU (world-view, then projection) moved single edge pixels.
+	multiply(vs.worldViewProjection, vs.worldView, draw.projection);
 	normalMatrix(vs.normalMatrix, vs.worldView);
 
 	// Texture mapping
@@ -222,7 +238,15 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 	ps.shading[3] = texturing;
 	ps.flags[0] = draw.hasTexture[0];
 	ps.flags[1] = draw.hasTexture[1];
+	ps.trilinear[0] = draw.trilinear[0];
+	ps.trilinear[1] = draw.trilinear[1];
 	ps.flags[2] = specular;
+	ps.coloring[0] = draw.coloring;
+	ps.coloring[1] = ps.coloring[2] = ps.coloring[3] = 0;
+	ps.textureFactor[0] = float((draw.textureFactor >> 16) & 0xff) / 255.0f;
+	ps.textureFactor[1] = float((draw.textureFactor >> 8) & 0xff) / 255.0f;
+	ps.textureFactor[2] = float(draw.textureFactor & 0xff) / 255.0f;
+	ps.textureFactor[3] = float(draw.textureFactor >> 24) / 255.0f;
 
 	// Fog: only when the scene has fog and the material wants it. SCALE_FRAGMENT fogs
 	// to black (for additive surfaces), WHITE to white.
@@ -240,6 +264,7 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 	ps.bumpLuminance[0] = draw.bumpLuminance[0];
 	ps.bumpLuminance[1] = draw.bumpLuminance[1];
 	ps.alphaReference[0] = float(draw.alphaReference) / 255.0f;
+	ps.alphaReference[1] = draw.alphaTest8Bits ? 1.0f : 0.0f;
 }
 
 bool createW3DMaterialShaders(rhi::Device& device, W3DMaterialShaders& out)

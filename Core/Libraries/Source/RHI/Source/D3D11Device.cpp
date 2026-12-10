@@ -378,12 +378,15 @@ public:
 	void setTexture(ShaderStage stage, uint32_t slot, const Texture* texture) override;
 	void setSampler(ShaderStage stage, uint32_t slot, const Sampler* sampler) override;
 	void draw(uint32_t vertexCount, uint32_t firstVertex) override;
+	void drawInstanced(uint32_t vertexCountPerInstance, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) override;
 	void drawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t baseVertex) override;
 	void* map(Buffer* buffer, MapMode mode) override;
 	void unmap(Buffer* buffer) override;
 	void updateBuffer(Buffer* buffer, const void* data, uint32_t sizeBytes, uint32_t offset) override;
 	void updateTexture(Texture* texture, uint32_t mipLevel, const Rect* rect, const void* data, uint32_t rowPitch) override;
 	void copyTexture(Texture* dst, const Texture* src) override;
+	bool resolveGammaCorrect(Texture* dst, const Texture* src) override;
+	void copyTextureRegion(Texture* dst, uint32_t dstX, uint32_t dstY, const Texture* src, const Rect* srcRect) override;
 
 private:
 	bool createBackBufferViews();
@@ -406,6 +409,10 @@ private:
 	LONG_PTR m_windowedStyle = 0;
 	RECT m_windowedRect = {};
 	bool m_tearingSupported = false;
+	// resolveGammaCorrect: the typeless single-sample texture resolved into before the copy.
+	ComPtr<ID3D11Texture2D> m_gammaResolveTemp;
+	uint32_t m_gammaResolveWidth = 0;
+	uint32_t m_gammaResolveHeight = 0;
 	AdapterInfo m_adapter;
 	std::string m_lastError;
 
@@ -596,7 +603,17 @@ void D3D11Device::present()
 	UINT flags = 0;
 	if (!m_vsync && m_tearingSupported)
 		flags |= DXGI_PRESENT_ALLOW_TEARING;
+	// The flip model unbinds the back buffer from the pipeline at Present. The targets bound
+	// before stay bound afterwards, so the next frame draws on without binding them again.
+	ID3D11RenderTargetView* rtv = nullptr;
+	ID3D11DepthStencilView* dsv = nullptr;
+	m_context->OMGetRenderTargets(1, &rtv, &dsv);
 	m_swapChain->Present(m_vsync ? 1 : 0, flags);
+	m_context->OMSetRenderTargets(rtv ? 1 : 0, rtv ? &rtv : nullptr, dsv);
+	if (rtv)
+		rtv->Release();
+	if (dsv)
+		dsv->Release();
 }
 
 bool D3D11Device::isFormatSupported(Format format, BindFlags bind) const
@@ -662,6 +679,18 @@ std::unique_ptr<Texture> D3D11Device::createTexture(const TextureDesc& desc, std
 		fail("createTexture: unsupported format");
 		return nullptr;
 	}
+	// gammaResolve: stored typeless, so it can also be resolved as sRGB; the views stay UNORM.
+	const DXGI_FORMAT viewFormat = td.Format;
+	if (desc.gammaResolve)
+	{
+		if (desc.format != Format::B8G8R8A8_UNorm)
+		{
+			fail("createTexture: gammaResolve needs B8G8R8A8_UNorm");
+			return nullptr;
+		}
+		td.Format = DXGI_FORMAT_B8G8R8A8_TYPELESS;
+	}
+	const bool multisampled = td.SampleDesc.Count > 1;
 
 	std::vector<D3D11_SUBRESOURCE_DATA> init;
 	for (const SubresourceData& s : initialData)
@@ -691,12 +720,19 @@ std::unique_ptr<Texture> D3D11Device::createTexture(const TextureDesc& desc, std
 	auto out = std::make_unique<D3D11Texture>(finalDesc, texture);
 	if (hasFlag(desc.bind, BindFlags::ShaderResource))
 	{
-		hr = m_device->CreateShaderResourceView(texture.get(), nullptr, out->m_srv.put());
+		D3D11_SHADER_RESOURCE_VIEW_DESC vd = {};
+		vd.Format = viewFormat;
+		vd.ViewDimension = multisampled ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
+		vd.Texture2D.MipLevels = UINT(-1);
+		hr = m_device->CreateShaderResourceView(texture.get(), desc.gammaResolve ? &vd : nullptr, out->m_srv.put());
 		if (FAILED(hr)) { fail(hresultText("CreateShaderResourceView", hr)); return nullptr; }
 	}
 	if (hasFlag(desc.bind, BindFlags::RenderTarget))
 	{
-		hr = m_device->CreateRenderTargetView(texture.get(), nullptr, out->m_rtv.put());
+		D3D11_RENDER_TARGET_VIEW_DESC vd = {};
+		vd.Format = viewFormat;
+		vd.ViewDimension = multisampled ? D3D11_RTV_DIMENSION_TEXTURE2DMS : D3D11_RTV_DIMENSION_TEXTURE2D;
+		hr = m_device->CreateRenderTargetView(texture.get(), desc.gammaResolve ? &vd : nullptr, out->m_rtv.put());
 		if (FAILED(hr)) { fail(hresultText("CreateRenderTargetView", hr)); return nullptr; }
 	}
 	if (hasFlag(desc.bind, BindFlags::DepthStencil))
@@ -826,7 +862,8 @@ std::unique_ptr<Pipeline> D3D11Device::createPipeline(const PipelineDesc& desc)
 			d.Format = toDxgi(e.format);
 			d.InputSlot = e.slot;
 			d.AlignedByteOffset = e.offset;
-			d.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+			d.InputSlotClass = e.perInstance ? D3D11_INPUT_PER_INSTANCE_DATA : D3D11_INPUT_PER_VERTEX_DATA;
+			d.InstanceDataStepRate = e.perInstance ? 1 : 0;
 			elements.push_back(d);
 		}
 		HRESULT hr = m_device->CreateInputLayout(elements.data(), static_cast<UINT>(elements.size()),
@@ -869,11 +906,12 @@ std::unique_ptr<Sampler> D3D11Device::createSampler(const SamplerDesc& desc)
 	sd.MaxAnisotropy = std::clamp(desc.maxAnisotropy, 1u, 16u);
 	sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
 	std::memcpy(sd.BorderColor, desc.borderColor, sizeof(sd.BorderColor));
-	sd.MinLOD = 0.0f;
-	// No mip filter: level 0 only. Not MaxLOD 0: Direct3D 11 decides between the min and
-	// the mag filter on the clamped LOD, so it would always magnify. 0.25 still rounds to
-	// level 0 with point mip selection, and minification keeps the min filter as in D3D8.
-	sd.MaxLOD = desc.mipFilter == MipFilter::None ? 0.25f : D3D11_FLOAT32_MAX;
+	sd.MinLOD = desc.minLod;
+	// No mip filter: the first level only (minLod, 0 unless a level was chosen). Not MaxLOD =
+	// MinLOD: Direct3D 11 decides between the min and the mag filter on the clamped LOD, so it
+	// would always magnify. 0.25 more still rounds to that level with point mip selection,
+	// and minification keeps the min filter as in D3D8.
+	sd.MaxLOD = desc.mipFilter == MipFilter::None ? desc.minLod + 0.25f : D3D11_FLOAT32_MAX;
 
 	auto sampler = std::make_unique<D3D11Sampler>();
 	HRESULT hr = m_device->CreateSamplerState(&sd, sampler->state.put());
@@ -927,7 +965,7 @@ bool D3D11Device::captureBackBuffer(Image& out)
 
 bool D3D11Device::readTexture(const Texture* texture, uint32_t mipLevel, std::vector<uint8_t>& data)
 {
-	const auto* t = static_cast<const D3D11Texture*>(texture);
+	const auto* t = texture ? static_cast<const D3D11Texture*>(texture) : m_backBuffer.get();
 	if (!t || t->desc().sampleCount > 1 || mipLevel >= t->desc().mipLevels)
 	{
 		fail("readTexture: invalid texture or mip level");
@@ -1096,6 +1134,11 @@ void D3D11Device::draw(uint32_t vertexCount, uint32_t firstVertex)
 	m_context->Draw(vertexCount, firstVertex);
 }
 
+void D3D11Device::drawInstanced(uint32_t vertexCountPerInstance, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance)
+{
+	m_context->DrawInstanced(vertexCountPerInstance, instanceCount, firstVertex, firstInstance);
+}
+
 void D3D11Device::drawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t baseVertex)
 {
 	m_context->DrawIndexed(indexCount, firstIndex, baseVertex);
@@ -1161,6 +1204,57 @@ void D3D11Device::copyTexture(Texture* dst, const Texture* src)
 		m_context->ResolveSubresource(d->texture(), 0, s->texture(), 0, toDxgi(s->desc().format));
 	else
 		m_context->CopyResource(d->texture(), s->texture());
+}
+
+bool D3D11Device::resolveGammaCorrect(Texture* dst, const Texture* src)
+{
+	auto* d = dst ? static_cast<D3D11Texture*>(dst) : m_backBuffer.get();
+	const auto* s = static_cast<const D3D11Texture*>(src);
+	if (!d || !s || !s->desc().gammaResolve || s->desc().sampleCount <= 1
+		|| d->desc().width != s->desc().width || d->desc().height != s->desc().height)
+		return fail("resolveGammaCorrect: needs a multisampled gammaResolve texture and a target of its size");
+	UINT support = 0;
+	if (FAILED(m_device->CheckFormatSupport(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, &support))
+		|| !(support & D3D11_FORMAT_SUPPORT_MULTISAMPLE_RESOLVE))
+		return fail("resolveGammaCorrect: the device cannot resolve B8G8R8A8 as sRGB");
+	// The target may be typed UNORM (the back buffer): resolve into a typeless texture of the
+	// same family and copy that, a plain copy of the bits.
+	if (!m_gammaResolveTemp || m_gammaResolveWidth != s->desc().width || m_gammaResolveHeight != s->desc().height)
+	{
+		m_gammaResolveTemp.reset();
+		D3D11_TEXTURE2D_DESC td = {};
+		td.Width = s->desc().width;
+		td.Height = s->desc().height;
+		td.MipLevels = 1;
+		td.ArraySize = 1;
+		td.Format = DXGI_FORMAT_B8G8R8A8_TYPELESS;
+		td.SampleDesc.Count = 1;
+		td.Usage = D3D11_USAGE_DEFAULT;
+		HRESULT hr = m_device->CreateTexture2D(&td, nullptr, m_gammaResolveTemp.put());
+		if (FAILED(hr))
+			return fail(hresultText("CreateTexture2D (gamma resolve)", hr));
+		setDebugName(m_gammaResolveTemp.get(), "GammaResolve");
+		m_gammaResolveWidth = td.Width;
+		m_gammaResolveHeight = td.Height;
+	}
+	m_context->ResolveSubresource(m_gammaResolveTemp.get(), 0, s->texture(), 0, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
+	m_context->CopyResource(d->texture(), m_gammaResolveTemp.get());
+	return true;
+}
+
+void D3D11Device::copyTextureRegion(Texture* dst, uint32_t dstX, uint32_t dstY, const Texture* src, const Rect* srcRect)
+{
+	auto* d = dst ? static_cast<D3D11Texture*>(dst) : m_backBuffer.get();
+	const auto* s = src ? static_cast<const D3D11Texture*>(src) : m_backBuffer.get();
+	if (!d || !s || d->desc().sampleCount > 1 || s->desc().sampleCount > 1)
+		return;
+	D3D11_BOX box = { 0, 0, 0, s->desc().width, s->desc().height, 1 };
+	if (srcRect)
+		box = { UINT(srcRect->left), UINT(srcRect->top), 0, UINT(srcRect->right), UINT(srcRect->bottom), 1 };
+	if (box.left >= box.right || box.top >= box.bottom || box.right > s->desc().width || box.bottom > s->desc().height
+		|| dstX + (box.right - box.left) > d->desc().width || dstY + (box.bottom - box.top) > d->desc().height)
+		return;
+	m_context->CopySubresourceRegion(d->texture(), 0, dstX, dstY, 0, s->texture(), 0, &box);
 }
 
 } // namespace
