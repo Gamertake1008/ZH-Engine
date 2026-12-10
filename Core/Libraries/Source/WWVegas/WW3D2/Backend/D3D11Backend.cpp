@@ -1306,8 +1306,13 @@ bool Renderer::Copy_Back_Buffer_Scaled(SurfaceClass * dest)
         Device->context().copyTextureRegion(ProfilerPicture.get(), 0, 0, nullptr, nullptr);
         picture = ProfilerPicture.get();
     }
+    // Drawn with the blending and colour write mask the game set last, as Direct3D 8 drew it.
+    rhi::BlendState blend = render::materialBlendState(DrawDevice.blendEnable, DrawDevice.srcBlend, DrawDevice.dstBlend);
+    blend.writeMask = DrawDevice.colorWrite;
+    blend.colorOp = DrawDevice.blendOp;
+    blend.alphaOp = DrawDevice.blendOp;
     std::vector<uint8_t> pixels;
-    const bool read = ProfilerImage->read(*Device, *picture, surface->width(), surface->height(), pixels);
+    const bool read = ProfilerImage->read(*Device, *picture, blend, surface->width(), surface->height(), pixels);
     Device->context().setRenderTargets(Bound.proxied != nullptr ? Proxy.get() : Bound.color, Bound.depth);
     if (!read)
     {

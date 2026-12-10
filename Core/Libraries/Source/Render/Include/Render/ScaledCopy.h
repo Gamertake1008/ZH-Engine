@@ -19,9 +19,12 @@
 // ScaledCopy.h
 // The profiler's frame images (W3DProfilerFrameCapture, Renderer::Copy_Back_Buffer_Scaled):
 // the picture drawn scaled down into a small target and read back. The Direct3D 8 renderer
-// drew the back buffer's copy with a quad (bilinear, one level) through a pixel shader that
-// swapped red and blue, into an A8R8G8B8 target, so that the bytes in memory were R, G, B, A.
-// Here the target is R8G8B8A8: the format stores the bytes in that order, no swap is drawn.
+// drew the back buffer's copy with a quad (one level) through a pixel shader that swapped red
+// and blue, into a new A8R8G8B8 target, so that the bytes in memory were R, G, B, A. It drew
+// with the blending and colour write mask the game had set last (the terrain leaves alpha
+// unwritten). Here the target is R8G8B8A8: the format stores the bytes in that order, no swap
+// is drawn. Each pixel centre falls on a texel centre when the size divides evenly (1280 x 720
+// to 256 x 144), so the filter does not change the result there.
 
 #pragma once
 
@@ -30,6 +33,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace render
@@ -40,17 +44,19 @@ class ScaledCopy
 public:
 	static std::unique_ptr<ScaledCopy> create(rhi::Device& device, std::string* error = nullptr);
 
-	/// Draws source (any colour format) scaled to width x height, bilinear, and reads it back:
-	/// height rows of width * 4 bytes, R, G, B, A. Changes the render targets, pipeline,
-	/// viewport and pixel shader texture and sampler 0; the caller binds its own again.
-	bool read(rhi::Device& device, const rhi::Texture& source, uint32_t width, uint32_t height, std::vector<uint8_t>& pixels);
+	/// Draws source (any colour format) scaled to width x height, bilinear, with blend (factors,
+	/// operation and write mask) into a target cleared to 0 and reads it back: height rows of
+	/// width * 4 bytes, R, G, B, A. Changes the render targets, pipeline, viewport and pixel
+	/// shader texture and sampler 0; the caller binds its own again.
+	bool read(rhi::Device& device, const rhi::Texture& source, const rhi::BlendState& blend, uint32_t width, uint32_t height,
+		std::vector<uint8_t>& pixels);
 
 private:
 	ScaledCopy() = default;
 
 	std::unique_ptr<rhi::Shader> m_vertexShader;
 	std::unique_ptr<rhi::Shader> m_pixelShader;
-	std::unique_ptr<rhi::Pipeline> m_pipeline;
+	std::vector<std::pair<rhi::BlendState, std::unique_ptr<rhi::Pipeline>>> m_pipelines; // one per blend state used
 	std::unique_ptr<rhi::Sampler> m_sampler;
 	std::unique_ptr<rhi::Texture> m_target; // kept for the next image of the same size
 };

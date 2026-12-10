@@ -40,14 +40,6 @@ std::unique_ptr<ScaledCopy> ScaledCopy::create(rhi::Device& device, std::string*
 		if (error) *error = device.lastError();
 		return nullptr;
 	}
-	rhi::PipelineDesc desc;
-	desc.vertexShader = out->m_vertexShader.get();
-	desc.pixelShader = out->m_pixelShader.get();
-	desc.depthStencil.depthTest = false;
-	desc.depthStencil.depthWrite = false;
-	desc.raster.cull = rhi::CullMode::None;
-	desc.debugName = "ScaledCopy";
-	out->m_pipeline = device.createPipeline(desc);
 	// The copy had one level: bilinear without mip levels, clamped at the edges.
 	rhi::SamplerDesc sampler;
 	sampler.filter = rhi::Filter::Linear;
@@ -56,7 +48,7 @@ std::unique_ptr<ScaledCopy> ScaledCopy::create(rhi::Device& device, std::string*
 	sampler.addressV = rhi::AddressMode::Clamp;
 	sampler.addressW = rhi::AddressMode::Clamp;
 	out->m_sampler = device.createSampler(sampler);
-	if (!out->m_pipeline || !out->m_sampler)
+	if (!out->m_sampler)
 	{
 		if (error) *error = device.lastError();
 		return nullptr;
@@ -64,11 +56,44 @@ std::unique_ptr<ScaledCopy> ScaledCopy::create(rhi::Device& device, std::string*
 	return out;
 }
 
-bool ScaledCopy::read(rhi::Device& device, const rhi::Texture& source, uint32_t width, uint32_t height, std::vector<uint8_t>& pixels)
+static bool sameBlend(const rhi::BlendState& a, const rhi::BlendState& b)
+{
+	return a.enable == b.enable && a.srcColor == b.srcColor && a.dstColor == b.dstColor && a.colorOp == b.colorOp
+		&& a.srcAlpha == b.srcAlpha && a.dstAlpha == b.dstAlpha && a.alphaOp == b.alphaOp && a.writeMask == b.writeMask;
+}
+
+bool ScaledCopy::read(rhi::Device& device, const rhi::Texture& source, const rhi::BlendState& blend, uint32_t width, uint32_t height,
+	std::vector<uint8_t>& pixels)
 {
 	if (width == 0 || height == 0)
 	{
 		return false;
+	}
+	const rhi::Pipeline* pipeline = nullptr;
+	for (const auto& made : m_pipelines)
+	{
+		if (sameBlend(made.first, blend))
+		{
+			pipeline = made.second.get();
+		}
+	}
+	if (pipeline == nullptr)
+	{
+		rhi::PipelineDesc desc;
+		desc.vertexShader = m_vertexShader.get();
+		desc.pixelShader = m_pixelShader.get();
+		desc.blend = blend;
+		desc.depthStencil.depthTest = false;
+		desc.depthStencil.depthWrite = false;
+		desc.raster.cull = rhi::CullMode::None;
+		desc.debugName = "ScaledCopy";
+		std::unique_ptr<rhi::Pipeline> made = device.createPipeline(desc);
+		if (!made)
+		{
+			return false;
+		}
+		pipeline = made.get();
+		m_pipelines.emplace_back(blend, std::move(made));
 	}
 	if (!m_target || m_target->desc().width != width || m_target->desc().height != height)
 	{
@@ -87,11 +112,14 @@ bool ScaledCopy::read(rhi::Device& device, const rhi::Texture& source, uint32_t 
 
 	rhi::CommandContext& context = device.context();
 	context.setRenderTargets(m_target.get(), nullptr);
+	// A new target each time in Direct3D 8: what the blending and the write mask leave is 0.
+	const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	context.clearColor(m_target.get(), zero);
 	rhi::Viewport viewport;
 	viewport.width = float(width);
 	viewport.height = float(height);
 	context.setViewport(viewport);
-	context.setPipeline(m_pipeline.get());
+	context.setPipeline(pipeline);
 	context.setTexture(rhi::ShaderStage::Pixel, 0, &source);
 	context.setSampler(rhi::ShaderStage::Pixel, 0, m_sampler.get());
 	context.draw(3, 0);
