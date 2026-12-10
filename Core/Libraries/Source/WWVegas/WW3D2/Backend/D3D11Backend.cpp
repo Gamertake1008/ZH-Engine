@@ -1892,9 +1892,15 @@ bool Renderer::Stop_Rendering_To_Screen_Copy()
         return false;
     }
     Rebind_Game_Target();
-    // The Direct3D 8 renderer also leaves stage 0 at clamp, linear, no mip here (the copy is
-    // not a power of 2 in size). The screen filter effects (Weg Schritt 6g) sample the copy
-    // that way; every other draw sets its stages itself.
+    // Stage 0 for drawing the copy, as the game set it here (W3DShaderManager::endRenderToTexture;
+    // the copy is not a power of 2 in size): clamp, linear, no mip. The screen filters
+    // (Draw_Motion_Blur, Draw_Monochrome ...) bind the copy without applying its filter and
+    // sample it this way. ADDRESSW has no 2D texture to act on.
+    DrawDevice.stages[0].addressU = rhi::AddressMode::Clamp;
+    DrawDevice.stages[0].addressV = rhi::AddressMode::Clamp;
+    DrawDevice.stages[0].minFilter = TexFilter::Linear;
+    DrawDevice.stages[0].magFilter = TexFilter::Linear;
+    DrawDevice.stages[0].mipFilter = TexFilter::None;
     return true;
 }
 
