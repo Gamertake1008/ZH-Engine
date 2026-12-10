@@ -1251,6 +1251,9 @@ void TeamPrototype::xfer( Xfer *xfer )
 		// the large bock comment below where we find a team given an id
 		//
 
+		// the teams in the order of the save (see below)
+		std::vector<Team *> loadedTeams;
+
 		// read each block
 		for( UnsignedShort i = 0; i < teamInstanceCount; ++i )
 		{
@@ -1279,6 +1282,17 @@ void TeamPrototype::xfer( Xfer *xfer )
 			// xfer team data
 			xfer->xferSnapshot( teamInstance );
 
+			loadedTeams.push_back( teamInstance );
+
+		}
+
+		// createTeamOnPrototype puts each new team at the front, so the teams made during the load
+		// ran backwards compared with the save (and with the game that was saved). Put them in the
+		// order of the save, so every load keeps it.
+		for( Int i = (Int)loadedTeams.size() - 1; i >= 0; --i )
+		{
+			removeFrom_TeamInstanceList( loadedTeams[ i ] );
+			prependTo_TeamInstanceList( loadedTeams[ i ] );
 		}
 
 	}

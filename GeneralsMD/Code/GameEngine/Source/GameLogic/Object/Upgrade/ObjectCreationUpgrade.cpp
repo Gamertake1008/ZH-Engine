@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/GameState.h"
 #include "Common/ModelState.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
@@ -91,7 +92,10 @@ void ObjectCreationUpgrade::onDelete()
 //-------------------------------------------------------------------------------------------------
 void ObjectCreationUpgrade::upgradeImplementation()
 {
-	// spawn everything in the OCL
+	// spawn everything in the OCL. Not while loading a save: what it made the first time is
+	// in the save already
+	if (TheGameState->isInLoadGame())
+		return;
 	if (getObjectCreationUpgradeModuleData() && getObjectCreationUpgradeModuleData()->m_ocl)
 	{
 		ObjectCreationList::create((getObjectCreationUpgradeModuleData()->m_ocl), getObject(), nullptr);

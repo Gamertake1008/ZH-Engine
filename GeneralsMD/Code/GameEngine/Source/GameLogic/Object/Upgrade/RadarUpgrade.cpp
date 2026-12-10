@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/GameState.h"
 #include "Common/ModelState.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
@@ -131,8 +132,11 @@ void RadarUpgrade::upgradeImplementation()
 
 	Player *player = getObject()->getControllingPlayer();
 
-	// update the player with another radar facility
-	player->addRadar( md->m_isDisableProof );
+	// update the player with another radar facility. Not while loading a save: objects are
+	// built anew then and run their upgrades again, but the player's radar count comes from
+	// the save and already holds this facility (else every load would add it once more)
+	if( !TheGameState->isInLoadGame() )
+		player->addRadar( md->m_isDisableProof );
 
 	// find the radar update module of this object
 	NameKeyType radarUpdateKey = NAMEKEY( "RadarUpdate" );

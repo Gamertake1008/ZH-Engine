@@ -4428,6 +4428,13 @@ void Object::handlePartitionCellMaintenance()
 //-------------------------------------------------------------------------------------------------
 void Object::handleShroud()
 {
+	// Not while loading a save: the cells' shroud levels, the queue of reveals to undo and this
+	// object's last look and shroud all come from the save. A look now would be overwritten by
+	// the loaded last look and never be undone (every load left one more looker in the cells),
+	// and an unlook now would queue a second undo of a look the save already accounts for.
+	if( TheGameState->isInLoadGame() )
+		return;
+
 	// Undo last looking
 	unlook();
 	// and shrouding

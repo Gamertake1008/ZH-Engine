@@ -32,6 +32,7 @@
 #include "Common/ResourceGatheringManager.h"
 
 #include "Common/ActionManager.h"
+#include "Common/GameState.h"
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -54,6 +55,11 @@ ResourceGatheringManager::~ResourceGatheringManager()
 void ResourceGatheringManager::addSupplyCenter( Object *newCenter )
 {
 	if( newCenter == nullptr )
+		return;
+
+	// Not while loading a save: the list comes from the save and already holds the objects
+	// that are built anew then (else every load would add them once more)
+	if( TheGameState->isInLoadGame() )
 		return;
 
 	m_supplyCenters.push_back( newCenter->getID() );
@@ -81,6 +87,11 @@ void ResourceGatheringManager::removeSupplyCenter( Object *oldCenter )
 void ResourceGatheringManager::addSupplyWarehouse( Object *newWarehouse )
 {
 	if( newWarehouse == nullptr )
+		return;
+
+	// Not while loading a save: the list comes from the save and already holds the objects
+	// that are built anew then (else every load would add them once more)
+	if( TheGameState->isInLoadGame() )
 		return;
 
 	m_supplyWarehouses.push_back( newWarehouse->getID() );

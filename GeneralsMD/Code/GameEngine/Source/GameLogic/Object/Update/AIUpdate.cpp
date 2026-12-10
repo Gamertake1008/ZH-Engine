@@ -5376,8 +5376,12 @@ void AIUpdateInterface::loadPostProcess()
 	}	else {
 		if (m_pathfindGoalCell.x >= 0 && m_pathfindGoalCell.y >= 0) {
 			Coord3D goalPos;
-			goalPos.x = m_pathfindGoalCell.x * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F*0.5f;
-			goalPos.y = m_pathfindGoalCell.y * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F*0.5f;
+			// A quarter into the cell, not its middle: Pathfinder::updateGoal rounds the position
+			// to a cell with floor(x) for objects centred in a cell and with floor(0.5 + x) for the
+			// others. The middle turned into the next cell for those (every load moved their goal
+			// one cell up and right); a quarter gives back the saved cell for both.
+			goalPos.x = m_pathfindGoalCell.x * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F*0.25f;
+			goalPos.y = m_pathfindGoalCell.y * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F*0.25f;
 			m_pathfindGoalCell.x = -1;
 			m_pathfindGoalCell.y = -1;
 			TheAI->pathfinder()->updateGoal(getObject(), &goalPos, getObject()->getLayer());

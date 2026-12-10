@@ -52,6 +52,7 @@
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/GameState.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
 #include "GameLogic/Module/CostModifierUpgrade.h"
@@ -167,8 +168,10 @@ void CostModifierUpgrade::upgradeImplementation()
 {
 	Player *player = getObject()->getControllingPlayer();
 
-	// update the player with another TypeOfProductionCostChange
-	player->addKindOfProductionCostChange(getCostModifierUpgradeModuleData()->m_kindOf,getCostModifierUpgradeModuleData()->m_percentage );
+	// update the player with another TypeOfProductionCostChange. Not while loading a save:
+	// the player's list with its reference counts comes from the save and already holds this
+	if( !TheGameState->isInLoadGame() )
+		player->addKindOfProductionCostChange(getCostModifierUpgradeModuleData()->m_kindOf,getCostModifierUpgradeModuleData()->m_percentage );
 
 }
 
