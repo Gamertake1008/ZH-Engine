@@ -39,6 +39,7 @@
 #include "GameClient/CampaignManager.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/MapUtil.h"
+#include "Common/Recorder.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameInfo.h"
 
@@ -342,6 +343,10 @@ void GameStateMap::xfer( Xfer *xfer )
 		{
 			// save the game mode.
 			Int gameMode = (Int)TheGameLogic->getGameMode();
+			// A replay has no game of its own to come back to: saved during a replay, the save
+			// loads as a skirmish with the players of the replay (see below)
+			if( gameMode == GAME_REPLAY )
+				gameMode = GAME_SKIRMISH;
 			xfer->xferInt( &gameMode);
 		}
 
@@ -442,7 +447,17 @@ void GameStateMap::xfer( Xfer *xfer )
 	TheGameClient->setDrawableIDCounter( highDrawableID );
 
 	// Save the Game Info so the game can be started with the correct players on load
-	if( TheGameLogic->getGameMode()==GAME_SKIRMISH )
+	if( xfer->getXferMode() == XFER_SAVE && TheGameLogic->getGameMode() == GAME_REPLAY &&
+			TheRecorder && TheRecorder->isPlaybackMode() )
+	{
+		// Saved during a replay: the players come from the replay, not from TheSkirmishGameInfo.
+		// Written in the same form as a skirmish, so the save loads as one (the game mode above
+		// says GAME_SKIRMISH). The copy keeps the replay's slot pointers and only reads them.
+		SkirmishGameInfo replayPlayers;
+		static_cast<GameInfo &>( replayPlayers ) = *TheRecorder->getGameInfo();
+		xfer->xferSnapshot( &replayPlayers );
+	}
+	else if( TheGameLogic->getGameMode()==GAME_SKIRMISH )
 	{
 		if( TheSkirmishGameInfo==nullptr )
 		{
