@@ -439,6 +439,7 @@ void TeamFactory::xfer( Xfer *xfer )
 
 	// unique team ID counter
 	xfer->xferUser( &m_uniqueTeamID, sizeof( TeamID ) );
+	const TeamID savedUniqueTeamID = m_uniqueTeamID;
 
 	// how many team prototypes of data do we have to write
 	UnsignedShort prototypeCount = m_prototypes.size();
@@ -509,6 +510,10 @@ void TeamFactory::xfer( Xfer *xfer )
 
 		}
 
+		// The teams made while loading the prototypes above counted the ID on. The saved value is
+		// the one the game had (the last ID handed out), so the next team gets the same ID as there.
+		m_uniqueTeamID = savedUniqueTeamID;
+
 	}
 
 /*
@@ -553,9 +558,10 @@ fclose( fp );
 void TeamFactory::loadPostProcess()
 {
 
-	// set the next unique team and prototype ID to just over the highest one in use
-	m_uniqueTeamID = 0;
-	m_uniqueTeamPrototypeID = 0;
+	// The counters hold the last ID handed out (the next one is ++counter). The team counter comes
+	// from the save, the prototype counter from the map load, both as in the game that was saved.
+	// Only make sure that no ID in use is above them. (This used to set them to the highest ID + 1,
+	// so after a load every new team got an ID one higher than in the game that was saved.)
 	TeamPrototypeMap::iterator prototypeIt;
 	TeamPrototype *prototype;
 	Team *team;
@@ -566,16 +572,16 @@ void TeamFactory::loadPostProcess()
 		prototype = prototypeIt->second;
 
 		// do protype ID check
-		if( prototype->getID() >= m_uniqueTeamPrototypeID )
-			m_uniqueTeamPrototypeID = prototype->getID() + 1;
+		if( prototype->getID() > m_uniqueTeamPrototypeID )
+			m_uniqueTeamPrototypeID = prototype->getID();
 
 		// iterate team instances on each prototype and do the team ID check
 		for( DLINK_ITERATOR<Team> iter = prototype->iterate_TeamInstanceList(); !iter.done(); iter.advance() )
 		{
 
 			team = iter.cur();
-			if( team->getID() >= m_uniqueTeamID )
-				m_uniqueTeamID = team->getID() + 1;
+			if( team->getID() > m_uniqueTeamID )
+				m_uniqueTeamID = team->getID();
 
 		}
 
@@ -2746,8 +2752,16 @@ void Team::loadPostProcess()
 
 	}
 
-	// since we prepended the object member pointers, reverse that list so it's just like before
-//	reverse_TeamMemberList();
+	// The objects joined the team one by one while loading (each at the front), so the member
+	// list does not have the order of the save. Put it back in that order (newest member first,
+	// as in the game that was saved), so every load iterates the members the same way.
+	std::list< ObjectID >::const_reverse_iterator rit;
+	for( rit = m_xferMemberIDList.rbegin(); rit != m_xferMemberIDList.rend(); ++rit )
+	{
+		obj = TheGameLogic->findObjectByID( *rit );
+		removeFrom_TeamMemberList( obj );
+		prependTo_TeamMemberList( obj );
+	}
 
 	// we're done with the xfer list now
 	m_xferMemberIDList.clear();

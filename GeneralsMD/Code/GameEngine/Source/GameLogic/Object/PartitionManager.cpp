@@ -2817,7 +2817,11 @@ void PartitionManager::update()
 #endif
 		TheContactList = nullptr;
 
-		processPendingUndoShroudRevealQueue();
+		// GameState runs one update right after a load, still at the saved frame number. The unlooks
+		// due on that frame belong to its logic update, so leave them queued, or the shroud would come
+		// back one frame early.
+		if( !TheGameState->isInLoadGame() )
+			processPendingUndoShroudRevealQueue();
 	}
 
 #if defined(RTS_DEBUG)

@@ -6164,6 +6164,85 @@ void Pathfinder::updateAircraftGoal( Object *obj, const Coord3D *newGoalPos)
 }
 
 /**
+ * Restores the goal cell of an ai unit after loading a save. The cell comes from the save and is
+ * marked in the map the way updateGoal or updateAircraftGoal marked it in the game that was saved.
+ * Working it out from a position again gave other cells: units that were not moving got the cell
+ * they stand on instead of their goal, and units that are not on the ground (inside a building)
+ * lost their goal, because updateGoal treats them as aircraft and only removes it.
+ */
+void Pathfinder::restoreGoal( Object *obj, const ICoord2D *goalCell)
+{
+	if (obj->isKindOf(KINDOF_IMMOBILE)) {
+		// Only consider mobile.
+		return;
+	}
+	AIUpdateInterface *ai = obj->getAIUpdateInterface();
+	if (!ai) return; // only consider ai objects.
+	removeGoal(obj);
+	if (goalCell->x < 0 || goalCell->y < 0) {
+		return;
+	}
+
+	// as in updateGoal: units that are not doing ground movement are aircraft there
+	Bool aircraft = false;
+	if (!ai->isDoingGroundMovement()) {
+#if RTS_GENERALS && RETAIL_COMPATIBLE_PATHFINDING
+		Bool isUnmannedHelicopter = false;
+#else
+		Bool isUnmannedHelicopter = ( obj->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ) && obj->isDisabledByType( DISABLED_UNMANNED  ) ) ;
+#endif
+		// an aircraft that does not adjust its destination never gets a goal cell (updateAircraftGoal),
+		// so a saved cell of such a unit was marked while it was on the ground
+		aircraft = !isUnmannedHelicopter && ai->isAircraftThatAdjustsDestination();
+	}
+
+	PathfindLayerEnum layer = obj->getDestinationLayer();
+	Bool doGround = false;
+	Bool doLayer = false;
+	if (aircraft || layer==LAYER_GROUND) {
+		doGround = true;
+	} else {
+		doLayer = true;
+		if (TheTerrainLogic->objectInteractsWithBridgeEnd(obj, layer)) {
+			doGround = true;
+		}
+	}
+
+	Bool centerInCell;
+	Int radius;
+	getRadiusAndCenter(obj, radius, centerInCell);
+	Int numCellsAbove = radius;
+	if (centerInCell) numCellsAbove++;
+
+	ai->setPathfindGoalCell(*goalCell);
+	Int i,j;
+	ICoord2D cellNdx;
+	for (i=goalCell->x-radius; i<goalCell->x+numCellsAbove; i++) {
+		for (j=goalCell->y-radius; j<goalCell->y+numCellsAbove; j++) {
+			PathfindCell	*cell;
+			cellNdx.x = i;
+			cellNdx.y = j;
+			if (doLayer) {
+				cell = getCell(layer, i, j);
+				if (cell) {
+					cell->setGoalUnit(obj->getID(), cellNdx);
+				}
+			}
+			if (doGround) {
+				cell = getCell(LAYER_GROUND, i, j);
+				if (cell) {
+					if (aircraft) {
+						cell->setGoalAircraft(obj->getID(), cellNdx);
+					} else {
+						cell->setGoalUnit(obj->getID(), cellNdx);
+					}
+				}
+			}
+		}
+	}
+}
+
+/**
  * Removes the goal cell for an ai unit.
  * Used for a unit that is going to be moving several times, like following a waypoint path,
  * or intentionally collides with other units (like a car bomb). jba
@@ -6316,6 +6395,68 @@ void Pathfinder::updatePos( Object *obj, const Coord3D *newPos)
 	}
 	for (i=newCell.x-radius; i<newCell.x+numCellsAbove; i++) {
 		for (j=newCell.y-radius; j<newCell.y+numCellsAbove; j++) {
+			PathfindCell	*cell;
+			cellNdx.x = i;
+			cellNdx.y = j;
+			if (doLayer) {
+				cell = getCell(layer, i, j);
+				if (cell) {
+					cell->setPosUnit(obj->getID(), cellNdx);
+				}
+			}
+			if (doGround) {
+				cell = getCell(LAYER_GROUND, i, j);
+				if (cell) {
+					cell->setPosUnit(obj->getID(), cellNdx);
+				}
+			}
+		}
+	}
+}
+
+/**
+ * Restores the position cell of an ai unit after loading a save. The cell comes from the save and
+ * is marked in the map the way updatePos marked it in the game that was saved (also for units that
+ * are not on the ground now, inside a building: the game keeps the cell they had when they went in).
+ * Object::setTriggerAreaFlagsForChangeInPosition does not mark cells while loading.
+ */
+void Pathfinder::restorePos( Object *obj, const ICoord2D *curCell)
+{
+	if (obj->isKindOf(KINDOF_IMMOBILE)) {
+		// Only consider mobile.
+		return;
+	}
+	if (!m_isMapReady) return;
+	AIUpdateInterface *ai = obj->getAIUpdateInterface();
+	if (!ai) return; // only consider ai objects.
+	removePos(obj);
+	if (curCell->x < 0 || curCell->y < 0) {
+		return;
+	}
+
+	PathfindLayerEnum layer = obj->getLayer();
+	Bool doGround = false;
+	Bool doLayer = false;
+	if (layer==LAYER_GROUND) {
+		doGround = true;
+	} else {
+		doLayer = true;
+		if (TheTerrainLogic->objectInteractsWithBridgeEnd(obj, layer)) {
+			doGround = true;
+		}
+	}
+
+	Bool centerInCell;
+	Int radius;
+	getRadiusAndCenter(obj, radius, centerInCell);
+	Int numCellsAbove = radius;
+	if (centerInCell) numCellsAbove++;
+
+	ai->setCurPathfindCell(*curCell);
+	Int i,j;
+	ICoord2D cellNdx;
+	for (i=curCell->x-radius; i<curCell->x+numCellsAbove; i++) {
+		for (j=curCell->y-radius; j<curCell->y+numCellsAbove; j++) {
 			PathfindCell	*cell;
 			cellNdx.x = i;
 			cellNdx.y = j;

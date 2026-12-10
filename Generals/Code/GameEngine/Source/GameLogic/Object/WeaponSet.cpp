@@ -274,6 +274,13 @@ void WeaponSet::xfer( Xfer *xfer )
 			}
 			xfer->xferSnapshot(m_weapons[i]);
 		}
+		else if (xfer->getXferMode() == XFER_LOAD)
+		{
+			// The slot was empty in the save. A weapon made while loading (the object's own
+			// construction set up a weapon set before the saved one was read) must not stay.
+			deleteInstance(m_weapons[i]);
+			m_weapons[i] = nullptr;
+		}
 	}
 	xfer->xferUser(&m_curWeapon, sizeof(m_curWeapon));
 	xfer->xferUser(&m_curWeaponLockedStatus, sizeof(m_curWeaponLockedStatus));

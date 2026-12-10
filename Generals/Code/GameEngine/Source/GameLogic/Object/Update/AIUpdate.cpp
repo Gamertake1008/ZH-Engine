@@ -4909,9 +4909,9 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	xfer->xferAsciiString(&attackName);
 	if (xfer->getXferMode() == XFER_LOAD)
 	{
-		if (attackName.isNotEmpty()) {
-			m_attackInfo = TheScriptEngine->getAttackInfo(attackName);
-		}
+		// The script engine loads its attack priority sets after the objects. A lookup now would
+		// only find the default set (the unit forgot its set on every load): look it up in loadPostProcess.
+		m_xferAttackInfoName = attackName;
 	}
 
 	xfer->xferInt(&m_waypointCount);
@@ -5093,6 +5093,12 @@ void AIUpdateInterface::loadPostProcess()
 {
 	UpdateModule::loadPostProcess();
 
+	if (m_xferAttackInfoName.isNotEmpty())
+	{
+		m_attackInfo = TheScriptEngine->getAttackInfo(m_xferAttackInfoName);
+		m_xferAttackInfoName.clear();
+	}
+
 	if (m_fixLocoInPostProcess && m_curLocomotorSet!=LOCOMOTORSET_INVALID)
 	{
 		m_fixLocoInPostProcess = FALSE;
@@ -5103,27 +5109,18 @@ void AIUpdateInterface::loadPostProcess()
 		chooseLocomotorSet(lst);
 	}
 
-	if (!isMoving()) {
-		m_pathfindGoalCell.x = -1;
-		m_pathfindGoalCell.y = -1;
-		TheAI->pathfinder()->updateGoal(getObject(), getObject()->getPosition(), getObject()->getLayer());
-		m_pathfindCurCell.x = -1;
-		m_pathfindCurCell.y = -1;
-		TheAI->pathfinder()->updatePos(getObject(), getObject()->getPosition());
-	}	else {
-		if (m_pathfindGoalCell.x >= 0 && m_pathfindGoalCell.y >= 0) {
-			Coord3D goalPos;
-			// A quarter into the cell, not its middle: Pathfinder::updateGoal rounds the position
-			// to a cell with floor(x) for objects centred in a cell and with floor(0.5 + x) for the
-			// others. The middle turned into the next cell for those (every load moved their goal
-			// one cell up and right); a quarter gives back the saved cell for both.
-			goalPos.x = m_pathfindGoalCell.x * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F*0.25f;
-			goalPos.y = m_pathfindGoalCell.y * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F*0.25f;
-			m_pathfindGoalCell.x = -1;
-			m_pathfindGoalCell.y = -1;
-			TheAI->pathfinder()->updateGoal(getObject(), &goalPos, getObject()->getLayer());
-		}
-	}
+	// The pathfinder map is not in the save: mark the saved goal cell again, exactly that cell
+	// (a cell worked out from a position again moved goals, see Pathfinder::restoreGoal)
+	ICoord2D goalCell = m_pathfindGoalCell;
+	m_pathfindGoalCell.x = -1;
+	m_pathfindGoalCell.y = -1;
+	TheAI->pathfinder()->restoreGoal(getObject(), &goalCell);
+	// the same for the position cell (units that were not moving got the cell of their position
+	// and units inside a building lost it)
+	ICoord2D curCell = m_pathfindCurCell;
+	m_pathfindCurCell.x = -1;
+	m_pathfindCurCell.y = -1;
+	TheAI->pathfinder()->restorePos(getObject(), &curCell);
 
 	// TheSuperHackers @bugfix bobtista 11/10/2026 The pathfind queue is not saved, so queue the pending request again.
 	if (m_waitingForPath && m_queueForPathFrame == 0)

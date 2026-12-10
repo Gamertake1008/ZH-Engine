@@ -313,6 +313,7 @@ Object::Object( const ThingTemplate *tt, const ObjectStatusMaskType &objectStatu
 	// set m_team to null before the first call, to avoid naughtiness...
 	// If no team is specified in the constructor, then assign the object
 	// to the neutral team.
+	m_joinTeamPending = FALSE;
 	setTeam(team ? team : ThePlayerList->getNeutralPlayer()->getDefaultTeam());
 
 	// the helpers are done first -- even before Behaviors! -- in case a module needs
@@ -911,8 +912,9 @@ void Object::setTemporaryTeam( Team *team )
 //=============================================================================
 void Object::setOrRestoreTeam( Team* team, Bool restoring )
 {
-	// don't do anything if the team hasn't changed
-	if( m_team == team )
+	// don't do anything if the team hasn't changed (restoring the team an object got while loading
+	// still has to make it a member of its player, see below)
+	if( m_team == team && !( restoring && m_joinTeamPending ) )
 		return;
 
 	Team* oldTeam = m_team;
@@ -923,9 +925,11 @@ void Object::setOrRestoreTeam( Team* team, Bool restoring )
 		if (m_team->isInList_TeamMemberList(this))
 		{
 			m_team->removeFrom_TeamMemberList(this);
-			m_team->getControllingPlayer()->becomingTeamMember(this, false);
+			if( !m_joinTeamPending )
+				m_team->getControllingPlayer()->becomingTeamMember(this, false);
 		}
 	}
+	m_joinTeamPending = FALSE;
 
 	// Switch //////////////////////////
 	m_team = team;
@@ -936,7 +940,14 @@ void Object::setOrRestoreTeam( Team* team, Bool restoring )
 		if (!m_team->isInList_TeamMemberList(this))
 		{
 			m_team->prependTo_TeamMemberList(this);
-			m_team->getControllingPlayer()->becomingTeamMember(this, true);
+			// While loading a save, an object made anew (the constructor puts it on the neutral team)
+			// becomes a member of its player only when Object::xfer restores its team: then its status
+			// bits are loaded. Before, it counted its power for the neutral player with empty status
+			// and, under construction or disabled by then, never took it back when it left.
+			if( !restoring && TheGameState->isInLoadGame() )
+				m_joinTeamPending = TRUE;
+			else
+				m_team->getControllingPlayer()->becomingTeamMember(this, true);
 		}
 
 		// now, adjust the attitude of the unit to its new team.
@@ -2692,6 +2703,13 @@ void Object::setTriggerAreaFlagsForChangeInPosition()
 			TheGameClient->notifyTerrainObjectMoved(this);
 		}
 	}
+
+	// Not while loading a save: the position is loaded before this object's trigger areas, m_iPos,
+	// the frame of its last change and its pathfinder cells, which all come from the save. A check
+	// now would leave the team's entered/exited flag set (it is in the save, too) and mark the cells
+	// of the position, not the saved ones (AIUpdateInterface::loadPostProcess marks those).
+	if( TheGameState->isInLoadGame() )
+		return;
 
 	if (getAIUpdateInterface())
 	{
@@ -4578,6 +4596,14 @@ void Object::xfer( Xfer *xfer )
 //-------------------------------------------------------------------------------------------------
 void Object::loadPostProcess()
 {
+	// put on a team while loading but never restored (see setOrRestoreTeam): join its player now
+	if( m_joinTeamPending )
+	{
+		m_joinTeamPending = FALSE;
+		if( m_team )
+			m_team->getControllingPlayer()->becomingTeamMember(this, true);
+	}
+
 	if( m_xferContainedByID != INVALID_ID )
 		m_containedBy = TheGameLogic->findObjectByID(m_xferContainedByID);
 	else
