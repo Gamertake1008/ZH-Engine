@@ -424,6 +424,10 @@ static DrawDeviceState DrawDevice;
 static bool MixLevelsInShader = false;
 // The alpha test compares 8 bits or the float alpha (render::alphaTestIn8Bits).
 static bool AlphaTestIn8Bits = true;
+// ZBIAS and the alpha of a missing texture as Direct3D 8 drew them on this card
+// (render::zbiasAsOnAmd, render::missingTextureAlpha).
+static bool ZBiasAsOnAmd = false;
+static float MissingTextureAlpha = 1.0f;
 
 // The filter of each TextureFilterClass::FilterType per stage, as DX8Wrapper::Init_Texture_Filters
 // fills them (Set_Texture_Filter_Mode).
@@ -969,6 +973,9 @@ static bool Create_Device()
     Backend_Log("trilinear: %s", MixLevelsInShader ? "mixed in the shaders" : "sampler");
     AlphaTestIn8Bits = render::alphaTestIn8Bits(Device->adapter());
     Backend_Log("alpha test: %s", AlphaTestIn8Bits ? "8 bits" : "float");
+    ZBiasAsOnAmd = render::zbiasAsOnAmd(Device->adapter());
+    MissingTextureAlpha = render::missingTextureAlpha(Device->adapter());
+    Backend_Log("zbias: %s, missing texture alpha: %g", ZBiasAsOnAmd ? "AMD" : "NVIDIA", MissingTextureAlpha);
 
     FormatSupport = render::queryTextureFormatSupport(*Device);
     if (!Create_Draw_Resources())
@@ -2752,9 +2759,9 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     state.raster.cull = point_sprites ? rhi::CullMode::None : DrawDevice.cull;
     state.raster.fill = wireframe ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
     state.raster.multisample = multisample;
-    // ZBIAS as measured on Direct3D 8 (render::zbiasDepthBias, Wissen/D3D8-Verhalten.md).
-    state.raster.depthBias = render::zbiasDepthBias(bias);
-    state.raster.slopeScaledDepthBias = render::zbiasSlopeScale(bias);
+    // ZBIAS as measured on Direct3D 8 on this card (render::zbiasDepthBias, Wissen/D3D8-Verhalten.md).
+    state.raster.depthBias = render::zbiasDepthBias(bias, ZBiasAsOnAmd);
+    state.raster.slopeScaledDepthBias = render::zbiasSlopeScale(bias, ZBiasAsOnAmd);
     render::VertexInputLayout layout = render::vertexInputLayout(format);
     if (point_sprites)
     {
@@ -2800,6 +2807,7 @@ static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const
         | DrawDevice.detailAlphaFunc << render::w3d::SHIFT_POSTDETAILALPHAFUNC;
     d.alphaReference = DrawDevice.alphaReference;
     d.alphaTest8Bits = AlphaTestIn8Bits;
+    d.missingTextureAlpha = MissingTextureAlpha;
     d.coloring = DrawDevice.coloring;
     d.textureFactor = DrawDevice.textureFactor;
     Transpose(d.world, DrawDevice.world);

@@ -200,7 +200,8 @@ bool readsTexture(uint32_t op, uint32_t arg1, uint32_t arg2, uint32_t arg0)
 /// A stage without texture, as Direct3D 8 runs it (measured, materialtest --scene drawstates):
 /// - the colour operation reads the texture: the stage is off, like COLOROP DISABLE
 ///   (stage 0: no texturing, the diffuse colour; the cascade ends there);
-/// - only the alpha operation reads it: the texture reads as 0 (MaterialConstants::unboundTexture).
+/// - only the alpha operation reads it: the texture reads colour 0 and alpha 0 on AMD, 1 on NVIDIA
+///   (MaterialConstants::unboundTexture, render::missingTextureAlpha).
 /// Arguments the operation does not use do not count.
 void disableUntexturedStage(const FixedFunctionState& state, uint32_t stage, int32_t out[8])
 {
@@ -242,7 +243,7 @@ rhi::Filter filter(uint32_t f)
 
 } // namespace
 
-FixedFunctionPipeline pipelineFromFixedFunction(const FixedFunctionState& state)
+FixedFunctionPipeline pipelineFromFixedFunction(const FixedFunctionState& state, bool zbiasAsOnAmd)
 {
 	FixedFunctionPipeline out;
 	MaterialPipelineState& p = out.state;
@@ -298,9 +299,9 @@ FixedFunctionPipeline pipelineFromFixedFunction(const FixedFunctionState& state)
 	default: p.raster.cull = rhi::CullMode::Front; break;
 	}
 	p.raster.fill = state.rs(RS_FILLMODE) == FILL_WIREFRAME ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
-	// D3DRS_ZBIAS (0..16, pulls towards the viewer), as measured on Direct3D 8 (Render/W3DMaterial.h).
-	p.raster.depthBias = render::zbiasDepthBias(state.rs(RS_ZBIAS));
-	p.raster.slopeScaledDepthBias = render::zbiasSlopeScale(state.rs(RS_ZBIAS));
+	// D3DRS_ZBIAS (0..16, pulls towards the viewer), as measured on Direct3D 8 on this card (Render/W3DMaterial.h).
+	p.raster.depthBias = render::zbiasDepthBias(state.rs(RS_ZBIAS), zbiasAsOnAmd);
+	p.raster.slopeScaledDepthBias = render::zbiasSlopeScale(state.rs(RS_ZBIAS), zbiasAsOnAmd);
 	out.flatShading = state.rs(RS_SHADEMODE) == SHADE_FLAT;
 	return out;
 }
@@ -313,7 +314,7 @@ uint32_t activeStageCount(const FixedFunctionState& state)
 	return n;
 }
 
-MaterialConstants materialConstantsFromFixedFunction(const FixedFunctionState& state)
+MaterialConstants materialConstantsFromFixedFunction(const FixedFunctionState& state, float missingTextureAlpha)
 {
 	MaterialConstants c = {};
 	storeStage(state, 0, c.stage0);
@@ -345,8 +346,9 @@ MaterialConstants materialConstantsFromFixedFunction(const FixedFunctionState& s
 
 	unpackColor(state.rs(RS_TEXTUREFACTOR), c.textureFactor);
 	// D3DTA_TEXTURE on a stage without texture, read by an alpha operation only (see
-	// disableUntexturedStage): 0, measured on Direct3D 8 (materialtest, drawstates)
-	c.unboundTexture[0] = c.unboundTexture[1] = c.unboundTexture[2] = c.unboundTexture[3] = 0.0f;
+	// disableUntexturedStage): colour 0, alpha per card, measured on Direct3D 8 (materialtest, drawstates)
+	c.unboundTexture[0] = c.unboundTexture[1] = c.unboundTexture[2] = 0.0f;
+	c.unboundTexture[3] = missingTextureAlpha;
 	return c;
 }
 

@@ -56,6 +56,8 @@ void addStencilFace(Key& k, const rhi::StencilFace& f)
 bool FixedFunctionRenderer::init(rhi::Device& device, std::string* error)
 {
 	m_device = &device;
+	m_zbiasAsOnAmd = zbiasAsOnAmd(device.adapter());
+	m_missingTextureAlpha = missingTextureAlpha(device.adapter());
 	auto buffer = [&](uint32_t size, const char* name) {
 		return device.createBuffer({ size, rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, name });
 	};
@@ -211,7 +213,7 @@ bool FixedFunctionRenderer::apply(rhi::CommandContext& ctx, const FixedFunctionD
 {
 	using namespace d3d8;
 	const FixedFunctionState& state = *draw.state;
-	const FixedFunctionPipeline ff = pipelineFromFixedFunction(state);
+	const FixedFunctionPipeline ff = pipelineFromFixedFunction(state, m_zbiasAsOnAmd);
 
 	// Shaders and the vertex layout
 	const rhi::Shader* vs = m_shaders.vertexShader.get();
@@ -282,7 +284,7 @@ bool FixedFunctionRenderer::apply(rhi::CommandContext& ctx, const FixedFunctionD
 	}
 	else
 	{
-		upload(ctx, m_materialCB.get(), materialConstantsFromFixedFunction(state));
+		upload(ctx, m_materialCB.get(), materialConstantsFromFixedFunction(state, m_missingTextureAlpha));
 		ctx.setConstantBuffer(rhi::ShaderStage::Pixel, 1, m_materialCB.get());
 	}
 	for (uint32_t stage = 0; stage < LegacyPixelTextures; ++stage)

@@ -68,6 +68,22 @@ inline bool alphaTestIn8Bits(const rhi::AdapterInfo& adapter)
 	return adapter.vendorId != 0x1002; // not AMD
 }
 
+/// D3DRS_ZBIAS as Direct3D 8 drew it on this card (zbiasDepthBias, zbiasSlopeScale): measured
+/// on AMD and on NVIDIA (materialtest --scene zbias), the two differ. Other vendors are not
+/// measured and use the NVIDIA rule.
+inline bool zbiasAsOnAmd(const rhi::AdapterInfo& adapter)
+{
+	return adapter.vendorId == 0x1002; // AMD
+}
+
+/// What D3DTA_TEXTURE reads on a stage without texture when only the alpha operation uses it
+/// (materialtest --scene drawstates, tiles 41/42): the alpha is 0 on AMD, 1 on NVIDIA. Other
+/// vendors are not measured and use the NVIDIA value. The colour is not read in that case.
+inline float missingTextureAlpha(const rhi::AdapterInfo& adapter)
+{
+	return adapter.vendorId == 0x1002 ? 0.0f : 1.0f; // AMD 0, else 1
+}
+
 namespace w3d
 {
 constexpr uint32_t SHIFT_DEPTHCOMPARE = 0, MASK_DEPTHCOMPARE = 7u << 0;
@@ -135,11 +151,18 @@ void materialBlendFactors(uint32_t shaderBits, rhi::BlendFactor& src, rhi::Blend
 rhi::BlendState materialBlendState(bool enable, rhi::BlendFactor src, rhi::BlendFactor dst);
 
 /// D3DRS_ZBIAS (0..16, towards the camera) as Direct3D 11 depth bias, measured on Direct3D 8
-/// (materialtest --scene zbias, sloped decals at sub-pixel resolution, slopes 0.25..4096):
-/// 2 units of the D24 depth buffer per step, plus (0.25 + step / 8) times the depth slope.
-/// ZBIAS 0 moves nothing, not even by the 0.25 of the slope.
-inline int32_t zbiasDepthBias(uint32_t zbias) { return -2 * int32_t(zbias); }
-inline float zbiasSlopeScale(uint32_t zbias) { return zbias == 0 ? 0.0f : -(0.25f + 0.125f * float(zbias)); }
+/// (materialtest --scene zbias, sloped decals at sub-pixel resolution, slopes 0.25..4096).
+/// Per card (zbiasAsOnAmd):
+///  - AMD: 2 units of the D24 depth buffer per step, plus (0.25 + step / 8) times the depth
+///    slope; ZBIAS 0 moves nothing, not even by the 0.25 of the slope;
+///  - NVIDIA: 1 unit per step, plus step / 4 times the depth slope.
+inline int32_t zbiasDepthBias(uint32_t zbias, bool asOnAmd) { return (asOnAmd ? -2 : -1) * int32_t(zbias); }
+inline float zbiasSlopeScale(uint32_t zbias, bool asOnAmd)
+{
+	if (zbias == 0)
+		return 0.0f;
+	return asOnAmd ? -(0.25f + 0.125f * float(zbias)) : -0.25f * float(zbias);
+}
 
 //-----------------------------------------------------------------------------
 // Lights and material colours
@@ -245,6 +268,9 @@ struct W3DMaterialDraw
 	bool trilinear[2] = { false, false };
 	/// The alpha test compares 8 bits (alphaTestIn8Bits), else the float alpha.
 	bool alphaTest8Bits = true;
+	/// The alpha a missing detail texture reads when only the detail alpha uses it
+	/// (missingTextureAlpha).
+	float missingTextureAlpha = 1.0f;
 	/// WW3D::Enable_Coloring when stage 0 was last set (DX8Wrapper::Apply_Shader): stage 0's
 	/// colour and alpha are the texture factor (SELECTARG2 TFACTOR), lighting is off.
 	bool coloring = false;
@@ -314,6 +340,7 @@ struct W3DPixelConstants
 	int32_t trilinear[4];     // stage 0, stage 1: mip levels mixed in the shader
 	int32_t coloring[4];      // stage 0 selects the texture factor (WW3D::Enable_Coloring)
 	float textureFactor[4];   // TEXTUREFACTOR, r g b a
+	float missingTexture[4];  // what stage 1 reads without texture (only the alpha is used)
 };
 static_assert(sizeof(W3DPixelConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 

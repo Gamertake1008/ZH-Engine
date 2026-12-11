@@ -129,7 +129,7 @@ float4 detailStage(float4 L, float2 uv1, float luminance)
 	float4 result = L;
 	if ((colorOn && flags.y != 0) || (!colorOn && alphaOn))
 	{
-		float4 O = 0.0f;
+		float4 O = missingTexture;
 		if (flags.y != 0)
 		{
 			O = sampleStage(texture1, sampler1, uv1, trilinear.y);
@@ -144,7 +144,8 @@ float4 detailStage(float4 L, float2 uv1, float luminance)
 ///  - no texture 0: the result is the diffuse colour, the detail is skipped;
 ///    except with bump: the bump part stays on and moves the detail by 0;
 ///  - no texture 1 with a detail colour: the detail is skipped;
-///  - no texture 1 with only a detail alpha: the detail texture reads as 0.
+///  - no texture 1 with only a detail alpha: the detail texture's alpha reads as 0 on AMD,
+///    as 1 on NVIDIA (missingTexture, render::missingTextureAlpha).
 /// Coloring (WW3D::Enable_Coloring, the wireframe view): stage 0 selects the texture factor
 /// for colour and alpha whatever the gradient and texture; stage 1 as the bits set it (off
 /// without texturing), over the factor with its coordinates unmoved.

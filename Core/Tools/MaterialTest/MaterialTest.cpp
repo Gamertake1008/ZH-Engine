@@ -2167,7 +2167,8 @@ Scene buildDrawStateScene(bool list)
 /// the game uses 7 and 8), a column per depth slope (0.25 to 4096 depth units per pixel).
 /// Each row of pixels is a 1/height column further back, so the mean width of the visible
 /// decal gives the bias to a fraction of a column. Found with it: the slope-scaled part is
-/// (0.25 + step / 8), not proportional to the step (render::zbiasSlopeScale).
+/// (0.25 + step / 8) on AMD, not proportional to the step; NVIDIA differs (render::zbiasSlopeScale).
+/// The decals are placed by the AMD rule on every card, so the scene is the same everywhere.
 Scene buildZBiasScene(bool list)
 {
 	Scene scene;
@@ -2201,7 +2202,7 @@ Scene buildZBiasScene(bool list)
 			s->setRs(d8::RS_ZBIAS, zbias);
 			s->setRs(d8::RS_ZWRITEENABLE, 0);
 			// centred on the measured bias, so a wrong model shows as a shift of the cut
-			const double expected = (2.0 * zbias - render::zbiasSlopeScale(zbias) * unitsPerPixel) * unit;
+			const double expected = (2.0 * zbias - render::zbiasSlopeScale(zbias, true) * unitsPerPixel) * unit;
 			const double half = 0.5 * (x1 - x0) * unitsPerPixel * unit;
 			Vertex quad[6];
 			makeQuad(quad, x0, y0, x1, y1, float(50.0 + expected - half), float(50.0 + expected + half), false, false);
@@ -3516,6 +3517,8 @@ float channel(uint32_t argb, int shift)
 bool MixLevelsInShader = true;
 /// The alpha test in 8 bits or as float on this device (render::alphaTestIn8Bits), as the game does.
 bool AlphaTestIn8Bits = true;
+/// The alpha of a missing detail texture on this device (render::missingTextureAlpha).
+float MissingTextureAlpha = 1.0f;
 
 render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat& format, const Scene& scene, const float projection[4][4],
 	float fogEnd)
@@ -3579,6 +3582,7 @@ render::W3DMaterialDraw w3dDraw(const DrawItem& item, const render::VertexFormat
 	// MIPFILTER of the scene's stages: LINEAR is mixed in the shader
 	d.trilinear[0] = d.trilinear[1] = MixLevelsInShader && scene.mipFilter == Scene::Mip::Linear;
 	d.alphaTest8Bits = AlphaTestIn8Bits;
+	d.missingTextureAlpha = MissingTextureAlpha;
 
 	d.sceneFog = item.fog;
 	d.fogColor = FogColor;
@@ -3603,6 +3607,7 @@ int renderW3D(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
 		return fail("Geraet (D3D11)", error);
 	MixLevelsInShader = render::mixLevelsInShader(device->adapter());
 	AlphaTestIn8Bits = render::alphaTestIn8Bits(device->adapter());
+	MissingTextureAlpha = render::missingTextureAlpha(device->adapter());
 
 	render::W3DMaterialShaders shaders;
 	if (!render::createW3DMaterialShaders(*device, shaders))

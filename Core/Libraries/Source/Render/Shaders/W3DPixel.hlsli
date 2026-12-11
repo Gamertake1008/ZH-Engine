@@ -14,6 +14,7 @@ cbuffer PixelConstants : register(b1)
 	int4 trilinear;      // stage 0, stage 1: MIPFILTER LINEAR, mixed in sampleStage
 	int4 coloring;       // x: stage 0 selects the texture factor (WW3D::Enable_Coloring)
 	float4 textureFactor; // TEXTUREFACTOR
+	float4 missingTexture; // what stage 1 reads without texture: alpha 0 on AMD, 1 on NVIDIA (render::missingTextureAlpha)
 };
 
 /// The alpha test of DX8Wrapper::Apply_Shader: a pixel passes when alpha >= reference. How

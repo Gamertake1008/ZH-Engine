@@ -107,6 +107,8 @@ private:
 	bool fail(std::string message);
 
 	rhi::Device* m_device = nullptr;
+	bool m_zbiasAsOnAmd = false;       ///< render::zbiasAsOnAmd of the device
+	float m_missingTextureAlpha = 1.0f; ///< render::missingTextureAlpha of the device
 	MaterialShaders m_shaders;
 	std::unique_ptr<rhi::Buffer> m_defaults;
 	std::unique_ptr<rhi::Buffer> m_transformCB, m_materialCB, m_lightingCB, m_texCoordCB, m_legacyVertexCB, m_legacyPixelCB;
