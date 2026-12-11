@@ -46,8 +46,8 @@
 #include "GameClient/Color.h"
 
 #include "W3DDevice/GameClient/W3DAssetManager.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
+#include "WW3D2/lightenvironment.h"
 #include "WWLib/TARGA.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -79,27 +79,19 @@ END_MESSAGE_MAP()
 #define PREVIEW_WIDTH 128
 #define PREVIEW_HEIGHT 128
 
-static UnsignedByte * saveSurface(IDirect3DSurface8 *surface)
+// Reads the preview from the render target that is still bound: PREVIEW_WIDTH x PREVIEW_HEIGHT
+// pixels of 4 bytes, B G R X in memory (the 32-bit back buffer format the render target took).
+static UnsignedByte * saveRenderTarget()
 {
-	D3DSURFACE_DESC desc;
-	IDirect3DSurface8 *tempSurface;
+	static UnsignedByte pixels[4*PREVIEW_WIDTH*PREVIEW_HEIGHT];
+	if (Renderer::Read_Render_Target_Rect(0, 0, PREVIEW_WIDTH, PREVIEW_HEIGHT, pixels, sizeof(pixels)) != (int)sizeof(pixels))
+		return nullptr;
 
-	surface->GetDesc(&desc);
+	unsigned int x,y,index,index2,width,height,pitch;
 
-	LPDIRECT3DDEVICE8 m_pDev=DX8Wrapper::_Get_D3D_Device8();
-
-	HRESULT hr=m_pDev->CreateImageSurface(  desc.Width,desc.Height,desc.Format, &tempSurface);
-
-	hr=m_pDev->CopyRects(surface,nullptr,0,tempSurface,nullptr);
-
-	D3DLOCKED_RECT lrect;
-
-	DX8_ErrorCode(tempSurface->LockRect(&lrect,nullptr,D3DLOCK_READONLY));
-
-	unsigned int x,y,index,index2,width,height;
-
-	width=desc.Width;
-	height=desc.Height;
+	width=PREVIEW_WIDTH;
+	height=PREVIEW_HEIGHT;
+	pitch=4*PREVIEW_WIDTH;
 
 #ifdef CAPTURE_TO_TARGA
 	char image[3*PREVIEW_WIDTH*PREVIEW_HEIGHT];
@@ -111,11 +103,11 @@ static UnsignedByte * saveSurface(IDirect3DSurface8 *surface)
 			// index for image
 			index=3*(x+y*width);
 			// index for fb
-			index2=y*lrect.Pitch+4*x;
+			index2=y*pitch+4*x;
 
-			image[index]=*((char *) lrect.pBits + index2+2);
-			image[index+1]=*((char *) lrect.pBits + index2+1);
-			image[index+2]=*((char *) lrect.pBits + index2+0);
+			image[index]=*((char *) pixels + index2+2);
+			image[index+1]=*((char *) pixels + index2+1);
+			image[index+2]=*((char *) pixels + index2+0);
 		}
 	}
 
@@ -143,11 +135,11 @@ static UnsignedByte * saveSurface(IDirect3DSurface8 *surface)
 			// index for image
 			index=3*(x+y*width);
 			// index for fb
-			index2=y*lrect.Pitch+4*x;
+			index2=y*pitch+4*x;
 
-			bgraImage[index]=*((UnsignedByte *) lrect.pBits + index2+0);
-			bgraImage[index+1]=*((UnsignedByte *) lrect.pBits + index2+1);
-			bgraImage[index+2]=*((UnsignedByte *) lrect.pBits + index2+2);
+			bgraImage[index]=*((UnsignedByte *) pixels + index2+0);
+			bgraImage[index+1]=*((UnsignedByte *) pixels + index2+1);
+			bgraImage[index+2]=*((UnsignedByte *) pixels + index2+2);
 			//bgraImage[index+3]=0;
 		}
 	}
@@ -174,8 +166,6 @@ static UnsignedByte * saveSurface(IDirect3DSurface8 *surface)
 			ptr1++;
 			}
 	}
-
-	tempSurface->Release();
 
 	return bgraImage;
 #endif
@@ -211,7 +201,7 @@ static UnsignedByte * generatePreview( const ThingTemplate *tt )
 			model->Set_Position(Vector3(-sphere.Center.X, -sphere.Center.Y, -sphere.Center.Z));
 
 			// Create reflection texture
-			TextureClass *objectTexture = DX8Wrapper::Create_Render_Target (PREVIEW_WIDTH, PREVIEW_HEIGHT);
+			TextureClass *objectTexture = Renderer::Create_Render_Target (PREVIEW_WIDTH, PREVIEW_HEIGHT);
 			if (!objectTexture)
 			{
 				model->Release_Ref();
@@ -248,17 +238,12 @@ static UnsignedByte * generatePreview( const ThingTemplate *tt )
 				WW3D::Render(*model, rinfo);
 
 				WW3D::End_Render(false);
+
+				data = saveRenderTarget();
 			}
 
 			// Change the rendertarget back to the main backbuffer
 			Renderer::Set_Default_Render_Target();
-
-			if (renderResult == WW3D_ERROR_OK)
-			{
-				SurfaceClass *surface = objectTexture->Get_Surface_Level();
-				data = saveSurface(reinterpret_cast<IDirect3DSurface8*>(surface->Peek_Render_Surface()));
-				REF_PTR_RELEASE(surface);
-			}
 
 			REF_PTR_RELEASE(objectTexture);
 			REF_PTR_RELEASE(camera);

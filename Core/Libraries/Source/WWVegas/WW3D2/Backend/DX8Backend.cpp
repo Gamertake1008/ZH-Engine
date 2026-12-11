@@ -419,6 +419,16 @@ void Renderer::Set_Double_Multiply_Blend()
     DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR);
 }
 
+void Renderer::Disable_Culling()
+{
+    DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
+}
+
+void Renderer::Disable_Lighting()
+{
+    DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, FALSE);
+}
+
 void Renderer::Set_Fill_Mode(RenderFillMode mode)
 {
     switch (mode)

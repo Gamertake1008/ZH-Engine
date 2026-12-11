@@ -197,40 +197,48 @@ set(WORLDBUILDER_SRC
     "include/WorldBuilderView.h"
 )
 
-add_executable(z_worldbuilder WIN32)
+# The WorldBuilder, once per renderer, like the game (GeneralsMD/Code/Main): the same sources,
+# only the renderer library (and the name) differs.
+#   WorldBuilderZH       Direct3D 8 (the reference until the old renderer is deleted)
+#   WorldBuilderZH-dx11  Direct3D 11
+function(add_worldbuilder_executable target output_name renderer)
+    add_executable(${target} WIN32)
 
-target_sources(z_worldbuilder PRIVATE ${WORLDBUILDER_SRC})
+    target_sources(${target} PRIVATE ${WORLDBUILDER_SRC})
 
-target_include_directories(z_worldbuilder PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    include
-    res
-)
+    target_include_directories(${target} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        include
+        res
+    )
 
-target_precompile_headers(z_worldbuilder PRIVATE
-    [["Precompiled/BasePrecomp.h"]] # Must be first
-    [["WWLib/always.h"]]
-    [["Common/STLTypedefs.h"]]
-    [["StdAfx.h"]]
-    [["WWLib/WWCommon.h"]]
-)
+    target_precompile_headers(${target} PRIVATE
+        [["Precompiled/BasePrecomp.h"]] # Must be first
+        [["WWLib/always.h"]]
+        [["Common/STLTypedefs.h"]]
+        [["StdAfx.h"]]
+        [["WWLib/WWCommon.h"]]
+    )
 
-target_link_libraries(z_worldbuilder PRIVATE
-    imm32
-    vfw32
-    winmm
-    # The WorldBuilder still draws with Direct3D 8 itself (moves to Direct3D 11 after the game).
-    d3d8lib
-    z_gameenginedevice
-    z_ww3d2_dx8
-    zi_always
-)
+    target_link_libraries(${target} PRIVATE
+        imm32
+        vfw32
+        winmm
+        z_gameenginedevice
+        ${renderer}
+        zi_always
+    )
 
-if(WIN32 OR "${CMAKE_SYSTEM}" MATCHES "Windows")
-    target_link_options(z_worldbuilder PRIVATE /NODEFAULTLIB:libci.lib /NODEFAULTLIB:libc.lib)
-    target_compile_definitions(z_worldbuilder PRIVATE _AFXDLL)
-    target_sources(z_worldbuilder PRIVATE res/WorldBuilder.rc)
-    set_target_properties(z_worldbuilder PROPERTIES OUTPUT_NAME "WorldBuilderZH${RTS_BUILD_OUTPUT_SUFFIX}")
-else()
-    set_target_properties(z_worldbuilder PROPERTIES OUTPUT_NAME "worldbuilderzh${RTS_BUILD_OUTPUT_SUFFIX}")
-endif()
+    if(WIN32 OR "${CMAKE_SYSTEM}" MATCHES "Windows")
+        target_link_options(${target} PRIVATE /NODEFAULTLIB:libci.lib /NODEFAULTLIB:libc.lib)
+        target_compile_definitions(${target} PRIVATE _AFXDLL)
+        target_sources(${target} PRIVATE res/WorldBuilder.rc)
+        set_target_properties(${target} PROPERTIES OUTPUT_NAME "${output_name}${RTS_BUILD_OUTPUT_SUFFIX}")
+    else()
+        string(TOLOWER "${output_name}" lower_name)
+        set_target_properties(${target} PROPERTIES OUTPUT_NAME "${lower_name}${RTS_BUILD_OUTPUT_SUFFIX}")
+    endif()
+endfunction()
+
+add_worldbuilder_executable(z_worldbuilder WorldBuilderZH z_ww3d2_dx8)
+add_worldbuilder_executable(z_worldbuilder_dx11 WorldBuilderZH-dx11 z_ww3d2_d3d11)

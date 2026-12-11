@@ -350,8 +350,8 @@ public:
     static void Enable_Triangle_Draw(bool enable);
     // Pulls the next draws towards the viewer, so a flat mark on a surface (waves, decals)
     // wins the depth test against it: bias 0 (none, the default) to 16, in the steps of
-    // Direct3D 8's z bias. Measured on Direct3D 8 (RenderCheck FixedFunction.cpp): each step
-    // is 2 units of the 24-bit depth buffer plus 0.15 x the depth slope of the triangle.
+    // Direct3D 8's z bias, as Direct3D 8 drew them on the card (measured with materialtest
+    // --scene zbias; AMD and NVIDIA differ: render::zbiasDepthBias / zbiasSlopeScale).
     // Stays set until set again; the shader and material do not change it.
     static void Set_Depth_Bias(unsigned int bias);
     // Alpha test reference (0..255) for the next draws, in place of the one the applied
@@ -368,6 +368,14 @@ public:
     // How triangles are filled from now on (scene polygon mode): points at the corners,
     // the edges only, or filled (the default). Stays set until set again.
     static void Set_Fill_Mode(RenderFillMode mode);
+    // Turns culling off for the next draws (D3DRS_CULLMODE NONE). Lasts until a shader is
+    // applied whose bits differ from the applied one in more than the gradients and texturing
+    // (that sets the culling from its bits again, DX8Wrapper::Apply_Shader). The WorldBuilder's
+    // feedback shapes.
+    static void Disable_Culling();
+    // Turns the lighting off for the next draws (D3DRS_LIGHTING FALSE). Lasts until the next
+    // vertex material is applied. The WorldBuilder's feedback shapes.
+    static void Disable_Lighting();
 
     static void Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned stream = 0);
     static void Set_Vertex_Buffer(const DynamicVBAccessClass & vba);

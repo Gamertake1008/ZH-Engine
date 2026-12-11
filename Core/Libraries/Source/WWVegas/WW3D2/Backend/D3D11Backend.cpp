@@ -2487,6 +2487,18 @@ void Renderer::Set_Fill_Mode(RenderFillMode mode)
     FillMode = mode;
 }
 
+void Renderer::Disable_Culling()
+{
+    // CULLMODE NONE on the device; Apply_Shader sets it from the bits again.
+    DrawDevice.cull = rhi::CullMode::None;
+}
+
+void Renderer::Disable_Lighting()
+{
+    // LIGHTING FALSE on the device; Apply_Vertex_Material sets it again.
+    DrawDevice.material.lighting = false;
+}
+
 void Renderer::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned stream)
 {
     RenderState.vba_offset = 0;
@@ -3481,7 +3493,11 @@ static void Setup_Area(const RenderWaterDesc & water)
         Renderer::Bind_Texture(3, Water_White_Texture());
     }
 
-    // ALPHAOP ADD on stage 0 has no effect: the pixel shader makes the colour.
+    // ALPHAOP ADD on stage 0 has no effect: the pixel shader makes the colour. Direct3D 8
+    // keeps it afterwards for the next shader with the same texturing bits; this backend does
+    // not, because the callers clear it: WaterRenderObjClass::Render and the WorldBuilder's
+    // DrawObject invalidate the cached states after the water. In the game only the sky box
+    // (DrawSkyBox, off unless an INI turns it on) is drawn before that and could take it over.
     Set_Stage_UV_Set(0, 0);
     Set_Stage_UV_Set(1, 0);
 
@@ -3505,6 +3521,7 @@ static void Draw_River(const RenderWaterDesc & water, const DynamicVBAccessClass
 
     Set_Water_Shader(water);
     Renderer::Apply_Render_State_Changes();
+    // ALPHAOP ADD on stage 0: as for the areas (Setup_Area).
     Ensure_Initialized(water.alpha_edge);
     Renderer::Bind_Texture(3, water.alpha_edge);
     Set_Stage_Clamp(3, false);
