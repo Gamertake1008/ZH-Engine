@@ -30,7 +30,7 @@
 //               (Render/W3DMaterial.h). Compared with `--api d3d8 --w3d`: --w3d keeps
 //               only draws that exist in W3D terms (see w3dExpressible) on both sides.
 //
-// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|mipaniso|mippoint|nanuv|nanuvpoint|nanuvlinear|sixteenbit|drawstates|zbias|shaders] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|mipaniso|mippoint|mipround|nanuv|nanuvpoint|nanuvlinear|sixteenbit|drawstates|zbias|shaders] --screenshot file.bmp [--list]
 
 #include <limits>
 #include "RenderCheck/Lighting.h"
@@ -1586,6 +1586,63 @@ Scene buildMipAnisoScene(bool list, Scene::Mip mip)
 	if (list)
 		std::printf("Zeilen: 0, 30, 45, 60 Grad; je Seitenverhaeltnis 1, 2, 4, 8, 16 vier Laengen; Stufen schwarz/weiss, %s\n",
 			mip == Scene::Mip::Linear ? "trilinear" : "Mip-Filter Punkt");
+	return scene;
+}
+
+/// Rounding of the mip level with MIPFILTER POINT (Weg Schritt 7, glitter on water: single
+/// pixels of Water_PS_Area change their level where the level of detail is a tie). Square
+/// quads with the mip chain of mipaniso (levels flat black and white in turn), the level of
+/// detail log2(64 / size) running across k + 0.5 in steps of 0.002 (k = 0..3, 41 quads per
+/// k, two rows each), so the quad where the picture turns gives the point where the GPU
+/// rounds up, to a five-hundredth of a level.
+Scene buildMipRoundScene(bool list)
+{
+	using namespace render::d3dfmt;
+	Scene scene;
+	scene.mipFilter = Scene::Mip::Point;
+	Vertex quad[6];
+	makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+	scene.items.push_back(quadItem(BackgroundBits, false, quad, 2, -1));
+
+	TestTexture t;
+	t.format = A8R8G8B8;
+	t.width = t.height = 64;
+	auto level = [](uint32_t size, uint32_t k) {
+		const uint32_t v = (k & 1) ? 0xFFFFFFFFu : 0xFF000000u;
+		std::vector<uint8_t> out(size_t(size) * size * 4);
+		for (size_t i = 0; i < size_t(size) * size; ++i)
+			std::memcpy(&out[i * 4], &v, 4);
+		return out;
+	};
+	t.data = level(64, 0);
+	for (uint32_t k = 1; (64u >> k) >= 1; ++k)
+		t.moreLevels.push_back(level(64u >> k, k));
+	const int texture = int(scene.textures.size());
+	scene.textures.push_back(std::move(t));
+
+	const uint32_t Opaque = bitsWith(SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, 1);
+	float y = 8.0f;
+	for (int k = 0; k < 4; ++k)
+	{
+		float rowHeight = 0.0f, x = 8.0f;
+		for (int i = 0; i < 41; ++i)
+		{
+			const double lod = k + 0.5 + (i - 20) * 0.002;
+			const float size = float(64.0 / std::pow(2.0, lod));
+			if (i == 21)
+			{
+				x = 8.0f;
+				y += rowHeight + 6.0f;
+			}
+			makeQuad(quad, x, y, x + size, y + size, 50.0f, 50.0f, false, false);
+			scene.items.push_back(quadItem(Opaque, false, quad, texture, -1));
+			if (list)
+				std::printf("k %d  %2d  LOD %.3f  Groesse %.3f  x %.1f y %.1f\n", k, i, lod, size, x, y);
+			x += size + 6.0f;
+			rowHeight = std::max(rowHeight, size);
+		}
+		y += rowHeight + 10.0f;
+	}
 	return scene;
 }
 
@@ -3789,6 +3846,8 @@ int main(int argc, char** argv)
 		scene = buildMipFilterScene(list);
 	else if (sceneName == "mipaniso")
 		scene = buildMipAnisoScene(list, Scene::Mip::Linear);
+	else if (sceneName == "mipround")
+		scene = buildMipRoundScene(list);
 	else if (sceneName == "mippoint")
 		scene = buildMipAnisoScene(list, Scene::Mip::Point);
 	else if (sceneName == "nanuv" || sceneName == "nanuvpoint" || sceneName == "nanuvlinear")
