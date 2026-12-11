@@ -27,6 +27,9 @@ param(
     [string] $OutDir = (Join-Path $env:LOCALAPPDATA 'ZH-Engine\dx8-dx11-compare'),
     [int] $MaxParallel = 12,
     [int] $TimeoutMinutes = 20,
+    # More game arguments, e.g. -ignoreReplaySyncErrors for replays recorded before the
+    # retail switch was turned off (they mismatch, and a mismatch pauses the game).
+    [string[]] $ExtraArgs = @(),
     # imagediff of a win32 build; default: the one in this checkout
     [string] $ImageDiff
 )
@@ -76,7 +79,7 @@ foreach ($j in $jobs) {
         New-Item -ItemType Directory -Force $dir | Out-Null
         if ($s.Log) { $env:ZH_D3D11_LOG = Join-Path $OutDir "$($j.Name)\$($s.Key).d3d11.log" }
         $a = @('-win', '-xres', 1280, '-yres', 720, '-mute', '-noFPSLimit',
-               '-replay', $j.Replay, '-captureFrames', ($j.Frames -join ','), '-captureDir', $dir)
+               '-replay', $j.Replay, '-captureFrames', ($j.Frames -join ','), '-captureDir', $dir) + $ExtraArgs
         $p = Start-Process -FilePath (Join-Path $GameDir $s.Exe) -ArgumentList $a -WorkingDirectory $GameDir -PassThru
         Remove-Item Env:ZH_D3D11_LOG -ErrorAction SilentlyContinue
         $running += [pscustomobject]@{ P = $p; Key = "$($j.Name)/$($s.Key)"; Started = Get-Date }
