@@ -2752,10 +2752,9 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     state.raster.cull = point_sprites ? rhi::CullMode::None : DrawDevice.cull;
     state.raster.fill = wireframe ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
     state.raster.multisample = multisample;
-    // ZBIAS as measured (Wissen/D3D8-Verhalten.md): 2 units of the depth buffer and 0.15 of
-    // the depth slope per step, towards the camera.
-    state.raster.depthBias = -2 * int32_t(bias);
-    state.raster.slopeScaledDepthBias = -0.15f * float(bias);
+    // ZBIAS as measured on Direct3D 8 (render::zbiasDepthBias, Wissen/D3D8-Verhalten.md).
+    state.raster.depthBias = render::zbiasDepthBias(bias);
+    state.raster.slopeScaledDepthBias = render::zbiasSlopeScale(bias);
     render::VertexInputLayout layout = render::vertexInputLayout(format);
     if (point_sprites)
     {

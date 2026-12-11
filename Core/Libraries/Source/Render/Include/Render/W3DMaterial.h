@@ -134,6 +134,13 @@ void materialBlendFactors(uint32_t shaderBits, rhi::BlendFactor& src, rhi::Blend
 /// with the colour factors (their alpha equivalent in Direct3D 11).
 rhi::BlendState materialBlendState(bool enable, rhi::BlendFactor src, rhi::BlendFactor dst);
 
+/// D3DRS_ZBIAS (0..16, towards the camera) as Direct3D 11 depth bias, measured on Direct3D 8
+/// (materialtest --scene zbias, sloped decals at sub-pixel resolution, slopes 0.25..4096):
+/// 2 units of the D24 depth buffer per step, plus (0.25 + step / 8) times the depth slope.
+/// ZBIAS 0 moves nothing, not even by the 0.25 of the slope.
+inline int32_t zbiasDepthBias(uint32_t zbias) { return -2 * int32_t(zbias); }
+inline float zbiasSlopeScale(uint32_t zbias) { return zbias == 0 ? 0.0f : -(0.25f + 0.125f * float(zbias)); }
+
 //-----------------------------------------------------------------------------
 // Lights and material colours
 //-----------------------------------------------------------------------------

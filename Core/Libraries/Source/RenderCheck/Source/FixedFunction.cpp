@@ -298,11 +298,9 @@ FixedFunctionPipeline pipelineFromFixedFunction(const FixedFunctionState& state)
 	default: p.raster.cull = rhi::CullMode::Front; break;
 	}
 	p.raster.fill = state.rs(RS_FILLMODE) == FILL_WIREFRAME ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
-	// D3DRS_ZBIAS (0..16, pulls towards the viewer). Measured on Direct3D 8 (materialtest,
-	// drawstates): 2 units of the D24 depth buffer per step plus 0.15 x the depth slope per step.
-	const float zbias = float(state.rs(RS_ZBIAS));
-	p.raster.depthBias = -int32_t(2 * state.rs(RS_ZBIAS));
-	p.raster.slopeScaledDepthBias = -0.15f * zbias;
+	// D3DRS_ZBIAS (0..16, pulls towards the viewer), as measured on Direct3D 8 (Render/W3DMaterial.h).
+	p.raster.depthBias = render::zbiasDepthBias(state.rs(RS_ZBIAS));
+	p.raster.slopeScaledDepthBias = render::zbiasSlopeScale(state.rs(RS_ZBIAS));
 	out.flatShading = state.rs(RS_SHADEMODE) == SHADE_FLAT;
 	return out;
 }

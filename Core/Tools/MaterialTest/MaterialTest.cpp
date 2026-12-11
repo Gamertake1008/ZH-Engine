@@ -30,7 +30,7 @@
 //               (Render/W3DMaterial.h). Compared with `--api d3d8 --w3d`: --w3d keeps
 //               only draws that exist in W3D terms (see w3dExpressible) on both sides.
 //
-// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|mipaniso|mippoint|nanuv|nanuvpoint|nanuvlinear|sixteenbit|drawstates|shaders] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|mipaniso|mippoint|nanuv|nanuvpoint|nanuvlinear|sixteenbit|drawstates|zbias|shaders] --screenshot file.bmp [--list]
 
 #include <limits>
 #include "RenderCheck/Lighting.h"
@@ -2162,6 +2162,59 @@ Scene buildDrawStateScene(bool list)
 	return scene;
 }
 
+/// ZBIAS at sub-pixel resolution: per tile one decal sloped through the plane of the base
+/// quad (left in front, right behind), a row of tiles per ZBIAS step (0, 1, 2, 4, 7, 8, 12, 16,
+/// the game uses 7 and 8), a column per depth slope (0.25 to 4096 depth units per pixel).
+/// Each row of pixels is a 1/height column further back, so the mean width of the visible
+/// decal gives the bias to a fraction of a column. Found with it: the slope-scaled part is
+/// (0.25 + step / 8), not proportional to the step (render::zbiasSlopeScale).
+Scene buildZBiasScene(bool list)
+{
+	Scene scene;
+	scene.destAlpha = true;
+	{
+		auto bg = baseState();
+		setStage(*bg, 0, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_SELECTARG1, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+		Vertex quad[6];
+		makeQuad(quad, 0, 0, float(Width), float(Height), 90.0f, 90.0f, false, true);
+		DrawItem item = quadItem(0, false, quad, 2, -1);
+		item.ff = bg;
+		scene.items.push_back(item);
+	}
+	const uint32_t steps[] = { 0, 1, 2, 4, 7, 8, 12, 16 };
+	const float slopes[] = { 0.25f, 1.0f, 4.0f, 16.0f, 64.0f, 256.0f, 1024.0f, 4096.0f };
+	const float cellW = float(Width) / 8, cellH = float(Height) / 8;
+	const double unit = 100.0 / 16777215.0; // z per depth unit (zRange 100, D24)
+	for (int row = 0; row < 8; ++row)
+		for (int col = 0; col < 8; ++col)
+		{
+			const uint32_t zbias = steps[row];
+			const float unitsPerPixel = slopes[col];
+			if (list)
+				std::printf("%2d  ZBIAS %u, Steigung %g\n", row * 8 + col, zbias, unitsPerPixel);
+			const float x0 = col * cellW + 6.0f, y0 = row * cellH + 6.0f, x1 = x0 + cellW - 12.0f, y1 = y0 + cellH - 12.0f;
+			auto base = baseState();
+			setStage(*base, 0, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_DIFFUSE, d8::TOP_MODULATE, d8::TA_TEXTURE, d8::TA_DIFFUSE);
+			scene.items.push_back(ffItem(base, x0, y0, x1, y1, 50.0f, 0, -1));
+			auto s = baseState();
+			setStage(*s, 0, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_TFACTOR, d8::TOP_SELECTARG2, d8::TA_TEXTURE, d8::TA_TFACTOR);
+			s->setRs(d8::RS_ZBIAS, zbias);
+			s->setRs(d8::RS_ZWRITEENABLE, 0);
+			// centred on the measured bias, so a wrong model shows as a shift of the cut
+			const double expected = (2.0 * zbias - render::zbiasSlopeScale(zbias) * unitsPerPixel) * unit;
+			const double half = 0.5 * (x1 - x0) * unitsPerPixel * unit;
+			Vertex quad[6];
+			makeQuad(quad, x0, y0, x1, y1, float(50.0 + expected - half), float(50.0 + expected + half), false, false);
+			for (Vertex& v : quad)
+				if (v.position[1] > y0 + 1.0f)
+					v.position[2] += float(unitsPerPixel * unit); // one column further back at the bottom
+			DrawItem item = quadItem(0, false, quad, -1, -1);
+			item.ff = s;
+			scene.items.push_back(item);
+		}
+	return scene;
+}
+
 /// Declarations of the game's vertex shaders (W3DTreeBuffer, W3DShaderManager).
 const uint32_t TreesDeclaration[] = { 0x20000000, 0x40020000, 0x40020001, 0x40040002, 0x40010007, 0xFFFFFFFF };
 const uint32_t MotionBlurDeclaration[] = { 0x20000000, 0x40020000, 0x40040001, 0x40010002, 0xFFFFFFFF };
@@ -3752,6 +3805,8 @@ int main(int argc, char** argv)
 		scene = buildSixteenBitScene(list);
 	else if (sceneName == "drawstates")
 		scene = buildDrawStateScene(list);
+	else if (sceneName == "zbias")
+		scene = buildZBiasScene(list);
 	else if (sceneName == "shaders")
 		scene = buildShaderScene(list);
 	else
