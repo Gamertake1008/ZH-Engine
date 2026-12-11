@@ -27,6 +27,11 @@ param(
     [string] $OutDir = (Join-Path $env:LOCALAPPDATA 'ZH-Engine\dx8-dx11-compare'),
     [int] $MaxParallel = 12,
     [int] $TimeoutMinutes = 20,
+    # A game that writes no new frame for this long is stopped: the replay has ended early
+    # (back in the menu) or the game hangs. Its remaining frames count as missing.
+    # Before its first frame a game gets FirstFrameMinutes (loading, big replays).
+    [int] $StallMinutes = 5,
+    [int] $FirstFrameMinutes = 10,
     # More game arguments, e.g. -ignoreReplaySyncErrors for replays recorded before the
     # retail switch was turned off (they mismatch, and a mismatch pauses the game).
     [string[]] $ExtraArgs = @(),
@@ -72,9 +77,26 @@ $sides = @(
 $start = Get-Date
 $running = @()
 $exitCodes = @{}
+# Stops every running game whose newest frame is older than StallMinutes (before the first
+# frame: FirstFrameMinutes after the start), or that has run longer than TimeoutMinutes.
+function Stop-Stalled {
+    foreach ($r in $running) {
+        if ($r.P.HasExited) { continue }
+        $newest = Get-ChildItem $r.Dir -Filter *.bmp -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+        $why = $null
+        if ($newest) { if (((Get-Date) - $newest.LastWriteTime).TotalMinutes -ge $StallMinutes) { $why = 'kein neues Bild' } }
+        elseif (((Get-Date) - $r.Started).TotalMinutes -ge $FirstFrameMinutes) { $why = 'kein erstes Bild' }
+        if (-not $why -and ((Get-Date) - $r.Started).TotalMinutes -ge $TimeoutMinutes) { $why = 'Zeitlimit' }
+        if ($why) {
+            Stop-Process -Id $r.P.Id -Force -ErrorAction SilentlyContinue
+            $script:exitCodes[$r.Key] = $why
+            Write-Host "$($r.Key): beendet ($why)"
+        }
+    }
+}
 foreach ($j in $jobs) {
     foreach ($s in $sides) {
-        while (@($running | Where-Object { -not $_.P.HasExited }).Count -ge $MaxParallel) { Start-Sleep -Milliseconds 500 }
+        while (@($running | Where-Object { -not $_.P.HasExited }).Count -ge $MaxParallel) { Stop-Stalled; Start-Sleep -Milliseconds 500 }
         $dir = Join-Path $OutDir "$($j.Name)\$($s.Key)"
         New-Item -ItemType Directory -Force $dir | Out-Null
         if ($s.Log) { $env:ZH_D3D11_LOG = Join-Path $OutDir "$($j.Name)\$($s.Key).d3d11.log" }
@@ -82,13 +104,13 @@ foreach ($j in $jobs) {
                '-replay', $j.Replay, '-captureFrames', ($j.Frames -join ','), '-captureDir', $dir) + $ExtraArgs
         $p = Start-Process -FilePath (Join-Path $GameDir $s.Exe) -ArgumentList $a -WorkingDirectory $GameDir -PassThru
         Remove-Item Env:ZH_D3D11_LOG -ErrorAction SilentlyContinue
-        $running += [pscustomobject]@{ P = $p; Key = "$($j.Name)/$($s.Key)"; Started = Get-Date }
+        $running += [pscustomobject]@{ P = $p; Key = "$($j.Name)/$($s.Key)"; Started = Get-Date; Dir = $dir }
     }
 }
+while (@($running | Where-Object { -not $_.P.HasExited }).Count -gt 0) { Stop-Stalled; Start-Sleep -Milliseconds 500 }
 foreach ($r in $running) {
-    $left = [Math]::Max(1, $TimeoutMinutes * 60000 - ((Get-Date) - $r.Started).TotalMilliseconds)
-    if ($r.P.WaitForExit([int]$left)) { $exitCodes[$r.Key] = $r.P.ExitCode }
-    else { Stop-Process -Id $r.P.Id -Force -ErrorAction SilentlyContinue; $exitCodes[$r.Key] = 'Zeitlimit' }
+    $r.P.WaitForExit()
+    if (-not $exitCodes.ContainsKey($r.Key)) { $exitCodes[$r.Key] = $r.P.ExitCode }
 }
 
 function Get-BadPixels([string] $a, [string] $b, [string] $diffOut) {
