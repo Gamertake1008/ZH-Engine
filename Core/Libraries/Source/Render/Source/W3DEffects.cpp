@@ -56,6 +56,8 @@ using BYTE = unsigned char;
 #include "g_Smudge_PS_Screen_AlphaTest.h"
 #include "g_Monochrome_PS.h"
 #include "g_Trees_VS.h"
+#include "g_Trees_PS.h"
+#include "g_Trees_PS_AlphaTest.h"
 #include "g_Water_VS_River.h"
 #include "g_Water_VS_Area.h"
 #include "g_Water_PS_River.h"
@@ -111,6 +113,8 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	out.grayscalePixelShader = pixelShader(device, g_Grayscale_PS, sizeof(g_Grayscale_PS), "Grayscale_PS");
 	out.screenVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Screen_VS, sizeof(g_Screen_VS) }, "Screen_VS" });
 	out.treeVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Trees_VS, sizeof(g_Trees_VS) }, "Trees_VS" });
+	out.treePixelShader[0] = pixelShader(device, g_Trees_PS, sizeof(g_Trees_PS), "Trees_PS");
+	out.treePixelShader[1] = pixelShader(device, g_Trees_PS_AlphaTest, sizeof(g_Trees_PS_AlphaTest), "Trees_PS_AlphaTest");
 	out.waterVertexShader[0] = device.createShader({ rhi::ShaderStage::Vertex, { g_Water_VS_River, sizeof(g_Water_VS_River) }, "Water_VS_River" });
 	out.waterVertexShader[1] = device.createShader({ rhi::ShaderStage::Vertex, { g_Water_VS_Area, sizeof(g_Water_VS_Area) }, "Water_VS_Area" });
 	out.waterPixelShader[0][0] = pixelShader(device, g_Water_PS_River, sizeof(g_Water_PS_River), "Water_PS_River");
@@ -120,7 +124,7 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 
 	if (!out.layerVertexShader || !out.scorchVertexShader || !out.scorchPixelShader[0] || !out.scorchPixelShader[1]
 		|| !out.screenVertexShader || !out.grayscalePixelShader || !out.pointSpriteVertexShader || !out.smudgePixelShader[0] || !out.smudgePixelShader[1]
-		|| !out.treeVertexShader || !out.smudgeScreenPixelShader[0] || !out.smudgeScreenPixelShader[1] || !out.monochromePixelShader
+		|| !out.treeVertexShader || !out.treePixelShader[0] || !out.treePixelShader[1] || !out.smudgeScreenPixelShader[0] || !out.smudgeScreenPixelShader[1] || !out.monochromePixelShader
 		|| !out.waterVertexShader[0] || !out.waterVertexShader[1] || !out.waterPixelShader[0][0] || !out.waterPixelShader[0][1]
 		|| !out.waterPixelShader[1][0] || !out.waterPixelShader[1][1])
 		return false;

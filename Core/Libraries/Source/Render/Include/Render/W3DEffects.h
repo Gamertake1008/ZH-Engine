@@ -130,8 +130,11 @@ struct W3DEffectShaders
 	/// The vertex part for pretransformed vertices (Shaders/Screen.hlsl), ScreenConstants in b2,
 	/// with the material shader's pixel part.
 	std::unique_ptr<rhi::Shader> screenVertexShader;
-	/// Trees (Shaders/Trees.hlsl): the vertex part only, drawn with the material's pixel shader.
+	/// Trees (Shaders/Trees.hlsl): the vertex part, drawn with the material's pixel shader that
+	/// writes the depth itself (W3DMaterial.hlsl with DEPTH_OUT, [alpha test]): so the pixels of
+	/// equal depth pass in the order of the triangles on every card.
 	std::unique_ptr<rhi::Shader> treeVertexShader;
+	std::unique_ptr<rhi::Shader> treePixelShader[2];
 	/// Point sprites as squares (Shaders/PointSprite.hlsl), PointSpriteConstants in b2, with the
 	/// material shader's pixel part. One instance per point, four vertices per instance.
 	std::unique_ptr<rhi::Shader> pointSpriteVertexShader;

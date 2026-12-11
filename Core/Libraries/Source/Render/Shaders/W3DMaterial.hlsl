@@ -7,6 +7,7 @@
 // The modes are the same for every pixel of a draw, so the branches are uniform.
 // Only the alpha test is a compiled variant (ALPHA_TEST): a shader containing
 // `discard` loses early depth writes even if it never discards.
+// DEPTH_OUT (the trees, W3DEffects.h): the shader writes the depth the rasterizer gave it.
 
 // ShaderClass::PriGradientType
 #define GRADIENT_DISABLE             0
@@ -191,7 +192,29 @@ float4 shade(VSOut pin)
 	return result;
 }
 
+#ifdef DEPTH_OUT
+// The depth unchanged, but from the shader: the driver must then put the pixels of a draw
+// into the depth buffer in the order of their triangles. Without it the AMD driver (RX 9060 XT,
+// measured 2026-12-11) let the trees' pixels of equal depth (leaves of a tree on top of each
+// other, LESSEQUAL with depth writes, no blending) pass in an order that depends on what the
+// GPU was doing before: the same frame came out three ways. Direct3D 8 let the later triangle
+// win, as Direct3D 11 promises too.
+struct PSOutDepth
+{
+	float4 color : SV_Target;
+	float  depth : SV_Depth;
+};
+
+PSOutDepth psMain(VSOut pin)
+{
+	PSOutDepth o;
+	o.color = shade(pin);
+	o.depth = pin.position.z;
+	return o;
+}
+#else
 float4 psMain(VSOut pin) : SV_Target
 {
 	return shade(pin);
 }
+#endif

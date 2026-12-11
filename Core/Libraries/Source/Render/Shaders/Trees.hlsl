@@ -4,8 +4,9 @@
 // GeneralsMD/.../Shaders/Trees.nvv, bytecode treesShader in Backend/DX8Effects.cpp), one
 // statement per instruction, with the constants as Renderer::Begin_Trees sets them
 // (Render/W3DEffects.h, TreeConstants). The colour is the W3D material's pixel shader
-// (W3DMaterial.hlsl) with the shader the caller set and stage 1 as the device holds it
-// (the shroud as a colour layer), as the texture stages did after Trees.vso.
+// (W3DMaterial.hlsl, with DEPTH_OUT: it writes the depth itself, see there) with the shader the
+// caller set and stage 1 as the device holds it (the shroud as a colour layer), as the texture
+// stages did after Trees.vso.
 //
 // The vertices (RenderVertex_XYZNDUV1) misuse the normal: x = the sway type (0 = none),
 // y = the colour scale, z = the height of the tree's base.

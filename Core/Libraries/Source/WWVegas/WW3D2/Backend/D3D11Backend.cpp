@@ -2686,7 +2686,7 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         break;
     case DrawEffect::Trees:
         shaders.vertexShader = EffectShaders.treeVertexShader.get();
-        shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
+        shaders.pixelShader = EffectShaders.treePixelShader[alpha_test].get();
         shaders.id = 0x400 | alpha_test;
         shaders.name = "Trees";
         break;
