@@ -627,6 +627,8 @@ static PoolSizeRec PoolSizes[] =
 	{ "WSEnvironmentMapperClass", 32, 32 },
 	{ "GridClassicEnvironmentMapperClass", 32, 32 },
 	{ "GridEnvironmentMapperClass", 32, 32 },
+	{ "GridWSClassicEnvironmentMapperClass", 32, 32 },
+	{ "GridWSEnvironmentMapperClass", 32, 32 },
 	{ "ScreenMapperClass", 32, 32 },
 	{ "RandomTextureMapperClass", 32, 32 },
 	{ "BumpEnvTextureMapperClass", 32, 32 },
