@@ -1227,6 +1227,20 @@ void W3DGhostObjectManager::xfer( Xfer *xfer )
 			// read ghost object data
 			xfer->xferSnapshot( ghostObject );
 		}
+
+		// addGhostObject puts each ghost object at the front, so the list now stands the other way
+		// round. Turn it back into the saved order, or every load would reverse it.
+		W3DGhostObject *reversed = nullptr;
+		w3dGhostObject = m_usedModules;
+		while( w3dGhostObject )
+		{
+			W3DGhostObject *next = w3dGhostObject->m_nextSystem;
+			w3dGhostObject->m_nextSystem = reversed;
+			w3dGhostObject->m_prevSystem = next;
+			reversed = w3dGhostObject;
+			w3dGhostObject = next;
+		}
+		m_usedModules = reversed;
 	}
 }
 

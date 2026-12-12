@@ -125,15 +125,17 @@ struct FixedFunctionPipeline
 	bool flatShading = false; ///< D3DRS_SHADEMODE FLAT: draw with MaterialShaders::pixelShaderFlat
 };
 
-FixedFunctionPipeline pipelineFromFixedFunction(const FixedFunctionState& state);
+/// zbiasAsOnAmd: ZBIAS as Direct3D 8 drew it on AMD or on NVIDIA (render::zbiasAsOnAmd).
+FixedFunctionPipeline pipelineFromFixedFunction(const FixedFunctionState& state, bool zbiasAsOnAmd);
 
 /// Number of stages the fixed-function cascade uses (stop at the first COLOROP DISABLE).
 uint32_t activeStageCount(const FixedFunctionState& state);
 
 /// FixedFunction.hlsl constants. Stages without texture behave as measured on Direct3D 8
 /// (materialtest --scene drawstates): a colour operation that reads the texture turns
-/// the stage off, an alpha operation reads 0.
-MaterialConstants materialConstantsFromFixedFunction(const FixedFunctionState& state);
+/// the stage off, an alpha operation reads alpha 0 on AMD, 1 on NVIDIA (missingTextureAlpha,
+/// render::missingTextureAlpha).
+MaterialConstants materialConstantsFromFixedFunction(const FixedFunctionState& state, float missingTextureAlpha);
 
 /// Texture coordinate generation of stages 0 to 3 (2 and 3 for pixel shaders).
 TexCoordConstants texCoordConstantsFromFixedFunction(const FixedFunctionState& state, bool pretransformed);

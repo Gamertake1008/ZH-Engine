@@ -162,9 +162,11 @@ public:
 	void removeUnitFromPathfindMap( Object *obj );	///< De-classify the given mobile unit's cells in the map
 	void updateGoal( Object *obj, const Coord3D *newGoalPos, PathfindLayerEnum layer);		///< Update the given mobile unit's cells in the map
 	void updateAircraftGoal( Object *obj, const Coord3D *newGoalPos);		///< Update the given aircraft unit's cells in the map
+	void restoreGoal( Object *obj, const ICoord2D *goalCell);		///< After loading a save: mark exactly the saved goal cell
 	void removeGoal( Object *obj);		///< Removes the given mobile unit's goal cells in the map
 	void updatePos( Object *obj, const Coord3D *newPos);		///< Update the given mobile unit's cells in the map
 	void removePos( Object *obj);		///< Removes the unit's position cells from the map
+	void restorePos( Object *obj, const ICoord2D *curCell);		///< After loading a save: mark exactly the saved position cell
 
 	Bool moveAllies(Object *obj, Path *path);
 

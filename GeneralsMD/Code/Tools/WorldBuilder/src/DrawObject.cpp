@@ -34,7 +34,6 @@
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/W3DWater.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/ww3d.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/mesh.h"
@@ -2358,7 +2357,7 @@ if (pMapObj->isSelected()) {
  			Renderer::Set_Vertex_Buffer(m_vertexFeedback);
 			Renderer::Set_Index_Buffer(m_indexFeedback,0);
 			Renderer::Set_Shader(SC_OPAQUE_Z);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);
+			Renderer::Set_Fill_Mode(RenderFill_Wireframe);
 			Renderer::Draw_Triangles(	0, m_feedbackIndexCount/3, 0,	m_feedbackVertexCount);
 		}
 	} else if (m_toolWantsFeedback && !m_disableFeedback) {
@@ -2379,8 +2378,8 @@ if (pMapObj->isSelected()) {
  			Renderer::Set_Vertex_Buffer(m_vertexFeedback);
 			Renderer::Set_Index_Buffer(m_indexFeedback,0);
 			Renderer::Set_Shader(SC_OPAQUE_Z);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_WIREFRAME);	// we want a solid ramp
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, FALSE);				// disable lighting
+			Renderer::Set_Fill_Mode(RenderFill_Wireframe);	// we want a solid ramp
+			Renderer::Disable_Lighting();				// disable lighting
 			Renderer::Draw_Triangles(	0, m_feedbackIndexCount/3, 0,	m_feedbackVertexCount);
 		}
 	}
@@ -2393,9 +2392,9 @@ if (pMapObj->isSelected()) {
  			Renderer::Set_Vertex_Buffer(m_vertexFeedback);
 			Renderer::Set_Index_Buffer(m_indexFeedback,0);
 			Renderer::Set_Shader(m_shaderClass);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_SOLID);	// we want a solid ramp
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, FALSE);				// disable lighting
+			Renderer::Disable_Culling();
+			Renderer::Set_Fill_Mode(RenderFill_Solid);	// we want a solid ramp
+			Renderer::Disable_Lighting();				// disable lighting
 			Renderer::Draw_Triangles(	0, m_feedbackIndexCount/3, 0,	m_feedbackVertexCount);
 		}
 	}
@@ -2411,9 +2410,9 @@ if (pMapObj->isSelected()) {
  			Renderer::Set_Vertex_Buffer(m_vertexFeedback);
 			Renderer::Set_Index_Buffer(m_indexFeedback,0);
 			Renderer::Set_Shader(m_shaderClass);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE,D3DFILL_SOLID);	// we want a solid ramp
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_LIGHTING, FALSE);				// disable lighting
+			Renderer::Disable_Culling();
+			Renderer::Set_Fill_Mode(RenderFill_Solid);	// we want a solid ramp
+			Renderer::Disable_Lighting();				// disable lighting
 			Renderer::Draw_Triangles(	0, m_feedbackIndexCount/3, 0,	m_feedbackVertexCount);
 		}
 	}
@@ -2423,6 +2422,11 @@ if (pMapObj->isSelected()) {
 
 	if (m_waterDrawObject) {
 		m_waterDrawObject->renderWater();
+		// The cleanup WaterRenderObjClass::Render does after renderWater in the game: the rivers
+		// leave stage 0's alpha on ADD (Draw_River), which the next shader with the same
+		// texturing bits keeps; in Direct3D 8 that drew the waypoint labels with a dark box.
+		Renderer::Apply_Render_State_Changes();
+		Renderer::Invalidate_Cached_Render_States();
 	}
 
 	if (m_drawLetterbox) {

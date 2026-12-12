@@ -82,6 +82,8 @@ rhi_add_shader(core_render Shaders/Grayscale.hlsl psMain ps_5_0 g_Grayscale_PS I
 rhi_add_shader(core_render Shaders/Screen.hlsl vsMain vs_5_0 g_Screen_VS INCLUDES ${_w3d_includes})
 # Trees: their own vertex part (Trees.vso), the colour from the material's pixel shader.
 rhi_add_shader(core_render Shaders/Trees.hlsl vsMain vs_5_0 g_Trees_VS INCLUDES Shaders/W3DVertex.hlsli)
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_Trees_PS DEFINES DEPTH_OUT INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_Trees_PS_AlphaTest DEFINES ALPHA_TEST DEPTH_OUT INCLUDES ${_w3d_includes})
 # Water: rivers (RIVER) and areas (the grid too), the two ps.1.1 shaders of the game.
 rhi_add_shader(core_render Shaders/Water.hlsl vsMain vs_5_0 g_Water_VS_River DEFINES RIVER INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Water.hlsl vsMain vs_5_0 g_Water_VS_Area INCLUDES ${_w3d_includes})

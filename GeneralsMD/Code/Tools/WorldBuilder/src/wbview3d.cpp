@@ -33,7 +33,6 @@
 #include "WW3D2/agg_def.h"
 #include "WW3D2/part_ldr.h"
 #include "WW3D2/hanim.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/dx8renderer.h"
@@ -94,7 +93,8 @@
 #include "ImpassableOptions.h"
 
 
-#include <d3dx8.h>
+#include "WW3D2/render2dsentence.h"
+#include "WW3D2/assetmgr.h"
 
 
 // ----------------------------------------------------------------------------
@@ -413,7 +413,11 @@ WbView3d::WbView3d() :
 	m_showWeaponRanges(false),
 	m_highlightTestArt(false),
 	m_showLetterbox(false),
-  m_showSoundCircles(false)
+  m_showSoundCircles(false),
+	m_labelFont(nullptr),
+	m_labelsWidth(0),
+	m_labelsHeight(0),
+	m_overlay(nullptr)
 {
 	TheTacticalView = &bogusTacticalView;
 	m_actualWinSize.x = ::AfxGetApp()->GetProfileInt(MAIN_FRAME_SECTION, "Width", THREE_D_VIEW_WIDTH);
@@ -470,10 +474,7 @@ void WbView3d::shutdownWW3D()
 	delete m_buildLayer;
 	m_buildLayer = nullptr;
 
-	if (m3DFont) {
-		m3DFont->Release();
-		m3DFont = nullptr;
-	}
+	deleteOverlay();
 	if (m_ww3dInited) {
 		m_lightList.Reset_List();
 
@@ -520,10 +521,7 @@ void WbView3d::ReleaseResources()
 	if (TheTerrainRenderObject) {
 		TheTerrainRenderObject->ReleaseResources();
 	}
-	if (m3DFont) {
-		m3DFont->Release();
-	}
-	m3DFont = nullptr;
+	deleteOverlay();
 	if (m_drawObject) {
 		m_drawObject->freeMapResources();
 	}
@@ -542,37 +540,7 @@ void WbView3d::ReAcquireResources()
 		TheTerrainRenderObject->worldBuilderUpdateBridgeTowers( m_assetManager, m_scene );
 	}
 	m_drawObject->initData();
-	IDirect3DDevice8* pDev = DX8Wrapper::_Get_D3D_Device8();
-	if (pDev) {
-
-//		CDC* pDC = GetDC();
-		LOGFONT logFont;
-		logFont.lfHeight = 20;
-		logFont.lfWidth = 0;
-		logFont.lfEscapement = 0;
-		logFont.lfOrientation = 0;
-		logFont.lfWeight = FW_REGULAR;
-		logFont.lfItalic = FALSE;
-		logFont.lfUnderline = FALSE;
-		logFont.lfStrikeOut = FALSE;
-		logFont.lfCharSet = ANSI_CHARSET;
-		logFont.lfOutPrecision = OUT_DEFAULT_PRECIS;
-		logFont.lfClipPrecision = CLIP_DEFAULT_PRECIS;
-		logFont.lfQuality = DEFAULT_QUALITY;
-		logFont.lfPitchAndFamily = DEFAULT_PITCH;
-		strcpy(logFont.lfFaceName, "Arial");
-
-		HFONT hFont = CreateFontIndirect(&logFont);
-		if (hFont) {
-			D3DXCreateFont(pDev, hFont, &m3DFont);
-			DeleteObject(hFont);
-		} else {
-			m3DFont = nullptr;
-		}
-
-	} else {
-		m3DFont = nullptr;
-	}
+	createOverlay();
 
 }
 
@@ -598,7 +566,11 @@ void WbView3d::reset3dEngineDisplaySize(Int width, Int height)
 	m_actualWinSize.x = width;
 	m_actualWinSize.y = height;
 	if (m_ww3dInited) {
-		WW3D::Set_Device_Resolution(m_actualWinSize.x, m_actualWinSize.y, true);
+		// The 2D drawing (labels, feedback) works in screen pixels: as W3DDisplay::setDisplayMode
+		// in the game, tell it the new size, which changing the device's size does not.
+		if (WW3D::Set_Device_Resolution(m_actualWinSize.x, m_actualWinSize.y, true) == WW3D_ERROR_OK) {
+			Render2DClass::Set_Screen_Resolution(RectClass(0, 0, m_actualWinSize.x, m_actualWinSize.y));
+		}
 	}
 }
 
@@ -2146,9 +2118,7 @@ void WbView3d::render()
 		// Draw the 3d obj icons on top of the rest of the data.
 		WW3D::Render(m_overlayScene,m_camera);
 		//if (mytext) mytext->Render();
-		if (m3DFont) {
-			drawLabels(nullptr);
-		}
+		drawLabels(nullptr);
 
 
 		WW3D::End_Render();
@@ -2279,37 +2249,7 @@ void WbView3d::initWW3D()
 			}
 		}
 
-		IDirect3DDevice8* pDev = DX8Wrapper::_Get_D3D_Device8();
-		if (pDev) {
-
-//			CDC* pDC = GetDC();
-			LOGFONT logFont;
-			logFont.lfHeight = 20;
-			logFont.lfWidth = 0;
-			logFont.lfEscapement = 0;
-			logFont.lfOrientation = 0;
-			logFont.lfWeight = FW_REGULAR;
-			logFont.lfItalic = FALSE;
-			logFont.lfUnderline = FALSE;
-			logFont.lfStrikeOut = FALSE;
-			logFont.lfCharSet = ANSI_CHARSET;
-			logFont.lfOutPrecision = OUT_DEFAULT_PRECIS;
-			logFont.lfClipPrecision = CLIP_DEFAULT_PRECIS;
-			logFont.lfQuality = DEFAULT_QUALITY;
-			logFont.lfPitchAndFamily = DEFAULT_PITCH;
-			strcpy(logFont.lfFaceName, "Arial");
-
-			HFONT hFont = CreateFontIndirect(&logFont);
-			if (hFont) {
-				D3DXCreateFont(pDev, hFont, &m3DFont);
-				DeleteObject(hFont);
-			} else {
-				m3DFont = nullptr;
-			}
-
-		} else {
-			m3DFont = nullptr;
-		}
+		createOverlay();
 
 		WW3D::Enable_Static_Sort_Lists(true);
 		WW3D::Set_Thumbnail_Enabled(false);
@@ -2387,18 +2327,48 @@ void WbView3d::OnPaint()
 }
 
 //////////////////////////////////////////////////////////////////////////
-/// Draw a (not very good) circle into the hdc
-void WbView3d::drawCircle( HDC hdc, const Coord3D & centerPoint, Real radius, COLORREF color )
+/// The labels and the 2D feedback are drawn into the 3D frame (drawLabels(nullptr)): Direct3D 8
+/// drew the labels with D3DXFont and the feedback with GDI over the window after the frame,
+/// which a flip swap chain (Direct3D 11) does not show. The font: Arial as D3DXFont had it
+/// (a cell 20 pixels high = 13 points at the 96 dpi FontCharsClass uses).
+void WbView3d::createOverlay()
+{
+	deleteOverlay();
+	m_labelFont = WW3DAssetManager::Get_Instance()->Get_FontChars("Arial", 13, false);
+	m_overlay = new Render2DClass;
+	m_overlay->Enable_Texturing(FALSE);
+}
+
+void WbView3d::deleteLabels()
+{
+	for (std::map<std::string, Render2DSentenceClass*>::iterator it = m_labels.begin(); it != m_labels.end(); ++it) {
+		delete it->second;
+	}
+	m_labels.clear();
+}
+
+void WbView3d::deleteOverlay()
+{
+	deleteLabels();
+	REF_PTR_RELEASE(m_labelFont);
+	delete m_overlay;
+	m_overlay = nullptr;
+}
+
+/// A line in window pixels into the overlay (as a GDI pen of that width).
+void WbView3d::drawLine( const CPoint & from, const CPoint & to, Real width, unsigned long color )
+{
+	m_overlay->Add_Line(Vector2((Real)from.x, (Real)from.y), Vector2((Real)to.x, (Real)to.y), width, color);
+}
+
+//////////////////////////////////////////////////////////////////////////
+/// Draw a (not very good) circle into the overlay
+void WbView3d::drawCircle( const Coord3D & centerPoint, Real radius, unsigned long color )
 {
   CPoint rulerPoints[2];
   Coord3D pnt;
   Real angle = 0.0f;
   Real inc = PI/4.0f;
-
-  // Create and select a correctly colored pen. Remember the old one so that it can be restored.
-  HPEN pen = CreatePen(PS_SOLID, 2, color);
-  HPEN penOld = (HPEN)SelectObject(hdc, pen);
-
 
   // Get the starting point on the circumference of the circle.
   pnt.x = centerPoint.x + radius * (Real)cosf(angle);
@@ -2415,17 +2385,12 @@ void WbView3d::drawCircle( HDC hdc, const Coord3D & centerPoint, Real radius, CO
 
     docToViewCoords(pnt, &rulerPoints[1]);
 
-    ::Polyline(hdc, rulerPoints, 2);
+    drawLine(rulerPoints[0], rulerPoints[1], 2.0f, color);
 
     // Remember the last point to use as the starting point for the next line.
     rulerPoints[0].x = rulerPoints[1].x;
     rulerPoints[0].y = rulerPoints[1].y;
   }
-
-  // Restore previous pen.
-  SelectObject(hdc, penOld);
-  // Delete new pen.
-  DeleteObject(pen);
 }
 
 
@@ -2442,6 +2407,23 @@ void WbView3d::drawLabels(HDC hdc)
 	Coord3D selectedPos;	//position of selected object
 	Real	selectedRadius=120.0f;	//default distance of lightfeeback model from object
 	selectedPos.x=0;selectedPos.y=0;selectedPos.z=0;
+
+	// In the frame: the overlay collects the labels and the feedback of this frame.
+	const Bool inFrame = (hdc == nullptr && m_overlay != nullptr);
+	if (inFrame) {
+		m_overlay->Reset();
+		const RectClass &screen = Render2DClass::Get_Screen_Resolution();
+		m_overlay->Set_Coordinate_Range(screen);
+		// A resize keeps the Direct3D 11 device (and so the overlay): build the labels again.
+		if ((Int)screen.Width() != m_labelsWidth || (Int)screen.Height() != m_labelsHeight) {
+			deleteLabels();
+			m_labelsWidth = (Int)screen.Width();
+			m_labelsHeight = (Int)screen.Height();
+		}
+		for (std::map<std::string, Render2DSentenceClass*>::iterator it = m_labels.begin(); it != m_labels.end(); ++it) {
+			it->second->Reset_Polys();
+		}
+	}
 
 	// Draw labels.
 	MapObject *pMapObj;
@@ -2529,22 +2511,19 @@ void WbView3d::drawLabels(HDC hdc)
 							red = 255, green = 0;
 						}
 
-						if (m3DFont && !hdc) {
-							RECT rct;
+						if (inFrame && m_labelFont) {
 							pt.y -= 5;
 							pt.x += 1;
-							rct.top = rct.bottom = pt.y;
-							rct.left = rct.right = pt.x;
-							m3DFont->DrawText(name.str(), name.getLength(), &rct,
-								DT_LEFT | DT_NOCLIP | DT_TOP | DT_SINGLELINE, 0xAF000000 + (red<<16) + (green<<8));
-
-						} else if (!m3DFont) {
-							//docToViewCoords(pos, &pt);
-							::SetBkMode(hdc, TRANSPARENT);
-							pt.y -= 5;
-							pt.x += 1;
-							::SetTextColor(hdc, RGB(red,green,0));
-							::TextOut(hdc, pt.x, pt.y, name.str(), name.getLength());
+							Render2DSentenceClass *&label = m_labels[name.str()];
+							if (label == nullptr) {
+								label = new Render2DSentenceClass;
+								label->Set_Font(m_labelFont);
+								UnicodeString text;
+								text.translate(name);
+								label->Build_Sentence(text.str(), nullptr, nullptr);
+							}
+							label->Set_Location(Vector2((Real)pt.x, (Real)pt.y));
+							label->Draw_Sentence(0xAF000000 + (red<<16) + (green<<8));
 						}
 					}
 				}
@@ -2552,34 +2531,36 @@ void WbView3d::drawLabels(HDC hdc)
 		}
 	}
 
-	// Draw tracking box.
-	if (hdc && m_doRectFeedback) {
-		CBrush brush;
-		// green brush for drawing the grid.
-		brush.CreateSolidBrush(RGB(0,255,0));
-		::FrameRect(hdc, &m_feedbackBox, (HBRUSH)brush.GetSafeHandle());
+	// Draw tracking box (as GDI FrameRect: one pixel inside the rectangle) and the ruler.
+	if (inFrame && m_doRectFeedback) {
+		const unsigned long green = 0xFF00FF00;
+		const Real l = (Real)m_feedbackBox.left, t = (Real)m_feedbackBox.top;
+		const Real r = (Real)m_feedbackBox.right, b = (Real)m_feedbackBox.bottom;
+		if (r > l && b > t) {
+			m_overlay->Add_Quad(RectClass(l, t, r, t + 1), green);
+			m_overlay->Add_Quad(RectClass(l, b - 1, r, b), green);
+			m_overlay->Add_Quad(RectClass(l, t + 1, l + 1, b - 1), green);
+			m_overlay->Add_Quad(RectClass(r - 1, t + 1, r, b - 1), green);
+		}
 	}
 
-	if (hdc && m_doRulerFeedback) {
+	if (inFrame && m_doRulerFeedback) {
 		if (m_doRulerFeedback == RULER_LINE) {
       // Change world coords to screen viewport coords.
       CPoint rulerPoints[2];
       docToViewCoords(m_rulerPoints[0], &rulerPoints[0]);
       docToViewCoords(m_rulerPoints[1], &rulerPoints[1]);
-
-      // Create and select a green pen. Remember the old one so that it can be restored.
-      HPEN pen = CreatePen(PS_SOLID, 2, RGB(0,255,0));
-      HPEN penOld = (HPEN)SelectObject(hdc, pen);
-      // Draw the line ruler.
-			::Polyline(hdc, rulerPoints, 2);
-
-      // Restore previous pen.
-      SelectObject(hdc, penOld);
-      // Delete new pen.
-      DeleteObject(pen);
+      drawLine(rulerPoints[0], rulerPoints[1], 2.0f, 0xFF00FF00);
 		} else if (m_doRulerFeedback == RULER_CIRCLE) {
-      drawCircle( hdc, m_rulerPoints[0], m_rulerLength, RGB( 0, 255, 0 ) );
+      drawCircle( m_rulerPoints[0], m_rulerLength, 0xFF00FF00 );
 		}
+	}
+
+	if (inFrame) {
+		for (std::map<std::string, Render2DSentenceClass*>::iterator it = m_labels.begin(); it != m_labels.end(); ++it) {
+			it->second->Render();
+		}
+		m_overlay->Render();
 	}
 
 	if (hdc && m_doLightFeedback)

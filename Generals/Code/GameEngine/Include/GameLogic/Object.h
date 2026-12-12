@@ -753,6 +753,7 @@ private:
 	enum { MAX_TRIGGER_AREA_INFOS = 5 };
 	TTriggerInfo									m_triggerInfo[MAX_TRIGGER_AREA_INFOS];
 	UnsignedInt										m_enteredOrExitedFrame;
+	Bool													m_joinTeamPending;	///< put on a team while loading, not yet a member of its player (see setOrRestoreTeam)
 	ICoord3D											m_iPos;
 
 	PathfindLayerEnum							m_layer;							// Layer object is pathing on.

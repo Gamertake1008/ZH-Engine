@@ -39,7 +39,7 @@ cbuffer VertexConstants : register(b0)
 	float4x4 mapping0;
 	float4x4 mapping1;
 	int4 mappingInput;   // input0, uvSet0, input1, uvSet1
-	int4 projected;      // stage 0, stage 1
+	int4 projected;      // projected stage 0, stage 1; transformed stage 0, stage 1
 	int4 lighting;       // on, lightCount, normalizeNormals, specular
 	int4 colorSources;   // ambient, diffuse, emissive
 	int4 vertexColors;   // has colour 1, has colour 2
@@ -130,7 +130,7 @@ void lightVertex(float3 P, float3 N, float4 color1, float4 color2, out float4 di
 }
 
 /// Texture mapper: input (vertex UV or a camera-space vector) times the mapper matrix.
-float3 mapTexture(int input, int uvSet, int isProjected, float4x4 m, VSIn vin, float3 P, float3 N)
+float3 mapTexture(int input, int uvSet, int isProjected, int isTransformed, float4x4 m, VSIn vin, float3 P, float3 N)
 {
 	float4 source;
 	if (input == INPUT_NORMAL)
@@ -144,6 +144,10 @@ float3 mapTexture(int input, int uvSet, int isProjected, float4x4 m, VSIn vin, f
 	}
 	else
 		source = float4(vin.uv[uvSet].xy, 1.0f, 0.0f); // offset of a 2D mapper matrix is in its third row
+	// Without a texture transform the coordinates go through as they are: a multiplication by
+	// the identity would spread a NaN of one coordinate to the other (NaN * 0).
+	if (isTransformed == 0)
+		return float3(source.xy, 1.0f);
 	const float4 mapped = mul(source, m);
 	return float3(mapped.xy, isProjected != 0 ? mapped.z : 1.0f);
 }
@@ -168,8 +172,8 @@ W3DVertex w3dVertex(VSIn vin)
 		o.specular = vin.color2;
 	}
 
-	o.uv0 = mapTexture(mappingInput.x, mappingInput.y, projected.x, mapping0, vin, viewPos.xyz, N);
-	o.uv1 = mapTexture(mappingInput.z, mappingInput.w, projected.y, mapping1, vin, viewPos.xyz, N);
+	o.uv0 = mapTexture(mappingInput.x, mappingInput.y, projected.x, projected.z, mapping0, vin, viewPos.xyz, N);
+	o.uv1 = mapTexture(mappingInput.z, mappingInput.w, projected.y, projected.w, mapping1, vin, viewPos.xyz, N);
 
 	// Linear fog by the distance to the camera.
 	o.fog = saturate((fog.y - length(viewPos.xyz)) / (fog.y - fog.x));

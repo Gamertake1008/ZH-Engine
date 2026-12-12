@@ -4033,6 +4033,10 @@ void Player::xfer( Xfer *xfer )
 	{
 		const UpgradeTemplate *upgradeTemplate;
 
+		// The players load before the objects, so nothing has granted an upgrade yet. The list
+		// is turned round after the loop below, which only gives the saved order from an empty list.
+		DEBUG_ASSERTCRASH( m_upgradeList == nullptr, ("Player::xfer - upgrade list not empty before loading") );
+
 		for( UnsignedShort i = 0; i < upgradeCount; ++i )
 		{
 
@@ -4059,6 +4063,22 @@ void Player::xfer( Xfer *xfer )
 
 		}
 
+	}
+	if( xfer->getXferMode() == XFER_LOAD )
+	{
+		// addUpgrade puts each upgrade at the front, so the list now runs backwards compared with
+		// the save (and with the game that was saved). Turn it round, so every load keeps the order.
+		Upgrade *reversed = nullptr;
+		upgrade = m_upgradeList;
+		while( upgrade )
+		{
+			Upgrade *next = upgrade->friend_getNext();
+			upgrade->friend_setNext( reversed );
+			upgrade->friend_setPrev( next );
+			reversed = upgrade;
+			upgrade = next;
+		}
+		m_upgradeList = reversed;
 	}
 
 	// radar info

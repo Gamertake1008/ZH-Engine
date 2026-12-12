@@ -103,7 +103,7 @@ public:
 
 	virtual Drawable *findDrawableByID( const DrawableID id );					///< Given an ID, return the associated drawable
 
-	void setDrawableIDCounter( DrawableID nextDrawableID ) { m_nextDrawableID = nextDrawableID; }
+	void setDrawableIDCounter( DrawableID nextDrawableID ) { m_nextDrawableID = nextDrawableID; m_xferDrawableIDCounter = nextDrawableID; }
 	DrawableID getDrawableIDCounter() { return m_nextDrawableID; }
 
 	virtual Drawable *firstDrawable() { return m_drawableList; }
@@ -171,6 +171,7 @@ protected:
 	DrawablePtrHash m_drawableHash;															///< Used for DrawableID lookups
 
 	DrawableID m_nextDrawableID;																///< For allocating drawable id's
+	DrawableID m_xferDrawableIDCounter;													///< the counter as the save had it (set while loading, see loadPostProcess)
 	DrawableID allocDrawableID();													///< Returns a new unique drawable id
 
 	enum { MAX_CLIENT_TRANSLATORS = 32 };

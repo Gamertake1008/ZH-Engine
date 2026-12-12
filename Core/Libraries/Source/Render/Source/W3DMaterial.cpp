@@ -193,6 +193,8 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 	vs.mappingInput[3] = int32_t(draw.mapping[1].uvSet);
 	vs.projected[0] = draw.mapping[0].projected;
 	vs.projected[1] = draw.mapping[1].projected;
+	vs.projected[2] = draw.mapping[0].transformed;
+	vs.projected[3] = draw.mapping[1].transformed;
 
 	// Lighting. The secondary gradient also switches the specular part of the lighting on.
 	const bool specular = field(bits, MASK_SECGRADIENT, SHIFT_SECGRADIENT) != 0;
@@ -247,6 +249,8 @@ void w3dMaterialConstants(const W3DMaterialDraw& draw, W3DVertexConstants& vs, W
 	ps.textureFactor[1] = float((draw.textureFactor >> 8) & 0xff) / 255.0f;
 	ps.textureFactor[2] = float(draw.textureFactor & 0xff) / 255.0f;
 	ps.textureFactor[3] = float(draw.textureFactor >> 24) / 255.0f;
+	ps.missingTexture[0] = ps.missingTexture[1] = ps.missingTexture[2] = 0.0f;
+	ps.missingTexture[3] = draw.missingTextureAlpha;
 
 	// Fog: only when the scene has fog and the material wants it. SCALE_FRAGMENT fogs
 	// to black (for additive surfaces), WHITE to white.

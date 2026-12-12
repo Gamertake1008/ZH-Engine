@@ -33,7 +33,9 @@
 #include "Common/GameType.h"
 #include "Common/GlobalData.h"
 #include "Common/ModelState.h"
-#include "WW3D2/dx8wrapper.h"
+#include "WW3D2/Renderer.h"
+#include <map>
+#include <string>
 
 //#include "GameLogic/Module/BodyModule.h" -- Yikes... not necessary to include this! (KM)
 enum BodyDamageType CPP_11(: Int); //Ahhhh much better!
@@ -51,7 +53,9 @@ class DrawObject;
 class CWorldBuilderView;
 class BuildListInfo;
 class TransRenderObj;
-struct ID3DXFont;
+class Render2DClass;
+class Render2DSentenceClass;
+class FontCharsClass;
 
 /////////////////////////////////////////////////////////////////////////////
 // WbView3d view
@@ -212,7 +216,15 @@ private:
 	Bool										m_showLetterbox;
 
 
-	ID3DXFont*							m3DFont;
+	// The waypoint path labels and the 2D feedback (selection box, ruler), drawn into the 3D
+	// frame with the engine's 2D drawing (createOverlay). One sentence per label text, built
+	// once and drawn where the label is in each frame. A sentence keeps the screen size it was
+	// first drawn at, so they are built again when the size changes (m_labelsWidth/Height).
+	FontCharsClass*					m_labelFont;
+	std::map<std::string, Render2DSentenceClass*>	m_labels;
+	Int											m_labelsWidth;
+	Int											m_labelsHeight;
+	Render2DClass*					m_overlay;
 	Int											m_pickPixels;
 	Int											m_partialMapSize;
 
@@ -222,7 +234,11 @@ protected:
 	void init3dScene();
 	void initAssets();
 	void initWW3D();
-  void drawCircle( HDC hdc, const Coord3D & centerPoint, Real radius, COLORREF color );
+  void drawCircle( const Coord3D & centerPoint, Real radius, unsigned long color );
+	void drawLine( const CPoint & from, const CPoint & to, Real width, unsigned long color );
+	void createOverlay();
+	void deleteOverlay();
+	void deleteLabels();
 	void drawLabels(HDC hdc);
 	void drawLabels();
 	void shutdownWW3D();

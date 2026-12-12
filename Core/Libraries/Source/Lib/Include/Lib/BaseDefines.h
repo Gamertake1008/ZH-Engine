@@ -19,11 +19,11 @@
 #pragma once
 
 #ifndef RETAIL_COMPATIBLE_CRC
-#define RETAIL_COMPATIBLE_CRC (1) // Game is expected to be CRC compatible with retail Generals 1.08, Zero Hour 1.04
+#define RETAIL_COMPATIBLE_CRC (0) // 1: CRC compatible with retail Generals 1.08, Zero Hour 1.04. Off since 2026-12-11 (vault: Plan/Retail-Schalter.md)
 #endif
 
 #ifndef RETAIL_COMPATIBLE_DATA
-#define RETAIL_COMPATIBLE_DATA (1) // Game and tool data files are expected to be compatible with retail Generals 1.08 and Zero Hour 1.04
+#define RETAIL_COMPATIBLE_DATA (0) // 1: data files compatible with retail Generals 1.08 and Zero Hour 1.04 (only matters for Generals)
 #endif
 
 #ifndef USE_DETERMINISTIC_MATH

@@ -567,6 +567,8 @@ protected:
 
 class GridWSClassicEnvironmentMapperClass : public GridWSEnvMapperClass
 {
+	// Own pool: the object is bigger than a GridTextureMapperClass (Axis), the inherited pool overflowed.
+	W3DMPO_CODE(GridWSClassicEnvironmentMapperClass)
 public:
 	GridWSClassicEnvironmentMapperClass(float fps, unsigned int gridwidth_log2, unsigned int last_frame, unsigned int offset, AxisType axis, unsigned int stage);
 	GridWSClassicEnvironmentMapperClass(const INIClass &ini, const char *section, unsigned int stage);
@@ -578,6 +580,8 @@ public:
 
 class GridWSEnvironmentMapperClass : public GridWSEnvMapperClass
 {
+	// Own pool: the object is bigger than a GridTextureMapperClass (Axis), the inherited pool overflowed.
+	W3DMPO_CODE(GridWSEnvironmentMapperClass)
 public:
 	GridWSEnvironmentMapperClass(float fps, unsigned int gridwidth_log2, unsigned int last_frame, unsigned int offset, AxisType axis, unsigned int stage);
 	GridWSEnvironmentMapperClass(const INIClass &ini, const char *section, unsigned int stage);

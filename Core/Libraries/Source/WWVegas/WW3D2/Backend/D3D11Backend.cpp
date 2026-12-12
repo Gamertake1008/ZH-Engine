@@ -424,6 +424,10 @@ static DrawDeviceState DrawDevice;
 static bool MixLevelsInShader = false;
 // The alpha test compares 8 bits or the float alpha (render::alphaTestIn8Bits).
 static bool AlphaTestIn8Bits = true;
+// ZBIAS and the alpha of a missing texture as Direct3D 8 drew them on this card
+// (render::zbiasAsOnAmd, render::missingTextureAlpha).
+static bool ZBiasAsOnAmd = false;
+static float MissingTextureAlpha = 1.0f;
 
 // The filter of each TextureFilterClass::FilterType per stage, as DX8Wrapper::Init_Texture_Filters
 // fills them (Set_Texture_Filter_Mode).
@@ -969,6 +973,9 @@ static bool Create_Device()
     Backend_Log("trilinear: %s", MixLevelsInShader ? "mixed in the shaders" : "sampler");
     AlphaTestIn8Bits = render::alphaTestIn8Bits(Device->adapter());
     Backend_Log("alpha test: %s", AlphaTestIn8Bits ? "8 bits" : "float");
+    ZBiasAsOnAmd = render::zbiasAsOnAmd(Device->adapter());
+    MissingTextureAlpha = render::missingTextureAlpha(Device->adapter());
+    Backend_Log("zbias: %s, missing texture alpha: %g", ZBiasAsOnAmd ? "AMD" : "NVIDIA", MissingTextureAlpha);
 
     FormatSupport = render::queryTextureFormatSupport(*Device);
     if (!Create_Draw_Resources())
@@ -2176,6 +2183,7 @@ static void Apply_Texture_Mapping(unsigned stage, const TextureMapperClass::Mapp
     }
     DeviceStage & s = DrawDevice.stages[stage];
     Transpose(s.mapping.matrix, mapping.Matrix);
+    s.mapping.transformed = true;
     switch (mapping.Input)
     {
     case TextureMapperClass::MAPPING_INPUT_CAMERA_NORMAL:     s.mapping.input = render::MappingInput::CameraNormal; break;
@@ -2479,6 +2487,18 @@ void Renderer::Set_Fill_Mode(RenderFillMode mode)
     FillMode = mode;
 }
 
+void Renderer::Disable_Culling()
+{
+    // CULLMODE NONE on the device; Apply_Shader sets it from the bits again.
+    DrawDevice.cull = rhi::CullMode::None;
+}
+
+void Renderer::Disable_Lighting()
+{
+    // LIGHTING FALSE on the device; Apply_Vertex_Material sets it again.
+    DrawDevice.material.lighting = false;
+}
+
 void Renderer::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned stream)
 {
     RenderState.vba_offset = 0;
@@ -2678,7 +2698,7 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         break;
     case DrawEffect::Trees:
         shaders.vertexShader = EffectShaders.treeVertexShader.get();
-        shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
+        shaders.pixelShader = EffectShaders.treePixelShader[alpha_test].get();
         shaders.id = 0x400 | alpha_test;
         shaders.name = "Trees";
         break;
@@ -2751,10 +2771,9 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     state.raster.cull = point_sprites ? rhi::CullMode::None : DrawDevice.cull;
     state.raster.fill = wireframe ? rhi::FillMode::Wireframe : rhi::FillMode::Solid;
     state.raster.multisample = multisample;
-    // ZBIAS as measured (Wissen/D3D8-Verhalten.md): 2 units of the depth buffer and 0.15 of
-    // the depth slope per step, towards the camera.
-    state.raster.depthBias = -2 * int32_t(bias);
-    state.raster.slopeScaledDepthBias = -0.15f * float(bias);
+    // ZBIAS as measured on Direct3D 8 on this card (render::zbiasDepthBias, Wissen/D3D8-Verhalten.md).
+    state.raster.depthBias = render::zbiasDepthBias(bias, ZBiasAsOnAmd);
+    state.raster.slopeScaledDepthBias = render::zbiasSlopeScale(bias, ZBiasAsOnAmd);
     render::VertexInputLayout layout = render::vertexInputLayout(format);
     if (point_sprites)
     {
@@ -2800,6 +2819,7 @@ static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const
         | DrawDevice.detailAlphaFunc << render::w3d::SHIFT_POSTDETAILALPHAFUNC;
     d.alphaReference = DrawDevice.alphaReference;
     d.alphaTest8Bits = AlphaTestIn8Bits;
+    d.missingTextureAlpha = MissingTextureAlpha;
     d.coloring = DrawDevice.coloring;
     d.textureFactor = DrawDevice.textureFactor;
     Transpose(d.world, DrawDevice.world);
@@ -3418,6 +3438,7 @@ static void Set_Projected_Mapping(unsigned stage, const RenderProjectedLayer & l
     render::TextureMapping & m = DrawDevice.stages[stage].mapping;
     m.input = render::MappingInput::CameraPosition;
     m.projected = false;
+    m.transformed = true;
     Projected_Layer_Matrix(m.matrix, layer);
 }
 
@@ -3472,7 +3493,11 @@ static void Setup_Area(const RenderWaterDesc & water)
         Renderer::Bind_Texture(3, Water_White_Texture());
     }
 
-    // ALPHAOP ADD on stage 0 has no effect: the pixel shader makes the colour.
+    // ALPHAOP ADD on stage 0 has no effect: the pixel shader makes the colour. Direct3D 8
+    // keeps it afterwards for the next shader with the same texturing bits; this backend does
+    // not, because the callers clear it: WaterRenderObjClass::Render and the WorldBuilder's
+    // DrawObject invalidate the cached states after the water. In the game only the sky box
+    // (DrawSkyBox, off unless an INI turns it on) is drawn before that and could take it over.
     Set_Stage_UV_Set(0, 0);
     Set_Stage_UV_Set(1, 0);
 
@@ -3496,6 +3521,7 @@ static void Draw_River(const RenderWaterDesc & water, const DynamicVBAccessClass
 
     Set_Water_Shader(water);
     Renderer::Apply_Render_State_Changes();
+    // ALPHAOP ADD on stage 0: as for the areas (Setup_Area).
     Ensure_Initialized(water.alpha_edge);
     Renderer::Bind_Texture(3, water.alpha_edge);
     Set_Stage_Clamp(3, false);
@@ -3634,6 +3660,7 @@ static void Set_Projected_Stage(unsigned stage, const RenderProjectedLayer & lay
     render::TextureMapping & m = DrawDevice.stages[stage].mapping;
     m.input = render::MappingInput::CameraPosition;
     m.projected = false;
+    m.transformed = true;
     Projected_Layer_Matrix(m.matrix, layer);
 }
 

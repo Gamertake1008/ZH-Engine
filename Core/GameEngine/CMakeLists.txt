@@ -1188,9 +1188,6 @@ target_include_directories(corei_gameengine_private INTERFACE
 
 target_link_libraries(corei_gameengine_private INTERFACE
     corei_always
-    # D3DX 8 for the Bezier flight path (BezierSegment, BezFwdIterator), game logic that
-    # stays bit-exact with the original until it gets its own math (DirectX11 plan, step 9).
-    d3d8lib
 )
 
 target_compile_definitions(corei_gameengine_private INTERFACE

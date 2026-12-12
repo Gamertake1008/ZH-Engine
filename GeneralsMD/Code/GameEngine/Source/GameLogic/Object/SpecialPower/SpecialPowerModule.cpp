@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/GameAudio.h"
+#include "Common/GameState.h"
 #include "Common/GameUtility.h"
 #include "Common/GlobalData.h"
 #include "Common/INI.h"
@@ -133,7 +134,11 @@ SpecialPowerModule::SpecialPowerModule( Thing *thing, const ModuleData *moduleDa
 	// but there is already a science granted for our shared superweapon,
 	// lets make sure TheIngameUI knows about our public timer
 	// add this weapon to the UI if it has a public timer for all to see
-	if( m_pausedCount == 0 &&
+	// (not while loading a save: the object is still on the neutral team and has an id drawn while
+	// loading, which the save replaces, so the entry would stay behind; the InGameUI block and
+	// loadPostProcess bring the real entries back)
+	if( !TheGameState->isInLoadGame() &&
+			m_pausedCount == 0 &&
 			getSpecialPowerTemplate()->isSharedNSync() == TRUE &&
 			getSpecialPowerTemplate()->hasPublicTimer() == TRUE &&
 			getObject()->getControllingPlayer() &&
