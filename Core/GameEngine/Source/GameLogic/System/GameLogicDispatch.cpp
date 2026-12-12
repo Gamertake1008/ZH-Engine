@@ -375,7 +375,15 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 	{
 		if (msg->getType() >= GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() <= GameMessage::MSG_END_NETWORK_MESSAGES)
 		{
-			if (msg->getType() != GameMessage::MSG_LOGIC_CRC && msg->getType() != GameMessage::MSG_SET_REPLAY_CAMERA)
+			// The retaliation mode message needs no selection. The game posts it by itself on frame 0 when the
+			// player's setting differs from the default, and on frame 0 a recording game dispatches it after the
+			// groups the logic creates on that frame, a replay before them: the extra group shifted all later
+			// group IDs, and replays recorded with such a setting mismatched from frame 0 on.
+			if (msg->getType() != GameMessage::MSG_LOGIC_CRC && msg->getType() != GameMessage::MSG_SET_REPLAY_CAMERA
+#if !RETAIL_COMPATIBLE_CRC
+				&& msg->getType() != GameMessage::MSG_ENABLE_RETALIATION_MODE
+#endif
+				)
 			{
 				currentlySelectedGroup = TheAI->createGroup(); // can't do this outside a game - it'll cause sync errors galore.
 				CRCGEN_LOG(( "Creating AIGroup %d in GameLogic::logicMessageDispatcher()", currentlySelectedGroup?currentlySelectedGroup->getID():0 ));
