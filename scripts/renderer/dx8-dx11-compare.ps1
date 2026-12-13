@@ -5,7 +5,11 @@
 # stable on its own: a DX8-DX11 difference only means something if DX8-1 = DX8-2 and
 # DX11-1 = DX11-2.
 #
-#   .\scripts\renderer\dx8-dx11-compare.ps1 -GameDir D:\ZH-Engine-Test -Dx8Exe generalszh.exe -Dx11Exe generalszh-dx11.exe
+# The Direct3D 8 renderer was deleted after the port. The Direct3D 8 side is the last one,
+# kept as a file (engine dx11 8ae035f9b, generalszh.exe of that build, copied into the game
+# folder as generalszh-dx8-8ae035f9b.exe); the Direct3D 11 side is the current generalszh.exe.
+#
+#   .\scripts\renderer\dx8-dx11-compare.ps1 -GameDir D:\ZH-Engine-Test -Dx8Exe generalszh-dx8-8ae035f9b.exe -Dx11Exe generalszh.exe
 #   .\scripts\renderer\dx8-dx11-compare.ps1 ... -Runs 'pruefluecken\messung1.rep=300,900'
 #
 # Without -Runs the eleven test replays of the Pruefluecken list are used (78 frames).
@@ -16,13 +20,13 @@
 # Exit code: 0 = all frames identical, 2 = pictures differ or are missing.
 #
 # Note for NVIDIA: the Direct3D 8 renderer loads DXT1 textures as DXT2 on NVIDIA
-# (dx8caps.cpp, Vendor_Specific_Hacks), whose colour block is always read with four colours.
+# (dx8caps.cpp of the deleted renderer, Vendor_Specific_Hacks), whose colour block is always read with four colours.
 # The game's DXT1 files use the three-colour mode a lot, so on NVIDIA the DX8 picture differs
 # from AMD. Read DX8-DX11 differences on NVIDIA with that in mind.
 param(
     [string] $GameDir = 'D:\ZH-Engine-Test',
-    [string] $Dx8Exe = 'generalszh.exe',
-    [string] $Dx11Exe = 'generalszh-dx11.exe',
+    [string] $Dx8Exe = 'generalszh-dx8-8ae035f9b.exe',
+    [string] $Dx11Exe = 'generalszh.exe',
     [string[]] $Runs,
     [string] $OutDir = (Join-Path $env:LOCALAPPDATA 'ZH-Engine\dx8-dx11-compare'),
     [int] $MaxParallel = 12,

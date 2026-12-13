@@ -1,5 +1,8 @@
 """Counts Direct3D 8 terms outside the Direct3D 8 backend.
 
+The Direct3D 8 renderer was deleted after the port (engine dx11 8ae035f9b is the last one
+with it): every group is 0 now, the script stays as a guard.
+
 Goal of the Direct3D 11 port: the game and the engine speak only neutral renderer
 terms (Renderer, WW3DFormat, ShaderClass, named effects ...). Direct3D 8 types,
 constants and functions may appear only in the Direct3D 8 backend, which is
