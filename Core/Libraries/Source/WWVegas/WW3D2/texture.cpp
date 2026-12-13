@@ -46,7 +46,7 @@
 #include "textureloader.h"
 #include "missingtexture.h"
 #include "WWLib/ffactory.h"
-#include "dx8texman.h"
+#include "texturemanager.h"
 #include "meshmatdesc.h"
 #include "texturethumbnail.h"
 #include "WWDebug/wwprofile.h"

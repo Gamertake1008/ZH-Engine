@@ -38,10 +38,9 @@
 #include "WW3D2/scene.h"
 #include "WW3D2/rinfo.h"
 #include "WW3D2/texture.h"
-#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/Renderer.h"
-#include "WW3D2/dx8vertexbuffer.h"
-#include "WW3D2/dx8indexbuffer.h"
+#include "WW3D2/vertexbuffer.h"
+#include "WW3D2/indexbuffer.h"
 #include "WW3D2/sortingrenderer.h"
 
 

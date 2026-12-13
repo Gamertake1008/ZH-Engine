@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "dx8rendererdebugger.h"
+#include "meshrendererdebugger.h"
 #include "WWLib/hashtemplate.h"
 #include "mesh.h"
 #include "meshmdl.h"

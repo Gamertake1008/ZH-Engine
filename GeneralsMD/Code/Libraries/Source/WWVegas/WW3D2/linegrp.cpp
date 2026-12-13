@@ -44,8 +44,8 @@
 #include "WWMath/wwmath.h"
 #include "rinfo.h"
 #include "camera.h"
-#include "dx8indexbuffer.h"
-#include "dx8vertexbuffer.h"
+#include "indexbuffer.h"
+#include "vertexbuffer.h"
 #include "sortingrenderer.h"
 
 // Line groups are a rendering primitive similar to point groups

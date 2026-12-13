@@ -117,10 +117,10 @@ target_link_libraries(core_max2w3d PRIVATE
     corei_always
     core_wwstub
     core_wwvegas
-    # d3d8lib is only linked to have its basetsd.h used instead of the vs6's basetsd.h
-    # The headers typedef INT_PTR to different types, but deps_maxsdk expects it
-    # typedef'ed to int, otherwise throws linker errors.
-    d3d8lib
+    # d3d8lib (min-dx8-sdk) was linked only to have its basetsd.h used instead of the vs6's
+    # basetsd.h: the headers typedef INT_PTR to different types, but deps_maxsdk expects it
+    # typedef'ed to int. The Direct3D 8 SDK is gone; a VS6 build of max2w3d needs that
+    # basetsd.h from elsewhere.
     deps_maxsdk # Must stay below corei_always so that max_undef.h is force included after Precompiled/BasePrecomp.h
     winmm
 )

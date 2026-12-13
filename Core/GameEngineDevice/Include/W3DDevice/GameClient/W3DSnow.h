@@ -21,7 +21,7 @@
 #pragma once
 
 #include "GameClient/Snow.h"
-#include "WW3D2/dx8vertexbuffer.h"
+#include "WW3D2/vertexbuffer.h"
 
 class DX8IndexBufferClass;
 class RenderInfoClass;

@@ -29,9 +29,9 @@
 // This is everything the game draws with. A missing diffuse colour is white, a missing
 // specular colour black.
 //
-// The bit values are our own: every backend turns them into its own description at one
-// place (the Direct3D 8 backend into an FVF code, To_D3D_FVF in dx8wrapper.h; the
-// Direct3D 11 renderer into an input layout, Render/VertexFormat.h). A valid format never
+// The bit values are our own: the renderer turns them into its own description at one
+// place (the Direct3D 11 input layout, Render/VertexFormat.h; the deleted Direct3D 8
+// backend made an FVF code of them). A valid format never
 // has the bits 0x00E set, so a Direct3D 8 FVF code passed by mistake is caught.
 
 #pragma once

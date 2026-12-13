@@ -54,7 +54,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "WW3D2/camera.h"
-#include "WW3D2/dx8renderer.h"
+#include "WW3D2/meshrenderer.h"
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/packedcolor.h"
 #include "WW3D2/Renderer.h"

@@ -31,8 +31,8 @@
 #include "WW3D2/shader.h"
 #include "WW3D2/texture.h"
 #include "WW3D2/vertmaterial.h"
-#include "dx8vertexbuffer.h"
-#include "dx8indexbuffer.h"
+#include "vertexbuffer.h"
+#include "indexbuffer.h"
 
 const unsigned MAX_TEXTURE_STAGES=8;
 const unsigned MAX_VERTEX_STREAMS=2;

@@ -8,10 +8,9 @@ a precompiled header. Run after a build (Release, Ninja Multi-Config).
     python scripts/renderer/d3d8-readers.py            # grouped by target, game targets in full
     python scripts/renderer/d3d8-readers.py --all      # every object file
 
-Expected today (Weg Schritt 9, DirectX11 plan in the vault): in the game only the
-Direct3D 8 renderer z_ww3d2_dx8 (the Bezier flight path has its own math since step 9);
-besides it WorldBuilder, W3DView and the check tools.
-Exit code 1 if another game target reads one.
+Expected: none. The Direct3D 8 renderer and the min-dx8-sdk were deleted after the port
+(Weg Schritt 10, DirectX11 plan in the vault; engine dx11 8ae035f9b is the last one with it).
+Exit code 1 if a game target reads one.
 """
 import argparse
 import collections
@@ -23,12 +22,11 @@ import sys
 HEADERS = {'d3d8.h', 'd3d8types.h', 'd3d8caps.h', 'd3dx8.h', 'd3dx8core.h', 'd3dx8math.h',
            'd3dx8tex.h', 'd3dx8mesh.h', 'd3dx8effect.h', 'd3dx8shape.h'}
 # Targets that may read them, and in the game which of their sources.
-ALLOWED = {
-    'z_ww3d2_dx8': None,  # all of it: the Direct3D 8 renderer
-}
-TOOLS = {'z_worldbuilder', 'z_w3dview', 'core_materialtest', 'core_surfaceopstest', 'core_d3dxmathtest'}
-GAME_TARGETS = {'z_generals', 'z_ww3d2', 'z_ww3d2_dx8', 'z_gameengine', 'z_gameenginedevice',
-                'z_wwaudio', 'z_wwdownload'}
+ALLOWED = {}
+TOOLS = set()
+GAME_TARGETS = {'z_generals', 'z_ww3d2', 'z_ww3d2_d3d11', 'z_gameengine', 'z_gameenginedevice',
+                'z_wwaudio', 'z_wwdownload', 'z_worldbuilder', 'z_w3dview', 'z_guiedit',
+                'z_mapcachebuilder', 'core_materialtest'}
 
 
 def find_ninja():

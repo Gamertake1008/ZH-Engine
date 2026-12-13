@@ -45,7 +45,7 @@
 #include "WWAudio/SoundScene.h"
 #include "WWAudio/WWAudio.h"
 #include "WW3D2/metalmap.h"
-#include "WW3D2/dx8wrapper.h"
+#include "WW3D2/Renderer.h"
 #include "WWMath/matrix3.h"
 
 #ifdef RTS_DEBUG

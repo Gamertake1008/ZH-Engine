@@ -19,7 +19,7 @@
 #include "statistics.h"
 #include "WWLib/wwstring.h"
 #include "WWLib/simplevec.h"
-#include "dx8renderer.h"
+#include "meshrenderer.h"
 #include "Renderer.h"
 #include "textureloader.h"
 #include "texture.h"

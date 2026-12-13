@@ -20,34 +20,93 @@
  ***              C O N F I D E N T I A L  ---  W E S T W O O D  S T U D I O S               ***
  ***********************************************************************************************
  *                                                                                             *
- *                 Project Name : WW3D                                                         *
+ *                 Project Name : DX8 Texture Manager                                          *
  *                                                                                             *
- *                     $Archive:: /Commando/Code/ww3d2/formconv.h                             $*
+ *                     $Archive:: /Commando/Code/ww3d2/texturemanager.cpp                          $*
  *                                                                                             *
- *              Original Author:: Nathaniel Hoffman                                            *
+ *              Original Author:: Hector Yee                                                   *
  *                                                                                             *
  *                       Author : Kenny Mitchell                                               *
  *                                                                                             *
  *                     $Modtime:: 06/27/02 1:27p                                              $*
  *                                                                                             *
- *                    $Revision:: 3                                                           $*
+ *                    $Revision:: 4                                                           $*
  *                                                                                             *
- * 06/27/02 KM Z Format support																						*
+ * 06/27/02 KM Texture class abstraction																			*
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
-#pragma once
 
-#include "ww3dformat.h"
-#include <d3d8.h>
+// This class manages textures that are in the default pool
+// ensuring that they are released on device loss
+// and created on device reset
 
-/*
-** This file is used for conversions between D3DFORMAT and WW3DFormat.
-*/
+// Note: It does NOT addref to textures because it is called in the texture
+// destructor
 
-D3DFORMAT WW3DFormat_To_D3DFormat(WW3DFormat ww3d_format);
-WW3DFormat D3DFormat_To_WW3DFormat(D3DFORMAT d3d_format);
+#include "texturemanager.h"
 
-D3DFORMAT WW3DZFormat_To_D3DFormat(WW3DZFormat ww3d_zformat);
-WW3DZFormat D3DFormat_To_WW3DZFormat(D3DFORMAT d3d_format);
+TextureTrackerList DX8TextureManagerClass::Managed_Textures;
 
-void Init_D3D_To_WW3_Conversion();
+
+void DX8TextureManagerClass::Shutdown()
+{
+	while (!Managed_Textures.Is_Empty())
+	{
+		TextureTrackerClass *track=Managed_Textures.Remove_Head();
+		delete track;
+	}
+}
+
+void DX8TextureManagerClass::Add(TextureTrackerClass *track)
+{
+	// this function should only be called by the texture constructor
+	Managed_Textures.Add(track);
+}
+
+
+void DX8TextureManagerClass::Remove(TextureBaseClass *tex)
+{
+	// this function should only be called by the texture destructor
+	TextureTrackerListIterator it(&Managed_Textures);
+
+	while (!it.Is_Done())
+	{
+		TextureTrackerClass *track=it.Peek_Obj();
+		if (track->Get_Texture()==tex)
+		{
+			it.Remove_Current_Object();
+			delete track;
+			break;
+		}
+		it.Next();
+	}
+}
+
+
+void DX8TextureManagerClass::Release_Textures()
+{
+	TextureTrackerListIterator it(&Managed_Textures);
+
+	while (!it.Is_Done())
+	{
+		TextureTrackerClass *track=it.Peek_Obj();
+		track->Release();
+		it.Next();
+	}
+}
+
+
+// Reallocates lost textures.
+void DX8TextureManagerClass::Recreate_Textures()
+{
+	TextureTrackerListIterator it(&Managed_Textures);
+
+	while (!it.Is_Done())
+	{
+		TextureTrackerClass *track=it.Peek_Obj();
+		track->Recreate();
+		track->Get_Texture()->Set_Dirty();
+		it.Next();
+	}
+}
+

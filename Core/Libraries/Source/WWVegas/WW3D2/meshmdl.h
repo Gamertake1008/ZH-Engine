@@ -49,7 +49,7 @@
 #include "WW3D2/rinfo.h"
 #include "meshgeometry.h"
 #include "WW3D2/meshmatdesc.h"
-#include "WW3D2/dx8list.h"
+#include "WW3D2/renderlist.h"
 
 class TextureClass;
 class RenderInfoClass;

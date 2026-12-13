@@ -47,8 +47,9 @@ class Targa;
 ** Enum for possible surface formats. This is a small subset of the D3DFORMAT
 ** enum which lists the formats supported by DX8; we will add new members to
 ** this list as needed (keeping it in the same order as D3DFORMAT).
-** NOTE: Whenever this is changed, formconv.h/.cpp must be modified as well
-** (that contains the code for converting between this and D3DFORMAT)..
+** NOTE: Whenever this is changed, the format tables of the renderer must be modified as
+** well (Render/TextureFormat.cpp, Backend/D3D11Backend.cpp; the Direct3D 8 conversion
+** formconv.h/.cpp was deleted with the Direct3D 8 renderer).
 **
 ** The format names use the D3DFORMAT conventions:
 **      A = Alpha

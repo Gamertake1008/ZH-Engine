@@ -22,7 +22,7 @@
  *                                                                                             *
  *                 Project Name : ww3d                                                         *
  *                                                                                             *
- *                     $Archive:: /Commando/Code/ww3d2/dx8renderer.cpp                        $*
+ *                     $Archive:: /Commando/Code/ww3d2/meshrenderer.cpp                        $*
  *                                                                                             *
  *              Original Author:: Greg Hjelstrom                                               *
  *                                                                                             *
@@ -38,13 +38,13 @@
 //#define ENABLE_CATEGORY_LOG
 //#define ENABLE_STRIPING
 
-#include "dx8renderer.h"
+#include "meshrenderer.h"
 #include "Renderer.h"
-#include "dx8polygonrenderer.h"
-#include "dx8vertexbuffer.h"
-#include "dx8indexbuffer.h"
+#include "polygonrenderer.h"
+#include "vertexbuffer.h"
+#include "indexbuffer.h"
 #include "vertexformat.h"
-#include "dx8rendererdebugger.h"
+#include "meshrendererdebugger.h"
 #include "WWDebug/wwdebug.h"
 #include "WWDebug/wwprofile.h"
 #include "WWDebug/wwmemlog.h"

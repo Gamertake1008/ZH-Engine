@@ -22,8 +22,8 @@
 
 #include "Lib/BaseType.h"
 #include "W3DDevice/GameClient/BaseHeightMap.h"
-#include "WW3D2/dx8indexbuffer.h"
-#include "WW3D2/dx8vertexbuffer.h"
+#include "WW3D2/indexbuffer.h"
+#include "WW3D2/vertexbuffer.h"
 #include "WW3D2/packedcolor.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/statistics.h"

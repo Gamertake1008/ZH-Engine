@@ -22,7 +22,7 @@
  *                                                                                             *
  *                 Project Name : ww3d                                                         *
  *                                                                                             *
- *                     $Archive:: /Commando/Code/ww3d2/dx8polygonrenderer.h                   $*
+ *                     $Archive:: /Commando/Code/ww3d2/polygonrenderer.h                   $*
  *                                                                                             *
  *              Original Author:: Greg Hjelstrom                                               *
  *                                                                                             *
@@ -38,7 +38,7 @@
 
 #include "WWLib/always.h"
 #include "WW3D2/meshmdl.h"
-#include "dx8list.h"
+#include "renderlist.h"
 #include "sortingrenderer.h"
 #include "WW3D2/mesh.h"
 #include "Renderer.h"

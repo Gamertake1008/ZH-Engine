@@ -38,7 +38,9 @@ The mission itself cannot be played without a mouse click in a release exe:
 
 Usage (Windows, Python 3.8+):
   python all-maps.py make    --game-dir D:\\ZH-Engine-Test [--maps "bitter winter,lights out"] [--campaign]
-  python all-maps.py capture --game-dir D:\\ZH-Engine-Test --exe generalszh.exe --out C:\\shots\\dx8 [--campaign]
+  python all-maps.py capture --game-dir D:\\ZH-Engine-Test --exe generalszh-dx8-8ae035f9b.exe --out C:\\shots\\dx8 [--campaign]
+  python all-maps.py capture --game-dir D:\\ZH-Engine-Test --exe generalszh.exe --out C:\\shots\\dx11 [--campaign]
+           (the Direct3D 8 exe is the last one built before the renderer was deleted, dx11 8ae035f9b)
   python all-maps.py compare --a C:\\shots\\dx8 --b C:\\shots\\dx11 --imagediff build\\win32\\Core\\Release\\imagediff.exe
 
 make     writes <user data>\\Replays\\all-maps\\<map>.rep and all-maps.json (capture frames),

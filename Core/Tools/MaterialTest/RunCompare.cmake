@@ -1,11 +1,11 @@
-# Renders a materialtest scene with Direct3D 8 (original fixed-function pipeline)
-# and with a Direct3D 11 path, and compares both pictures.
-#   cmake -DMATERIALTEST=... -DIMAGEDIFF=... -DOUTDIR=... [-DSCENE=material|lighting|...] [-DTEST_API=d3d11|w3d] -P RunCompare.cmake
+# Renders a materialtest scene with a Direct3D 11 path and compares the picture with the one
+# Direct3D 8 (original fixed-function pipeline) drew of it, kept in REFERENCE.
+#   cmake -DMATERIALTEST=... -DIMAGEDIFF=... -DOUTDIR=... -DREFERENCE=... [-DSCENE=material|lighting|...] [-DTEST_API=d3d11|w3d] -P RunCompare.cmake
 # TEST_API d3d11 (default): the check library (reproduction of Direct3D 8).
 # TEST_API w3d: the material shader of the renderer (W3DMaterial); both sides then
 # draw only what exists in W3D terms (--w3d).
 
-foreach(var MATERIALTEST IMAGEDIFF OUTDIR)
+foreach(var MATERIALTEST IMAGEDIFF OUTDIR REFERENCE)
     if(NOT DEFINED ${var})
         message(FATAL_ERROR "RunCompare: ${var} is not set")
     endif()
@@ -24,18 +24,20 @@ if(TEST_API STREQUAL "w3d")
 endif()
 file(MAKE_DIRECTORY "${OUTDIR}")
 
-foreach(api d3d8 ${TEST_API})
-    file(REMOVE "${OUTDIR}/${_tag}-${api}.bmp")
-    execute_process(COMMAND "${MATERIALTEST}" --api ${api} ${_extra} --scene ${SCENE} --screenshot "${OUTDIR}/${_tag}-${api}.bmp" RESULT_VARIABLE result)
-    if(NOT result EQUAL 0)
-        message(FATAL_ERROR "materialtest --api ${api} failed (exit code ${result})")
-    endif()
-endforeach()
+set(_reference "${REFERENCE}/${_tag}-d3d8.bmp")
+if(NOT EXISTS "${_reference}")
+    message(FATAL_ERROR "RunCompare: no Direct3D 8 picture ${_reference}")
+endif()
+file(REMOVE "${OUTDIR}/${_tag}-${TEST_API}.bmp")
+execute_process(COMMAND "${MATERIALTEST}" --api ${TEST_API} ${_extra} --scene ${SCENE} --screenshot "${OUTDIR}/${_tag}-${TEST_API}.bmp" RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "materialtest --api ${TEST_API} failed (exit code ${result})")
+endif()
 
 # Same GPU, same maths: the pictures are expected to be identical. A little
 # tolerance covers drivers that round the fixed-function pipeline differently.
 execute_process(
-    COMMAND "${IMAGEDIFF}" "${OUTDIR}/${_tag}-d3d8.bmp" "${OUTDIR}/${_tag}-${TEST_API}.bmp" --tolerance 2 --max-bad-percent 0.05 --out "${OUTDIR}/${_tag}-diff.bmp"
+    COMMAND "${IMAGEDIFF}" "${_reference}" "${OUTDIR}/${_tag}-${TEST_API}.bmp" --tolerance 2 --max-bad-percent 0.05 --out "${OUTDIR}/${_tag}-diff.bmp"
     RESULT_VARIABLE diffResult)
 if(NOT diffResult EQUAL 0)
     message(FATAL_ERROR "${TEST_API} output differs from Direct3D 8 (scene ${SCENE}, see ${OUTDIR}/${_tag}-diff.bmp)")

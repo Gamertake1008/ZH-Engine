@@ -60,12 +60,12 @@
 #include "inttest.h"
 #include "decalmsh.h"
 #include "decalsys.h"
-#include "dx8polygonrenderer.h"
-#include "dx8indexbuffer.h"
-#include "dx8renderer.h"
+#include "polygonrenderer.h"
+#include "indexbuffer.h"
+#include "meshrenderer.h"
 #include "visrasterizer.h"
 #include "WWDebug/wwmemlog.h"
-#include "dx8rendererdebugger.h"
+#include "meshrendererdebugger.h"
 #include <WWDebug/wwprofile.h>
 
 static unsigned MeshDebugIdCount;
