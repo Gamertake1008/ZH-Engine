@@ -44,8 +44,8 @@
 #include "Render/W3DMaterial.h"
 
 #include "WW3D2/devicesubsystems.h"
-#include "WW3D2/dx8indexbuffer.h"
-#include "WW3D2/dx8vertexbuffer.h"
+#include "WW3D2/indexbuffer.h"
+#include "WW3D2/vertexbuffer.h"
 #include "WW3D2/lightenvironment.h"
 #include "WW3D2/mapper.h"
 #include "WW3D2/sortingrenderer.h"

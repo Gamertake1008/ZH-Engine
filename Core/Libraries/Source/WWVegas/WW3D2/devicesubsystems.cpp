@@ -22,9 +22,9 @@
 #include "devicesubsystems.h"
 
 #include "boxrobj.h"
-#include "dx8indexbuffer.h"
-#include "dx8renderer.h"
-#include "dx8vertexbuffer.h"
+#include "indexbuffer.h"
+#include "meshrenderer.h"
+#include "vertexbuffer.h"
 #include "missingtexture.h"
 #include "pointgr.h"
 #include "shattersystem.h"

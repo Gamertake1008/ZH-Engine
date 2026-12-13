@@ -43,7 +43,7 @@
 #include "ww3d.h"
 #include "Renderer.h"
 #include "rinfo.h"
-#include "dx8renderer.h"
+#include "meshrenderer.h"
 #include "sortingrenderer.h"
 #include "coltest.h"
 #include "light.h"

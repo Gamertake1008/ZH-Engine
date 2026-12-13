@@ -22,7 +22,7 @@
  *                                                                                             *
  *                 Project Name : ww3d                                                         *
  *                                                                                             *
- *                     $Archive:: /Commando/Code/ww3d2/dx8vertexbuffer.cpp                    $*
+ *                     $Archive:: /Commando/Code/ww3d2/vertexbuffer.cpp                    $*
  *                                                                                             *
  *              Original Author:: Jani Penttinen                                               *
  *                                                                                             *
@@ -37,7 +37,7 @@
 
 //#define VERTEX_BUFFER_LOG
 
-#include "dx8vertexbuffer.h"
+#include "vertexbuffer.h"
 #include "WW3D2/packedcolor.h"
 #include "Renderer.h"
 #include "vertexformat.h"

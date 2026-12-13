@@ -22,7 +22,7 @@
  *                                                                                             *
  *                 Project Name : ww3d                                                         *
  *                                                                                             *
- *                     $Archive:: /Commando/Code/ww3d2/dx8indexbuffer.cpp                     $*
+ *                     $Archive:: /Commando/Code/ww3d2/indexbuffer.cpp                     $*
  *                                                                                             *
  *              Original Author:: Jani Penttinen                                               *
  *                                                                                             *
@@ -36,7 +36,7 @@
 
 //#define INDEX_BUFFER_LOG
 
-#include "dx8indexbuffer.h"
+#include "indexbuffer.h"
 #include "Renderer.h"
 #include "WWMath/sphere.h"
 #include "WWLib/thread.h"

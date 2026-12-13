@@ -44,19 +44,19 @@ set(WW3D2_SRC
     distlod.cpp
     distlod.h
     dllist.h
-    dx8indexbuffer.cpp
-    dx8indexbuffer.h
-    dx8list.h
-    dx8polygonrenderer.cpp
-    dx8polygonrenderer.h
-    dx8renderer.cpp
-    dx8renderer.h
-    dx8rendererdebugger.cpp
-    dx8rendererdebugger.h
-    dx8texman.cpp
-    dx8texman.h
-    dx8vertexbuffer.cpp
-    dx8vertexbuffer.h
+    indexbuffer.cpp
+    indexbuffer.h
+    renderlist.h
+    polygonrenderer.cpp
+    polygonrenderer.h
+    meshrenderer.cpp
+    meshrenderer.h
+    meshrendererdebugger.cpp
+    meshrendererdebugger.h
+    texturemanager.cpp
+    texturemanager.h
+    vertexbuffer.cpp
+    vertexbuffer.h
     dynamesh.cpp
     dynamesh.h
     font3d.cpp

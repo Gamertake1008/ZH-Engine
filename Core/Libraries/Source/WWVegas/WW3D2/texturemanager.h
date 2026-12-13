@@ -22,7 +22,7 @@
  *                                                                                             *
  *                 Project Name : DX8 Texture Manager                                          *
  *                                                                                             *
- *                     $Archive:: /Commando/Code/ww3d2/dx8texman.h                            $*
+ *                     $Archive:: /Commando/Code/ww3d2/texturemanager.h                            $*
  *                                                                                             *
  *              Original Author:: Hector Yee                                                   *
  *                                                                                             *
@@ -41,7 +41,7 @@
 #include "texture.h"
 #include "Renderer.h"
 #include "ww3dformat.h"
-#include "dx8list.h"
+#include "renderlist.h"
 #include "WWLib/multilist.h"
 
 class DX8TextureManagerClass;

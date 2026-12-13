@@ -41,9 +41,9 @@
 #include "htree.h"
 #include "WWMath/vp.h"
 #include "visrasterizer.h"
-#include "dx8polygonrenderer.h"
+#include "polygonrenderer.h"
 #include "camera.h"
-#include "dx8renderer.h"
+#include "meshrenderer.h"
 #include "Renderer.h"
 #include "WWLib/hashtemplate.h"
 #include <Utility/bit_adapter.h>

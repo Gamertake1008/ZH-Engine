@@ -269,7 +269,7 @@ struct DrawItem
 {
 	uint32_t bits = 0;
 	bool fog = false;
-	uint32_t alphaRef = AlphaTestReference; // with alpha test: lower while a mesh fades (dx8renderer.cpp)
+	uint32_t alphaRef = AlphaTestReference; // with alpha test: lower while a mesh fades (meshrenderer.cpp)
 	std::vector<Vertex> vertices;
 	int texture0 = -1, texture1 = -1; // index into the three test textures, -1 = none
 	float world[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
@@ -445,7 +445,7 @@ Scene buildW3DScene(bool list)
 		std::memcpy(t.bumpMatrix, m ? m : noBump, sizeof(t.bumpMatrix));
 		return t;
 	};
-	// A fading mesh (dx8renderer.cpp, alpha override) draws with reference int(0x60 * override).
+	// A fading mesh (meshrenderer.cpp, alpha override) draws with reference int(0x60 * override).
 	auto fading = [](W3DTile t, float alphaOverride) {
 		t.alphaRef = uint32_t(int(float(AlphaTestReference) * alphaOverride));
 		return t;

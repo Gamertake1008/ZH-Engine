@@ -22,7 +22,7 @@
  *                                                                                             *
  *                 Project Name : DX8 Texture Manager                                          *
  *                                                                                             *
- *                     $Archive:: /Commando/Code/ww3d2/dx8texman.cpp                          $*
+ *                     $Archive:: /Commando/Code/ww3d2/texturemanager.cpp                          $*
  *                                                                                             *
  *              Original Author:: Hector Yee                                                   *
  *                                                                                             *
@@ -43,7 +43,7 @@
 // Note: It does NOT addref to textures because it is called in the texture
 // destructor
 
-#include "dx8texman.h"
+#include "texturemanager.h"
 
 TextureTrackerList DX8TextureManagerClass::Managed_Textures;
 

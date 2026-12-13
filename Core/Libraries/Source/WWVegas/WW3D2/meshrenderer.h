@@ -22,7 +22,7 @@
  *                                                                                             *
  *                 Project Name : ww3d                                                         *
  *                                                                                             *
- *                     $Archive:: /Commando/Code/ww3d2/dx8renderer.h                          $*
+ *                     $Archive:: /Commando/Code/ww3d2/meshrenderer.h                          $*
  *                                                                                             *
  *              Original Author:: Jani Penttinen                                               *
  *                                                                                             *
@@ -41,7 +41,7 @@
 #include "WWLib/wwstring.h"
 #include "WWLib/simplevec.h"
 #include "WWLib/Vector.h"
-#include "dx8list.h"
+#include "renderlist.h"
 #include "WW3D2/shader.h"
 #include "WW3D2/meshmatdesc.h"
 #include "WW3D2/vertexformat.h"

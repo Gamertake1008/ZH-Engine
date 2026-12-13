@@ -19,7 +19,7 @@
 // BufferResource.h
 // A vertex or index buffer with the behaviour of a Direct3D 8 buffer, on Direct3D 11.
 //
-// The engine uses two kinds (WW3D2/dx8vertexbuffer.cpp, dx8indexbuffer.cpp):
+// The engine uses two kinds (WW3D2/vertexbuffer.cpp, indexbuffer.cpp):
 //  - static buffers (managed pool): written once or now and then through
 //    WriteLock (whole buffer) or AppendLock (a range);
 //  - dynamic buffers (DynamicVBAccessClass / DynamicIBAccessClass and the water,

@@ -28,8 +28,8 @@
 
 #include "WWLib/always.h"
 #include "WW3D2/rendobj.h"
-#include "WW3D2/dx8vertexbuffer.h"
-#include "WW3D2/dx8indexbuffer.h"
+#include "WW3D2/vertexbuffer.h"
+#include "WW3D2/indexbuffer.h"
 #include "WW3D2/Renderer.h"
 #include "Common/GameType.h"
 #include "Common/Snapshot.h"

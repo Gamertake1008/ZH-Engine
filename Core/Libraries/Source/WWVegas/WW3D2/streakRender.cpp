@@ -37,8 +37,8 @@
 #include "WWMath/v3_rnd.h"
 #include "w3d_file.h"
 #include "vertmaterial.h"
-#include "dx8vertexbuffer.h"
-#include "dx8indexbuffer.h"
+#include "vertexbuffer.h"
+#include "indexbuffer.h"
 #include <Utility/cmath_adapter.h>
 
 
