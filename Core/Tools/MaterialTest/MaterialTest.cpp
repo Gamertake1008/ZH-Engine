@@ -18,19 +18,19 @@
 
 // MaterialTest.cpp
 // Proves that the Direct3D 8 reproduction of the check library (RenderCheck/ShaderBits +
-// FixedFunction.hlsl) produces the same picture as the original Direct3D 8 renderer.
+// FixedFunction.hlsl) and the material shader of the renderer produce the same picture as
+// the original Direct3D 8 renderer.
 //
 // The same grid of test tiles - one W3D material setting per tile - is drawn
-//  --api d3d8   with real Direct3D 8 and the texture stage logic of the original
-//               DX8Wrapper::Apply_Shader (copied below), and
-//  --api d3d11  with the new renderer.
-// Both write a screenshot; imagediff compares them.
-//
+//  --api d3d11  with the check library, or
 //  --api w3d    with the material shader of the Direct3D 11 renderer in W3D terms
-//               (Render/W3DMaterial.h). Compared with `--api d3d8 --w3d`: --w3d keeps
-//               only draws that exist in W3D terms (see w3dExpressible) on both sides.
+//               (Render/W3DMaterial.h); --w3d keeps only draws that exist in W3D terms
+//               (see w3dExpressible).
+// The screenshot is compared by imagediff with the picture real Direct3D 8 drew of the same
+// scene (`--api d3d8`, the Direct3D 8 renderer was deleted after the port: the pictures were
+// kept per graphics card, RunCompare.cmake, MATERIALTEST_REFERENCE).
 //
-// Usage: materialtest --api d3d8|d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|mipaniso|mippoint|nanuv|nanuvpoint|nanuvlinear|sixteenbit|drawstates|zbias|shaders] --screenshot file.bmp [--list]
+// Usage: materialtest --api d3d11|w3d [--w3d] [--scene material|lighting|texcoord|w3d|vertexformat|textureformat|resources|mipfilter|mipaniso|mippoint|nanuv|nanuvpoint|nanuvlinear|sixteenbit|drawstates|zbias|shaders] --screenshot file.bmp [--list]
 
 #include <limits>
 #include "RenderCheck/Lighting.h"
@@ -50,7 +50,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <d3d8.h>
 
 #include <algorithm>
 #include <bit>
@@ -292,19 +291,6 @@ struct DrawItem
 
 constexpr uint32_t StandardFormat = render::vertex::XYZ | render::vertex::Normal | render::vertex::Diffuse | render::vertex::Specular | render::vertex::uv(2);
 
-/// Direct3D 8 FVF code of a vertex format (as To_D3D_FVF in WW3D2/dx8wrapper.h).
-DWORD toD3DFvf(uint32_t format)
-{
-	DWORD fvf = (format & render::vertex::XYZRHW) ? D3DFVF_XYZRHW : D3DFVF_XYZ;
-	if (format & render::vertex::Normal)
-		fvf |= D3DFVF_NORMAL;
-	if (format & render::vertex::Diffuse)
-		fvf |= D3DFVF_DIFFUSE;
-	if (format & render::vertex::Specular)
-		fvf |= D3DFVF_SPECULAR;
-	return fvf | (((format & render::vertex::UVMask) >> render::vertex::UVShift) << D3DFVF_TEXCOUNT_SHIFT);
-}
-
 /// Packs test vertices into any vertex format. Texture coordinate set k takes uv0 (even k)
 /// or uv1 (odd k).
 /// rhw: per-vertex 1/w for XYZRHW formats (default 1).
@@ -362,8 +348,6 @@ struct TestTexture
 	std::vector<Patch> patches;        // written through partial locks after the full upload
 	std::vector<uint32_t> palette;      // P8 / A8P8: 256 D3DCOLOR entries
 	bool forceExpand = false;           // D3D11: decode to B8G8R8A8 even if a native format exists
-	std::vector<uint8_t> d3d8Reference; // D3D8 cannot create this format: draw this data instead
-	uint32_t d3d8ReferenceFormat = render::d3dfmt::A8R8G8B8;
 };
 
 /// The textures of the material, lighting, texcoord and vertex format scenes.
@@ -1134,13 +1118,6 @@ Scene buildVertexFormatScene(bool list)
 // Texture format scene: every Direct3D 8 texture format the engine knows
 //-----------------------------------------------------------------------------
 
-/// Whether this machine's Direct3D 8 driver can create a texture of the format.
-bool d3d8TextureSupported(uint32_t format)
-{
-	static IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
-	return d3d && SUCCEEDED(d3d->CheckDeviceFormat(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, 0, D3DRTYPE_TEXTURE, D3DFORMAT(format)));
-}
-
 struct Lcg
 {
 	uint32_t state = 12345;
@@ -1300,31 +1277,6 @@ Scene buildTextureFormatScene(bool list)
 	{
 		TestTexture t = makeFormatTexture(entries[i].format);
 		t.forceExpand = entries[i].forceExpand;
-		const bool supported = d3d8TextureSupported(t.format);
-		if (!supported && t.format == L6V5U5 && d3d8TextureSupported(X8L8V8U8))
-		{
-			// Signed data must be filtered before it is clamped: the reference is the same
-			// bump map widened to X8L8V8U8 (du, dv from 5 to 8 bits, error below 1/255).
-			t.d3d8ReferenceFormat = X8L8V8U8;
-			t.d3d8Reference.resize(size_t(t.width) * t.height * 4);
-			for (size_t p = 0; p < size_t(t.width) * t.height; ++p)
-			{
-				const uint32_t c = uint32_t(t.data[p * 2]) | (uint32_t(t.data[p * 2 + 1]) << 8);
-				auto widen = [](uint32_t v5) { return uint8_t(int8_t(std::lround(float(int32_t(v5 << 27) >> 27) * 127.0f / 15.0f))); };
-				t.d3d8Reference[p * 4 + 0] = widen(c & 31);
-				t.d3d8Reference[p * 4 + 1] = widen((c >> 5) & 31);
-				t.d3d8Reference[p * 4 + 2] = uint8_t(quantize(float(c >> 10) / 63.0f, 8));
-				t.d3d8Reference[p * 4 + 3] = 0;
-			}
-		}
-		else if (!supported)
-		{
-			// No Direct3D 8 texture to compare with: Direct3D 8 draws the decoded colours.
-			render::TextureStorage expand = { rhi::Format::B8G8R8A8_UNorm, render::TextureConversion::ToBGRA8 };
-			t.d3d8Reference.resize(size_t(t.width) * t.height * 4);
-			render::convertTextureLevel(t.format, expand, t.data.data(), render::sourceRowPitch(t.format, t.width),
-				t.d3d8Reference.data(), t.width * 4, t.width, t.height, t.palette.empty() ? nullptr : t.palette.data());
-		}
 		const int texture = int(scene.textures.size());
 		scene.textures.push_back(std::move(t));
 
@@ -1336,8 +1288,8 @@ Scene buildTextureFormatScene(bool list)
 		makeQuad(quad, x + 10 + size, top, x + 10 + 2 * size, top + size, 50.0f, 50.0f, false, false);
 		scene.items.push_back(quadItem(Blended, false, quad, texture, -1));
 		if (list)
-			std::printf("%2zu  %s%s%s\n", i, render::textureFormatInfo(entries[i].format)->name,
-				entries[i].forceExpand ? " (Ersatzweg B8G8R8A8)" : "", supported ? "" : "  [D3D8: nicht unterstuetzt, Referenz]");
+			std::printf("%2zu  %s%s\n", i, render::textureFormatInfo(entries[i].format)->name,
+				entries[i].forceExpand ? " (Ersatzweg B8G8R8A8)" : "");
 	}
 	return scene;
 }
@@ -2605,529 +2557,6 @@ int fail(const char* what, const std::string& detail = {})
 }
 
 //-----------------------------------------------------------------------------
-// Direct3D 8 reference: the texture stage logic of DX8Wrapper::Apply_Shader
-// (WW3D2/dx8wrapper.cpp), copied as it is for hardware that supports every texture
-// op (the Voodoo3 branch and caps fallbacks are not taken on such hardware).
-//-----------------------------------------------------------------------------
-
-void applyShaderClassD3D8(IDirect3DDevice8* dev, uint32_t bits, bool fogEnabled, uint32_t fogColorGlobal)
-{
-	auto get = [bits](uint32_t mask, uint32_t shift) { return (bits & mask) >> shift; };
-	static const D3DBLEND srcLUT[] = { D3DBLEND_ZERO, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_DESTCOLOR };
-	static const D3DBLEND dstLUT[] = { D3DBLEND_ZERO, D3DBLEND_ONE, D3DBLEND_SRCCOLOR, D3DBLEND_INVSRCCOLOR, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA };
-
-	D3DBLEND sf, df;
-	if (!get(MASK_COLORMASK, SHIFT_COLORMASK))
-	{
-		sf = D3DBLEND_ZERO;
-		df = D3DBLEND_ONE;
-	}
-	else
-	{
-		sf = srcLUT[get(MASK_SRCBLEND, SHIFT_SRCBLEND)];
-		df = dstLUT[get(MASK_DSTBLEND, SHIFT_DSTBLEND)];
-	}
-	BOOL blendOn = FALSE;
-	if (sf != D3DBLEND_ONE || df != D3DBLEND_ZERO)
-	{
-		dev->SetRenderState(D3DRS_SRCBLEND, sf);
-		dev->SetRenderState(D3DRS_DESTBLEND, df);
-		blendOn = TRUE;
-	}
-	dev->SetRenderState(D3DRS_ALPHABLENDENABLE, blendOn);
-	BOOL alphaTest = FALSE;
-	if (get(MASK_ALPHATEST, SHIFT_ALPHATEST))
-	{
-		const unsigned char alphareference = 0x60;
-		if (sf == D3DBLEND_INVSRCALPHA)
-		{
-			dev->SetRenderState(D3DRS_ALPHAREF, 0xff - alphareference);
-			dev->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_LESSEQUAL);
-		}
-		else
-		{
-			dev->SetRenderState(D3DRS_ALPHAREF, alphareference);
-			dev->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
-		}
-		alphaTest = TRUE;
-	}
-	dev->SetRenderState(D3DRS_ALPHATESTENABLE, alphaTest);
-
-	if (fogEnabled)
-	{
-		BOOL fm = FALSE;
-		D3DCOLOR fogColor = fogColorGlobal;
-		switch (get(MASK_FOG, SHIFT_FOG))
-		{
-		case FOG_ENABLE: fm = TRUE; break;
-		case FOG_SCALE_FRAGMENT: fogColor = 0; fm = TRUE; break;
-		case FOG_WHITE: fogColor = 0xffffff; fm = TRUE; break;
-		case FOG_DISABLE: fm = FALSE; break;
-		}
-		dev->SetRenderState(D3DRS_FOGENABLE, fm);
-		if (fm)
-			dev->SetRenderState(D3DRS_FOGCOLOR, fogColor);
-	}
-	else
-		dev->SetRenderState(D3DRS_FOGENABLE, FALSE);
-
-	D3DTEXTUREOP PricOp = D3DTOP_SELECTARG1;
-	DWORD PricArg1 = D3DTA_DIFFUSE, PricArg2 = D3DTA_DIFFUSE;
-	D3DTEXTUREOP PriaOp = D3DTOP_SELECTARG1;
-	DWORD PriaArg1 = D3DTA_DIFFUSE, PriaArg2 = D3DTA_DIFFUSE;
-	D3DTEXTUREOP SeccOp = D3DTOP_DISABLE;
-	DWORD SeccArg1 = D3DTA_TEXTURE, SeccArg2 = D3DTA_CURRENT;
-	D3DTEXTUREOP SecaOp = D3DTOP_DISABLE;
-	DWORD SecaArg1 = D3DTA_TEXTURE, SecaArg2 = D3DTA_CURRENT;
-
-	const bool texturing = get(MASK_TEXTURING, SHIFT_TEXTURING) != 0;
-	if (texturing)
-	{
-		switch (get(MASK_PRIGRADIENT, SHIFT_PRIGRADIENT))
-		{
-		case GRADIENT_DISABLE:
-			PricOp = D3DTOP_SELECTARG1; PricArg1 = D3DTA_TEXTURE; PricArg2 = D3DTA_CURRENT;
-			PriaOp = D3DTOP_SELECTARG1; PriaArg1 = D3DTA_TEXTURE; PriaArg2 = D3DTA_CURRENT;
-			break;
-		default:
-		case GRADIENT_MODULATE:
-			PricOp = D3DTOP_MODULATE; PricArg1 = D3DTA_TEXTURE; PricArg2 = D3DTA_DIFFUSE;
-			PriaOp = D3DTOP_MODULATE; PriaArg1 = D3DTA_TEXTURE; PriaArg2 = D3DTA_DIFFUSE;
-			break;
-		case GRADIENT_ADD:
-			PricOp = D3DTOP_ADD; PricArg1 = D3DTA_TEXTURE; PricArg2 = D3DTA_DIFFUSE;
-			PriaOp = D3DTOP_MODULATE; PriaArg1 = D3DTA_TEXTURE; PriaArg2 = D3DTA_DIFFUSE;
-			break;
-		case GRADIENT_BUMPENVMAP:
-			PricOp = D3DTOP_BUMPENVMAP; PricArg1 = D3DTA_TEXTURE; PricArg2 = D3DTA_DIFFUSE;
-			PriaOp = D3DTOP_DISABLE; PriaArg1 = D3DTA_TEXTURE; PriaArg2 = D3DTA_CURRENT;
-			break;
-		case GRADIENT_BUMPENVMAPLUMINANCE:
-			PricOp = D3DTOP_BUMPENVMAPLUMINANCE; PricArg1 = D3DTA_TEXTURE; PricArg2 = D3DTA_DIFFUSE;
-			PriaOp = D3DTOP_DISABLE; PriaArg1 = D3DTA_TEXTURE; PriaArg2 = D3DTA_CURRENT;
-			break;
-		case GRADIENT_MODULATE2X:
-			PricOp = D3DTOP_MODULATE2X; PricArg1 = D3DTA_TEXTURE; PricArg2 = D3DTA_DIFFUSE;
-			PriaOp = D3DTOP_MODULATE; PriaArg1 = D3DTA_TEXTURE; PriaArg2 = D3DTA_DIFFUSE;
-			break;
-		}
-		switch (get(MASK_POSTDETAILCOLORFUNC, SHIFT_POSTDETAILCOLORFUNC))
-		{
-		default:
-		case DETAILCOLOR_DISABLE: break;
-		case DETAILCOLOR_DETAIL: SeccOp = D3DTOP_SELECTARG1; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_SCALE: SeccOp = D3DTOP_MODULATE; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_INVSCALE: SeccOp = D3DTOP_ADDSMOOTH; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_ADD: SeccOp = D3DTOP_ADD; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_SUB: SeccOp = D3DTOP_SUBTRACT; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_SUBR: SeccOp = D3DTOP_SUBTRACT; SeccArg1 = D3DTA_CURRENT; SeccArg2 = D3DTA_TEXTURE; break;
-		case DETAILCOLOR_BLEND: SeccOp = D3DTOP_BLENDTEXTUREALPHA; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_DETAILBLEND: SeccOp = D3DTOP_BLENDCURRENTALPHA; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_ADDSIGNED: SeccOp = D3DTOP_ADDSIGNED; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_ADDSIGNED2X: SeccOp = D3DTOP_ADDSIGNED2X; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_SCALE2X: SeccOp = D3DTOP_MODULATE2X; SeccArg1 = D3DTA_TEXTURE; SeccArg2 = D3DTA_CURRENT; break;
-		case DETAILCOLOR_MODALPHAADDCOLOR: SeccOp = D3DTOP_MODULATEALPHA_ADDCOLOR; SeccArg1 = D3DTA_CURRENT; SeccArg2 = D3DTA_TEXTURE; break;
-		}
-		switch (get(MASK_POSTDETAILALPHAFUNC, SHIFT_POSTDETAILALPHAFUNC))
-		{
-		default:
-		case DETAILALPHA_DISABLE: break;
-		case DETAILALPHA_DETAIL: SecaOp = D3DTOP_SELECTARG1; SecaArg1 = D3DTA_TEXTURE; SecaArg2 = D3DTA_CURRENT; break;
-		case DETAILALPHA_SCALE: SecaOp = D3DTOP_MODULATE; SecaArg1 = D3DTA_TEXTURE; SecaArg2 = D3DTA_CURRENT; break;
-		case DETAILALPHA_INVSCALE: SecaOp = D3DTOP_ADDSMOOTH; SecaArg1 = D3DTA_TEXTURE; SecaArg2 = D3DTA_CURRENT; break;
-		}
-		if ((SeccOp != D3DTOP_DISABLE) && (SecaOp == D3DTOP_DISABLE))
-		{
-			SecaOp = D3DTOP_SELECTARG2;
-			SecaArg2 = D3DTA_CURRENT;
-		}
-		else if ((SeccOp == D3DTOP_DISABLE) && (SecaOp != D3DTOP_DISABLE))
-		{
-			SeccOp = D3DTOP_SELECTARG2;
-			SeccArg2 = D3DTA_CURRENT;
-		}
-	}
-	else
-	{
-		switch (get(MASK_PRIGRADIENT, SHIFT_PRIGRADIENT))
-		{
-		case GRADIENT_DISABLE:
-			PricOp = D3DTOP_DISABLE; PricArg1 = D3DTA_TEXTURE; PricArg2 = D3DTA_CURRENT;
-			PriaOp = D3DTOP_DISABLE; PriaArg1 = D3DTA_TEXTURE; PriaArg2 = D3DTA_CURRENT;
-			break;
-		default:
-		case GRADIENT_MODULATE:
-		case GRADIENT_ADD:
-			PricOp = D3DTOP_SELECTARG2; PricArg1 = D3DTA_TEXTURE; PricArg2 = D3DTA_DIFFUSE;
-			PriaOp = D3DTOP_SELECTARG2; PriaArg1 = D3DTA_TEXTURE; PriaArg2 = D3DTA_DIFFUSE;
-			break;
-		}
-	}
-
-	dev->SetTextureStageState(0, D3DTSS_COLOROP, PricOp);
-	dev->SetTextureStageState(0, D3DTSS_COLORARG1, PricArg1);
-	dev->SetTextureStageState(0, D3DTSS_COLORARG2, PricArg2);
-	dev->SetTextureStageState(0, D3DTSS_ALPHAOP, PriaOp);
-	dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, PriaArg1);
-	dev->SetTextureStageState(0, D3DTSS_ALPHAARG2, PriaArg2);
-	dev->SetTextureStageState(1, D3DTSS_COLOROP, SeccOp);
-	dev->SetTextureStageState(1, D3DTSS_COLORARG1, SeccArg1);
-	dev->SetTextureStageState(1, D3DTSS_COLORARG2, SeccArg2);
-	dev->SetTextureStageState(1, D3DTSS_ALPHAOP, SecaOp);
-	dev->SetTextureStageState(1, D3DTSS_ALPHAARG1, SecaArg1);
-	dev->SetTextureStageState(1, D3DTSS_ALPHAARG2, SecaArg2);
-
-	dev->SetRenderState(D3DRS_SPECULARENABLE, BOOL(get(MASK_SECGRADIENT, SHIFT_SECGRADIENT)));
-	dev->SetRenderState(D3DRS_ZFUNC, D3DCMPFUNC(get(MASK_DEPTHCOMPARE, SHIFT_DEPTHCOMPARE) + 1));
-	dev->SetRenderState(D3DRS_ZWRITEENABLE, BOOL(get(MASK_DEPTHMASK, SHIFT_DEPTHMASK)));
-	dev->SetRenderState(D3DRS_CULLMODE, get(MASK_CULLMODE, SHIFT_CULLMODE) ? D3DCULL_CW : D3DCULL_NONE);
-	dev->SetRenderState(D3DRS_ALPHATESTENABLE, BOOL(get(MASK_ALPHATEST, SHIFT_ALPHATEST)));
-}
-D3DCOLORVALUE colorValue(const float c[4])
-{
-	return { c[0], c[1], c[2], c[3] };
-}
-
-D3DLIGHT8 toD3D8(const render::Light& l)
-{
-	D3DLIGHT8 d = {};
-	d.Type = D3DLIGHTTYPE(int32_t(l.type));
-	d.Diffuse = colorValue(l.diffuse);
-	d.Specular = colorValue(l.specular);
-	d.Ambient = colorValue(l.ambient);
-	d.Position = { l.position[0], l.position[1], l.position[2] };
-	d.Direction = { l.direction[0], l.direction[1], l.direction[2] };
-	d.Range = l.range;
-	d.Falloff = l.falloff;
-	d.Attenuation0 = l.attenuation0;
-	d.Attenuation1 = l.attenuation1;
-	d.Attenuation2 = l.attenuation2;
-	d.Theta = l.theta;
-	d.Phi = l.phi;
-	return d;
-}
-
-/// What DX8Wrapper::Apply_Vertex_Material and DX8Wrapper::Set_Light_Environment set on the device.
-void applyLightingD3D8(IDirect3DDevice8* dev, const render::VertexMaterial& m, const render::LightingState& s)
-{
-	D3DMATERIAL8 mat = {};
-	mat.Diffuse = colorValue(m.diffuse);
-	mat.Ambient = colorValue(m.ambient);
-	mat.Specular = colorValue(m.specular);
-	mat.Emissive = colorValue(m.emissive);
-	mat.Power = m.power;
-	dev->SetMaterial(&mat);
-	dev->SetRenderState(D3DRS_LIGHTING, m.lighting);
-	dev->SetRenderState(D3DRS_AMBIENTMATERIALSOURCE, DWORD(m.ambientSource));
-	dev->SetRenderState(D3DRS_DIFFUSEMATERIALSOURCE, DWORD(m.diffuseSource));
-	dev->SetRenderState(D3DRS_EMISSIVEMATERIALSOURCE, DWORD(m.emissiveSource));
-	dev->SetRenderState(D3DRS_SPECULARMATERIALSOURCE, DWORD(m.specularSource));
-	dev->SetRenderState(D3DRS_AMBIENT, s.globalAmbient);
-	dev->SetRenderState(D3DRS_NORMALIZENORMALS, s.normalizeNormals);
-	dev->SetRenderState(D3DRS_LOCALVIEWER, s.localViewer);
-	for (DWORD i = 0; i < 4; ++i)
-	{
-		if (i < s.lightCount)
-		{
-			const D3DLIGHT8 light = toD3D8(s.lights[i]);
-			dev->SetLight(i, &light);
-			dev->LightEnable(i, TRUE);
-		}
-		else
-			dev->LightEnable(i, FALSE);
-	}
-}
-
-/// What the texture mappers (mapper.cpp) set: coordinate source, transform flags, texture matrix, bump matrix.
-void applyTexCoordsD3D8(IDirect3DDevice8* dev, const render::TextureStageCoords coords[2], const render::BumpEnvironment& bump)
-{
-	for (DWORD stage = 0; stage < 2; ++stage)
-	{
-		const render::TextureStageCoords& c = coords[stage];
-		dev->SetTextureStageState(stage, D3DTSS_TEXCOORDINDEX, (DWORD(c.source) << 16) | c.uvIndex);
-		dev->SetTextureStageState(stage, D3DTSS_TEXTURETRANSFORMFLAGS, c.transform.count | (c.transform.projected ? D3DTTFF_PROJECTED : 0));
-		dev->SetTransform(D3DTRANSFORMSTATETYPE(D3DTS_TEXTURE0 + stage), reinterpret_cast<const D3DMATRIX*>(c.matrix));
-	}
-	dev->SetTextureStageState(0, D3DTSS_BUMPENVMAT00, std::bit_cast<DWORD>(bump.matrix[0]));
-	dev->SetTextureStageState(0, D3DTSS_BUMPENVMAT01, std::bit_cast<DWORD>(bump.matrix[1]));
-	dev->SetTextureStageState(0, D3DTSS_BUMPENVMAT10, std::bit_cast<DWORD>(bump.matrix[2]));
-	dev->SetTextureStageState(0, D3DTSS_BUMPENVMAT11, std::bit_cast<DWORD>(bump.matrix[3]));
-	dev->SetTextureStageState(0, D3DTSS_BUMPENVLSCALE, std::bit_cast<DWORD>(bump.luminanceScale));
-	dev->SetTextureStageState(0, D3DTSS_BUMPENVLOFFSET, std::bit_cast<DWORD>(bump.luminanceOffset));
-}
-
-/// The raw fixed-function state of a drawstates item, set as it is.
-void applyFixedFunctionD3D8(IDirect3DDevice8* dev, const render::FixedFunctionState& s)
-{
-	static const D3DRENDERSTATETYPE renderStates[] = { D3DRS_ZENABLE, D3DRS_FILLMODE, D3DRS_SHADEMODE, D3DRS_ZWRITEENABLE,
-		D3DRS_ALPHATESTENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_CULLMODE, D3DRS_ZFUNC, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC,
-		D3DRS_ALPHABLENDENABLE, D3DRS_FOGENABLE, D3DRS_SPECULARENABLE, D3DRS_FOGCOLOR, D3DRS_ZBIAS, D3DRS_STENCILENABLE,
-		D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL, D3DRS_STENCILPASS, D3DRS_STENCILFUNC, D3DRS_STENCILREF, D3DRS_STENCILMASK,
-		D3DRS_STENCILWRITEMASK, D3DRS_TEXTUREFACTOR, D3DRS_LIGHTING, D3DRS_AMBIENT, D3DRS_COLORVERTEX, D3DRS_LOCALVIEWER,
-		D3DRS_NORMALIZENORMALS, D3DRS_DIFFUSEMATERIALSOURCE, D3DRS_SPECULARMATERIALSOURCE, D3DRS_AMBIENTMATERIALSOURCE,
-		D3DRS_EMISSIVEMATERIALSOURCE, D3DRS_COLORWRITEENABLE, D3DRS_BLENDOP };
-	for (D3DRENDERSTATETYPE rs : renderStates)
-		dev->SetRenderState(rs, s.renderStates[rs]);
-	static const D3DTEXTURESTAGESTATETYPE stageStates[] = { D3DTSS_COLOROP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_ALPHAOP,
-		D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2, D3DTSS_BUMPENVMAT00, D3DTSS_BUMPENVMAT01, D3DTSS_BUMPENVMAT10, D3DTSS_BUMPENVMAT11,
-		D3DTSS_TEXCOORDINDEX, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_BORDERCOLOR, D3DTSS_MAGFILTER, D3DTSS_MINFILTER,
-		D3DTSS_MIPFILTER, D3DTSS_MIPMAPLODBIAS, D3DTSS_MAXMIPLEVEL, D3DTSS_MAXANISOTROPY, D3DTSS_BUMPENVLSCALE,
-		D3DTSS_BUMPENVLOFFSET, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTSS_ADDRESSW, D3DTSS_COLORARG0, D3DTSS_ALPHAARG0,
-		D3DTSS_RESULTARG };
-	for (DWORD stage = 0; stage < 4; ++stage)
-	{
-		for (D3DTEXTURESTAGESTATETYPE tss : stageStates)
-			dev->SetTextureStageState(stage, tss, s.stageStates[stage][tss]);
-		dev->SetTransform(D3DTRANSFORMSTATETYPE(D3DTS_TEXTURE0 + stage), reinterpret_cast<const D3DMATRIX*>(s.textureMatrix[stage]));
-	}
-}
-
-int renderD3D8(HWND hwnd, const Scene& scene, std::vector<uint8_t>& pixels)
-{
-	IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
-	if (!d3d)
-		return fail("Direct3DCreate8");
-	D3DPRESENT_PARAMETERS pp = {};
-	pp.BackBufferWidth = Width;
-	pp.BackBufferHeight = Height;
-	pp.BackBufferFormat = scene.destAlpha ? D3DFMT_A8R8G8B8 : D3DFMT_X8R8G8B8;
-	pp.BackBufferCount = 1;
-	pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	pp.hDeviceWindow = hwnd;
-	pp.Windowed = TRUE;
-	pp.EnableAutoDepthStencil = TRUE;
-	pp.AutoDepthStencilFormat = D3DFMT_D24S8;
-	pp.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	IDirect3DDevice8* dev = nullptr;
-	HRESULT hr = d3d->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev);
-	if (FAILED(hr))
-		return fail("CreateDevice (D3D8)", std::to_string(hr));
-
-	std::vector<IDirect3DTexture8*> textures(scene.textures.size(), nullptr);
-	bool usesPalette = false;
-	for (size_t i = 0; i < scene.textures.size(); ++i)
-	{
-		const TestTexture& t = scene.textures[i];
-		const bool reference = !t.d3d8Reference.empty();
-		const uint32_t format = reference ? t.d3d8ReferenceFormat : t.format;
-		const std::vector<uint8_t>& data = reference ? t.d3d8Reference : t.data;
-		const UINT levels = reference ? 1 : UINT(1 + t.moreLevels.size());
-		if (FAILED(dev->CreateTexture(t.width, t.height, levels, 0, D3DFORMAT(format), D3DPOOL_MANAGED, &textures[i])))
-			return fail("CreateTexture (D3D8)", std::to_string(format));
-		for (UINT level = 0; level < levels; ++level)
-		{
-			const uint32_t w = std::max(1u, t.width >> level), h = std::max(1u, t.height >> level);
-			const std::vector<uint8_t>& bytes = level == 0 ? data : t.moreLevels[level - 1];
-			const uint32_t rowBytes = render::sourceRowPitch(format, w);
-			D3DLOCKED_RECT lr;
-			if (FAILED(textures[i]->LockRect(level, &lr, nullptr, 0)))
-				return fail("LockRect (D3D8)", std::to_string(format));
-			for (uint32_t y = 0; y < render::sourceRowCount(format, h); ++y)
-				std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &bytes[size_t(y) * rowBytes], rowBytes);
-			textures[i]->UnlockRect(level);
-		}
-		for (const TestTexture::Patch& patch : t.patches)
-		{
-			D3DLOCKED_RECT lr;
-			if (FAILED(textures[i]->LockRect(patch.level, &lr, &patch.rect, 0)))
-				return fail("LockRect Teilbereich (D3D8)", std::to_string(format));
-			const uint32_t rowBytes = render::sourceRowPitch(format, uint32_t(patch.rect.right - patch.rect.left));
-			for (uint32_t y = 0; y < render::sourceRowCount(format, uint32_t(patch.rect.bottom - patch.rect.top)); ++y)
-				std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &patch.bytes[size_t(y) * rowBytes], rowBytes);
-			textures[i]->UnlockRect(patch.level);
-		}
-		if (!reference && !t.palette.empty())
-		{
-			// One palette serves all paletted test textures (D3D8 has a current palette, not one per texture).
-			PALETTEENTRY entries[256];
-			for (int e = 0; e < 256; ++e)
-				entries[e] = { BYTE(t.palette[e] >> 16), BYTE(t.palette[e] >> 8), BYTE(t.palette[e]), BYTE(t.palette[e] >> 24) };
-			dev->SetPaletteEntries(0, entries);
-			dev->SetCurrentTexturePalette(0);
-			usesPalette = true;
-		}
-	}
-	(void)usesPalette;
-
-	D3DMATRIX proj;
-	orthoProjection(reinterpret_cast<float(*)[4]>(&proj), scene.centered, scene.zRange);
-	dev->SetTransform(D3DTS_VIEW, reinterpret_cast<const D3DMATRIX*>(scene.view));
-	dev->SetTransform(D3DTS_PROJECTION, &proj);
-	dev->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
-	dev->SetRenderState(D3DRS_DITHERENABLE, FALSE);
-	dev->SetRenderState(D3DRS_COLORVERTEX, TRUE);
-	dev->SetRenderState(D3DRS_FOGTABLEMODE, D3DFOG_NONE);
-	dev->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_LINEAR);
-	dev->SetRenderState(D3DRS_RANGEFOGENABLE, FALSE);
-	dev->SetRenderState(D3DRS_FOGSTART, std::bit_cast<DWORD>(FogStart));
-	dev->SetRenderState(D3DRS_FOGEND, std::bit_cast<DWORD>(scene.centered ? scene.zRange * 0.4f : FogEnd));
-	for (DWORD stage = 0; stage < 2; ++stage)
-	{
-		dev->SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-		dev->SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-		dev->SetTextureStageState(stage, D3DTSS_MIPFILTER, scene.mipFilter == Scene::Mip::Linear ? D3DTEXF_LINEAR
-			: scene.mipFilter == Scene::Mip::Point ? D3DTEXF_POINT : D3DTEXF_NONE);
-		dev->SetTextureStageState(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-		dev->SetTextureStageState(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-		dev->SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, scene.maxAnisotropy);
-	}
-	dev->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
-	dev->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
-	// Start state of the engine (DX8Wrapper::Set_Default_Global_Render_States): bump
-	// luminance 1 / 0 on texture stage 1. The test items set stage 0 (applyTexCoordsD3D8).
-	dev->SetTextureStageState(1, D3DTSS_BUMPENVLSCALE, std::bit_cast<DWORD>(1.0f));
-	dev->SetTextureStageState(1, D3DTSS_BUMPENVLOFFSET, std::bit_cast<DWORD>(0.0f));
-	D3DCAPS8 caps = {};
-	dev->GetDeviceCaps(&caps);
-	if (!(caps.RasterCaps & D3DPRASTERCAPS_FOGRANGE))
-		std::fprintf(stderr, "Hinweis: Treiber meldet kein D3DPRASTERCAPS_FOGRANGE\n");
-	std::map<const uint32_t*, DWORD> pixelShaders, vertexShaders;
-	for (const DrawItem& item : scene.items)
-	{
-		if (item.pixelShader && !pixelShaders.count(item.pixelShader))
-		{
-			if (pixelShaders.empty())
-				std::printf("D3D8: PixelShaderVersion %lx, MaxPixelShaderValue %g\n", caps.PixelShaderVersion & 0xffff,
-					caps.MaxPixelShaderValue);
-			DWORD handle = 0;
-			if (const HRESULT phr = dev->CreatePixelShader(reinterpret_cast<const DWORD*>(item.pixelShader), &handle); FAILED(phr))
-			{
-				std::fprintf(stderr, "CreatePixelShader (D3D8) %08lx fuer Zeichenaufruf %zu\n", phr, size_t(&item - scene.items.data()));
-				continue;
-			}
-			pixelShaders[item.pixelShader] = handle;
-		}
-		if (item.vertexShader && !vertexShaders.count(item.vertexShader))
-		{
-			DWORD handle = 0;
-			if (FAILED(dev->CreateVertexShader(reinterpret_cast<const DWORD*>(item.declaration), reinterpret_cast<const DWORD*>(item.vertexShader),
-					&handle, 0)))
-			{
-				std::fprintf(stderr, "CreateVertexShader (D3D8) fuer Zeichenaufruf %zu\n", size_t(&item - scene.items.data()));
-				continue;
-			}
-			vertexShaders[item.vertexShader] = handle;
-		}
-	}
-
-	// Static buffers: every item's vertices and (identity) indices at its own range,
-	// written through one range lock per item like VertexBufferClass::AppendLockClass.
-	IDirect3DVertexBuffer8* staticVB = nullptr;
-	IDirect3DIndexBuffer8* staticIB = nullptr;
-	std::vector<uint32_t> firstVertex, firstIndex;
-	if (scene.staticBuffers)
-	{
-		uint32_t vertexBytes = 0, indexCount = 0;
-		for (const DrawItem& item : scene.items)
-		{
-			render::VertexFormat f;
-			render::decodeVertexFormat(item.format, f);
-			vertexBytes += uint32_t(item.raw.size());
-			indexCount += uint32_t(item.raw.size() / f.stride);
-		}
-		if (FAILED(dev->CreateVertexBuffer(vertexBytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &staticVB))
-			|| FAILED(dev->CreateIndexBuffer(indexCount * 2, D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &staticIB)))
-			return fail("Puffer (D3D8)");
-		uint32_t vbOffset = 0, ibFirst = 0;
-		for (const DrawItem& item : scene.items)
-		{
-			render::VertexFormat f;
-			render::decodeVertexFormat(item.format, f);
-			const uint32_t count = uint32_t(item.raw.size() / f.stride);
-			BYTE* p = nullptr;
-			staticVB->Lock(vbOffset, UINT(item.raw.size()), &p, 0);
-			std::memcpy(p, item.raw.data(), item.raw.size());
-			staticVB->Unlock();
-			staticIB->Lock(ibFirst * 2, count * 2, &p, 0);
-			for (uint32_t k = 0; k < count; ++k)
-				reinterpret_cast<uint16_t*>(p)[k] = uint16_t(k);
-			staticIB->Unlock();
-			firstVertex.push_back(vbOffset / f.stride);
-			firstIndex.push_back(ibFirst);
-			vbOffset += uint32_t(item.raw.size());
-			ibFirst += count;
-		}
-	}
-
-	dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0xFF000000, 1.0f, 0);
-	dev->BeginScene();
-	size_t itemIndex = 0;
-	for (const DrawItem& item : scene.items)
-	{
-		dev->SetTransform(D3DTS_WORLD, reinterpret_cast<const D3DMATRIX*>(item.world));
-		applyLightingD3D8(dev, item.material, item.lighting);
-		applyTexCoordsD3D8(dev, item.coords, item.bump);
-		if (item.ff)
-			applyFixedFunctionD3D8(dev, *item.ff);
-		else
-		{
-			applyShaderClassD3D8(dev, item.bits, item.fog, FogColor);
-			if (item.bits & MASK_ALPHATEST)
-				dev->SetRenderState(D3DRS_ALPHAREF, item.alphaRef);
-		}
-		dev->SetTexture(0, item.texture0 >= 0 ? textures[item.texture0] : nullptr);
-		dev->SetTexture(1, item.texture1 >= 0 ? textures[item.texture1] : nullptr);
-		dev->SetTexture(2, item.texture2 >= 0 ? textures[item.texture2] : nullptr);
-		dev->SetTexture(3, item.texture3 >= 0 ? textures[item.texture3] : nullptr);
-		dev->SetRenderState(D3DRS_RANGEFOGENABLE, item.rangeFog);
-		render::VertexFormat format;
-		render::decodeVertexFormat(item.format, format);
-		if ((item.pixelShader && !pixelShaders.count(item.pixelShader)) || (item.vertexShader && !vertexShaders.count(item.vertexShader)))
-		{
-			++itemIndex;
-			continue; // rejected by Direct3D 8 (reported above)
-		}
-		dev->SetPixelShader(item.pixelShader ? pixelShaders[item.pixelShader] : 0);
-		if (item.pixelShader)
-			dev->SetPixelShaderConstant(0, item.ff->pixelShaderConstants, 8);
-		if (item.vertexShader)
-		{
-			dev->SetVertexShader(vertexShaders[item.vertexShader]);
-			dev->SetVertexShaderConstant(0, item.ff->vertexShaderConstants, 96);
-		}
-		else
-			dev->SetVertexShader(toD3DFvf(item.format));
-		const UINT vertexCount = UINT(item.raw.size() / format.stride);
-		if (scene.staticBuffers)
-		{
-			dev->SetStreamSource(0, staticVB, format.stride);
-			dev->SetIndices(staticIB, firstVertex[itemIndex]);
-			dev->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, vertexCount, firstIndex[itemIndex], vertexCount / 3);
-		}
-		else
-			dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, vertexCount / 3, item.raw.data(), format.stride);
-		++itemIndex;
-	}
-	dev->EndScene();
-
-	IDirect3DSurface8* backBuffer = nullptr;
-	dev->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backBuffer);
-	D3DLOCKED_RECT lr;
-	if (!backBuffer || FAILED(backBuffer->LockRect(&lr, nullptr, D3DLOCK_READONLY)))
-		return fail("Backbuffer lesen (D3D8)");
-	pixels.resize(size_t(Width) * Height * 4);
-	for (uint32_t y = 0; y < Height; ++y)
-		std::memcpy(&pixels[size_t(y) * Width * 4], static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, Width * 4);
-	backBuffer->UnlockRect();
-	backBuffer->Release();
-	dev->Present(nullptr, nullptr, nullptr, nullptr);
-
-	for (const auto& [code, handle] : pixelShaders)
-		dev->DeletePixelShader(handle);
-	for (const auto& [code, handle] : vertexShaders)
-		dev->DeleteVertexShader(handle);
-	for (IDirect3DTexture8* t : textures)
-		t->Release();
-	if (staticVB)
-		staticVB->Release();
-	if (staticIB)
-		staticIB->Release();
-	dev->Release();
-	d3d->Release();
-	return 0;
-}
-
-//-----------------------------------------------------------------------------
 // Direct3D 11: the check library (reproduction of Direct3D 8)
 //-----------------------------------------------------------------------------
 
@@ -3841,9 +3270,7 @@ int main(int argc, char** argv)
 
 	std::vector<uint8_t> pixels;
 	int result;
-	if (api == "d3d8")
-		result = renderD3D8(hwnd, scene, pixels);
-	else if (api == "d3d11")
+	if (api == "d3d11")
 		result = renderD3D11(hwnd, scene, pixels);
 	else if (api == "w3d")
 		result = renderW3D(hwnd, scene, pixels);

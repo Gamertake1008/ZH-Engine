@@ -51,7 +51,7 @@ target_link_libraries(z_guiedit PRIVATE
     vfw32
     winmm
     z_gameenginedevice
-    z_ww3d2_dx8
+    z_ww3d2_d3d11
     zi_always
 )
 

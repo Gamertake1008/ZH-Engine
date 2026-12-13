@@ -6,7 +6,7 @@ if(RTS_BUILD_ZEROHOUR)
     target_link_libraries(z_googletest PRIVATE
         corei_googletest
         z_gameenginedevice
-        z_ww3d2_dx8
+        z_ww3d2_d3d11
         z_wwaudio
         zi_always
     )

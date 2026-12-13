@@ -3,7 +3,6 @@ add_executable(z_w3dview WIN32)
 target_link_libraries(z_w3dview PRIVATE
     core_wwstub # avoid linking GameEngine
     corei_w3dview # this interface gets the source files for the tool
-    d3d8lib
     imm32
     deps_miles
     Version
@@ -11,7 +10,7 @@ target_link_libraries(z_w3dview PRIVATE
     winmm
     z_wwaudio
     z_wwvegas
-    z_ww3d2_dx8
+    z_ww3d2_d3d11
     zi_always
 )
 
