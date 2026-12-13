@@ -197,10 +197,8 @@ set(WORLDBUILDER_SRC
     "include/WorldBuilderView.h"
 )
 
-# The WorldBuilder, once per renderer, like the game (GeneralsMD/Code/Main): the same sources,
-# only the renderer library (and the name) differs.
-#   WorldBuilderZH       Direct3D 8 (the reference until the old renderer is deleted)
-#   WorldBuilderZH-dx11  Direct3D 11
+# The WorldBuilder (WorldBuilderZH) with the Direct3D 11 renderer, like the game
+# (GeneralsMD/Code/Main).
 function(add_worldbuilder_executable target output_name renderer)
     add_executable(${target} WIN32)
 
@@ -240,5 +238,4 @@ function(add_worldbuilder_executable target output_name renderer)
     endif()
 endfunction()
 
-add_worldbuilder_executable(z_worldbuilder WorldBuilderZH z_ww3d2_dx8)
-add_worldbuilder_executable(z_worldbuilder_dx11 WorldBuilderZH-dx11 z_ww3d2_d3d11)
+add_worldbuilder_executable(z_worldbuilder WorldBuilderZH z_ww3d2_d3d11)

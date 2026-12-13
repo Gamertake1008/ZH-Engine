@@ -246,39 +246,9 @@ target_link_libraries(corei_ww3d2 INTERFACE
     core_wwmath
 )
 
-# The Direct3D 8 renderer: the DX8 core and the DX8 backend of the Renderer interface.
-# Only this part sees Direct3D 8 (d3d8lib). An executable links exactly one renderer:
-# the game with Direct3D 8 (reference until the old renderer is deleted) or Direct3D 11.
-set(WW3D2_DX8_SRC
-    Backend/DX8Backend.cpp
-    Backend/DX8Effects.cpp
-    Backend/DX8Effects.h
-    drawstatelog.cpp
-    drawstatelog.h
-    dx8caps.cpp
-    dx8caps.h
-    dx8wrapper.cpp
-    dx8wrapper.h
-    formconv.cpp
-    formconv.h
-)
-
-add_library(corei_ww3d2_dx8 INTERFACE)
-
-target_sources(corei_ww3d2_dx8 INTERFACE ${WW3D2_DX8_SRC})
-
-target_include_directories(corei_ww3d2_dx8 INTERFACE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-)
-
-target_link_libraries(corei_ww3d2_dx8 INTERFACE
-    core_wwlib
-    core_wwmath
-    d3d8lib
-)
-
-# The Direct3D 11 renderer: the D3D11 backend of the Renderer interface on the RHI and the
-# Direct3D 8 resource behaviour of core_render. Sees no Direct3D 8.
+# The renderer: the Direct3D 11 backend of the Renderer interface on the RHI and the
+# Direct3D 8 resource behaviour of core_render. Sees no Direct3D 8 (the Direct3D 8 renderer
+# was deleted after the port, engine dx11 8ae035f9b is the last one with it).
 set(WW3D2_D3D11_SRC
     Backend/D3D11Backend.cpp
 )

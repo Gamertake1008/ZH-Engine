@@ -1,7 +1,6 @@
-# The game executable, once per renderer. Both are the same game: the same sources and
-# settings, only the renderer library (and the name) differs.
-#   generalszh       Direct3D 8 (the reference until the old renderer is deleted)
-#   generalszh-dx11  Direct3D 11
+# The game executable (generalszh) with the Direct3D 11 renderer. Until the Direct3D 8
+# renderer was deleted (engine dx11 8ae035f9b) the game was built once per renderer, hence
+# the renderer parameter.
 function(add_game_executable target output_name renderer)
     add_executable(${target} WIN32)
 
@@ -55,8 +54,7 @@ function(add_game_executable target output_name renderer)
     endif()
 endfunction()
 
-add_game_executable(z_generals generalszh z_ww3d2_dx8)
-add_game_executable(z_generals_dx11 generalszh-dx11 z_ww3d2_d3d11)
+add_game_executable(z_generals generalszh z_ww3d2_d3d11)
 
 # TODO Originally referred to build host and user, replace with git info perhaps?
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/GeneratedVersion.h
