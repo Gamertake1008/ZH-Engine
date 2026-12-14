@@ -26,7 +26,7 @@
 /**
  * Constructor
  */
-PathfindCell::PathfindCell() :m_info(nullptr)
+PathfindCell::PathfindCell() :m_info(nullptr), m_xIndex(0), m_yIndex(0)
 {
 	reset();
 }

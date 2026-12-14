@@ -944,6 +944,9 @@ void Pathfinder::newMap()
 		Int i;
 		for (i=0; i<=bounds.hi.x; i++) {
 			m_map[i] = &m_blockOfMapCells[i*(bounds.hi.y+1)];
+			for (Int j=0; j<=bounds.hi.y; j++) {
+				m_map[i][j].setIndex(i, j);
+			}
 		}
 		for (i=0; i<LAYER_LAST; i++) {
 			if (!m_layers[i].isUnused()) {

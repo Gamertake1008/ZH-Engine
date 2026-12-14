@@ -124,8 +124,13 @@ public:
 	PathfindCell *getNextOpen() {return m_info->m_nextOpen?m_info->m_nextOpen->m_cell: nullptr;}
 	PathfindCell *getPrevOpen() {return m_info->m_prevOpen?m_info->m_prevOpen->m_cell: nullptr;}
 
-	UnsignedShort getXIndex() const {return m_info->m_pos.x;}
-	UnsignedShort getYIndex() const {return m_info->m_pos.y;}
+	// TheSuperHackers @refactor The cell keeps its own grid position, set when the grid is made, so the
+	// position is known without a PathfindCellInfo. A cell that has an info still answers with the position
+	// stored in the info: Pathfinder::getMoveAwayFromPath gives the start cell a position one cell off in x
+	// (it moves startPos.x twice, where y was meant), and the search depends on that.
+	UnsignedShort getXIndex() const {return m_info ? (UnsignedShort)m_info->m_pos.x : m_xIndex;}
+	UnsignedShort getYIndex() const {return m_info ? (UnsignedShort)m_info->m_pos.y : m_yIndex;}
+	void setIndex(Int x, Int y) { m_xIndex = (UnsignedShort)x; m_yIndex = (UnsignedShort)y; }
 
 	Bool isBlockedByAlly() const;
 	void setBlockedByAlly(Bool blocked);
@@ -179,6 +184,8 @@ public:
 private:
 	PathfindCellInfo *m_info;
 	ObjectID m_obstacleID;	                  ///< the object ID who overlaps this cell
+	UnsignedShort m_xIndex;                   ///< grid position of this cell
+	UnsignedShort m_yIndex;
 	UnsignedInt m_blockedByAlly : 1;          ///< True if this cell is blocked by an allied unit.
 	UnsignedInt m_obstacleIsFence : 1;        ///< True if occupied by a fence.
 	UnsignedInt m_obstacleIsTransparent : 1;  ///< True if obstacle is transparent (undefined if obstacleid is invalid)
