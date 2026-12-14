@@ -2438,8 +2438,7 @@ bool Pathfinder::checkCellOutsideExtents(ICoord2D& cell) {
 
 struct ExamineCellsStruct
 {
-	Pathfinder					*thePathfinder;
-	const LocomotorSet	*theLoco;
+	LocomotorSurfaceTypeMask surfaces;
 	Bool								centerInCell;
 	Bool								isHuman;
 	Bool								isCrusher;
@@ -2448,95 +2447,183 @@ struct ExamineCellsStruct
 	PathfindCell				*goalCell;
 };
 
-/*static*/ Int Pathfinder::examineCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData)
+/**
+ * One step of a line walk of the search: examines the cell 'to', which follows 'from' on the line to the goal.
+ * Returns false when the cell stops the walk.
+ * Most steps find the cell already on a list for less; such a step only makes the checks that could stop
+ * the walk and clears the blocked by ally mark. The cost to the goal is only worked out for a cell that
+ * gets a new cost.
+ */
+__forceinline Bool Pathfinder::examineCellAlongLine(const ExamineCellsStruct &d, PathfindCell *from, PathfindCell *to, Int toX, Int toY)
 {
-	ExamineCellsStruct* d = (ExamineCellsStruct*)userData;
-	if (d->thePathfinder->search().m_isTunneling) return 1; // abort.
-	if (from && to) {
-			if (!d->thePathfinder->validMovementPosition( d->isCrusher, d->theLoco->getValidSurfaces(), to, from )) {
-				return 1;
-			}
-			if ( (to->getLayer() == LAYER_GROUND) && !d->thePathfinder->search().isPassable(to_x, to_y) ) {
-				return 1;
-			}
-
-			if (to->getPinched()) {
-				return 1; // abort.
-			}
-			if (d->isHuman) {
-				// check if new cell is in logical map.	(computer can move off logical map)
-				if (to_x < d->thePathfinder->m_logicalExtent.lo.x) return 1; // abort
-				if (to_y < d->thePathfinder->m_logicalExtent.lo.y) return 1; // abort
-				if (to_x > d->thePathfinder->m_logicalExtent.hi.x) return 1; // abort
-				if (to_y > d->thePathfinder->m_logicalExtent.hi.y) return 1; // abort
-			}
-			TCheckMovementInfo info;
-			info.cell.x = to_x;
-			info.cell.y = to_y;
-			info.layer = from->getLayer();
-			info.centerInCell = d->centerInCell;
-			info.radius = d->radius;
-			info.considerTransient = false;
-			info.acceptableSurfaces = d->theLoco->getValidSurfaces();
-			if (!d->thePathfinder->checkForMovement(d->obj, info)) {
-				return 1; //abort.
-			}
-
-			if (info.enemyFixed) {
-				return 1; //abort.
-			}
-
-			if (info.allyFixedCount) {
-				return 1; //abort.
-			}
-
-			UnsignedInt newCostSoFar = from->getCostSoFar() + 0.5f*COST_ORTHOGONAL;
-			if (to->getType() == PathfindCell::CELL_CLIFF ) {
-				return 1;
-			}
-
-			ICoord2D newCellCoord;
-			newCellCoord.x = to_x;
-			newCellCoord.y = to_y;
-
-			if (!to->allocateInfo(newCellCoord)) {
-				// Out of cells for pathing...
- 				return 1;
-			}
-			d->thePathfinder->search().setBlockedByAlly(to, false);
-			Int costRemaining = 0;
-			costRemaining = to->costToGoal( d->goalCell );
-
-			// check if this neighbor cell is already on the open (waiting to be tried)
-			// or closed (already tried) lists
-			if ( to->hasInfo() && (to->getOpen() || to->getClosed()) )
-			{
-				// already on one of the lists - if existing costSoFar is less,
-				// the new cell is on a longer path, so skip it
-				if (to->getCostSoFar() <= newCostSoFar)
-					return 0; // keep going.
-			}
-
-			to->setCostSoFar(newCostSoFar);
-			// keep track of path we're building - point back to cell we moved here from
-			to->setParentCell(from) ;
-			to->setTotalCost(to->getCostSoFar() + costRemaining) ;
-
-			// if to was on closed list, remove it from the list
-			if (to->getClosed())
-				to->removeFromClosedList( d->thePathfinder->search().m_closedList );
-
-			// if the to was already on the open list, remove it so it can be re-inserted in order
-			if (to->getOpen())
-				to->removeFromOpenList( d->thePathfinder->search().m_openList );
-
-			// insert to in open list such that open list is sorted, smallest total path cost first
-			to->putOnSortedOpenList( d->thePathfinder->search().m_openList );
+	if (!validMovementPosition( d.isCrusher, d.surfaces, to, from )) {
+		return false;
+	}
+	if ( (to->getLayer() == LAYER_GROUND) && !search().isPassable(toX, toY) ) {
+		return false;
 	}
 
-	return 0;	// keep going
+	if (to->getPinched()) {
+		return false;
+	}
+	if (d.isHuman) {
+		// check if new cell is in logical map.	(computer can move off logical map)
+		if (toX < m_logicalExtent.lo.x) return false;
+		if (toY < m_logicalExtent.lo.y) return false;
+		if (toX > m_logicalExtent.hi.x) return false;
+		if (toY > m_logicalExtent.hi.y) return false;
+	}
+	TCheckMovementInfo info;
+	info.cell.x = toX;
+	info.cell.y = toY;
+	info.layer = from->getLayer();
+	info.centerInCell = d.centerInCell;
+	info.radius = d.radius;
+	info.considerTransient = false;
+	info.acceptableSurfaces = d.surfaces;
+	if (!checkForMovement(d.obj, info)) {
+		return false;
+	}
+
+	if (info.enemyFixed) {
+		return false;
+	}
+
+	if (info.allyFixedCount) {
+		return false;
+	}
+
+	UnsignedInt newCostSoFar = from->getCostSoFar() + 0.5f*COST_ORTHOGONAL;
+	if (to->getType() == PathfindCell::CELL_CLIFF ) {
+		return false;
+	}
+
+	if (!to->hasInfo()) {
+		ICoord2D newCellCoord;
+		newCellCoord.x = toX;
+		newCellCoord.y = toY;
+		if (!to->allocateInfo(newCellCoord)) {
+			// Out of cells for pathing...
+			return false;
+		}
+	}
+	search().setBlockedByAlly(to, false);
+
+	// check if this neighbor cell is already on the open (waiting to be tried)
+	// or closed (already tried) lists
+	if ( to->getOpen() || to->getClosed() )
+	{
+		// already on one of the lists - if existing costSoFar is less,
+		// the new cell is on a longer path, so skip it
+		if (to->getCostSoFar() <= newCostSoFar)
+			return true; // keep going.
+	}
+
+	Int costRemaining = to->costToGoal( d.goalCell );
+
+	to->setCostSoFar(newCostSoFar);
+	// keep track of path we're building - point back to cell we moved here from
+	to->setParentCell(from) ;
+	to->setTotalCost(to->getCostSoFar() + costRemaining) ;
+
+	// if to was on closed list, remove it from the list
+	if (to->getClosed())
+		to->removeFromClosedList( search().m_closedList );
+
+	// if the to was already on the open list, remove it so it can be re-inserted in order
+	if (to->getOpen())
+		to->removeFromOpenList( search().m_openList );
+
+	// insert to in open list such that open list is sorted, smallest total path cost first
+	to->putOnSortedOpenList( search().m_openList );
+
+	return true;	// keep going
 }
 
+/**
+ * Walks the cells on the line from start to end - the same cells in the same order as iterateCellsAlongLine -
+ * and examines each as a step of the search (see examineCellAlongLine), until a cell stops the walk.
+ * The start cell itself is not examined.
+ */
+void Pathfinder::examineCellsAlongLine(const ICoord2D &start, const ICoord2D &end, PathfindLayerEnum layer, const ExamineCellsStruct &d)
+{
+	DEBUG_ASSERTCRASH(!search().m_isTunneling, ("No line walk while tunneling."));
+	Int delta_x = abs(end.x - start.x);			// The difference between the x's
+	Int delta_y = abs(end.y - start.y);			// The difference between the y's
+	Int x = start.x;												// Start x off at the first pixel
+	Int y = start.y;												// Start y off at the first pixel
+
+	Int xinc1, xinc2;
+	if (end.x >= start.x)								// The x-values are increasing
+	{
+		xinc1 = 1;
+		xinc2 = 1;
+	}
+	else																// The x-values are decreasing
+	{
+		xinc1 = -1;
+		xinc2 = -1;
+	}
+
+	Int yinc1, yinc2;
+	if (end.y >= start.y)               // The y-values are increasing
+	{
+		yinc1 = 1;
+		yinc2 = 1;
+	}
+	else																// The y-values are decreasing
+	{
+		yinc1 = -1;
+		yinc2 = -1;
+	}
+
+	Int den, num, numadd, numpixels;
+	if (delta_x >= delta_y)							// There is at least one x-value for every y-value
+	{
+		xinc1 = 0;												// Don't change the x when numerator >= denominator
+		yinc2 = 0;												// Don't change the y for every iteration
+		den = delta_x;
+		num = delta_x / 2;
+		numadd = delta_y;
+		numpixels = delta_x;							// There are more x-values than y-values
+	}
+	else																// There is at least one y-value for every x-value
+	{
+		xinc2 = 0;												// Don't change the x for every iteration
+		yinc1 = 0;												// Don't change the y when numerator >= denominator
+		den = delta_y;
+		num = delta_y / 2;
+		numadd = delta_x;
+		numpixels = delta_y;							// There are more y-values than x-values
+	}
+
+	PathfindCell* from = nullptr;
+	for (Int curpixel = 0; curpixel <= numpixels; curpixel++)
+	{
+		PathfindCell* to = getCell( layer, x, y );
+		if (to==nullptr) return;
+
+		if (from && !examineCellAlongLine(d, from, to, x, y))
+			return;
+
+		num += numadd;										// Increase the numerator by the top of the fraction
+		if (num >= den)										// Check if numerator >= denominator
+		{
+			num -= den;											// Calculate the new numerator value
+			x += xinc1;											// Change the x as appropriate
+			y += yinc1;											// Change the y as appropriate
+			from = to;
+			to = getCell( layer, x, y );
+			if (to==nullptr) return;
+			if (!examineCellAlongLine(d, from, to, x, y))
+				return;
+		}
+		x += xinc2;												// Change the x as appropriate
+		y += yinc2;												// Change the y as appropriate
+
+		from = to;
+	}
+}
 
 Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *goalCell, const LocomotorSet& locomotorSet,
 																				 Bool isHuman, Bool centerInCell, Int radius, const ICoord2D &startCellNdx,
@@ -2549,8 +2636,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 		Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
 		if (attackDistance==NO_ATTACK && !search().m_isTunneling && !locomotorSet.isDownhillOnly() && goalCell) {
 			ExamineCellsStruct info;
-			info.thePathfinder = this;
-			info.theLoco = &locomotorSet;
+			info.surfaces = locomotorSet.getValidSurfaces();
 			info.centerInCell = centerInCell;
 			info.radius = radius;
 			info.obj = obj;
@@ -2562,7 +2648,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			start.y = parentCell->getYIndex();
 			end.x = goalCell->getXIndex();
 			end.y = goalCell->getYIndex();
-			iterateCellsAlongLine(start, end, parentCell->getLayer(), examineCellsCallback, &info);
+			examineCellsAlongLine(start, end, parentCell->getLayer(), info);
 		}
 
 		Int cellCount = 0;

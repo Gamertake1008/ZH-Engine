@@ -72,6 +72,7 @@ class PathfindCell;
 
 
 struct TCheckMovementInfo;
+struct ExamineCellsStruct;
 
 /**
  * The pathfinding services interface provides access to the 3 expensive path find calls:
@@ -314,7 +315,8 @@ protected:
 	static Int lineBlockedByObstacleCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
 	static Int tightenPathCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
 	static Int attackBlockedByObstacleCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
- 	static Int examineCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
+	void examineCellsAlongLine(const ICoord2D &start, const ICoord2D &end, PathfindLayerEnum layer, const ExamineCellsStruct &d);
+	Bool examineCellAlongLine(const ExamineCellsStruct &d, PathfindCell *from, PathfindCell *to, Int toX, Int toY);
  	static Int groundCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
  	static Int moveAlliesDestinationCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
 
