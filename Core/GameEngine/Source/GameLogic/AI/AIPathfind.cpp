@@ -938,6 +938,9 @@ void Pathfinder::newMap()
 		m_extent = bounds;
 		DEBUG_ASSERTCRASH(m_map == nullptr, ("Can't reallocate pathfind cells."));
  		m_zoneManager.allocateBlocks(m_extent);
+		ICoord2D blockExtent;
+		m_zoneManager.getExtent(blockExtent);
+		search().resetPassable(blockExtent);
 		// Allocate cells.
 		m_blockOfMapCells = MSGNEW("PathfindMapCells") PathfindCell[(bounds.hi.x+1)*(bounds.hi.y+1)];
 		m_map = MSGNEW("PathfindMapCells") PathfindCellP[bounds.hi.x+1];
@@ -2397,7 +2400,7 @@ struct ExamineCellsStruct
 			if (!d->thePathfinder->validMovementPosition( d->isCrusher, d->theLoco->getValidSurfaces(), to, from )) {
 				return 1;
 			}
-			if ( (to->getLayer() == LAYER_GROUND) && !d->thePathfinder->m_zoneManager.isPassable(to_x, to_y) ) {
+			if ( (to->getLayer() == LAYER_GROUND) && !d->thePathfinder->search().isPassable(to_x, to_y) ) {
 				return 1;
 			}
 
@@ -2548,7 +2551,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 				continue;
 
 			Bool notZonePassable = false;
-			if ((newCell->getLayer()==LAYER_GROUND) && !m_zoneManager.isPassable(newCellCoord.x, newCellCoord.y)) {
+			if ((newCell->getLayer()==LAYER_GROUND) && !search().isPassable(newCellCoord.x, newCellCoord.y)) {
 				notZonePassable = true;
 			}
 
@@ -2734,12 +2737,12 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 		isHuman = false; // computer gets to cheat.
 	}
 
-	m_zoneManager.clearPassableFlags();
+	search().clearPassableFlags();
 	Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 	if (hPat) {
 		deleteInstance(hPat);
 	}	else {
-		m_zoneManager.setAllPassable();
+		search().setAllPassable();
 	}
 
 	Path *pat = internalFindPath(obj, locomotorSet, from, rawTo);
@@ -3189,7 +3192,7 @@ Path *Pathfinder::buildHierarchicalPath( const Coord3D *fromPos, PathfindCell *g
 	Int i, j;
 	for (i=cellNdxMin.x; i<=cellNdxMax.x; i++) {
 		for (j=cellNdxMin.y; j<=cellNdxMax.y; j++) {
-			m_zoneManager.setPassable(i, j, true);
+			search().setPassable(i, j, true);
 		}
 	}
 #endif
@@ -3348,14 +3351,14 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 #endif
 	Bool centerInCell = false;
 
-	m_zoneManager.clearPassableFlags();
+	search().clearPassableFlags();
 	Bool isHuman = true;
 
 	Path *hPat = internal_findHierarchicalPath(isHuman, LOCOMOTORSURFACE_GROUND, from, rawTo, false, false);
 	if (hPat) {
 		deleteInstance(hPat);
 	}	else {
-		m_zoneManager.setAllPassable();
+		search().setAllPassable();
 	}
 
 	if (rawTo->x == 0.0f && rawTo->y == 0.0f) {
@@ -3574,13 +3577,13 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 			if (newCell == nullptr)
 				continue;
 
-			if ((newCell->getLayer()==LAYER_GROUND) && !m_zoneManager.isPassable(newCellCoord.x, newCellCoord.y)) {
+			if ((newCell->getLayer()==LAYER_GROUND) && !search().isPassable(newCellCoord.x, newCellCoord.y)) {
 				// check if we are within 3.
 				Bool passable = false;
-				if (m_zoneManager.clipIsPassable(newCellCoord.x+3, newCellCoord.y+3)) passable = true;
-				if (m_zoneManager.clipIsPassable(newCellCoord.x-3, newCellCoord.y+3)) passable = true;
-				if (m_zoneManager.clipIsPassable(newCellCoord.x+3, newCellCoord.y-3)) passable = true;
-				if (m_zoneManager.clipIsPassable(newCellCoord.x-3, newCellCoord.y-3)) passable = true;
+				if (search().clipIsPassable(newCellCoord.x+3, newCellCoord.y+3)) passable = true;
+				if (search().clipIsPassable(newCellCoord.x-3, newCellCoord.y+3)) passable = true;
+				if (search().clipIsPassable(newCellCoord.x+3, newCellCoord.y-3)) passable = true;
+				if (search().clipIsPassable(newCellCoord.x-3, newCellCoord.y-3)) passable = true;
 				if (!passable) continue;
 			}
 
@@ -5073,15 +5076,15 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 
 	Bool gotHierarchicalPath = false;
 	if (search().m_isTunneling) {
-		m_zoneManager.setAllPassable(); // can't optimize.
+		search().setAllPassable(); // can't optimize.
 	}	else {
-		m_zoneManager.clearPassableFlags();
+		search().clearPassableFlags();
 		Path *hPat = findClosestHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 		if (hPat) {
 			deleteInstance(hPat);
 			gotHierarchicalPath = true;
 		}	else {
-			m_zoneManager.setAllPassable();
+			search().setAllPassable();
 		}
 	}
 	const Bool startedStuck = search().m_isTunneling;
@@ -5396,7 +5399,7 @@ void Pathfinder::prependCells( Path *path, const Coord3D *fromPos,
 	Bool goalCellNull = (goalCell->getParentCell()==nullptr);
 	for( cell = goalCell; cell->getParentCell(); cell = cell->getParentCell() )
 	{
-		m_zoneManager.setPassable(cell->getXIndex(), cell->getYIndex(), true);
+		search().setPassable(cell->getXIndex(), cell->getYIndex(), true);
 		adjustCoordToCell(cell->getXIndex(), cell->getYIndex(), center, pos, cell->getLayer());
 		if (prevCell && cell->getXIndex()==prevCell->getXIndex() && cell->getYIndex()==prevCell->getYIndex()) {
 			// transitioning layers.
@@ -5441,7 +5444,7 @@ void Pathfinder::prependCells( Path *path, const Coord3D *fromPos,
 		if (!cell->hasInfo()) {
 			cell = prevCell;
 
-			m_zoneManager.setPassable(cell->getXIndex(), cell->getYIndex(), true);
+			search().setPassable(cell->getXIndex(), cell->getYIndex(), true);
 			if (goalCellNull) {
 				// Very short path.
 				adjustCoordToCell(cell->getXIndex(), cell->getYIndex(), center, pos, cell->getLayer());
@@ -5459,7 +5462,7 @@ void Pathfinder::prependCells( Path *path, const Coord3D *fromPos,
 	}
 #endif
 
-	m_zoneManager.setPassable(cell->getXIndex(), cell->getYIndex(), true);
+	search().setPassable(cell->getXIndex(), cell->getYIndex(), true);
 	if (goalCellNull) {
 		// Very short path.
 		adjustCoordToCell(cell->getXIndex(), cell->getYIndex(), center, pos, cell->getLayer());
@@ -6778,7 +6781,7 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 
 	Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
 
-	m_zoneManager.setAllPassable();
+	search().setAllPassable();
 
 	Bool centerInCell;
 	Int radius;
@@ -6965,7 +6968,7 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 		isHuman = false; // computer gets to cheat.
 	}
 
-	m_zoneManager.setAllPassable();
+	search().setAllPassable();
 
 	DEBUG_ASSERTCRASH(search().m_openList.empty() && search().m_closedList.empty(), ("Dangling lists."));
 
@@ -7233,12 +7236,12 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	if (obj && obj->getControllingPlayer() && (obj->getControllingPlayer()->getPlayerType()==PLAYER_COMPUTER)) {
 		isHuman = false; // computer gets to cheat.
 	}
-	m_zoneManager.clearPassableFlags();
+	search().clearPassableFlags();
 	Path *hPat = findClosestHierarchicalPath(isHuman, locomotorSet, from, victimPos, isCrusher);
 	if (hPat) {
 		deleteInstance(hPat);
 	}	else {
-		m_zoneManager.setAllPassable();
+		search().setAllPassable();
 	}
 
 	Int cellCount = 0;
@@ -7558,7 +7561,7 @@ Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotor
 	DEBUG_ASSERTCRASH(search().m_openList.empty() && search().m_closedList.empty(), ("Dangling lists."));
 	// create unique "mark" values for open and closed cells for this pathfind invocation
 
-	m_zoneManager.setAllPassable();
+	search().setAllPassable();
 	// determine start cell
 	ICoord2D startCellNdx;
 	worldToCell(obj->getPosition(), &startCellNdx);
