@@ -633,6 +633,52 @@ void PathfindCell::reverseInsertionSort(PathfindCellList& list)
 	m_info->m_nextOpen = current->m_info;
 }
 
+#if !RETAIL_COMPATIBLE_PATHFINDING
+// Insert at the same place as forwardInsertionSort and reverseInsertionSort, after the last cell whose cost is
+// lower or equal, but find that place with the index instead of walking the list.
+void PathfindCell::indexedInsert(PathfindCellList& list)
+{
+	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
+	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
+
+	PathfindOpenIndex& index = *list.m_index;
+
+	// mark the new cell as being on the open list
+	m_info->m_open = true;
+	m_info->m_closed = false;
+
+	const UnsignedInt cost = m_info->m_totalCost;
+	m_info->m_openListCost = m_info->m_totalCost;
+
+	const Int lowerOrEqual = index.findLowerOrEqual(cost);
+	if (lowerOrEqual < 0) {
+		// all cells cost more, insert at the head
+		m_info->m_prevOpen = nullptr;
+		m_info->m_nextOpen = list.m_head ? list.m_head->m_info : nullptr;
+		if (list.m_head)
+			list.m_head->m_info->m_prevOpen = this->m_info;
+		else
+			list.m_tail = this;
+		list.m_head = this;
+	}
+	else {
+		// insert after the last cell of that cost
+		PathfindCell* current = index.m_last[lowerOrEqual];
+		m_info->m_nextOpen = current->m_info->m_nextOpen;
+		if (current->m_info->m_nextOpen != nullptr)
+			current->m_info->m_nextOpen->m_prevOpen = this->m_info;
+		else
+			list.m_tail = this;
+		current->m_info->m_nextOpen = this->m_info;
+		m_info->m_prevOpen = current->m_info;
+	}
+
+	index.m_last[cost] = this;
+	index.set(cost);
+	++index.m_count;
+}
+#endif
+
 /// put self on "open" list in ascending cost order, return new list
 void PathfindCell::putOnSortedOpenList( PathfindCellList &list )
 {
@@ -641,6 +687,11 @@ void PathfindCell::putOnSortedOpenList( PathfindCellList &list )
 		forwardInsertionSortRetailCompatible(list);
 		return;
 	}
+#else
+	if (!list.m_index)
+		list.m_index = MSGNEW("PathfindOpenIndex") PathfindOpenIndex;
+	indexedInsert(list);
+	return;
 #endif
 
 	// TheSuperHackers @performance Mauller 20/03/2026 Implement reverse insertion sorting.
@@ -659,6 +710,21 @@ void PathfindCell::removeFromOpenList( PathfindCellList &list )
 {
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+#if !RETAIL_COMPATIBLE_PATHFINDING
+	// The callers may have changed m_totalCost already, the cell is filed under m_openListCost.
+	if (list.m_index) {
+		PathfindOpenIndex& index = *list.m_index;
+		const UnsignedInt cost = m_info->m_openListCost;
+		if (index.m_last[cost] == this) {
+			PathfindCellInfo* prev = m_info->m_prevOpen;
+			if (prev && prev->m_openListCost == cost)
+				index.m_last[cost] = prev->m_cell;
+			else
+				index.clear(cost);
+		}
+		--index.m_count;
+	}
+#endif
 	if (m_info->m_nextOpen)
 		m_info->m_nextOpen->m_prevOpen = m_info->m_prevOpen;
 	else {
@@ -698,6 +764,12 @@ Int PathfindCell::releaseOpenList( PathfindCellList &list )
 		}
 #endif
 
+#if !RETAIL_COMPATIBLE_PATHFINDING
+		if (list.m_index) {
+			list.m_index->clear(curInfo->m_openListCost);
+			--list.m_index->m_count;
+		}
+#endif
 		if (curInfo->m_nextOpen) {
 			list.m_head = curInfo->m_nextOpen->m_cell;
 		} else {
