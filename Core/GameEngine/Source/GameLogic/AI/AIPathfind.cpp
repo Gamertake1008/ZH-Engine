@@ -5341,6 +5341,9 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 	// "closed" list is initially empty
 	search().m_closedList.reset();
 	Int count = 0;
+
+	MovementCacheScope movementCache(*this, obj, radius, centerInCell, locomotorSet.getValidSurfaces(), isHuman);
+
 	//
 	// Continue search until "open" list is empty, or
 	// until goal is found.
