@@ -416,6 +416,7 @@ private:
 	Int						m_movementCacheSize;
 	IRegion2D			m_movementCacheExtent;
 	UnsignedInt		m_movementCacheGeneration;		///< generation of the search using the cache, 0 = off
+	Int						m_cellCount;									///< cells of the grid, layers included (PathfindInfoOverlay::addCellBlock)
 	UnsignedInt		m_movementCacheLastGeneration;
 	const Object*	m_movementCacheObj;
 	Int						m_movementCacheRadius;

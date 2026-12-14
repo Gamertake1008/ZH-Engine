@@ -22,6 +22,15 @@
 
 class Object;
 class PathfindCellList;
+class PathfindInfoOverlay;
+
+// TheSuperHackers @performance A path search can run on a PathfindInfoOverlay instead of the grid's cell
+// infos. Every check for an active overlay in the cell's info accessors costs about 10 % of the pathfinding
+// time, also when no overlay is active, so the overlay is built in only where searches need it (searches on
+// other threads). Built in, it is used if the environment variable ZH_PATHFIND_OVERLAY is set.
+#ifndef PATHFIND_INFO_OVERLAY
+#define PATHFIND_INFO_OVERLAY (0)
+#endif
 
 typedef UnsignedShort zoneStorageType;
 
@@ -121,34 +130,36 @@ public:
 	/// remove all cells from closed list.
 	static Int releaseOpenList( PathfindCellList &list );
 
-	PathfindCell *getNextOpen() {return m_info->m_nextOpen?m_info->m_nextOpen->m_cell: nullptr;}
-	PathfindCell *getPrevOpen() {return m_info->m_prevOpen?m_info->m_prevOpen->m_cell: nullptr;}
+	__forceinline PathfindCell *getNextOpen() {PathfindCellInfo* info = inf(); return info->m_nextOpen?info->m_nextOpen->m_cell: nullptr;}
+	__forceinline PathfindCell *getPrevOpen() {PathfindCellInfo* info = inf(); return info->m_prevOpen?info->m_prevOpen->m_cell: nullptr;}
 
 	// TheSuperHackers @refactor The cell keeps its own grid position, set when the grid is made, so the
 	// position is known without a PathfindCellInfo. A cell that has an info still answers with the position
 	// stored in the info: Pathfinder::getMoveAwayFromPath gives the start cell a position one cell off in x
-	// (it moves startPos.x twice, where y was meant), and the search depends on that.
-	UnsignedShort getXIndex() const {return m_info ? (UnsignedShort)m_info->m_pos.x : m_xIndex;}
-	UnsignedShort getYIndex() const {return m_info ? (UnsignedShort)m_info->m_pos.y : m_yIndex;}
+	// (it moves startPos.x twice, where y was meant), and the search depends on that. Such infos are counted;
+	// while there is none, the cell's own position is the answer.
+	Bool hasOwnPosition(const ICoord2D &pos) const { return pos.x == (Int)m_xIndex && pos.y == (Int)m_yIndex; }
+	__forceinline UnsignedShort getXIndex() const {if (!hasShiftedInfos()) return m_xIndex; PathfindCellInfo* info = inf(); return info ? (UnsignedShort)info->m_pos.x : m_xIndex;}
+	__forceinline UnsignedShort getYIndex() const {if (!hasShiftedInfos()) return m_yIndex; PathfindCellInfo* info = inf(); return info ? (UnsignedShort)info->m_pos.y : m_yIndex;}
 	void setIndex(Int x, Int y) { m_xIndex = (UnsignedShort)x; m_yIndex = (UnsignedShort)y; }
 
 	Bool isBlockedByAlly() const;
 	void setBlockedByAlly(Bool blocked);
 
-	Bool getOpen() const {return m_info->m_open;}
-	Bool getClosed() const {return m_info->m_closed;}
-	UnsignedInt getCostSoFar() const {return m_info->m_costSoFar;}
-	UnsignedInt getTotalCost() const {return m_info->m_totalCost;}
+	__forceinline Bool getOpen() const {return inf()->m_open;}
+	__forceinline Bool getClosed() const {return inf()->m_closed;}
+	__forceinline UnsignedInt getCostSoFar() const {return inf()->m_costSoFar;}
+	__forceinline UnsignedInt getTotalCost() const {return inf()->m_totalCost;}
 
 	UnsignedInt getTotalCostDifference(PathfindCell& other) const;
 
-	void setCostSoFar(UnsignedInt cost) { if( m_info ) m_info->m_costSoFar = cost;}
-	void setTotalCost(UnsignedInt cost) { if( m_info ) m_info->m_totalCost = cost;}
+	__forceinline void setCostSoFar(UnsignedInt cost) { PathfindCellInfo* info = inf(); if( info ) info->m_costSoFar = cost;}
+	__forceinline void setTotalCost(UnsignedInt cost) { PathfindCellInfo* info = inf(); if( info ) info->m_totalCost = cost;}
 
 	void setParentCell(PathfindCell* parent);
 	void clearParentCell();
 	void setParentCellHierarchical(PathfindCell* parent);
-	PathfindCell* getParentCell() const {return m_info ? m_info->m_pathParent ? m_info->m_pathParent->m_cell : nullptr : nullptr;}
+	__forceinline PathfindCell* getParentCell() const {PathfindCellInfo* info = inf(); return info ? info->m_pathParent ? info->m_pathParent->m_cell : nullptr : nullptr;}
 
 	Bool startPathfind( PathfindCell *goalCell );
 	Bool getPinched() const {return m_pinched;}
@@ -156,15 +167,15 @@ public:
 
 	Bool allocateInfo(const ICoord2D &pos);
 	void releaseInfo();
-	Bool hasInfo() const {return m_info!=nullptr;}
+	__forceinline Bool hasInfo() const {return inf()!=nullptr;}
 	zoneStorageType getZone() const {return m_zone;}
 	void setZone(zoneStorageType zone) {m_zone = zone;}
 	void setGoalUnit(ObjectID unit, const ICoord2D &pos );
 	void setGoalAircraft(ObjectID unit, const ICoord2D &pos );
 	void setPosUnit(ObjectID unit, const ICoord2D &pos );
-	ObjectID getGoalUnit() const {ObjectID id = m_info?m_info->m_goalUnitID:INVALID_ID; return id;}
-	ObjectID getGoalAircraft() const {ObjectID id = m_info?m_info->m_goalAircraftID:INVALID_ID; return id;}
-	ObjectID getPosUnit() const {ObjectID id = m_info?m_info->m_posUnitID:INVALID_ID; return id;}
+	__forceinline ObjectID getGoalUnit() const {PathfindCellInfo* info = inf(); return info?info->m_goalUnitID:INVALID_ID;}
+	__forceinline ObjectID getGoalAircraft() const {PathfindCellInfo* info = inf(); return info?info->m_goalAircraftID:INVALID_ID;}
+	__forceinline ObjectID getPosUnit() const {PathfindCellInfo* info = inf(); return info?info->m_posUnitID:INVALID_ID;}
 
 	ObjectID getObstacleID() const;
 
@@ -182,6 +193,10 @@ public:
 	static Bool groundCliff(const PathfindCell& targetCell, const PathfindCell& sourceCell);
 
 private:
+	friend class PathfindInfoOverlay;
+	PathfindCellInfo* inf() const;	///< the cell's info, from the active PathfindInfoOverlay if there is one
+	static Bool hasShiftedInfos();	///< an info, in the grid or in the active overlay, has another position than its cell
+
 	PathfindCellInfo *m_info;
 	ObjectID m_obstacleID;	                  ///< the object ID who overlaps this cell
 	UnsignedShort m_xIndex;                   ///< grid position of this cell
@@ -201,3 +216,117 @@ private:
 };
 
 typedef PathfindCell *PathfindCellP;
+
+// TheSuperHackers @refactor The PathfindCellInfos that a path search reads and writes. A search used to
+// write them into the grid directly. While an overlay is active (s_active), a cell takes its info from
+// the overlay: the first time a search touches a cell, the overlay copies the cell's info, if it has one;
+// infos that the search allocates and releases come from the overlay's own pool. The overlay counts the
+// infos left in the shared pool as the shared pool would, so a search runs out of infos at the same
+// point. apply() writes the result into the grid: it releases and allocates the shared infos the search
+// released and allocated, and copies the values, with the links between infos turned into grid infos.
+// This keeps everything a search changes in the cell infos in one place, a step towards searches that do
+// not write the shared grid while they run.
+class PathfindInfoOverlay
+{
+public:
+	PathfindInfoOverlay();
+	~PathfindInfoOverlay();
+
+	void clearCellBlocks();																///< the grid is gone
+	void addCellBlock(const PathfindCell* first, Int count);	///< a block of grid cells, the ground first
+	Int getCellCount() const { return m_cellCount; }			///< cells in all blocks
+
+	void begin(Int cellCount);	///< start of a search; cellCount is the number of cells of the grid
+	void apply();								///< end of a search: write the infos into the grid
+
+	__forceinline PathfindCellInfo* infoOf(const PathfindCell* cell)
+	{
+		Slot& slot = m_slots[numberOf(cell)];
+		if (slot.m_generation == m_generation)
+			return slot.m_info;
+		return firstTouch(cell, slot);
+	}
+	PathfindCellInfo* allocate(PathfindCell* cell, const ICoord2D& pos);	///< as PathfindCellInfo::getACellInfo
+	void release(PathfindCell* cell);																			///< as PathfindCellInfo::releaseACellInfo
+
+	static PathfindInfoOverlay* s_active;	///< the overlay of the running search, or null
+	Bool hasShiftedInfos() const { return m_shifted != 0; }	///< the search allocated an info with another position than its cell
+
+private:
+	struct Slot
+	{
+		UnsignedInt m_generation;	///< the slot is valid if it equals m_generation
+		UnsignedInt m_listed;			///< the cell is in m_touched if it equals m_generation
+		PathfindCellInfo* m_info;	///< the cell's info during the search, null if it has none
+	};
+
+	struct CellBlock
+	{
+		const PathfindCell* m_first;
+		const PathfindCell* m_end;
+		Int m_number;							///< number of m_first
+	};
+	enum { MAX_CELL_BLOCKS = LAYER_LAST + 2 };
+
+	/// The number of a cell in the whole grid: its block's first number plus its place in the block.
+	__forceinline Int numberOf(const PathfindCell* cell) const
+	{
+		if (cell >= m_blocks[0].m_first && cell < m_blocks[0].m_end)
+			return (Int)(cell - m_blocks[0].m_first);
+		return layerNumberOf(cell);
+	}
+	Int layerNumberOf(const PathfindCell* cell) const;
+
+	PathfindCellInfo* firstTouch(const PathfindCell* cell, Slot& slot);
+	PathfindCellInfo* newInfo();
+	PathfindCellInfo* toGrid(PathfindCellInfo* info) const;
+	void copyToGrid(PathfindCell* cell, const PathfindCellInfo* info);
+	Bool isOwn(const PathfindCellInfo* info) const { return info >= m_pool && info < m_pool + m_poolSize; }
+	void list(PathfindCell* cell, Slot& slot)
+	{
+		if (slot.m_listed != m_generation) {
+			slot.m_listed = m_generation;
+			m_touched[m_touchedCount++] = cell;
+		}
+	}
+
+	PathfindInfoOverlay(const PathfindInfoOverlay&);
+	PathfindInfoOverlay& operator=(const PathfindInfoOverlay&);
+
+	CellBlock m_blocks[MAX_CELL_BLOCKS];	///< the cell blocks of the grid, the ground first
+	Int m_blockCount;
+	Int m_cellCount;
+	Slot* m_slots;									///< one per cell, by numberOf()
+	Int m_slotCount;
+	UnsignedInt m_generation;
+	PathfindCell** m_touched;				///< the cells that had or got an info during the search
+	Int m_touchedCount;
+	PathfindCellInfo* m_pool;				///< infos of the overlay
+	Int m_poolSize;
+	Int m_poolUsed;
+	PathfindCellInfo* m_poolFree;		///< released infos of the overlay, linked by m_pathParent
+	Int m_free;											///< infos left in the shared pool, as the search sees it
+	Int m_shifted;									///< infos allocated in this search with another position than their cell
+};
+
+__forceinline Bool PathfindCell::hasShiftedInfos()
+{
+	if (PathfindCellInfo::getShiftedCount() != 0)
+		return true;
+#if PATHFIND_INFO_OVERLAY
+	PathfindInfoOverlay* overlay = PathfindInfoOverlay::s_active;
+	return overlay && overlay->hasShiftedInfos();
+#else
+	return false;
+#endif
+}
+
+__forceinline PathfindCellInfo* PathfindCell::inf() const
+{
+#if PATHFIND_INFO_OVERLAY
+	PathfindInfoOverlay* overlay = PathfindInfoOverlay::s_active;
+	return overlay ? overlay->infoOf(this) : m_info;
+#else
+	return m_info;
+#endif
+}

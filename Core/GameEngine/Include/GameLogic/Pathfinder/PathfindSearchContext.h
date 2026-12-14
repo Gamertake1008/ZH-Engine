@@ -91,6 +91,7 @@ public:
 	Bool m_isTunneling;             ///< True if path started in an obstacle
 	ObjectID m_ignoreObstacleID;    ///< Ignore the given obstacle
 	Int m_cumulativeCellsAllocated; ///< Cells released by the searches of this frame, limits the queue
+	PathfindInfoOverlay m_overlay;  ///< the cell infos of the running search
 
 private:
 	UnsignedByte* m_passable;       ///< one byte per zone block, x major as PathfindZoneManager

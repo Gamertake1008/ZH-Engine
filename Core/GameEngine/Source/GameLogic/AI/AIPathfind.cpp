@@ -155,6 +155,7 @@ Pathfinder::Pathfinder() :m_map(nullptr)
 	m_movementCacheSize = 0;
 	m_movementCacheExtent.lo.x = m_movementCacheExtent.lo.y = m_movementCacheExtent.hi.x = m_movementCacheExtent.hi.y = 0;
 	m_movementCacheGeneration = 0;
+	m_cellCount = 0;
 	m_movementCacheLastGeneration = 0;
 	m_movementCacheObj = nullptr;
 	m_movementCacheRadius = 0;
@@ -168,6 +169,50 @@ Pathfinder::~Pathfinder()
 	delete [] m_movementCache;
 	PathfindCellInfo::releaseCellInfos();
 }
+
+/**
+ * Runs a path search on the info overlay of the search context (see PathfindInfoOverlay) and writes the
+ * result into the grid when the search ends. A nested search runs on the overlay of the outer one.
+ * The overlay costs time on every info access, so a search on the main thread works on the grid directly.
+ * Built with PATHFIND_INFO_OVERLAY and run with the environment variable ZH_PATHFIND_OVERLAY set, every
+ * search runs on the overlay: the check replays then show that a search on the overlay gives exactly the
+ * result of a search on the grid.
+ */
+static Bool useInfoOverlayForAllSearches()
+{
+#if PATHFIND_INFO_OVERLAY
+	static const Bool use = getenv("ZH_PATHFIND_OVERLAY") != nullptr;
+	return use;
+#else
+	return false;
+#endif
+}
+
+class PathfindInfoOverlayScope
+{
+public:
+	PathfindInfoOverlayScope(PathfindSearchContext& search, Int cellCount) : m_overlay(nullptr)
+	{
+		if (PathfindInfoOverlay::s_active == nullptr && cellCount > 0 && useInfoOverlayForAllSearches()) {
+			search.m_overlay.begin(cellCount);
+			PathfindInfoOverlay::s_active = &search.m_overlay;
+			m_overlay = &search.m_overlay;
+		}
+	}
+	~PathfindInfoOverlayScope()
+	{
+		if (m_overlay) {
+			PathfindInfoOverlay::s_active = nullptr;
+			m_overlay->apply();
+		}
+	}
+
+private:
+	PathfindInfoOverlayScope(const PathfindInfoOverlayScope&);
+	PathfindInfoOverlayScope& operator=(const PathfindInfoOverlayScope&);
+
+	PathfindInfoOverlay* m_overlay;
+};
 
 /**
  * Turns on the checkForMovement cache for one search (see Pathfinder::m_movementCache).
@@ -234,6 +279,8 @@ void Pathfinder::reset()
 	frameToShowObstacles = 0;
 	DEBUG_LOG(("Pathfind cell is %d bytes, PathfindCellInfo is %d bytes", sizeof(PathfindCell), sizeof(PathfindCellInfo)));
 
+	m_cellCount = 0;
+	search().m_overlay.clearCellBlocks();
 	delete [] m_blockOfMapCells;
 	m_blockOfMapCells = nullptr;
 
@@ -263,6 +310,7 @@ void Pathfinder::reset()
 	m_isMapReady = false;
 	search().m_cumulativeCellsAllocated = 0;
 	m_movementCacheGeneration = 0;
+	m_cellCount = 0;
 
 	debugPathPos.x = 0.0f;
 	debugPathPos.y = 0.0f;
@@ -960,6 +1008,14 @@ void Pathfinder::newMap()
 			m_layers[LAYER_WALL].init(nullptr, LAYER_WALL);
 			m_layers[LAYER_WALL].allocateCellsForWallLayer(&m_extent, m_wallPieces, m_numWallPieces);
 		}
+		search().m_overlay.clearCellBlocks();
+		search().m_overlay.addCellBlock(m_blockOfMapCells, (bounds.hi.x+1)*(bounds.hi.y+1));
+		for (i=0; i<=LAYER_LAST; i++) {
+			Int count;
+			const PathfindCell* first = m_layers[i].getCellBlock(count);
+			search().m_overlay.addCellBlock(first, count);
+		}
+		m_cellCount = search().m_overlay.getCellCount();
 	}
 	classifyMap();
 	// Add existing objects.
@@ -2759,6 +2815,7 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 													 const Coord3D *rawTo)
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	//CRCDEBUG_LOG(("Pathfinder::findPath()"));
 #ifdef INTENSE_DEBUG
 	DEBUG_LOG(("internal find path..."));
@@ -3341,6 +3398,7 @@ struct GroundCellsStruct
 Path *Pathfinder::findGroundPath( const Coord3D *from,
 													 const Coord3D *rawTo, Int pathDiameter, Bool crusher)
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	PROFILER_SECTION;
 	//CRCDEBUG_LOG(("Pathfinder::findGroundPath()"));
 #ifdef DEBUG_LOGGING
@@ -3859,6 +3917,7 @@ Path *Pathfinder::findClosestHierarchicalPath( Bool isHuman, const LocomotorSet&
 Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSurfaceTypeMask locomotorSurface, const Coord3D *from,
 													 const Coord3D *rawTo, Bool crusher, Bool closestOK)
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	//CRCDEBUG_LOG(("Pathfinder::findGroundPath()"));
 #ifdef DEBUG_LOGGING
 	Int startTimeMS = ::GetTickCount();
@@ -4711,6 +4770,7 @@ void Pathfinder::tightenPath(Object *obj, const LocomotorSet& locomotorSet, Coor
 Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 		const Coord3D *rawTo)
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	//CRCDEBUG_LOG(("Pathfinder::checkPathCost()"));
 	if (m_isMapReady == false) return 0;
 	enum {MAX_COST = 0x7fff0000};
@@ -4973,6 +5033,7 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
 Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 																	Coord3D *rawTo, Bool blocked, Real pathCostMultiplier, Bool moveAllies)
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	PROFILER_SECTION;
 	//CRCDEBUG_LOG(("Pathfinder::findClosestPath()"));
 #ifdef DEBUG_LOGGING
@@ -6765,6 +6826,7 @@ if (g_UT_startTiming) return false;
 Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 											Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2)
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	if (!m_isMapReady)
 		return nullptr; // Should always be ok.
 
@@ -6954,6 +7016,7 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet,
 		Path *originalPath, Bool blocked )
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	PROFILER_SECTION;
 	//CRCDEBUG_LOG(("Pathfinder::patchPath()"));
 #ifdef DEBUG_LOGGING
@@ -7176,6 +7239,7 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 		const Object *victim, const Coord3D* victimPos, const Weapon *weapon )
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	PROFILER_SECTION;
 	if (!m_isMapReady)
 		return nullptr; // Should always be ok.
@@ -7539,6 +7603,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotorSet,
 		const Coord3D *from, const Coord3D* repulsorPos1, const Coord3D* repulsorPos2, Real repulsorRadius)
 {
+	PathfindInfoOverlayScope overlayScope(search(), m_cellCount);
 	PROFILER_SECTION;
 	//CRCDEBUG_LOG(("Pathfinder::findSafePath()"));
 	if (m_isMapReady == false) return nullptr; // Should always be ok.
