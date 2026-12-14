@@ -37,6 +37,7 @@
 #include "Pathfinder/PathfindCell.h"
 #include "Pathfinder/PathfindCellInfo.h"
 #include "Pathfinder/PathfindCellList.h"
+#include "Pathfinder/PathfindSearchContext.h"
 #include "Pathfinder/PathfindConstants.h"
 #include "Pathfinder/PathfindLayer.h"
 #include "Pathfinder/PathfindZoneManager.h"
@@ -277,6 +278,7 @@ protected:
 	void adjustCoordToCell(Int cellX, Int cellY, Bool centerInCell, Coord3D &pos, PathfindLayerEnum layer);
 	Bool checkDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);
 	Bool checkForMovement(const Object *obj, TCheckMovementInfo &info);
+	PathfindSearchContext& search() { return m_mainSearch; }	///< state of the running search
 	Bool computeCheckForMovement(const Object *obj, TCheckMovementInfo &info);
 	friend class MovementCacheScope;
 	Bool segmentIntersectsTallBuilding(const PathNode *curNode, PathNode *nextNode,
@@ -362,18 +364,15 @@ private:
 	IRegion2D m_extent;														///< Grid extent limits
 	IRegion2D m_logicalExtent;										///< Logical grid extent limits
 
-	PathfindCellList m_openList;									///< Cells ready to be explored
-	PathfindCellList m_closedList;								///< Cells already explored
+	PathfindSearchContext m_mainSearch;						///< open and closed lists and the other search state
 
 	Bool m_isMapReady;														///< True if all cells of map have been classified
-	Bool m_isTunneling;														///< True if path started in an obstacle
 
 	Int m_frameToShowObstacles;										///< Time to redraw obstacles.  For debug output.
 
 	Coord3D debugPathPos;													///< Used for visual debugging
 	Path *debugPath;															///< Used for visual debugging
 
-	ObjectID m_ignoreObstacleID;									///< Ignore the given obstacle
 
 	PathfindZoneManager m_zoneManager;						///< Handles the pathfind zones.
 
@@ -393,7 +392,6 @@ private:
 	ObjectID			m_queuedPathfindRequests[PATHFIND_QUEUE_LEN];
 	Int						m_queuePRHead;
 	Int						m_queuePRTail;
-	Int						m_cumulativeCellsAllocated;
 
 	// TheSuperHackers @performance During one search nothing writes the unit flags of the grid, so
 	// checkForMovement gives the same answer for the same ground cell every time it is asked. The search
@@ -432,7 +430,7 @@ public:
 
 inline void Pathfinder::setIgnoreObstacleID( ObjectID objID )
 {
-	m_ignoreObstacleID = objID;
+	search().m_ignoreObstacleID = objID;
 }
 
 inline void Pathfinder::worldToGrid( const Coord3D *pos, ICoord2D *cellIndex )
