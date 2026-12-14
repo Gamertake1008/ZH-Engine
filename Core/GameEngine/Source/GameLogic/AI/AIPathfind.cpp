@@ -155,6 +155,9 @@ Pathfinder::Pathfinder() :m_map(nullptr)
 	m_movementCacheSize = 0;
 	m_movementCacheExtent.lo.x = m_movementCacheExtent.lo.y = m_movementCacheExtent.hi.x = m_movementCacheExtent.hi.y = 0;
 	m_movementCacheGeneration = 0;
+	m_movementCacheSurfaces = 0;
+	m_movementCacheIsHuman = false;
+	m_movementCacheIgnoreObstacleID = INVALID_ID;
 	m_cellCount = 0;
 	m_movementCacheLastGeneration = 0;
 	m_movementCacheObj = nullptr;
@@ -222,12 +225,16 @@ private:
 class MovementCacheScope
 {
 public:
-	MovementCacheScope(Pathfinder& pathfinder, const Object* obj, Int radius, Bool centerInCell) :
+	MovementCacheScope(Pathfinder& pathfinder, const Object* obj, Int radius, Bool centerInCell,
+		LocomotorSurfaceTypeMask surfaces, Bool isHuman) :
 		m_pathfinder(pathfinder),
 		m_savedGeneration(pathfinder.m_movementCacheGeneration),
 		m_savedObj(pathfinder.m_movementCacheObj),
 		m_savedRadius(pathfinder.m_movementCacheRadius),
-		m_savedCenterInCell(pathfinder.m_movementCacheCenterInCell)
+		m_savedCenterInCell(pathfinder.m_movementCacheCenterInCell),
+		m_savedSurfaces(pathfinder.m_movementCacheSurfaces),
+		m_savedIsHuman(pathfinder.m_movementCacheIsHuman),
+		m_savedIgnoreObstacleID(pathfinder.m_movementCacheIgnoreObstacleID)
 	{
 		if (!obj)
 			return;
@@ -256,6 +263,9 @@ public:
 		pathfinder.m_movementCacheObj = obj;
 		pathfinder.m_movementCacheRadius = radius;
 		pathfinder.m_movementCacheCenterInCell = centerInCell;
+		pathfinder.m_movementCacheSurfaces = surfaces;
+		pathfinder.m_movementCacheIsHuman = isHuman;
+		pathfinder.m_movementCacheIgnoreObstacleID = pathfinder.search().m_ignoreObstacleID;
 	}
 
 	~MovementCacheScope()
@@ -264,6 +274,9 @@ public:
 		m_pathfinder.m_movementCacheObj = m_savedObj;
 		m_pathfinder.m_movementCacheRadius = m_savedRadius;
 		m_pathfinder.m_movementCacheCenterInCell = m_savedCenterInCell;
+		m_pathfinder.m_movementCacheSurfaces = m_savedSurfaces;
+		m_pathfinder.m_movementCacheIsHuman = m_savedIsHuman;
+		m_pathfinder.m_movementCacheIgnoreObstacleID = m_savedIgnoreObstacleID;
 	}
 
 private:
@@ -272,6 +285,9 @@ private:
 	const Object* m_savedObj;
 	Int m_savedRadius;
 	Bool m_savedCenterInCell;
+	LocomotorSurfaceTypeMask m_savedSurfaces;
+	Bool m_savedIsHuman;
+	ObjectID m_savedIgnoreObstacleID;
 };
 
 void Pathfinder::reset()
@@ -310,6 +326,9 @@ void Pathfinder::reset()
 	m_isMapReady = false;
 	search().m_cumulativeCellsAllocated = 0;
 	m_movementCacheGeneration = 0;
+	m_movementCacheSurfaces = 0;
+	m_movementCacheIsHuman = false;
+	m_movementCacheIgnoreObstacleID = INVALID_ID;
 	m_cellCount = 0;
 
 	debugPathPos.x = 0.0f;
@@ -1401,12 +1420,16 @@ Bool Pathfinder::checkForMovement(const Object *obj, TCheckMovementInfo &info)
 	{
 		const Int width = m_movementCacheExtent.hi.x - m_movementCacheExtent.lo.x + 1;
 		MovementCacheEntry& entry = m_movementCache[(info.cell.y - m_movementCacheExtent.lo.y) * width + (info.cell.x - m_movementCacheExtent.lo.x)];
-		if (entry.m_generation != m_movementCacheGeneration)
+		if (entry.m_generation != m_movementCacheGeneration || !(entry.m_bits & MOVEMENT_CACHE_KNOWN))
 		{
 			const Bool result = computeCheckForMovement(obj, info);
-			entry.m_generation = m_movementCacheGeneration;
+			if (entry.m_generation != m_movementCacheGeneration)
+			{
+				entry.m_generation = m_movementCacheGeneration;
+				entry.m_lineBits = 0;
+			}
 			entry.m_allyFixedCount = (UnsignedShort)info.allyFixedCount;
-			entry.m_bits = (UnsignedByte)((result ? MOVEMENT_CACHE_RESULT : 0)
+			entry.m_bits = (UnsignedByte)(MOVEMENT_CACHE_KNOWN | (result ? MOVEMENT_CACHE_RESULT : 0)
 				| (info.enemyFixed ? MOVEMENT_CACHE_ENEMY_FIXED : 0)
 				| (info.allyMoving ? MOVEMENT_CACHE_ALLY_MOVING : 0)
 				| (info.allyGoal ? MOVEMENT_CACHE_ALLY_GOAL : 0));
@@ -2448,13 +2471,10 @@ struct ExamineCellsStruct
 };
 
 /**
- * One step of a line walk of the search: examines the cell 'to', which follows 'from' on the line to the goal.
- * Returns false when the cell stops the walk.
- * Most steps find the cell already on a list for less; such a step only makes the checks that could stop
- * the walk and clears the blocked by ally mark. The cost to the goal is only worked out for a cell that
- * gets a new cost.
+ * The checks of a line walk step that stop the walk at the cell 'to', which follows 'from' on the line to the goal.
+ * They only read what a search does not change.
  */
-__forceinline Bool Pathfinder::examineCellAlongLine(const ExamineCellsStruct &d, PathfindCell *from, PathfindCell *to, Int toX, Int toY)
+__forceinline Bool Pathfinder::cellPassesLineChecks(const ExamineCellsStruct &d, PathfindCell *from, PathfindCell *to, Int toX, Int toY)
 {
 	if (!validMovementPosition( d.isCrusher, d.surfaces, to, from )) {
 		return false;
@@ -2493,10 +2513,43 @@ __forceinline Bool Pathfinder::examineCellAlongLine(const ExamineCellsStruct &d,
 		return false;
 	}
 
-	UnsignedInt newCostSoFar = from->getCostSoFar() + 0.5f*COST_ORTHOGONAL;
 	if (to->getType() == PathfindCell::CELL_CLIFF ) {
 		return false;
 	}
+	return true;
+}
+
+/**
+ * One step of a line walk of the search: examines the cell 'to', which follows 'from' on the line to the goal.
+ * Returns false when the cell stops the walk. 'entry' is the movement cache entry of the cell, or null when
+ * the cache does not serve this step; it keeps whether the cell passes the checks of a line walk.
+ * Most steps find the cell already on a list for less; such a step only makes the checks that could stop
+ * the walk and clears the blocked by ally mark. The cost to the goal is only worked out for a cell that
+ * gets a new cost.
+ */
+__forceinline Bool Pathfinder::examineCellAlongLine(const ExamineCellsStruct &d, MovementCacheEntry *entry, PathfindCell *from, PathfindCell *to, Int toX, Int toY)
+{
+	if (entry && entry->m_generation == m_movementCacheGeneration && (entry->m_lineBits & LINE_CACHE_KNOWN)) {
+		if (!(entry->m_lineBits & LINE_CACHE_PASS)) {
+			return false;
+		}
+	} else {
+		const Bool pass = cellPassesLineChecks(d, from, to, toX, toY);
+		if (entry) {
+			if (entry->m_generation != m_movementCacheGeneration) {
+				// checkForMovement was not asked: its answer stays unknown
+				entry->m_generation = m_movementCacheGeneration;
+				entry->m_bits = 0;
+				entry->m_allyFixedCount = 0;
+			}
+			entry->m_lineBits = (UnsignedByte)(LINE_CACHE_KNOWN | (pass ? LINE_CACHE_PASS : 0));
+		}
+		if (!pass) {
+			return false;
+		}
+	}
+
+	UnsignedInt newCostSoFar = from->getCostSoFar() + 0.5f*COST_ORTHOGONAL;
 
 	if (!to->hasInfo()) {
 		ICoord2D newCellCoord;
@@ -2597,13 +2650,26 @@ void Pathfinder::examineCellsAlongLine(const ICoord2D &start, const ICoord2D &en
 		numpixels = delta_y;							// There are more y-values than x-values
 	}
 
+	// The movement cache serves the steps between ground cells, if it is on for this search.
+	MovementCacheEntry* cache = nullptr;
+	Int cacheWidth = 0;
+	if (m_movementCacheGeneration != 0 && d.obj == m_movementCacheObj && d.radius == m_movementCacheRadius
+		&& d.centerInCell == m_movementCacheCenterInCell && d.surfaces == m_movementCacheSurfaces
+		&& d.isHuman == m_movementCacheIsHuman && search().m_ignoreObstacleID == m_movementCacheIgnoreObstacleID)
+	{
+		cache = m_movementCache;
+		cacheWidth = m_movementCacheExtent.hi.x - m_movementCacheExtent.lo.x + 1;
+	}
+#define LINE_CACHE_ENTRY(from, to) ((cache && (from)->getLayer() == LAYER_GROUND && (to)->getLayer() == LAYER_GROUND) ? \
+		&cache[(y - m_movementCacheExtent.lo.y) * cacheWidth + (x - m_movementCacheExtent.lo.x)] : nullptr)
+
 	PathfindCell* from = nullptr;
 	for (Int curpixel = 0; curpixel <= numpixels; curpixel++)
 	{
 		PathfindCell* to = getCell( layer, x, y );
 		if (to==nullptr) return;
 
-		if (from && !examineCellAlongLine(d, from, to, x, y))
+		if (from && !examineCellAlongLine(d, LINE_CACHE_ENTRY(from, to), from, to, x, y))
 			return;
 
 		num += numadd;										// Increase the numerator by the top of the fraction
@@ -2615,7 +2681,7 @@ void Pathfinder::examineCellsAlongLine(const ICoord2D &start, const ICoord2D &en
 			from = to;
 			to = getCell( layer, x, y );
 			if (to==nullptr) return;
-			if (!examineCellAlongLine(d, from, to, x, y))
+			if (!examineCellAlongLine(d, LINE_CACHE_ENTRY(from, to), from, to, x, y))
 				return;
 		}
 		x += xinc2;												// Change the x as appropriate
@@ -2623,6 +2689,7 @@ void Pathfinder::examineCellsAlongLine(const ICoord2D &start, const ICoord2D &en
 
 		from = to;
 	}
+#undef LINE_CACHE_ENTRY
 }
 
 Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *goalCell, const LocomotorSet& locomotorSet,
@@ -3053,7 +3120,7 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 
 	Int cellCount = 0;
 
-	MovementCacheScope movementCache(*this, obj, radius, centerInCell);
+	MovementCacheScope movementCache(*this, obj, radius, centerInCell, locomotorSet.getValidSurfaces(), isHuman);
 
 	//
 	// Continue search until "open" list is empty, or

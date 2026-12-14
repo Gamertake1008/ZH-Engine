@@ -316,7 +316,9 @@ protected:
 	static Int tightenPathCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
 	static Int attackBlockedByObstacleCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
 	void examineCellsAlongLine(const ICoord2D &start, const ICoord2D &end, PathfindLayerEnum layer, const ExamineCellsStruct &d);
-	Bool examineCellAlongLine(const ExamineCellsStruct &d, PathfindCell *from, PathfindCell *to, Int toX, Int toY);
+	struct MovementCacheEntry;
+	Bool examineCellAlongLine(const ExamineCellsStruct &d, MovementCacheEntry *entry, PathfindCell *from, PathfindCell *to, Int toX, Int toY);
+	Bool cellPassesLineChecks(const ExamineCellsStruct &d, PathfindCell *from, PathfindCell *to, Int toX, Int toY);
  	static Int groundCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
  	static Int moveAlliesDestinationCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
 
@@ -400,19 +402,25 @@ private:
 	// asks again and again: every expanded cell walks the straight line to the goal, and all those lines
 	// meet near the goal. MovementCacheScope turns the cache on for one search, for one object, radius and
 	// centering; an entry counts only if it carries the generation of that search.
+	// The entry also keeps whether the cell stops a line walk of the search (examineCellAlongLine): those
+	// checks only read what the search does not change either, and the search keeps its locomotor
+	// surfaces, human flag and ignored obstacle.
 	struct MovementCacheEntry
 	{
 		UnsignedInt		m_generation;
 		UnsignedShort	m_allyFixedCount;
 		UnsignedByte	m_bits; ///< MOVEMENT_CACHE_* below
-		UnsignedByte	m_unused;
+		UnsignedByte	m_lineBits; ///< LINE_CACHE_* below
 	};
 	enum
 	{
 		MOVEMENT_CACHE_RESULT = 1,
 		MOVEMENT_CACHE_ENEMY_FIXED = 2,
 		MOVEMENT_CACHE_ALLY_MOVING = 4,
-		MOVEMENT_CACHE_ALLY_GOAL = 8
+		MOVEMENT_CACHE_ALLY_GOAL = 8,
+		MOVEMENT_CACHE_KNOWN = 16,	///< the checkForMovement answer is kept
+		LINE_CACHE_KNOWN = 1,				///< the line walk answer is kept
+		LINE_CACHE_PASS = 2					///< the cell does not stop a line walk
 	};
 	MovementCacheEntry*	m_movementCache;
 	Int						m_movementCacheSize;
@@ -423,6 +431,9 @@ private:
 	const Object*	m_movementCacheObj;
 	Int						m_movementCacheRadius;
 	Bool					m_movementCacheCenterInCell;
+	LocomotorSurfaceTypeMask m_movementCacheSurfaces;
+	Bool					m_movementCacheIsHuman;
+	ObjectID			m_movementCacheIgnoreObstacleID;
 
 #if RTS_ZEROHOUR && RETAIL_COMPATIBLE_CRC
 public:
