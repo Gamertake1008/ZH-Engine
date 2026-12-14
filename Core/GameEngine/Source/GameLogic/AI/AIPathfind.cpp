@@ -2447,7 +2447,7 @@ struct ExamineCellsStruct
 				// Out of cells for pathing...
  				return 1;
 			}
-			to->setBlockedByAlly(false);
+			d->thePathfinder->search().setBlockedByAlly(to, false);
 			Int costRemaining = 0;
 			costRemaining = to->costToGoal( d->goalCell );
 
@@ -2651,7 +2651,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 				newCostSoFar += COST_ORTHOGONAL;
 			}
 
-			newCell->setBlockedByAlly(false);
+			search().setBlockedByAlly(newCell, false);
 			if (info.allyFixedCount>0) {
 #if RTS_GENERALS && RETAIL_COMPATIBLE_PATHFINDING
 				newCostSoFar += 3*COST_DIAGONAL*info.allyFixedCount;
@@ -2659,7 +2659,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 				newCostSoFar += 3*COST_DIAGONAL;
 #endif
 				if (!canPathThroughUnits)
-					newCell->setBlockedByAlly(true);
+					search().setBlockedByAlly(newCell, true);
 			}
 
 			Int costRemaining = 0;
@@ -3318,7 +3318,7 @@ struct GroundCellsStruct
 			}
 
 			UnsignedInt newCostSoFar = from->getCostSoFar() + 0.5f*COST_ORTHOGONAL;
-			to->setBlockedByAlly(false);
+			d->thePathfinder->search().setBlockedByAlly(to, false);
 
 			Int costRemaining = 0;
 			costRemaining = to->costToGoal( d->goalCell );
@@ -3630,7 +3630,7 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 					int delta = pathDiameter-clearDiameter;
 					newCostSoFar += 0.6f*(delta*COST_ORTHOGONAL);
 				}
-				newCell->setBlockedByAlly(false);
+				search().setBlockedByAlly(newCell, false);
 			}
 #else
 			}
@@ -3639,7 +3639,7 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 				int delta = pathDiameter-clearDiameter;
 				newCostSoFar += 0.6f*(delta*COST_ORTHOGONAL);
 			}
-			newCell->setBlockedByAlly(false);
+			search().setBlockedByAlly(newCell, false);
 #endif
 			Int costRemaining = 0;
 			costRemaining = newCell->costToGoal( goalCell );
@@ -4899,7 +4899,7 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
 			cellCount++;
 
 			newCostSoFar = newCell->costSoFar( parentCell );
-			newCell->setBlockedByAlly(false);
+			search().setBlockedByAlly(newCell, false);
 
 			// check if this neighbor cell is already on the open (waiting to be tried)
 			// or closed (already tried) lists
@@ -5427,7 +5427,7 @@ void Pathfinder::prependCells( Path *path, const Coord3D *fromPos,
 
 		path->prependNode( &pos, cell->getLayer() );
 		path->getFirstNode()->setCanOptimize(canOptimize);
-		if (cell->isBlockedByAlly()) {
+		if (search().isBlockedByAlly(cell)) {
 			path->setBlockedByAlly(true);
 		}
 		if (prevCell) {

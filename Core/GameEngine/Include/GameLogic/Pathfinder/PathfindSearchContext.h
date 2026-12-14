@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "GameLogic/Pathfinder/PathfindCell.h"
 #include "GameLogic/Pathfinder/PathfindCellList.h"
 #include "GameLogic/Pathfinder/PathfindZoneManager.h"
 
@@ -66,6 +67,12 @@ public:
 		}
 		return m_passable[blockX*m_passableExtent.y + blockY] != 0;
 	}
+	// The "blocked by ally" mark of a cell. A search sets it on the cells it examines and buildActualPath
+	// reads it, also on cells that an earlier search marked (hierarchical paths do not set it), so the mark
+	// stays on the cell between searches. This context keeps it on the cell.
+	void setBlockedByAlly(PathfindCell* cell, Bool blocked) { cell->setBlockedByAlly(blocked); }
+	Bool isBlockedByAlly(const PathfindCell* cell) const { return cell->isBlockedByAlly(); }
+
 	Bool clipIsPassable(Int cellX, Int cellY) const
 	{
 		Int blockX = cellX/PathfindZoneManager::ZONE_BLOCK_SIZE;
