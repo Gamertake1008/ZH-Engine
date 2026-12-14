@@ -277,6 +277,8 @@ protected:
 	void adjustCoordToCell(Int cellX, Int cellY, Bool centerInCell, Coord3D &pos, PathfindLayerEnum layer);
 	Bool checkDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);
 	Bool checkForMovement(const Object *obj, TCheckMovementInfo &info);
+	Bool computeCheckForMovement(const Object *obj, TCheckMovementInfo &info);
+	friend class MovementCacheScope;
 	Bool segmentIntersectsTallBuilding(const PathNode *curNode, PathNode *nextNode,
 		ObjectID ignoreBuilding, Coord3D *insertPos1, Coord3D *insertPos2, Coord3D *insertPos3);	///< Return true if the straight line between the given points intersects a tall building.
 	Bool circleClipsTallBuilding(const Coord3D *from, const Coord3D *to, Real radius, ObjectID ignoreBuilding, Coord3D *adjustTo);	///< Return true if the circle at the end of the line between the given points intersects a tall building.
@@ -392,6 +394,34 @@ private:
 	Int						m_queuePRHead;
 	Int						m_queuePRTail;
 	Int						m_cumulativeCellsAllocated;
+
+	// TheSuperHackers @performance During one search nothing writes the unit flags of the grid, so
+	// checkForMovement gives the same answer for the same ground cell every time it is asked. The search
+	// asks again and again: every expanded cell walks the straight line to the goal, and all those lines
+	// meet near the goal. MovementCacheScope turns the cache on for one search, for one object, radius and
+	// centering; an entry counts only if it carries the generation of that search.
+	struct MovementCacheEntry
+	{
+		UnsignedInt		m_generation;
+		UnsignedShort	m_allyFixedCount;
+		UnsignedByte	m_bits; ///< MOVEMENT_CACHE_* below
+		UnsignedByte	m_unused;
+	};
+	enum
+	{
+		MOVEMENT_CACHE_RESULT = 1,
+		MOVEMENT_CACHE_ENEMY_FIXED = 2,
+		MOVEMENT_CACHE_ALLY_MOVING = 4,
+		MOVEMENT_CACHE_ALLY_GOAL = 8
+	};
+	MovementCacheEntry*	m_movementCache;
+	Int						m_movementCacheSize;
+	IRegion2D			m_movementCacheExtent;
+	UnsignedInt		m_movementCacheGeneration;		///< generation of the search using the cache, 0 = off
+	UnsignedInt		m_movementCacheLastGeneration;
+	const Object*	m_movementCacheObj;
+	Int						m_movementCacheRadius;
+	Bool					m_movementCacheCenterInCell;
 
 #if RTS_ZEROHOUR && RETAIL_COMPATIBLE_CRC
 public:

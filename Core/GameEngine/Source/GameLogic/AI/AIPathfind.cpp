@@ -151,14 +151,83 @@ void Pathfinder::forceCleanCells()
 Pathfinder::Pathfinder() :m_map(nullptr)
 {
 	debugPath = nullptr;
+	m_movementCache = nullptr;
+	m_movementCacheSize = 0;
+	m_movementCacheExtent.lo.x = m_movementCacheExtent.lo.y = m_movementCacheExtent.hi.x = m_movementCacheExtent.hi.y = 0;
+	m_movementCacheGeneration = 0;
+	m_movementCacheLastGeneration = 0;
+	m_movementCacheObj = nullptr;
+	m_movementCacheRadius = 0;
+	m_movementCacheCenterInCell = false;
 	PathfindCellInfo::allocateCellInfos();
 	reset();
 }
 
 Pathfinder::~Pathfinder()
 {
+	delete [] m_movementCache;
 	PathfindCellInfo::releaseCellInfos();
 }
+
+/**
+ * Turns on the checkForMovement cache for one search (see Pathfinder::m_movementCache).
+ * The cache must only be on while nothing changes the unit flags of the grid.
+ * A nested scope uses its own generation and gives the outer one back when it ends.
+ */
+class MovementCacheScope
+{
+public:
+	MovementCacheScope(Pathfinder& pathfinder, const Object* obj, Int radius, Bool centerInCell) :
+		m_pathfinder(pathfinder),
+		m_savedGeneration(pathfinder.m_movementCacheGeneration),
+		m_savedObj(pathfinder.m_movementCacheObj),
+		m_savedRadius(pathfinder.m_movementCacheRadius),
+		m_savedCenterInCell(pathfinder.m_movementCacheCenterInCell)
+	{
+		if (!obj)
+			return;
+		const IRegion2D& extent = pathfinder.m_extent;
+		const Int size = (extent.hi.x - extent.lo.x + 1) * (extent.hi.y - extent.lo.y + 1);
+		if (size <= 0)
+			return;
+		if (pathfinder.m_movementCacheSize != size
+			|| pathfinder.m_movementCacheExtent.lo.x != extent.lo.x || pathfinder.m_movementCacheExtent.lo.y != extent.lo.y
+			|| pathfinder.m_movementCacheExtent.hi.x != extent.hi.x || pathfinder.m_movementCacheExtent.hi.y != extent.hi.y)
+		{
+			delete [] pathfinder.m_movementCache;
+			pathfinder.m_movementCache = MSGNEW("PathfindMovementCache") Pathfinder::MovementCacheEntry[size];
+			memset(pathfinder.m_movementCache, 0, size * sizeof(Pathfinder::MovementCacheEntry));
+			pathfinder.m_movementCacheSize = size;
+			pathfinder.m_movementCacheExtent = extent;
+			pathfinder.m_movementCacheLastGeneration = 0;
+		}
+		if (++pathfinder.m_movementCacheLastGeneration == 0)
+		{
+			// wrapped around: forget every entry
+			memset(pathfinder.m_movementCache, 0, size * sizeof(Pathfinder::MovementCacheEntry));
+			pathfinder.m_movementCacheLastGeneration = 1;
+		}
+		pathfinder.m_movementCacheGeneration = pathfinder.m_movementCacheLastGeneration;
+		pathfinder.m_movementCacheObj = obj;
+		pathfinder.m_movementCacheRadius = radius;
+		pathfinder.m_movementCacheCenterInCell = centerInCell;
+	}
+
+	~MovementCacheScope()
+	{
+		m_pathfinder.m_movementCacheGeneration = m_savedGeneration;
+		m_pathfinder.m_movementCacheObj = m_savedObj;
+		m_pathfinder.m_movementCacheRadius = m_savedRadius;
+		m_pathfinder.m_movementCacheCenterInCell = m_savedCenterInCell;
+	}
+
+private:
+	Pathfinder& m_pathfinder;
+	UnsignedInt m_savedGeneration;
+	const Object* m_savedObj;
+	Int m_savedRadius;
+	Bool m_savedCenterInCell;
+};
 
 void Pathfinder::reset()
 {
@@ -193,6 +262,7 @@ void Pathfinder::reset()
 	// pathfind grid cells have not been classified yet
 	m_isMapReady = false;
 	m_cumulativeCellsAllocated = 0;
+	m_movementCacheGeneration = 0;
 
 	debugPathPos.x = 0.0f;
 	debugPathPos.y = 0.0f;
@@ -1261,6 +1331,35 @@ Bool Pathfinder::checkDestination(const Object *obj, Int cellX, Int cellY, Pathf
  * Assumes your locomotor already said you can go there.
  */
 Bool Pathfinder::checkForMovement(const Object *obj, TCheckMovementInfo &info)
+{
+	if (m_movementCacheGeneration != 0 && obj == m_movementCacheObj && info.layer == LAYER_GROUND
+		&& info.radius == m_movementCacheRadius && info.centerInCell == m_movementCacheCenterInCell && !info.considerTransient
+		&& info.cell.x >= m_movementCacheExtent.lo.x && info.cell.x <= m_movementCacheExtent.hi.x
+		&& info.cell.y >= m_movementCacheExtent.lo.y && info.cell.y <= m_movementCacheExtent.hi.y)
+	{
+		const Int width = m_movementCacheExtent.hi.x - m_movementCacheExtent.lo.x + 1;
+		MovementCacheEntry& entry = m_movementCache[(info.cell.y - m_movementCacheExtent.lo.y) * width + (info.cell.x - m_movementCacheExtent.lo.x)];
+		if (entry.m_generation != m_movementCacheGeneration)
+		{
+			const Bool result = computeCheckForMovement(obj, info);
+			entry.m_generation = m_movementCacheGeneration;
+			entry.m_allyFixedCount = (UnsignedShort)info.allyFixedCount;
+			entry.m_bits = (UnsignedByte)((result ? MOVEMENT_CACHE_RESULT : 0)
+				| (info.enemyFixed ? MOVEMENT_CACHE_ENEMY_FIXED : 0)
+				| (info.allyMoving ? MOVEMENT_CACHE_ALLY_MOVING : 0)
+				| (info.allyGoal ? MOVEMENT_CACHE_ALLY_GOAL : 0));
+			return result;
+		}
+		info.allyFixedCount = entry.m_allyFixedCount;
+		info.enemyFixed = (entry.m_bits & MOVEMENT_CACHE_ENEMY_FIXED) != 0;
+		info.allyMoving = (entry.m_bits & MOVEMENT_CACHE_ALLY_MOVING) != 0;
+		info.allyGoal = (entry.m_bits & MOVEMENT_CACHE_ALLY_GOAL) != 0;
+		return (entry.m_bits & MOVEMENT_CACHE_RESULT) != 0;
+	}
+	return computeCheckForMovement(obj, info);
+}
+
+Bool Pathfinder::computeCheckForMovement(const Object *obj, TCheckMovementInfo &info)
 {
 	info.allyFixedCount = 0;
 	info.allyMoving = false;
@@ -2804,6 +2903,8 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 	m_closedList.reset();
 
 	Int cellCount = 0;
+
+	MovementCacheScope movementCache(*this, obj, radius, centerInCell);
 
 	//
 	// Continue search until "open" list is empty, or
