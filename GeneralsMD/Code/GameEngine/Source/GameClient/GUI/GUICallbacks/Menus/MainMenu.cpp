@@ -910,6 +910,15 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 		doGameStart();
 	}
 
+	// TheSuperHackers @feature Go to the network lobby when the command line names a game to join (-joinLAN).
+	// The lobby goes on to the direct connect screen, which joins the game: the path a player would click.
+	if (TheGlobalData->m_joinLANAddress.isNotEmpty() && !buttonPushed && !isShuttingDown && !startGame
+		&& TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
+	{
+		buttonPushed = TRUE;
+		TheShell->push( "Menus/LanLobbyMenu.wnd" );
+	}
+
 	// We'll only be successful if we've requested to
 	if(isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 	{

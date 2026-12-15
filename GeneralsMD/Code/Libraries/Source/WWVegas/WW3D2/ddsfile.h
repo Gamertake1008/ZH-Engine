@@ -137,7 +137,7 @@ struct LegacyDDSURFACEDESC2 {
 	};
 	unsigned AlphaBitDepth;
 	unsigned Reserved;
-	void* Surface;
+	unsigned Surface;			// a pointer in DX7, 32 bits in the file (unused); not void*, which is 64 bits on x64
 	union
 	{
 		LegacyDDCOLORKEY CKDestOverlay;
@@ -150,6 +150,9 @@ struct LegacyDDSURFACEDESC2 {
 	LegacyDDSCAPS2 Caps;
 	unsigned TextureStage;
 };
+
+// The DDS file stores this structure as 124 bytes on every platform.
+static_assert(sizeof(LegacyDDSURFACEDESC2) == 124, "LegacyDDSURFACEDESC2 must match the DDS file header");
 
 
 enum DDSType

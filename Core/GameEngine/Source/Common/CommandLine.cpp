@@ -36,6 +36,7 @@
 #include "GameClient/TerrainVisual.h" // for TERRAIN_LOD_MIN definition
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "Common/FrameRateLimit.h"
 
 #include <algorithm>
 
@@ -661,17 +662,6 @@ Int parseNoStaticLOD(char *args[], int num)
 }
 
 //=============================================================================
-//=============================================================================
-Int parseFPSLimit(char *args[], int num)
-{
-	if (num > 1)
-	{
-		TheWritableGlobalData->m_framesPerSecondLimit = atoi(args[1]);
-	}
-	return 2;
-}
-
-//=============================================================================
 Int parseNoViewLimit(char *args[], int)
 {
 	TheWritableGlobalData->m_useCameraConstraints = FALSE;
@@ -836,6 +826,25 @@ Int parseLoadReplay(char *args[], int num)
 		TheWritableGlobalData->m_playIntro = FALSE;
 		TheWritableGlobalData->m_playSizzle = FALSE;
 
+		return 2;
+	}
+	return 1;
+}
+
+Int parseJoinLAN(char *args[], int num)
+{
+	if (num > 1)
+	{
+		// Only take a complete IPv4 address, so the direct connect screen gets nothing it cannot parse.
+		Int ip1, ip2, ip3, ip4;
+		char rest;
+		if (sscanf(args[1], "%d.%d.%d.%d%c", &ip1, &ip2, &ip3, &ip4, &rest) == 4
+			&& ip1 >= 0 && ip1 <= 255 && ip2 >= 0 && ip2 <= 255 && ip3 >= 0 && ip3 <= 255 && ip4 >= 0 && ip4 <= 255)
+		{
+			TheWritableGlobalData->m_joinLANAddress.format("%d.%d.%d.%d", ip1, ip2, ip3, ip4);
+			TheWritableGlobalData->m_playIntro = FALSE;
+			TheWritableGlobalData->m_playSizzle = FALSE;
+		}
 		return 2;
 	}
 	return 1;
@@ -1125,10 +1134,27 @@ Int parseIgnoreStackTrace(char *args[], int num)
 }
 #endif
 
+// TheSuperHackers @feature Kollege 15/12/2026 -fps and -noFPSLimit are available in every build now: the
+// render frame rate no longer sets the game speed, so the user may choose it.
+Int parseFPSLimit(char *args[], int num)
+{
+	if (num > 1)
+	{
+		const Int fps = atoi(args[1]);
+		if (fps > 0)
+		{
+			TheWritableGlobalData->m_framesPerSecondLimit = fps;
+			TheWritableGlobalData->m_useFpsLimit = true;
+		}
+	}
+	return 2;
+}
+
 Int parseNoFPSLimit(char *args[], int num)
 {
 	TheWritableGlobalData->m_useFpsLimit = false;
-	TheWritableGlobalData->m_framesPerSecondLimit = 30000;
+	// TheSuperHackers @tweak Kollege 15/12/2026 The uncapped value, so the frame rate display shows no limit.
+	TheWritableGlobalData->m_framesPerSecondLimit = RenderFpsPreset::UncappedFpsValue;
 
 	return 1;
 }
@@ -1301,6 +1327,10 @@ static CommandLineParam paramsForEngineInit[] =
 	// TheSuperHackers @feature bobtista 08/08/2026 Continue replay playback on CRC mismatches and only log them.
 	{ "-ignoreReplaySyncErrors", parseIgnoreReplaySyncErrors },
 
+	// TheSuperHackers @feature Join the network game hosted at this IPv4 address, as with the direct
+	// connect screen. A launcher that lists the games of the network starts the game with it.
+	{ "-joinLAN", parseJoinLAN },
+
 	// TheSuperHackers @feature xezon 03/08/2025 Force full viewport for 'Control Bar Pro' Addons like GenTool did it.
 	{ "-forcefullviewport", parseFullViewport },
 
@@ -1389,7 +1419,6 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-lowDetail", parseLowDetail },
 	{ "-noDynamicLOD", parseNoDynamicLOD },
 	{ "-noStaticLOD", parseNoStaticLOD },
-	{ "-fps", parseFPSLimit },
 	{ "-wireframe", parseWireframe },
 	{ "-showCollision", parseShowCollision },
 	{ "-noShowClientPhysics", parseNoShowClientPhysics },
@@ -1423,7 +1452,6 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-constantDebug", parseConstantDebug },
 	{ "-seed", parseSeed },
 	{ "-noagpfix", parseIncrAGPBuf },
-	{ "-noFPSLimit", parseNoFPSLimit },
 	{ "-dumpAssetUsage", parseDumpAssetUsage },
 	{ "-jumpToFrame", parseJumpToFrame },
 	{ "-updateImages", parseUpdateImages },
@@ -1446,6 +1474,10 @@ static CommandLineParam paramsForEngineInit[] =
 
 	//-allAdvice feature
 	//{ "-allAdvice", parseAllAdvice },
+
+	// TheSuperHackers @feature Kollege 15/12/2026 Render frame rate limit, see parseFPSLimit
+	{ "-fps", parseFPSLimit },
+	{ "-noFPSLimit", parseNoFPSLimit },
 
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 	{ "-preload", parsePreload },

@@ -63,6 +63,11 @@
 #include "Win32Device/Common/Win32GameEngine.h"
 #include "Common/version.h"
 #include "BuildVersion.h"
+
+#ifdef RTS_LAUNCHER_SECRET
+#include <bcrypt.h>
+#include <tlhelp32.h>
+#endif
 #include "GeneratedVersion.h"
 #include "resource.h"
 
@@ -791,6 +796,108 @@ static LONG WINAPI UnHandledExceptionFilter( struct _EXCEPTION_POINTERS* e_info 
 	return EXCEPTION_EXECUTE_HANDLER;
 }
 
+#ifdef RTS_LAUNCHER_SECRET
+//=============================================================================
+/** Builds for distribution start only through the Judgement launcher.
+	The launcher sets JUDGEMENT_TICKET = "<unix seconds>.<hex HMAC-SHA256(secret, "<seconds>\n<launcher pid>")>"
+	(judgement-launcher, src-tauri/src/access.rs). The ticket is accepted if the signature matches, it is
+	at most 60 seconds old and our parent process has the pid it names. The launcher may close afterwards.
+	Not part of the game logic: no effect on determinism. */
+//=============================================================================
+static Bool isLauncherTicketValid()
+{
+	char ticket[96];
+	const DWORD length = GetEnvironmentVariableA("JUDGEMENT_TICKET", ticket, sizeof(ticket));
+	// Programs the game starts must not inherit the ticket.
+	SetEnvironmentVariableA("JUDGEMENT_TICKET", nullptr);
+	if (length == 0 || length >= sizeof(ticket))
+		return false;
+
+	char *dot = strchr(ticket, '.');
+	if (dot == nullptr || dot == ticket || dot - ticket > 12 || strlen(dot + 1) != 64)
+		return false;
+	*dot = '\0';
+	unsigned long long seconds = 0;
+	for (const char *c = ticket; *c != '\0'; ++c)
+	{
+		if (*c < '0' || *c > '9')
+			return false;
+		seconds = seconds * 10 + (*c - '0');
+	}
+
+	FILETIME fileTime;
+	GetSystemTimeAsFileTime(&fileTime);
+	const unsigned long long now =
+		((static_cast<unsigned long long>(fileTime.dwHighDateTime) << 32) | fileTime.dwLowDateTime) / 10000000ULL
+		- 11644473600ULL;
+	if (now + 60 < seconds || seconds + 60 < now)
+		return false;
+
+	DWORD parent = 0;
+	const DWORD self = GetCurrentProcessId();
+	HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (snapshot != INVALID_HANDLE_VALUE)
+	{
+		PROCESSENTRY32W entry;
+		entry.dwSize = sizeof(entry);
+		for (BOOL ok = Process32FirstW(snapshot, &entry); ok; ok = Process32NextW(snapshot, &entry))
+		{
+			if (entry.th32ProcessID == self)
+			{
+				parent = entry.th32ParentProcessID;
+				break;
+			}
+		}
+		CloseHandle(snapshot);
+	}
+	if (parent == 0)
+		return false;
+
+	static const char secretHex[] = RTS_LAUNCHER_SECRET;
+	static_assert(sizeof(secretHex) == 65, "RTS_LAUNCHER_SECRET must be 64 hex digits");
+	auto nibble = [](char c) -> int {
+		if (c >= '0' && c <= '9') return c - '0';
+		if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+		if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+		return -1;
+	};
+	unsigned char key[32];
+	for (int i = 0; i < 32; ++i)
+		key[i] = static_cast<unsigned char>(nibble(secretHex[2 * i]) * 16 + nibble(secretHex[2 * i + 1]));
+
+	char message[48];
+	const int messageLength = snprintf(message, sizeof(message), "%s\n%lu", ticket, static_cast<unsigned long>(parent));
+	if (messageLength <= 0 || messageLength >= static_cast<int>(sizeof(message)))
+		return false;
+
+	unsigned char mac[32];
+	BCRYPT_ALG_HANDLE algorithm = nullptr;
+	BCRYPT_HASH_HANDLE hash = nullptr;
+	bool hashed = BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG) == 0
+		&& BCryptCreateHash(algorithm, &hash, nullptr, 0, key, sizeof(key), 0) == 0
+		&& BCryptHashData(hash, reinterpret_cast<PUCHAR>(message), static_cast<ULONG>(messageLength), 0) == 0
+		&& BCryptFinishHash(hash, mac, sizeof(mac), 0) == 0;
+	if (hash != nullptr)
+		BCryptDestroyHash(hash);
+	if (algorithm != nullptr)
+		BCryptCloseAlgorithmProvider(algorithm, 0);
+	if (!hashed)
+		return false;
+
+	const char *given = dot + 1;
+	int difference = 0;
+	for (int i = 0; i < 32; ++i)
+	{
+		const int high = nibble(given[2 * i]);
+		const int low = nibble(given[2 * i + 1]);
+		if (high < 0 || low < 0)
+			return false;
+		difference |= (high * 16 + low) ^ mac[i];
+	}
+	return difference == 0;
+}
+#endif
+
 // WinMain ====================================================================
 /** Application entry point */
 //=============================================================================
@@ -798,6 +905,16 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
                       LPSTR lpCmdLine, Int nCmdShow )
 {
 	Int exitcode = 1;
+
+#ifdef RTS_LAUNCHER_SECRET
+	if (!isLauncherTicketValid())
+	{
+		MessageBoxW(nullptr,
+			L"Bitte starte das Spiel \u00fcber den Judgement-Launcher.\n\nPlease start the game through the Judgement launcher.",
+			L"Judgement", MB_OK | MB_ICONINFORMATION);
+		return exitcode;
+	}
+#endif
 
 #ifdef RTS_PROFILE_LEGACY
   Profile::StartRange("init");

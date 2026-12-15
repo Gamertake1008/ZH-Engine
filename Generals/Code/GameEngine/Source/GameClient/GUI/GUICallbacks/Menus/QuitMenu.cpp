@@ -196,7 +196,8 @@ static void restartMissionMenu()
 
 	Int rankPointsStartedWith = TheGameLogic->getRankPointsToAddAtGameStart();// must write down before reset
 	GameDifficulty diff = TheScriptEngine->getGlobalDifficulty();
-	Int fps = TheFramePacer->getFramesPerSecondLimit();
+	// TheSuperHackers @feature Kollege 15/12/2026 Restart with the game speed, not the render frame rate.
+	Int fps = TheFramePacer->getGameSpeedFps();
 
 	TheGameLogic->clearGameData(FALSE);
 	TheGameEngine->setQuitting(FALSE);

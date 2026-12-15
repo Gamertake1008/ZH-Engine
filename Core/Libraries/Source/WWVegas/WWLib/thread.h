@@ -91,6 +91,6 @@ protected:
 
 private:
 	static void __cdecl Internal_Thread_Function(void*);
-	volatile unsigned long handle;
+	volatile uintptr_t handle; // what _beginthread returns: a HANDLE, 64 bits wide on x64
 	int thread_priority;
 };

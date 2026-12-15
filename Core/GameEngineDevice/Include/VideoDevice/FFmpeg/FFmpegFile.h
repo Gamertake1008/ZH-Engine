@@ -70,7 +70,7 @@ public:
 	Int getNumFrames() const;
 	Int getCurrentFrame() const;
 	Int getPixelFormat() const;
-	UnsignedInt getFrameTime() const;
+	Int64 getFrameStartMicroseconds(Int frameIndex) const; ///< when a frame (counted from 0) is due
 
 private:
 	struct FFmpegStream

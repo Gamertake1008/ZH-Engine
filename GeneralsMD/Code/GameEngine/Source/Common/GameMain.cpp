@@ -43,6 +43,10 @@ Int GameMain()
 	// initialize the game engine using factory function
 	TheFramePacer = new FramePacer();
 	TheFramePacer->enableFramesPerSecondLimit(TRUE);
+	// TheSuperHackers @feature Kollege 15/12/2026 The game speed stays at the logic frame rate also when the
+	// render frame rate is higher, so that the frame rate limit can be raised or removed (-fps, -noFPSLimit).
+	TheFramePacer->setLogicTimeScaleFps(LOGICFRAMES_PER_SECOND);
+	TheFramePacer->enableLogicTimeScale(TRUE);
 	TheGameEngine = CreateGameEngine();
 	TheGameEngine->init();
 

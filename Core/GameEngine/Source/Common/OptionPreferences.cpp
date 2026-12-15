@@ -252,6 +252,18 @@ Int OptionPreferences::getJpegQuality() const
 	return clamp(50, quality, 95);
 }
 
+// TheSuperHackers @feature Kollege 15/12/2026 The user may raise the highest camera height from the INI
+// value up to twice as high.
+Real OptionPreferences::getMaxCameraHeight()
+{
+	const Real lowest = TheGlobalData->m_maxCameraHeightDefault;
+	OptionPreferences::const_iterator it = find("MaxCameraHeight");
+	if (it == end())
+		return lowest;
+
+	return clamp(lowest, (Real)atof(it->second.str()), lowest * 2.0f);
+}
+
 Real OptionPreferences::getScrollFactor()
 {
 	OptionPreferences::const_iterator it = find("ScrollFactor");

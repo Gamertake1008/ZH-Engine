@@ -853,6 +853,7 @@ GlobalData::GlobalData()
 #endif
 	m_minCameraHeight = 100.0f;
 	m_maxCameraHeight = 300.0f;
+	m_maxCameraHeightDefault = 300.0f;
 	m_terrainHeightAtEdgeOfMap = 0.0f;
 
 	m_unitDamagedThresh = 0.5f;
@@ -1192,7 +1193,11 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	// If we're multifile, then continue loading stuff into the Global Data as normal.
 
 	// parse the ini weapon definition
+	// TheSuperHackers @feature Kollege 15/12/2026 Undo the user setting of an earlier GameData file, so that
+	// m_maxCameraHeightDefault is the INI value.
+	TheWritableGlobalData->m_maxCameraHeight = TheWritableGlobalData->m_maxCameraHeightDefault;
 	ini->initFromINI( TheWritableGlobalData, s_GlobalDataFieldParseTable );
+	TheWritableGlobalData->m_maxCameraHeightDefault = TheWritableGlobalData->m_maxCameraHeight;
 
 	TheWritableGlobalData->m_userDataDir.clear();
 	TheWritableGlobalData->m_userDataDir = BuildUserDataPathFromIni();
@@ -1206,6 +1211,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_doubleClickAttackMove = optionPref.getDoubleClickAttackMoveEnabled();
 	TheWritableGlobalData->m_jpegQuality = optionPref.getJpegQuality();
 	TheWritableGlobalData->m_keyboardScrollFactor = optionPref.getScrollFactor();
+	TheWritableGlobalData->m_maxCameraHeight = optionPref.getMaxCameraHeight();
 	TheWritableGlobalData->m_drawScrollAnchor = optionPref.getDrawScrollAnchor();
 	TheWritableGlobalData->m_moveScrollAnchor = optionPref.getMoveScrollAnchor();
 	TheWritableGlobalData->m_defaultIP = optionPref.getLANIPAddress();

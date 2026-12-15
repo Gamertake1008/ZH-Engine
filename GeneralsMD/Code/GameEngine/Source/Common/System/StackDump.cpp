@@ -37,7 +37,7 @@
 //	Prototypes
 //*****************************************************************************
 BOOL InitSymbolInfo();
-void MakeStackTrace(DWORD myeip,DWORD myesp,DWORD myebp, int skipFrames, void (*callback)(const char*));
+void MakeStackTrace(const CONTEXT &context, int skipFrames, void (*callback)(const char*));
 void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* linenumber, unsigned int* address);
 void WriteStackLine(void*address, void (*callback)(const char*));
 
@@ -67,6 +67,14 @@ void StackDump(void (*callback)(const char*))
 	if (!InitSymbolInfo())
 		return;
 
+	CONTEXT context;
+	memset(&context, 0, sizeof(context));
+
+#if defined(_M_X64) || defined(__x86_64__)
+	// x64 has no inline assembly. RtlCaptureContext gives the registers at the return into this
+	// function, so the walk starts in this function as with the x86 code below.
+	::RtlCaptureContext(&context);
+#else
 	DWORD myeip,myesp,myebp;
 
 #if defined(_MSC_VER)
@@ -94,15 +102,19 @@ MYEIP1:
 #else
 	#error "Unsupported compiler or architecture for register capture"
 #endif
+	context.Eip = myeip;
+	context.Esp = myesp;
+	context.Ebp = myebp;
+#endif
 
 
-	MakeStackTrace(myeip,myesp,myebp, 2, callback);
+	MakeStackTrace(context, 2, callback);
 }
 
 
 //*****************************************************************************
 //*****************************************************************************
-void StackDumpFromContext(DWORD eip,DWORD esp,DWORD ebp, void (*callback)(const char*))
+void StackDumpFromContext(const CONTEXT *context, void (*callback)(const char*))
 {
 	if (callback == nullptr)
 	{
@@ -112,7 +124,7 @@ void StackDumpFromContext(DWORD eip,DWORD esp,DWORD ebp, void (*callback)(const 
 	if (!InitSymbolInfo())
 		return;
 
-	MakeStackTrace(eip,esp,ebp, 0,  callback);
+	MakeStackTrace(*context, 0,  callback);
 }
 
 
@@ -168,9 +180,41 @@ BOOL InitSymbolInfo()
 }
 
 
+
+//*****************************************************************************
+// Sets the first frame of a stack walk from the registers in context. x86 walks the frame pointer
+// chain without a context, as it always did. x64 has no frame pointer chain: StackWalk unwinds with
+// the unwind tables of the exe and needs a context of its own, which it changes on every step.
+//*****************************************************************************
+#if defined(_M_X64) || defined(__x86_64__)
+static CONTEXT gsWalkContext;
+#endif
+
+static void InitStackFrame(const CONTEXT &context, STACKFRAME &stack_frame, DWORD &machine, PVOID &walkContext)
+{
+	memset(&stack_frame, 0, sizeof(STACKFRAME));
+	stack_frame.AddrPC.Mode = AddrModeFlat;
+	stack_frame.AddrStack.Mode = AddrModeFlat;
+	stack_frame.AddrFrame.Mode = AddrModeFlat;
+#if defined(_M_X64) || defined(__x86_64__)
+	machine = IMAGE_FILE_MACHINE_AMD64;
+	stack_frame.AddrPC.Offset = context.Rip;
+	stack_frame.AddrStack.Offset = context.Rsp;
+	stack_frame.AddrFrame.Offset = context.Rbp;
+	gsWalkContext = context;
+	walkContext = &gsWalkContext;
+#else
+	machine = IMAGE_FILE_MACHINE_I386;
+	stack_frame.AddrPC.Offset = context.Eip;
+	stack_frame.AddrStack.Offset = context.Esp;
+	stack_frame.AddrFrame.Offset = context.Ebp;
+	walkContext = nullptr;
+#endif
+}
+
 //*****************************************************************************
 //*****************************************************************************
-void MakeStackTrace(DWORD myeip,DWORD myesp,DWORD myebp, int skipFrames, void (*callback)(const char*))
+void MakeStackTrace(const CONTEXT &context, int skipFrames, void (*callback)(const char*))
 {
 STACKFRAME      stack_frame;
 BOOL            b_ret = TRUE;
@@ -181,13 +225,9 @@ HANDLE process = GetCurrentProcess();
 memset(&gsContext, 0, sizeof(CONTEXT));
 gsContext.ContextFlags = CONTEXT_FULL;
 
-memset(&stack_frame, 0, sizeof(STACKFRAME));
-stack_frame.AddrPC.Mode = AddrModeFlat;
-stack_frame.AddrPC.Offset = myeip;
-stack_frame.AddrStack.Mode = AddrModeFlat;
-stack_frame.AddrStack.Offset = myesp;
-stack_frame.AddrFrame.Mode = AddrModeFlat;
-stack_frame.AddrFrame.Offset = myebp;
+DWORD machine;
+PVOID walkContext;
+InitStackFrame(context, stack_frame, machine, walkContext);
 {
 /*
     if(GetThreadContext(thread, &gsContext))
@@ -208,11 +248,11 @@ stack_frame.AddrFrame.Offset = myebp;
 			unsigned int skip = skipFrames;
 			while (b_ret&&skip)
 			{
-					b_ret = DbgHelp::StackWalk(      IMAGE_FILE_MACHINE_I386,
+					b_ret = DbgHelp::StackWalk(      machine,
 											process,
 											thread,
 											&stack_frame,
-											nullptr, //&gsContext,
+											walkContext,
 											nullptr,
 											DbgHelp::SymFunctionTableAccess,
 											DbgHelp::SymGetModuleBase,
@@ -224,11 +264,11 @@ stack_frame.AddrFrame.Offset = myebp;
 			while(b_ret&&skip)
 			{
 
-					b_ret = DbgHelp::StackWalk(      IMAGE_FILE_MACHINE_I386,
+					b_ret = DbgHelp::StackWalk(      machine,
 											process,
 											thread,
 											&stack_frame,
-											nullptr, //&gsContext,
+											walkContext,
 											nullptr,
 											DbgHelp::SymFunctionTableAccess,
 											DbgHelp::SymGetModuleBase,
@@ -267,7 +307,8 @@ void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* l
 		*address = 0xFFFFFFFF;
 	}
 
-	ULONG displacement = 0;
+	DbgHelp::DbgHelpAddress displacement = 0;
+	DWORD lineDisplacement = 0;
 
     HANDLE process = ::GetCurrentProcess();
 
@@ -278,7 +319,7 @@ void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* l
     psymbol->SizeOfStruct = sizeof(symbol_buffer);
     psymbol->MaxNameLength = 512;
 
-	if (DbgHelp::SymGetSymFromAddr(process, (DWORD) pointer, &displacement, psymbol))
+	if (DbgHelp::SymGetSymFromAddr(process, (DbgHelp::DbgHelpAddress)(uintptr_t)pointer, &displacement, psymbol))
 	{
 		if (name)
 		{
@@ -292,7 +333,7 @@ void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* l
 		memset(&line,0,sizeof(line));
 		line.SizeOfStruct = sizeof(line);
 
-		if (DbgHelp::SymGetLineFromAddr(process, (DWORD) pointer, &displacement, &line))
+		if (DbgHelp::SymGetLineFromAddr(process, (DbgHelp::DbgHelpAddress)(uintptr_t)pointer, &lineDisplacement, &line))
 		{
 			if (filename)
 			{
@@ -328,6 +369,14 @@ void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
     memset(&gsContext, 0, sizeof(CONTEXT));
     gsContext.ContextFlags = CONTEXT_FULL;
 
+	CONTEXT context;
+	memset(&context, 0, sizeof(context));
+
+#if defined(_M_X64) || defined(__x86_64__)
+	// x64 has no inline assembly. RtlCaptureContext gives the registers at the return into this
+	// function, so the walk starts in this function as with the x86 code below.
+	::RtlCaptureContext(&context);
+#else
 	DWORD myeip,myesp,myebp;
 #if defined(_MSC_VER)
 __asm
@@ -356,13 +405,14 @@ MYEIP2:
 #else
 	#error "Unsupported compiler or architecture for register capture"
 #endif
-memset(&stack_frame, 0, sizeof(STACKFRAME));
-stack_frame.AddrPC.Mode = AddrModeFlat;
-stack_frame.AddrPC.Offset = myeip;
-stack_frame.AddrStack.Mode = AddrModeFlat;
-stack_frame.AddrStack.Offset = myesp;
-stack_frame.AddrFrame.Mode = AddrModeFlat;
-stack_frame.AddrFrame.Offset = myebp;
+	context.Eip = myeip;
+	context.Esp = myesp;
+	context.Ebp = myebp;
+#endif
+
+DWORD machine;
+PVOID walkContext;
+InitStackFrame(context, stack_frame, machine, walkContext);
 
 {
 /*
@@ -383,11 +433,11 @@ stack_frame.AddrFrame.Offset = myebp;
 		// Skip some?
 		while (stillgoing&&skip)
 		{
-			stillgoing = DbgHelp::StackWalk(IMAGE_FILE_MACHINE_I386,
+			stillgoing = DbgHelp::StackWalk(machine,
 								process,
 								thread,
 								&stack_frame,
-								nullptr,	//&gsContext,
+								walkContext,
 								nullptr,
 								DbgHelp::SymFunctionTableAccess,
 								DbgHelp::SymGetModuleBase,
@@ -397,11 +447,11 @@ stack_frame.AddrFrame.Offset = myebp;
 
 		while(stillgoing&&count)
 		{
-			stillgoing = DbgHelp::StackWalk(IMAGE_FILE_MACHINE_I386,
+			stillgoing = DbgHelp::StackWalk(machine,
 								process,
 								thread,
 								&stack_frame,
-								nullptr, //&gsContext,
+								walkContext,
 								nullptr,
 								DbgHelp::SymFunctionTableAccess,
 								DbgHelp::SymGetModuleBase,
@@ -543,7 +593,7 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	** The following are set for access violation only
 	*/
 	int access_read_write=-1;
-	unsigned long access_address = 0;
+	ULONG_PTR access_address = 0;
 	AsciiString msg;
 
 // DOUBLE_DEBUG does a DEBUG_LOG, and concats to g_LastErrorDump.  jba.
@@ -560,7 +610,7 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 		DOUBLE_DEBUG (("Exception code is %x", e_info->ExceptionRecord->ExceptionCode));
 	}
 	Int *winMainAddr = (Int *)WinMain;
-	DOUBLE_DEBUG(("WinMain at %x", winMainAddr));
+	DOUBLE_DEBUG(("WinMain at %llx", (unsigned long long)(uintptr_t)winMainAddr));
 	/*
 	** Match the exception type with the error string and print it out
 	*/
@@ -580,16 +630,16 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	{
 		if ( access_read_write )
 		{
-			DOUBLE_DEBUG( ("Access address:%08X was written to.", access_address));
+			DOUBLE_DEBUG( ("Access address:%08llX was written to.", (unsigned long long)access_address));
 		}
 		else
 		{
-			DOUBLE_DEBUG( ("Access address:%08X was read from.", access_address));
+			DOUBLE_DEBUG( ("Access address:%08llX was read from.", (unsigned long long)access_address));
 		}
 	}
 
 	DOUBLE_DEBUG (("\nStack Dump:"));
-	StackDumpFromContext(context->Eip, context->Esp, context->Ebp, nullptr);
+	StackDumpFromContext(context, nullptr);
 
 	DOUBLE_DEBUG (("\nDetails:"));
 
@@ -598,9 +648,19 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	/*
 	** Dump the registers.
 	*/
+#if defined(_M_X64) || defined(__x86_64__)
+	DOUBLE_DEBUG ( ( "Rip:%016llX\tRsp:%016llX\tRbp:%016llX", context->Rip, context->Rsp, context->Rbp));
+	DOUBLE_DEBUG ( ( "Rax:%016llX\tRbx:%016llX\tRcx:%016llX", context->Rax, context->Rbx, context->Rcx));
+	DOUBLE_DEBUG ( ( "Rdx:%016llX\tRsi:%016llX\tRdi:%016llX", context->Rdx, context->Rsi, context->Rdi));
+	DOUBLE_DEBUG ( ( "R8:%016llX\tR9:%016llX\tR10:%016llX\tR11:%016llX", context->R8, context->R9, context->R10, context->R11));
+	DOUBLE_DEBUG ( ( "R12:%016llX\tR13:%016llX\tR14:%016llX\tR15:%016llX", context->R12, context->R13, context->R14, context->R15));
+	const DWORD64 programCounter = context->Rip;
+#else
 	DOUBLE_DEBUG ( ( "Eip:%08X\tEsp:%08X\tEbp:%08X", context->Eip, context->Esp, context->Ebp));
 	DOUBLE_DEBUG ( ( "Eax:%08X\tEbx:%08X\tEcx:%08X", context->Eax, context->Ebx, context->Ecx));
 	DOUBLE_DEBUG ( ( "Edx:%08X\tEsi:%08X\tEdi:%08X", context->Edx, context->Esi, context->Edi));
+	const DWORD programCounter = context->Eip;
+#endif
 	DOUBLE_DEBUG ( ( "EFlags:%08X ", context->EFlags));
 	DOUBLE_DEBUG ( ( "CS:%04x  SS:%04x  DS:%04x  ES:%04x  FS:%04x  GS:%04x", context->SegCs, context->SegSs, context->SegDs, context->SegEs, context->SegFs, context->SegGs));
 
@@ -609,9 +669,9 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	*/
 	char scrap[512];
 	DOUBLE_DEBUG ( ("EIP bytes dump..."));
-	wsprintf (scrap, "\nBytes at CS:EIP (%08X)  : ", context->Eip);
+	sprintf (scrap, "\nBytes at CS:EIP (%08llX)  : ", (unsigned long long)programCounter);
 
-	unsigned char *eip_ptr = (unsigned char *) (context->Eip);
+	unsigned char *eip_ptr = (unsigned char *) (uintptr_t) programCounter;
 	char bytestr[32];
 
 	for (int c = 0 ; c < 32 ; c++)
