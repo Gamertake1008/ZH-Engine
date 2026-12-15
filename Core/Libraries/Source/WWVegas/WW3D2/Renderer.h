@@ -298,6 +298,9 @@ public:
 
     static void Begin_Scene();
     static void End_Scene(bool flip_frame = true);
+    // The post effects (rendereffect.h) on the picture drawn so far: call once per frame
+    // after the 3D world, before the user interface.
+    static void Apply_Post_Effects(const RenderPostEffectsDesc & effects);
     static void Flip_To_Primary();
     static void Clear(bool clear_color, bool clear_z_stencil,
                       const Vector3 & color,

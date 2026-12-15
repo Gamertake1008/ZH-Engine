@@ -42,9 +42,12 @@ add_library(core_render STATIC
     Include/Render/ScaledCopy.h
     Source/ScaledCopy.cpp
     Shaders/ScaledCopy.hlsl
+    Include/Render/PostEffects.h
+    Source/PostEffects.cpp
+    Shaders/PostEffects.hlsl
 )
 set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli
-    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl Shaders/PostEffects.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
@@ -95,3 +98,8 @@ rhi_add_shader(core_render Shaders/GammaRamp.hlsl vsMain vs_5_0 g_GammaRamp_VS)
 rhi_add_shader(core_render Shaders/GammaRamp.hlsl psMain ps_5_0 g_GammaRamp_PS)
 rhi_add_shader(core_render Shaders/ScaledCopy.hlsl vsMain vs_5_0 g_ScaledCopy_VS)
 rhi_add_shader(core_render Shaders/ScaledCopy.hlsl psMain ps_5_0 g_ScaledCopy_PS)
+rhi_add_shader(core_render Shaders/PostEffects.hlsl vsMain vs_5_0 g_PostEffects_VS)
+rhi_add_shader(core_render Shaders/PostEffects.hlsl psPrefilter ps_5_0 g_PostEffects_Prefilter_PS)
+rhi_add_shader(core_render Shaders/PostEffects.hlsl psDownsample ps_5_0 g_PostEffects_Downsample_PS)
+rhi_add_shader(core_render Shaders/PostEffects.hlsl psUpsample ps_5_0 g_PostEffects_Upsample_PS)
+rhi_add_shader(core_render Shaders/PostEffects.hlsl psComposite ps_5_0 g_PostEffects_Composite_PS)

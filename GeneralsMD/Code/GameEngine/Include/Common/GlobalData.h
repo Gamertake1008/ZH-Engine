@@ -431,6 +431,10 @@ public:
 	Bool m_showMoneyPerMinute;
 	Bool m_allowMoneyPerMinuteForPlayer;
 
+	// TheSuperHackers @feature Kollege 15/12/2026 Post effects on the picture of the 3D world (Etappe 3b)
+	Bool m_useBloom;            ///< the bright parts of the picture glow (Options.ini Bloom, -bloom, -noBloom)
+	Real m_bloomStrength;       ///< 1 = as designed (Options.ini BloomStrength in percent, -bloomStrength)
+
 	// TheSuperHackers @feature bobtista 28/06/2026 user-configurable speed multiplier for game window transitions
 	Real m_gameWindowTransitionSpeedMultiplier;
 

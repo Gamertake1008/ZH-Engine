@@ -132,4 +132,6 @@ public:
 	Bool getShowMoneyPerMinute() const;
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
+	Bool getBloomEnabled() const; ///< Bloom = yes/no, default the GlobalData value
+	Real getBloomStrength() const; ///< BloomStrength in percent (0..300), returned as a factor
 };

@@ -581,3 +581,18 @@ struct RenderShadowFillDesc
 // ref 1, masks all bits). End turns the alpha test and the stencil test off and writes
 // the colours that were written before Begin.
 // ----------------------------------------------------------------------------
+
+// ----------------------------------------------------------------------------
+// Post effects (Etappe 3b, Render/PostEffects.h): Renderer::Apply_Post_Effects draws them on
+// the finished picture of the 3D world, after the world and before the user interface. With
+// every effect off it draws nothing and the picture stays as it was. Only into the back
+// buffer: while the game draws into a texture nothing is drawn.
+//   bloom: the bright parts of the picture glow; bloom_strength scales the glow (1 = as
+//          designed, 0 = none).
+// ----------------------------------------------------------------------------
+
+struct RenderPostEffectsDesc
+{
+	bool bloom;
+	float bloom_strength;
+};

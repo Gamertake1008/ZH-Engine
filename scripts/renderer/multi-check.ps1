@@ -10,6 +10,8 @@
 #   .\scripts\renderer\multi-check.ps1 -Runs 'messung1.rep=300,900,1800', 'pruefluecken\blitze.rep=576,6340'
 #
 # Does not build: run port-check.ps1 (or a build) first. One line per replay.
+# -BaseArgs / -PortArgs: more arguments for that side's games, e.g. -PortArgs '-noBloom'
+# (both: '-ignoreReplaySyncErrors' for replays recorded before a rule change).
 # Exit code: 0 = all frames identical, 2 = pictures differ.
 param(
     [Parameter(Mandatory = $true)] [string[]] $Runs,
@@ -17,7 +19,9 @@ param(
     [string] $BaseExe = 'generalszh-base.exe',
     [string] $PortExe = 'generalszh-port.exe',
     [string] $OutDir = (Join-Path $env:LOCALAPPDATA 'ZH-Engine\multi-check'),
-    [int] $MaxParallel = 6
+    [int] $MaxParallel = 6,
+    [string[]] $BaseArgs = @(),
+    [string[]] $PortArgs = @()
 )
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
@@ -31,11 +35,11 @@ foreach ($run in $Runs) {
     $jobs += [pscustomobject]@{ Name = $name; Replay = $replay; Frames = $frames; Dir = (Join-Path $OutDir $name) }
 }
 
-function Start-Capture([string] $exe, [string] $replay, [int[]] $frames, [string] $dir) {
+function Start-Capture([string] $exe, [string] $replay, [int[]] $frames, [string] $dir, [string[]] $extra) {
     Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $dir | Out-Null
     $a = @('-win', '-xres', 1280, '-yres', 720, '-mute', '-noFPSLimit',
-           '-replay', $replay, '-captureFrames', ($frames -join ','), '-captureDir', $dir)
+           '-replay', $replay, '-captureFrames', ($frames -join ','), '-captureDir', $dir) + $extra
     return Start-Process -FilePath (Join-Path $GameDir $exe) -ArgumentList $a -WorkingDirectory $GameDir -PassThru
 }
 
@@ -44,7 +48,7 @@ function Invoke-Captures($list) {
     $running = @()
     foreach ($c in $list) {
         while (@($running | Where-Object { -not $_.HasExited }).Count -ge $MaxParallel) { Start-Sleep -Milliseconds 500 }
-        $running += Start-Capture $c.Exe $c.Replay $c.Frames $c.Dir
+        $running += Start-Capture $c.Exe $c.Replay $c.Frames $c.Dir $c.Args
     }
     foreach ($p in $running) { $p.WaitForExit() }
 }
@@ -66,8 +70,8 @@ function Compare-Frames($job, [int[]] $frames, [string] $portDir, [string] $refS
 $start = Get-Date
 $captures = @()
 foreach ($j in $jobs) {
-    $captures += [pscustomobject]@{ Exe = $BaseExe; Replay = $j.Replay; Frames = $j.Frames; Dir = (Join-Path $j.Dir 'base') }
-    $captures += [pscustomobject]@{ Exe = $PortExe; Replay = $j.Replay; Frames = $j.Frames; Dir = (Join-Path $j.Dir 'port') }
+    $captures += [pscustomobject]@{ Exe = $BaseExe; Replay = $j.Replay; Frames = $j.Frames; Dir = (Join-Path $j.Dir 'base'); Args = $BaseArgs }
+    $captures += [pscustomobject]@{ Exe = $PortExe; Replay = $j.Replay; Frames = $j.Frames; Dir = (Join-Path $j.Dir 'port'); Args = $PortArgs }
 }
 Invoke-Captures $captures
 
@@ -77,8 +81,8 @@ foreach ($j in $jobs) {
     if ($j.Bad.Count -gt 0) {
         # Either side can be the odd one (a rare flicker happens in the original exe too),
         # so both sides are captured again.
-        $retries += [pscustomobject]@{ Exe = $BaseExe; Replay = $j.Replay; Frames = @($j.Bad.Frame); Dir = (Join-Path $j.Dir 'base-retry') }
-        $retries += [pscustomobject]@{ Exe = $PortExe; Replay = $j.Replay; Frames = @($j.Bad.Frame); Dir = (Join-Path $j.Dir 'port-retry') }
+        $retries += [pscustomobject]@{ Exe = $BaseExe; Replay = $j.Replay; Frames = @($j.Bad.Frame); Dir = (Join-Path $j.Dir 'base-retry'); Args = $BaseArgs }
+        $retries += [pscustomobject]@{ Exe = $PortExe; Replay = $j.Replay; Frames = @($j.Bad.Frame); Dir = (Join-Path $j.Dir 'port-retry'); Args = $PortArgs }
     }
 }
 if ($retries.Count -gt 0) {

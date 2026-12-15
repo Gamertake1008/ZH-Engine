@@ -963,6 +963,8 @@ GlobalData::GlobalData()
 	m_playerInfoListFontSize = 8;
 
 	m_showMoneyPerMinute = FALSE;
+	m_useBloom = TRUE;
+	m_bloomStrength = 1.0f;
 	m_allowMoneyPerMinuteForPlayer = FALSE;
 
 	m_gameWindowTransitionSpeedMultiplier = 1.0f;
@@ -1226,6 +1228,8 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_gameTimeFontSize = optionPref.getGameTimeFontSize();
 	TheWritableGlobalData->m_playerInfoListFontSize = optionPref.getPlayerInfoListFontSize();
 	TheWritableGlobalData->m_showMoneyPerMinute = optionPref.getShowMoneyPerMinute();
+	TheWritableGlobalData->m_useBloom = optionPref.getBloomEnabled();
+	TheWritableGlobalData->m_bloomStrength = optionPref.getBloomStrength();
 	TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = optionPref.getGameWindowTransitionSpeedMultiplier();
 
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();

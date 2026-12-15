@@ -37,6 +37,7 @@
 #include "Render/BufferResource.h"
 #include "Render/DeviceResources.h"
 #include "Render/GammaRamp.h"
+#include "Render/PostEffects.h"
 #include "Render/ScaledCopy.h"
 #include "Render/TextureResource.h"
 #include "Render/VertexFormat.h"
@@ -243,6 +244,11 @@ static std::unique_ptr<rhi::Texture> GammaPicture;
 static std::unique_ptr<render::GammaRamp> Gamma;
 static std::unique_ptr<render::ScaledCopy> ProfilerImage; // Copy_Back_Buffer_Scaled, made on first use
 static std::unique_ptr<rhi::Texture> ProfilerPicture;     // its copy of the swap chain's buffer, made on first use
+// The post effects (Apply_Post_Effects), made on first use, and the copy of the picture they
+// read, the back buffer's size.
+static std::unique_ptr<render::PostEffects> Post;
+static std::unique_ptr<rhi::Texture> PostPicture;
+static bool PostFailed = false;
 static bool GammaSet = false;
 static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
@@ -957,6 +963,8 @@ static bool Create_Device()
         Gamma.reset();
         ProfilerImage.reset();
         ProfilerPicture.reset();
+        Post.reset();
+        PostPicture.reset();
         Device.reset();
         return false;
     }
@@ -987,6 +995,8 @@ static bool Create_Device()
         Gamma.reset();
         ProfilerImage.reset();
         ProfilerPicture.reset();
+        Post.reset();
+        PostPicture.reset();
         Device.reset();
         return false;
     }
@@ -1021,6 +1031,9 @@ static void Release_Device()
     Gamma.reset();
     ProfilerImage.reset();
     ProfilerPicture.reset();
+    Post.reset();
+    PostPicture.reset();
+    PostFailed = false;
     GammaSet = false; // a new device has the display's own ramp
     Device.reset();
 }
@@ -1509,6 +1522,71 @@ void Renderer::End_Scene(bool flip_frame)
         Set_Texture(i, nullptr);
     }
     Set_Material(nullptr);
+}
+
+void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
+{
+    WWASSERT(Is_Main_Thread());
+    render::PostEffectSettings settings;
+    settings.bloom = effects.bloom;
+    settings.bloomStrength = effects.bloom_strength;
+    if (!settings.anyActive() || !Device || PostFailed)
+    {
+        return;
+    }
+    // Only on the picture of the back buffer, not while the game draws into a texture.
+    if (Bound.texture != nullptr || Bound.proxied != nullptr)
+    {
+        return;
+    }
+    if (!Post)
+    {
+        std::string error;
+        Post = render::PostEffects::create(*Device, &error);
+        if (!Post)
+        {
+            Backend_Log("post effects failed: %s", error.c_str());
+            PostFailed = true;
+            return;
+        }
+    }
+    const uint32_t width = Device->backBufferWidth();
+    const uint32_t height = Device->backBufferHeight();
+    if (!PostPicture || PostPicture->desc().width != width || PostPicture->desc().height != height)
+    {
+        rhi::TextureDesc desc;
+        desc.width = width;
+        desc.height = height;
+        desc.format = rhi::Format::B8G8R8A8_UNorm;
+        desc.bind = rhi::BindFlags::ShaderResource;
+        desc.debugName = "PostPicture";
+        PostPicture = Device->createTexture(desc);
+        if (!PostPicture)
+        {
+            Backend_Log("post effect picture %ux%u failed: %s", width, height, Device->lastError().c_str());
+            return;
+        }
+    }
+    // The picture so far: multisampled, resolved as at the end of the frame (in linear
+    // light); otherwise copied from GammaPicture or the swap chain's buffer.
+    rhi::CommandContext & context = Device->context();
+    if (MultisampleColor)
+    {
+        if (!context.resolveGammaCorrect(PostPicture.get(), MultisampleColor.get()))
+        {
+            context.copyTexture(PostPicture.get(), MultisampleColor.get());
+        }
+    }
+    else
+    {
+        context.copyTextureRegion(PostPicture.get(), 0, 0, GammaPicture.get(), nullptr);
+    }
+    if (!Post->apply(*Device, *PostPicture, Bound.color, width, height, settings))
+    {
+        Backend_Log("post effects: glow textures for %ux%u failed: %s", width, height, Device->lastError().c_str());
+    }
+    // The draws set everything else again (pipeline, textures, samplers, constants, viewport).
+    context.setRenderTargets(Bound.color, Bound.depth);
 }
 
 void Renderer::Flip_To_Primary()

@@ -1963,6 +1963,14 @@ void W3DDisplay::draw()
 				// draw all views of the world
 				drawViews();
 
+				// TheSuperHackers @feature Kollege 15/12/2026 Post effects on the picture of the world, before the interface (Etappe 3b)
+				{
+					RenderPostEffectsDesc postEffects;
+					postEffects.bloom = TheGlobalData->m_useBloom;
+					postEffects.bloom_strength = TheGlobalData->m_bloomStrength;
+					Renderer::Apply_Post_Effects(postEffects);
+				}
+
 				// draw the user interface
 				TheInGameUI->DRAW();
 

@@ -127,6 +127,30 @@ Int parseWin(char *args[], int)
 }
 
 //=============================================================================
+// TheSuperHackers @feature Kollege 15/12/2026 Post effects (Etappe 3b): override Options.ini.
+//=============================================================================
+Int parseBloom(char *args[], int)
+{
+	TheWritableGlobalData->m_useBloom = TRUE;
+	return 1;
+}
+
+Int parseNoBloom(char *args[], int)
+{
+	TheWritableGlobalData->m_useBloom = FALSE;
+	return 1;
+}
+
+Int parseBloomStrength(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_bloomStrength = clamp(0, atoi(args[1]), 300) / 100.0f;
+	}
+	return 2;
+}
+
+//=============================================================================
 //=============================================================================
 Int parseNoMusic(char *args[], int)
 {
@@ -1255,6 +1279,9 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-nologo", parseNoLogo }, // TheSuperHackers @tweak Is now available in Release builds.
 	{ "-noshellmap", parseNoShellMap },
 	{ "-noShellAnim", parseNoWindowAnimation }, // TheSuperHackers @tweak Is now available in Release builds.
+	{ "-bloom", parseBloom },
+	{ "-noBloom", parseNoBloom },
+	{ "-bloomStrength", parseBloomStrength },
 	{ "-xres", parseXRes },
 	{ "-yres", parseYRes },
 	{ "-fullVersion", parseFullVersion },

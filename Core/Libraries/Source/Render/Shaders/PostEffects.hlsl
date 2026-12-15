@@ -1,0 +1,180 @@
+// PostEffects.hlsl
+// Post effects on the finished picture of the 3D world (Render/PostEffects.h), drawn after the
+// world and before the user interface. Each pass is one triangle over the whole target.
+//
+// Bloom: the bright parts of the picture, taken in linear light, are filtered down a chain of
+// ever smaller textures (each half the size of the one before) and added up again on the way
+// back; the sum is added to the picture in linear light. The filters are the 13-tap
+// downsample and the 3x3 tent upsample of the usual "dual filter" chain; the first downsample
+// weighs its four groups by 1 / (1 + brightness), so that a single bright pixel cannot flicker.
+
+cbuffer PostConstants : register(b0)
+{
+	float2 g_sourceTexel;     // 1 / size of the texture read
+	float  g_threshold;       // brightness (linear) where the glow starts
+	float  g_knee;            // softness of the start, in brightness
+	float  g_strength;        // how much of the glow is added to the picture
+	float  g_upsampleRadius;  // tent radius of the upsample, in texels of the texture read
+	float2 g_pad;
+};
+
+Texture2D<float4> g_source : register(t0); // the texture this pass reads
+Texture2D<float4> g_glow   : register(t1); // composite: the glow, half the picture's size
+SamplerState g_linearClamp : register(s0);
+
+struct Interpolants
+{
+	float4 position : SV_Position;
+	float2 uv : TEXCOORD0;
+};
+
+Interpolants vsMain(uint id : SV_VertexID)
+{
+	const float2 corner = float2((id << 1) & 2, id & 2);
+	Interpolants o;
+	o.uv = corner;
+	o.position = float4(corner * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f), 0.0f, 1.0f);
+	return o;
+}
+
+// The picture's 8-bit values are sRGB; the effects work in linear light.
+float3 toLinear(float3 c)
+{
+	c = saturate(c);
+	return c <= 0.04045f ? c / 12.92f : pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+float3 toSrgb(float3 c)
+{
+	c = saturate(c);
+	return c <= 0.0031308f ? c * 12.92f : 1.055f * pow(c, 1.0f / 2.4f) - 0.055f;
+}
+
+float brightness(float3 c)
+{
+	return max(c.r, max(c.g, c.b));
+}
+
+// The part of a colour above the threshold, with a soft start (quadratic over 2 * knee).
+float3 brightPart(float3 c)
+{
+	const float b = brightness(c);
+	float soft = clamp(b - g_threshold + g_knee, 0.0f, 2.0f * g_knee);
+	soft = soft * soft / (4.0f * g_knee + 1e-5f);
+	const float contribution = max(soft, b - g_threshold) / max(b, 1e-5f);
+	return c * contribution;
+}
+
+// The 13 taps around uv: a centre box, four inner boxes and four outer boxes (weights 0.5 for
+// the inner box, 0.125 for each of the four overlapping outer ones).
+void taps13(float2 uv, out float3 inner[4], out float3 outer[9])
+{
+	const float2 t = g_sourceTexel;
+	outer[0] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2, -2), 0).rgb;
+	outer[1] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 0, -2), 0).rgb;
+	outer[2] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2, -2), 0).rgb;
+	outer[3] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2,  0), 0).rgb;
+	outer[4] = g_source.SampleLevel(g_linearClamp, uv,                         0).rgb;
+	outer[5] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2,  0), 0).rgb;
+	outer[6] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2,  2), 0).rgb;
+	outer[7] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 0,  2), 0).rgb;
+	outer[8] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2,  2), 0).rgb;
+	inner[0] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-1, -1), 0).rgb;
+	inner[1] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 1, -1), 0).rgb;
+	inner[2] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-1,  1), 0).rgb;
+	inner[3] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 1,  1), 0).rgb;
+}
+
+float karisWeight(float3 c)
+{
+	return 1.0f / (1.0f + brightness(c));
+}
+
+// First pass: the picture (sRGB, full size) into the first glow texture (half size): bright
+// parts only, in linear light, each group weighed by its brightness.
+float4 psPrefilter(Interpolants i) : SV_Target
+{
+	const float2 uv = i.uv;
+	const float4 position = i.position;
+	float3 inner[4];
+	float3 outer[9];
+	taps13(uv, inner, outer);
+	[unroll] for (int k = 0; k < 4; ++k) inner[k] = brightPart(toLinear(inner[k]));
+	[unroll] for (int j = 0; j < 9; ++j) outer[j] = brightPart(toLinear(outer[j]));
+
+	const float3 g0 = (inner[0] + inner[1] + inner[2] + inner[3]) * 0.25f;
+	const float3 g1 = (outer[0] + outer[1] + outer[3] + outer[4]) * 0.25f;
+	const float3 g2 = (outer[1] + outer[2] + outer[4] + outer[5]) * 0.25f;
+	const float3 g3 = (outer[3] + outer[4] + outer[6] + outer[7]) * 0.25f;
+	const float3 g4 = (outer[4] + outer[5] + outer[7] + outer[8]) * 0.25f;
+	const float w0 = karisWeight(g0) * 0.5f;
+	const float w1 = karisWeight(g1) * 0.125f;
+	const float w2 = karisWeight(g2) * 0.125f;
+	const float w3 = karisWeight(g3) * 0.125f;
+	const float w4 = karisWeight(g4) * 0.125f;
+	const float3 c = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / (w0 + w1 + w2 + w3 + w4);
+	return float4(c, 1.0f);
+}
+
+// Further passes down: a glow texture into the next one, half its size.
+float4 psDownsample(Interpolants i) : SV_Target
+{
+	const float2 uv = i.uv;
+	const float4 position = i.position;
+	float3 inner[4];
+	float3 outer[9];
+	taps13(uv, inner, outer);
+	float3 c = (inner[0] + inner[1] + inner[2] + inner[3]) * (0.5f / 4.0f);
+	c += (outer[0] + outer[1] + outer[3] + outer[4]) * (0.125f / 4.0f);
+	c += (outer[1] + outer[2] + outer[4] + outer[5]) * (0.125f / 4.0f);
+	c += (outer[3] + outer[4] + outer[6] + outer[7]) * (0.125f / 4.0f);
+	c += (outer[4] + outer[5] + outer[7] + outer[8]) * (0.125f / 4.0f);
+	return float4(c, 1.0f);
+}
+
+// The 3x3 tent around uv in the texture read.
+float3 tent9(float2 uv)
+{
+	const float2 t = g_sourceTexel * g_upsampleRadius;
+	float3 c = g_source.SampleLevel(g_linearClamp, uv, 0).rgb * 4.0f;
+	c += (g_source.SampleLevel(g_linearClamp, uv + float2(-t.x, 0), 0).rgb
+		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x, 0), 0).rgb
+		+ g_source.SampleLevel(g_linearClamp, uv + float2(0, -t.y), 0).rgb
+		+ g_source.SampleLevel(g_linearClamp, uv + float2(0,  t.y), 0).rgb) * 2.0f;
+	c += g_source.SampleLevel(g_linearClamp, uv + float2(-t.x, -t.y), 0).rgb
+		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x, -t.y), 0).rgb
+		+ g_source.SampleLevel(g_linearClamp, uv + float2(-t.x,  t.y), 0).rgb
+		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x,  t.y), 0).rgb;
+	return c * (1.0f / 16.0f);
+}
+
+// Passes up: the smaller glow texture, tent-filtered, added onto the next larger one
+// (the pipeline blends ONE + ONE).
+float4 psUpsample(Interpolants i) : SV_Target
+{
+	const float2 uv = i.uv;
+	const float4 position = i.position;
+	return float4(tent9(uv), 1.0f);
+}
+
+// Last pass: picture + glow in linear light, back to sRGB. Reads the picture exactly (one
+// texel per pixel), the glow tent-filtered from half size. The picture's alpha is kept.
+float4 psComposite(Interpolants i) : SV_Target
+{
+	const float2 uv = i.uv;
+	const float4 position = i.position;
+	const float4 picture = g_source.Load(int3(int2(position.xy), 0));
+	const float2 t = g_sourceTexel * g_upsampleRadius; // here: the glow's texel
+	float3 glow = g_glow.SampleLevel(g_linearClamp, uv, 0).rgb * 4.0f;
+	glow += (g_glow.SampleLevel(g_linearClamp, uv + float2(-t.x, 0), 0).rgb
+		+ g_glow.SampleLevel(g_linearClamp, uv + float2( t.x, 0), 0).rgb
+		+ g_glow.SampleLevel(g_linearClamp, uv + float2(0, -t.y), 0).rgb
+		+ g_glow.SampleLevel(g_linearClamp, uv + float2(0,  t.y), 0).rgb) * 2.0f;
+	glow += g_glow.SampleLevel(g_linearClamp, uv + float2(-t.x, -t.y), 0).rgb
+		+ g_glow.SampleLevel(g_linearClamp, uv + float2( t.x, -t.y), 0).rgb
+		+ g_glow.SampleLevel(g_linearClamp, uv + float2(-t.x,  t.y), 0).rgb
+		+ g_glow.SampleLevel(g_linearClamp, uv + float2( t.x,  t.y), 0).rgb;
+	glow *= 1.0f / 16.0f;
+	const float3 c = toLinear(picture.rgb) + glow * g_strength;
+	return float4(toSrgb(c), picture.a);
+}

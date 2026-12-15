@@ -899,6 +899,26 @@ Bool OptionPreferences::getShowMoneyPerMinute() const
 	return FALSE;
 }
 
+// TheSuperHackers @feature Kollege 15/12/2026 Post effects (Etappe 3b)
+Bool OptionPreferences::getBloomEnabled() const
+{
+	OptionPreferences::const_iterator it = find("Bloom");
+	if (it == end())
+		return TheGlobalData->m_useBloom;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
+Real OptionPreferences::getBloomStrength() const
+{
+	OptionPreferences::const_iterator it = find("BloomStrength");
+	if (it == end())
+		return TheGlobalData->m_bloomStrength;
+
+	const Int percent = clamp(0, atoi(it->second.str()), 300);
+	return percent / 100.0f;
+}
+
 Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 {
 	OptionPreferences::const_iterator it = find("GameWindowTransitionSpeedMultiplier");
