@@ -277,6 +277,22 @@ void testCommandLine()
 	// A trailing backslash must not escape the closing quote.
 	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z\\") == L"\"x.exe\" -setCwd \"D:\\Z\\\\\"");
 	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0x1A565B51u) == L"\"x.exe\" -setCwd \"D:\\Z\" -joinLAN 26.86.91.81");
+	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0, 144) == L"\"x.exe\" -setCwd \"D:\\Z\" -fps 144");
+	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0, zhl::kFrameRateUnlimited) == L"\"x.exe\" -setCwd \"D:\\Z\" -noFPSLimit");
+	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0x1A565B51u, 60) == L"\"x.exe\" -setCwd \"D:\\Z\" -fps 60 -joinLAN 26.86.91.81");
+	EXPECT(zhl::frameRateFromSetting("") == zhl::kFrameRateMonitor);
+	EXPECT(zhl::frameRateFromSetting("monitor") == zhl::kFrameRateMonitor);
+	EXPECT(zhl::frameRateFromSetting("144") == 144);
+	EXPECT(zhl::frameRateFromSetting("unlimited") == zhl::kFrameRateUnlimited);
+	EXPECT(zhl::frameRateFromSetting("145") == zhl::kFrameRateMonitor);
+	EXPECT(zhl::frameRateFromSetting("0") == zhl::kFrameRateMonitor);
+	for (int choice : zhl::kFrameRateChoices)
+		EXPECT(zhl::frameRateFromSetting(zhl::frameRateToSetting(choice)) == choice);
+	EXPECT(zhl::resolveFrameRate(zhl::kFrameRateMonitor, 144) == 144);
+	EXPECT(zhl::resolveFrameRate(zhl::kFrameRateMonitor, 0) == 60);
+	EXPECT(zhl::resolveFrameRate(zhl::kFrameRateMonitor, 1) == 60);
+	EXPECT(zhl::resolveFrameRate(240, 60) == 240);
+	EXPECT(zhl::resolveFrameRate(zhl::kFrameRateUnlimited, 60) == zhl::kFrameRateUnlimited);
 }
 
 void testLan()

@@ -61,20 +61,50 @@ std::wstring quoteArgument(const std::wstring &argument)
 
 } // namespace
 
+int frameRateFromSetting(const std::string &setting)
+{
+	if (setting == "unlimited")
+		return kFrameRateUnlimited;
+	for (int choice : kFrameRateChoices)
+		if (choice > 0 && setting == std::to_string(choice))
+			return choice;
+	return kFrameRateMonitor;
+}
+
+std::string frameRateToSetting(int choice)
+{
+	if (choice == kFrameRateUnlimited)
+		return "unlimited";
+	if (choice > 0)
+		return std::to_string(choice);
+	return "monitor";
+}
+
+int resolveFrameRate(int choice, int monitorHz)
+{
+	if (choice != kFrameRateMonitor)
+		return choice;
+	return monitorHz >= 30 && monitorHz <= 1000 ? monitorHz : 60;
+}
+
 std::wstring gameCommandLine(const std::filesystem::path &exe, const std::filesystem::path &zeroHourDir,
-	std::uint32_t joinAddress)
+	std::uint32_t joinAddress, int frameRate)
 {
 	std::wstring line = quoteArgument(exe.wstring()) + L" -setCwd " + quoteArgument(zeroHourDir.wstring());
+	if (frameRate == kFrameRateUnlimited)
+		line += L" -noFPSLimit";
+	else if (frameRate > 0)
+		line += L" -fps " + std::to_wstring(frameRate);
 	if (joinAddress != 0)
 		line += L" -joinLAN " + fromUtf8(formatIPv4(joinAddress));
 	return line;
 }
 
 bool startGame(const std::filesystem::path &versionFolder, const std::filesystem::path &zeroHourDir, std::string &error,
-	std::uint32_t joinAddress)
+	std::uint32_t joinAddress, int frameRate)
 {
 	const std::filesystem::path exe = versionFolder / L"generalszh.exe";
-	std::wstring commandLine = gameCommandLine(exe, zeroHourDir, joinAddress);
+	std::wstring commandLine = gameCommandLine(exe, zeroHourDir, joinAddress, frameRate);
 	STARTUPINFOW startup{};
 	startup.cb = sizeof(startup);
 	PROCESS_INFORMATION process{};

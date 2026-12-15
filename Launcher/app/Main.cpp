@@ -55,6 +55,8 @@ struct LauncherState
 
 	bool hasVersion = false;
 	std::string versionError;
+	int frameRate = zhl::kFrameRateMonitor;	///< choice from zhl::kFrameRateChoices, saved in launcher.ini
+	int monitorHz = 0;
 	zhl::InstalledVersion version;
 	std::vector<zhl::FileCheck> fileProblems;
 
@@ -497,7 +499,8 @@ void startPlaying(LauncherState &state, std::uint32_t joinAddress)
 	// The game needs the network port the list listens on.
 	state.lan.stop();
 	std::string error;
-	if (zhl::startGame(state.version.folder, state.zeroHour, error, joinAddress))
+	if (zhl::startGame(state.version.folder, state.zeroHour, error, joinAddress,
+			zhl::resolveFrameRate(state.frameRate, state.monitorHz)))
 	{
 		state.startGameAndClose = true;
 		return;
@@ -506,6 +509,74 @@ void startPlaying(LauncherState &state, std::uint32_t joinAddress)
 	state.lanError.clear();
 	if (!state.lan.start(state.lanError))
 		state.lanError = std::string(zhl::text::lanFailed) + " " + state.lanError;
+}
+
+int monitorRefreshRate(HWND hwnd)
+{
+	MONITORINFOEXW info{};
+	info.cbSize = sizeof(info);
+	if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &info))
+		return 0;
+	DEVMODEW mode{};
+	mode.dmSize = sizeof(mode);
+	if (!EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode))
+		return 0;
+	return static_cast<int>(mode.dmDisplayFrequency);
+}
+
+std::string frameRateLabel(int choice, int monitorHz)
+{
+	char text[64];
+	if (choice == zhl::kFrameRateMonitor)
+		std::snprintf(text, sizeof(text), zhl::text::frameRateMonitor, zhl::resolveFrameRate(choice, monitorHz));
+	else if (choice == zhl::kFrameRateUnlimited)
+		std::snprintf(text, sizeof(text), "%s", zhl::text::frameRateUnlimited);
+	else if (choice == 30)
+		std::snprintf(text, sizeof(text), "%s", zhl::text::frameRateOriginal);
+	else
+		std::snprintf(text, sizeof(text), zhl::text::frameRateFixed, choice);
+	return text;
+}
+
+// The frame rate list next to "check again"; the choice is kept in launcher.ini.
+void drawFrameRate(LauncherState &state, HWND hwnd, ImVec2 at, float width, float height)
+{
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+	state.monitorHz = monitorRefreshRate(hwnd);
+	ImGui::SetCursorScreenPos(at);
+	ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.06f, 0.07f, 0.09f, 0.82f));
+	ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.14f, 0.16f, 0.19f, 0.90f));
+	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.06f, 0.07f, 0.09f, 0.82f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.14f, 0.16f, 0.19f, 0.90f));
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+		ImVec2(ImGui::GetStyle().FramePadding.x, (height - ImGui::GetFontSize()) * 0.5f));
+	ImGui::SetNextItemWidth(width);
+	const std::string current = frameRateLabel(state.frameRate, state.monitorHz);
+	if (ImGui::BeginCombo("##frameRate", current.c_str()))
+	{
+		for (int choice : zhl::kFrameRateChoices)
+		{
+			const bool selected = choice == state.frameRate;
+			if (ImGui::Selectable(frameRateLabel(choice, state.monitorHz).c_str(), selected) && !selected)
+			{
+				state.frameRate = choice;
+				zhl::writeSetting(state.root, "fps", zhl::frameRateToSetting(choice));
+			}
+			if (selected)
+				ImGui::SetItemDefaultFocus();
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::PopStyleVar();
+	ImGui::PopStyleColor(4);
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("%s", zhl::text::frameRateHint);
+
+	// Its name above it.
+	ImGui::SetCursorScreenPos(ImVec2(at.x + 2.0f * scale, at.y - ImGui::GetFontSize() - 6.0f * scale));
+	ImGui::PushStyleColor(ImGuiCol_Text, colour::dim);
+	ImGui::TextUnformatted(zhl::text::frameRate);
+	ImGui::PopStyleColor();
 }
 
 void drawNetworkCard(LauncherState &state, ImVec2 at, float width, float height)
@@ -684,6 +755,9 @@ void drawUi(LauncherState &state, HWND hwnd, double now)
 		state.message.clear();
 		checkEverything(state);
 	}
+	const float frameRateWidth = 200.0f * scale;
+	drawFrameRate(state, hwnd, ImVec2(playAt.x - recheckWidth - 28.0f * scale - frameRateWidth,
+		playAt.y + (playHeight - recheckHeight) * 0.5f), frameRateWidth, recheckHeight);
 
 	ImGui::SetCursorScreenPos(playAt);
 	ImGui::BeginDisabled(!state.readyToPlay());
@@ -916,6 +990,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 	ImGui_ImplWin32_Init(hwnd);
 	ImGui_ImplDX11_Init(g_device, g_context);
 
+	state.frameRate = zhl::frameRateFromSetting(zhl::readSetting(state.root, "fps"));
 	if (!state.lan.start(state.lanError))
 		state.lanError = std::string(zhl::text::lanFailed) + " " + state.lanError;
 

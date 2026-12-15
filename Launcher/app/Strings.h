@@ -60,6 +60,12 @@ inline constexpr const char *runtimeMissing =
 inline constexpr const char *runtimeDownload = "Bei Microsoft herunterladen";
 
 inline constexpr const char *recheck = "Erneut pr\xc3\xbc" "fen";
+inline constexpr const char *frameRate = "Bildrate";
+inline constexpr const char *frameRateMonitor = "Bildschirm (%d Hz)";
+inline constexpr const char *frameRateFixed = "%d FPS";
+inline constexpr const char *frameRateOriginal = "30 FPS (Original)";
+inline constexpr const char *frameRateUnlimited = "Unbegrenzt";
+inline constexpr const char *frameRateHint = "Wie viele Bilder pro Sekunde das Spiel h\xc3\xb6" "chstens zeichnet. Das Spieltempo bleibt gleich.";
 inline constexpr const char *play = "Spielen";
 inline constexpr const char *startFailed = "Das Spiel konnte nicht gestartet werden:";
 

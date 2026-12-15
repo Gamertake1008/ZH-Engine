@@ -18,13 +18,30 @@ std::vector<std::wstring> missingVcRuntime();
 // Microsoft's own download of the runtime.
 constexpr const wchar_t *kVcRuntimeUrl = L"https://aka.ms/vs/17/release/vc_redist.x64.exe";
 
+// Frame rate limits the launcher offers, in the order of its list. kFrameRateMonitor follows the
+// screen's refresh rate, kFrameRateUnlimited removes the limit, kFrameRateGame leaves the game's own
+// setting (30 frames per second from its data files).
+constexpr int kFrameRateGame = -1;
+constexpr int kFrameRateMonitor = -2;
+constexpr int kFrameRateUnlimited = 0;
+constexpr int kFrameRateChoices[] = { kFrameRateMonitor, 30, 60, 120, 144, 165, 240, kFrameRateUnlimited };
+
+// launcher.ini value <-> choice. Unknown or missing values mean kFrameRateMonitor.
+int frameRateFromSetting(const std::string &setting);
+std::string frameRateToSetting(int choice);
+
+// The frame rate to give the game for a choice: kFrameRateMonitor becomes the refresh rate (60 if it
+// is unknown or below 30).
+int resolveFrameRate(int choice, int monitorHz);
+
 // The game's command line: our exe, and the Steam folder as its working folder for the data.
 // With a host address (IPv4, first part in the top byte) the game joins that network game.
+// frameRate (resolved) adds -fps <n>, or -noFPSLimit for kFrameRateUnlimited.
 std::wstring gameCommandLine(const std::filesystem::path &exe, const std::filesystem::path &zeroHourDir,
-	std::uint32_t joinAddress = 0);
+	std::uint32_t joinAddress = 0, int frameRate = kFrameRateGame);
 
 // Starts generalszh.exe from the version folder. Does not wait for it.
 bool startGame(const std::filesystem::path &versionFolder, const std::filesystem::path &zeroHourDir, std::string &error,
-	std::uint32_t joinAddress = 0);
+	std::uint32_t joinAddress = 0, int frameRate = kFrameRateGame);
 
 } // namespace zhl
