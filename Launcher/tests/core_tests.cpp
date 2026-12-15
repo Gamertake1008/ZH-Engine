@@ -3,6 +3,9 @@
 // The point of most of them: every kind of tampering must be rejected.
 
 #include "../core/Hash.h"
+#include "../core/Game.h"
+#include "../core/Install.h"
+#include "../core/Steam.h"
 #include "../core/Manifest.h"
 #include "../core/Signature.h"
 
@@ -12,6 +15,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -250,6 +255,101 @@ void testInstalledFiles(const fs::path &temp)
 	EXPECT(problems.size() == 1 && problems[0].problem == zhl::FileProblem::Missing);
 }
 
+void testSteamFiles()
+{
+	const std::string vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n"
+		"\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}\n";
+	const std::vector<std::wstring> folders = zhl::parseLibraryFolders(vdf);
+	EXPECT(folders.size() == 2);
+	EXPECT(folders.size() == 2 && folders[0] == L"C:\\Program Files (x86)\\Steam" && folders[1] == L"D:\\SteamLibrary");
+	const std::string acf = "\"AppState\"\n{\n\t\"appid\"\t\t\"2732960\"\n\t\"installdir\"\t\t\"Command & Conquer Generals - Zero Hour\"\n}\n";
+	EXPECT(zhl::parseInstallDir(acf) == L"Command & Conquer Generals - Zero Hour");
+	EXPECT(zhl::parseInstallDir("\"AppState\"\n{\n}\n").empty());
+}
+
+void testCommandLine()
+{
+	EXPECT(zhl::gameCommandLine(L"C:\\a b\\generalszh.exe", L"D:\\Steam Lib\\Zero Hour")
+		== L"\"C:\\a b\\generalszh.exe\" -setCwd \"D:\\Steam Lib\\Zero Hour\"");
+	// A trailing backslash must not escape the closing quote.
+	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z\\") == L"\"x.exe\" -setCwd \"D:\\Z\\\\\"");
+}
+
+// Makes a release folder like zhrelease does.
+void makeRelease(const fs::path &dir, const zhl::KeyBlob &privateKey, std::uint64_t build,
+	const std::vector<std::pair<std::string, std::string>> &files)
+{
+	zhl::Manifest manifest;
+	manifest.version = "0." + std::to_string(build);
+	manifest.build = build;
+	manifest.channel = "test";
+	for (const auto &file : files)
+	{
+		manifest.files.push_back(entry(file.first, file.second));
+		writeFile(dir / "objects" / zhl::toHex(zhl::sha256(file.second)), file.second);
+	}
+	std::string text, error, signature;
+	EXPECT(zhl::writeManifest(manifest, text, error));
+	EXPECT(zhl::signManifest(text, privateKey, signature));
+	writeFile(dir / "manifest.txt", text);
+	writeFile(dir / "manifest.sig", signature);
+}
+
+void testInstall(const fs::path &temp)
+{
+	const zhl::KeyPair pair = zhl::generateKeyPair();
+	const zhl::KeyPair other = zhl::generateKeyPair();
+	const fs::path root = temp / "launcher";
+	fs::create_directories(root);
+	std::string error;
+
+	makeRelease(temp / "r2", pair.privateBlob, 2, {{"generalszh.exe", "exe 2"}, {"sub/a.dll", "dll 2"}});
+	makeRelease(temp / "r1", pair.privateBlob, 1, {{"generalszh.exe", "exe 1"}});
+	makeRelease(temp / "r3", pair.privateBlob, 3, {{"generalszh.exe", "exe 3"}});
+	makeRelease(temp / "rx", other.privateBlob, 9, {{"generalszh.exe", "evil"}});
+
+	zhl::InstalledVersion version;
+	EXPECT(!zhl::loadCurrentVersion(root, pair.publicBlob, version, error));
+
+	EXPECT(zhl::installRelease(temp / "r2", root, pair.publicBlob, error));
+	EXPECT(zhl::readCurrentBuild(root) == 2);
+	EXPECT(zhl::loadCurrentVersion(root, pair.publicBlob, version, error));
+	EXPECT(zhl::checkInstalledFiles(version.folder, version.manifest).empty());
+	EXPECT(fs::exists(root / "versions" / "2" / "sub" / "a.dll"));
+
+	// Older build, foreign key: refused, current version unchanged.
+	EXPECT(!zhl::installRelease(temp / "r1", root, pair.publicBlob, error));
+	EXPECT(!zhl::installRelease(temp / "rx", root, pair.publicBlob, error));
+	EXPECT(zhl::readCurrentBuild(root) == 2);
+
+	// A changed object in the release: refused, nothing switched, no half version left as final.
+	writeFile(temp / "r3" / "objects" / zhl::toHex(zhl::sha256("exe 3")), "exe X");
+	EXPECT(!zhl::installRelease(temp / "r3", root, pair.publicBlob, error));
+	EXPECT(zhl::readCurrentBuild(root) == 2);
+	EXPECT(!fs::exists(root / "versions" / "3"));
+	writeFile(temp / "r3" / "objects" / zhl::toHex(zhl::sha256("exe 3")), "exe 3");
+	EXPECT(zhl::installRelease(temp / "r3", root, pair.publicBlob, error));
+	EXPECT(zhl::readCurrentBuild(root) == 3);
+	EXPECT(!fs::exists(root / "versions" / "3.new"));
+
+	// The same build again repairs a damaged version folder.
+	writeFile(root / "versions" / "3" / "generalszh.exe", "broken");
+	EXPECT(zhl::loadCurrentVersion(root, pair.publicBlob, version, error));
+	EXPECT(zhl::checkInstalledFiles(version.folder, version.manifest).size() == 1);
+	EXPECT(zhl::installRelease(temp / "r3", root, pair.publicBlob, error));
+	EXPECT(zhl::loadCurrentVersion(root, pair.publicBlob, version, error));
+	EXPECT(zhl::checkInstalledFiles(version.folder, version.manifest).empty());
+
+	// A changed manifest inside the installed version is caught by its signature.
+	writeFile(root / "versions" / "3" / "manifest.txt", "ZH-LAUNCHER-MANIFEST 1\n");
+	EXPECT(!zhl::loadCurrentVersion(root, pair.publicBlob, version, error));
+
+	// Settings.
+	EXPECT(zhl::readSteamOverride(root).empty());
+	EXPECT(zhl::writeSteamOverride(root, L"D:\\Spiele\\Zero H\u00f6ur"));
+	EXPECT(zhl::readSteamOverride(root) == fs::path(L"D:\\Spiele\\Zero H\u00f6ur"));
+}
+
 } // namespace
 
 int main()
@@ -268,6 +368,9 @@ int main()
 		testManifestText();
 		testSignedRelease(temp);
 		testInstalledFiles(temp);
+		testSteamFiles();
+		testCommandLine();
+		testInstall(temp);
 	}
 	catch (const std::exception &e)
 	{

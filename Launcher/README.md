@@ -8,16 +8,20 @@ reads its data from Steam while its own exe and DLLs come from our folder.
 
 ## Parts
 
+- `app/`: the window (Win32, Direct3D 11, Dear ImGui). Shows the Steam folder, our version and
+  the Visual C++ runtime, and starts the game. `ZHLauncher.exe --install <release-folder>`
+  installs a local release until updates come from the internet.
 - `core/`: SHA-256, ECDSA P-256 signatures (Windows CNG, no third-party code), the manifest
-  format and the check of an installed version. The manifest format is described in
-  `core/Manifest.h`.
+  format (described in `core/Manifest.h`), the check of an installed version, the versions
+  folder (`core/Install.h`), finding Steam and starting the game.
+- `third_party/imgui/`: Dear ImGui v1.93.1, unchanged, see `SOURCE.md`.
 - `tools/zhrelease.cpp`: makes and checks releases (`keygen`, `make`, `verify`, `check`).
 - `tests/core_tests.cpp`: tests, mostly that every kind of tampering is rejected.
 
 ## Build
 
 ```
-cmake -S Launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S Launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release -DZHL_PUBLIC_KEY=<public.key>
 cmake --build build/launcher
 ctest --test-dir build/launcher --output-on-failure
 ```

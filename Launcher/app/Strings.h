@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// ZH-Engine launcher: every text of the window in one place (German for now; English follows
+// once the languages are decided). UTF-8.
+
+#pragma once
+
+#include "../core/Manifest.h"
+
+namespace zhl::text
+{
+
+inline constexpr const char *windowTitle = "ZH-Engine Launcher";
+inline constexpr const char *title = "ZH-Engine \xe2\x80\x93 Launcher";
+
+inline constexpr const char *ok = "OK";
+inline constexpr const char *problem = "FEHLER";
+
+inline constexpr const char *sectionSteam = "Spieldaten (dein Steam-Spiel)";
+inline constexpr const char *steamNotFound =
+	"Zero Hour wurde in Steam nicht gefunden. W\xc3\xa4hle den Ordner von Hand.";
+inline constexpr const char *steamByHand = "Von Hand gew\xc3\xa4hlt.";
+inline constexpr const char *missingFile = "Fehlt:";
+inline constexpr const char *pickFolder = "Ordner w\xc3\xa4hlen\xe2\x80\xa6";
+inline constexpr const char *pickFolderTitle = "Ordner von Zero Hour w\xc3\xa4hlen";
+inline constexpr const char *notAZeroHourFolder =
+	"In diesem Ordner fehlen Dateien von Zero Hour. Er wurde nicht \xc3\xbc" "bernommen.";
+
+inline constexpr const char *sectionVersion = "Unsere Version";
+inline constexpr const char *noVersion = "Es ist noch keine Version eingerichtet.";
+inline constexpr const char *brokenVersion =
+	"Die eingerichtete Version ist besch\xc3\xa4" "digt. Bitte neu einrichten.";
+inline constexpr const char *versionLine = "Version %s (Build %llu, Kanal %s)";
+inline constexpr const char *filesOk = "%zu von %zu Dateien in Ordnung";
+
+inline constexpr const char *sectionWindows = "Windows";
+inline constexpr const char *runtimeOk = "Visual-C++-Laufzeit vorhanden";
+inline constexpr const char *runtimeMissing =
+	"Die Visual-C++-Laufzeit 2015\xe2\x80\x93" "2022 (x64) von Microsoft fehlt. Das Spiel braucht sie.";
+inline constexpr const char *runtimeDownload = "Bei Microsoft herunterladen";
+
+inline constexpr const char *recheck = "Erneut pr\xc3\xbc" "fen";
+inline constexpr const char *play = "Spielen";
+inline constexpr const char *startFailed = "Das Spiel konnte nicht gestartet werden:";
+
+inline constexpr const char *installDone = "Die Version wurde eingerichtet.";
+inline constexpr const char *installFailed = "Die Version wurde nicht eingerichtet.";
+inline constexpr const char *noDirect3D = "Direct3D 11 ist nicht verf\xc3\xbc" "gbar.";
+
+inline const char *describe(FileProblem fileProblem)
+{
+	switch (fileProblem)
+	{
+	case FileProblem::Missing:
+		return "fehlt";
+	case FileProblem::WrongSize:
+		return "falsche Gr\xc3\xb6\xc3\x9f" "e";
+	case FileProblem::WrongHash:
+		return "ver\xc3\xa4ndert";
+	case FileProblem::Unreadable:
+		return "nicht lesbar";
+	}
+	return "?";
+}
+
+} // namespace zhl::text
