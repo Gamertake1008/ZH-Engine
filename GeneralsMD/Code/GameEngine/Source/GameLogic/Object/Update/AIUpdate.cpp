@@ -229,6 +229,11 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_requestedDestination.zero();
 	m_requestedDestination2.zero();
 	m_pathTimestamp = 0;
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	m_pathFailures = 0;
+	m_pathRetryFrame = 0;
+	m_pathFailDestination.zero();
+#endif
 	m_ignoreObstacleID = INVALID_ID;
 	m_pathExtraDistance = 0;
 	m_pathfindGoalCell.x = m_pathfindGoalCell.y = -1;
@@ -400,6 +405,10 @@ void AIUpdateInterface::doPathfind( PathfindServicesInterface *pathfinder )
 	}
 	//CRCDEBUG_LOG(("AIUpdateInterface::doPathfind() for object %d", getObject()->getID()));
 	m_waitingForPath = FALSE;
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	// the destination as requested; an attack may adjust m_requestedDestination below
+	const Coord3D requestedDestination = m_requestedDestination;
+#endif
 	if (m_isSafePath) {
 		destroyPath();
 		Coord3D pos1, pos2;
@@ -430,6 +439,9 @@ void AIUpdateInterface::doPathfind( PathfindServicesInterface *pathfinder )
 			TheAI->pathfinder()->updateGoal(getObject(), getPath()->getLastNode()->getPosition(),
 				getPath()->getLastNode()->getLayer());
 		}
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+		notePathResult(isPathMakingProgress(m_requestedDestination), requestedDestination);
+#endif
 		return;
 	}
 	if (m_isAttackPath) {
@@ -444,6 +456,9 @@ void AIUpdateInterface::doPathfind( PathfindServicesInterface *pathfinder )
 			}
 			//CRCDEBUG_LOG(("AIUpdateInterface::doPathfind() - m_isAttackPath = TRUE after computeAttackPath"));
 			m_isAttackPath = TRUE;
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+			notePathResult(TRUE, requestedDestination);
+#endif
 			return;
 		}
 		//CRCDEBUG_LOG(("AIUpdateInterface::doPathfind() - m_isAttackPath = FALSE after computeAttackPath()"));
@@ -460,6 +475,9 @@ void AIUpdateInterface::doPathfind( PathfindServicesInterface *pathfinder )
 		TheAI->pathfinder()->updateGoal(getObject(), getPath()->getLastNode()->getPosition(),
 			getPath()->getLastNode()->getLayer());
 	}
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	notePathResult(isPathMakingProgress(m_requestedDestination), requestedDestination);
+#endif
 	if (m_queueForPathFrame > TheGameLogic->getFrame()) {
 		m_waitingForPath = TRUE;
 	}
@@ -496,6 +514,11 @@ void AIUpdateInterface::requestPath( Coord3D *destination, Bool isFinalGoal )
 		return;
 	}
 	m_waitingForPath = TRUE;
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	if (deferPathAfterFailures(*destination)) {
+		return;
+	}
+#endif
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 1 second",
@@ -529,6 +552,12 @@ void AIUpdateInterface::requestAttackPath( ObjectID victimID, const Coord3D* vic
 	m_isApproachPath = FALSE;
 	m_isSafePath = FALSE;
 	m_waitingForPath = TRUE;
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	if (deferPathAfterFailures(*victimPos)) {
+		setLocomotorGoalNone();
+		return;
+	}
+#endif
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 2 second",TheGameLogic->getFrame()));
@@ -950,6 +979,78 @@ void AIUpdateInterface::doSurrenderUpdateStuff()
 		m_surrenderedPlayerIndex = -1;
 		aiIdle( CMD_FROM_AI );
 	}
+}
+#endif
+
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+//-------------------------------------------------------------------------------------------------
+/**
+ * A path makes progress if there is one and it does not end where we already are,
+ * unless we are already close to the destination.
+ */
+Bool AIUpdateInterface::isPathMakingProgress(const Coord3D& destination) const
+{
+	if (m_path == nullptr)
+		return FALSE;
+	const Coord3D* pos = getObject()->getPosition();
+	const Real dx = destination.x - pos->x;
+	const Real dy = destination.y - pos->y;
+	if (dx*dx + dy*dy <= sqr(4*PATHFIND_CELL_SIZE_F))
+		return TRUE;
+	const Coord3D* end = m_path->getLastNode()->getPosition();
+	const Real ex = end->x - pos->x;
+	const Real ey = end->y - pos->y;
+	return ex*ex + ey*ey > sqr(2*PATHFIND_CELL_SIZE_F);
+}
+
+//-------------------------------------------------------------------------------------------------
+/**
+ * Counts path requests in a row that make no progress towards the same destination.
+ * From the third one on, the next request to that destination waits 2, 4, 8 and at most 16 seconds.
+ */
+void AIUpdateInterface::notePathResult(Bool madeProgress, const Coord3D& destination)
+{
+	if (madeProgress)
+	{
+		m_pathFailures = 0;
+		m_pathRetryFrame = 0;
+		return;
+	}
+	const Real dx = destination.x - m_pathFailDestination.x;
+	const Real dy = destination.y - m_pathFailDestination.y;
+	if (dx*dx + dy*dy > sqr(3*PATHFIND_CELL_SIZE_F))
+		m_pathFailures = 0;
+	m_pathFailDestination = destination;
+	++m_pathFailures;
+	const Int firstDeferredFailure = 3;
+	if (m_pathFailures >= firstDeferredFailure)
+	{
+		const Int doublings = min(m_pathFailures - firstDeferredFailure, 3);
+		m_pathRetryFrame = TheGameLogic->getFrame() + ((2*LOGICFRAMES_PER_SECOND) << doublings);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/**
+ * Defers a path request to a destination that failed several times in a row.
+ * Returns TRUE if the request waits; it is then queued when the wait is over.
+ */
+Bool AIUpdateInterface::deferPathAfterFailures(const Coord3D& destination)
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (m_pathRetryFrame <= now)
+		return FALSE;
+	const Real dx = destination.x - m_pathFailDestination.x;
+	const Real dy = destination.y - m_pathFailDestination.y;
+	if (dx*dx + dy*dy > sqr(3*PATHFIND_CELL_SIZE_F))
+	{
+		// a new destination: ask right away
+		m_pathFailures = 0;
+		m_pathRetryFrame = 0;
+		return FALSE;
+	}
+	setQueueForPathTime(m_pathRetryFrame - now);
+	return TRUE;
 }
 #endif
 
@@ -2630,6 +2731,15 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 
 	if (!isAllowedToRespondToAiCommands(parms))
 		return;
+
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	// A command of the player asks for its path right away, even to a destination that failed before.
+	if (parms->m_cmdSource == CMD_FROM_PLAYER)
+	{
+		m_pathFailures = 0;
+		m_pathRetryFrame = 0;
+	}
+#endif
 
 #ifdef ALLOW_SURRENDER
 	// surrendered items have very limited options, and only via AI cmds
@@ -5117,8 +5227,10 @@ void AIUpdateInterface::xfer( Xfer *xfer )
   // version
 #if RETAIL_COMPATIBLE_CRC || RETAIL_COMPATIBLE_XFER_SAVE
 	const XferVersion currentVersion = 4;
-#else
+#elif PRESERVE_RETAIL_PATHFIND_RETRY
 	const XferVersion currentVersion = 5;
+#else
+	const XferVersion currentVersion = 6;
 #endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
@@ -5253,6 +5365,15 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 
 	xfer->xferObjectID(&m_moveOutOfWay1);
 	xfer->xferObjectID(&m_moveOutOfWay2);
+
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	if (version >= 6)
+	{
+		xfer->xferInt(&m_pathFailures);
+		xfer->xferUnsignedInt(&m_pathRetryFrame);
+		xfer->xferCoord3D(&m_pathFailDestination);
+	}
+#endif
 
 	if (xfer->getXferMode() == XFER_LOAD && version < 4)
 	{

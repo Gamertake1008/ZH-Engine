@@ -474,6 +474,11 @@ public:
 	Path* getPath() { return m_path; }				///< return the agent's current path
 	const Path* getPath() const { return m_path; }				///< return the agent's current path
 	void destroyPath();												///< destroy the current path, setting it to null
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	void notePathResult(Bool madeProgress, const Coord3D& destination);	///< count path requests without progress
+	Bool isPathMakingProgress(const Coord3D& destination) const;				///< whether the current path gets us closer
+	Bool deferPathAfterFailures(const Coord3D& destination);						///< wait before asking again for a failing destination
+#endif
 	UnsignedInt getPathAge() const { return TheGameLogic->getFrame() - m_pathTimestamp; }	///< return the "age" of the path
 	Bool isPathAvailable( const Coord3D *destination ) const; ///< does a path exist between us and the destination
 	Bool isQuickPathAvailable( const Coord3D *destination ) const;  ///< does a path (using quick pathfind) exist between us and the destination
@@ -722,6 +727,11 @@ private:
 	Coord3D			m_requestedDestination;
 	Coord3D			m_requestedDestination2;
 	UnsignedInt	m_pathTimestamp;						///< time of path construction
+#if !PRESERVE_RETAIL_PATHFIND_RETRY
+	Int					m_pathFailures;							///< path requests in a row without progress to m_pathFailDestination
+	UnsignedInt	m_pathRetryFrame;						///< no new path to m_pathFailDestination before this frame
+	Coord3D			m_pathFailDestination;			///< destination of the failing path requests
+#endif
 	ObjectID		m_ignoreObstacleID;					///< ignore this obstacle when pathfinding
 	Real				m_pathExtraDistance;				///< If we are following a waypoint path, there will be extra distance beyond the current path.
 	ICoord2D		m_pathfindGoalCell;					///< Cell we are moving towards.

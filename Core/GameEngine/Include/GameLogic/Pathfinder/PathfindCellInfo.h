@@ -28,7 +28,7 @@ public:
 #if RETAIL_COMPATIBLE_PATHFINDING
 	static void forceCleanPathFindCellInfos();
 #endif
-	static void allocateCellInfos();
+	static void allocateCellInfos(Int count = 0);	///< count 0: the retail pool size
 	static void releaseCellInfos();
 
 	static PathfindCellInfo * getACellInfo(PathfindCell *cell, const ICoord2D &pos);
@@ -45,6 +45,7 @@ protected:
 	static PathfindCellInfo *s_firstFree;							///<
 	static Int s_freeCount;
 	static Int s_shiftedCount;
+	static Int s_poolSize;
 
 
 	PathfindCellInfo *m_nextOpen, *m_prevOpen;						///< for A* "open" list, shared by closed list

@@ -135,6 +135,19 @@
 #define RETAIL_COMPATIBLE_PATHFINDING (0)
 #endif
 
+// Whether to preserve the retail pool of 30000 pathfind cell infos. A search fails when the pool runs out, even when its
+// goal can be reached, and units retry such searches over and over. Set this to 0 to size the pool to the cells of the map.
+#ifndef PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+#define PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL (0)
+#endif
+
+// Whether to preserve the retail retries of a unit whose path requests make no progress. Such a unit asks for a new path
+// every few seconds for as long as it keeps its target. Set this to 0 to wait longer after repeated failures to the same
+// destination (2, 4, 8, at most 16 seconds); a new destination or a player command asks again right away.
+#ifndef PRESERVE_RETAIL_PATHFIND_RETRY
+#define PRESERVE_RETAIL_PATHFIND_RETRY (0)
+#endif
+
 // This is here to easily toggle between the retail compatible pathfinding memory allocation and the new static allocated data mode
 #ifndef RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION
 #define RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION (0)

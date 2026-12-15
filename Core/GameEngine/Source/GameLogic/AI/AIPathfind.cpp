@@ -1035,6 +1035,11 @@ void Pathfinder::newMap()
 			search().m_overlay.addCellBlock(first, count);
 		}
 		m_cellCount = search().m_overlay.getCellCount();
+#if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+		// One info for every cell: a search can no longer fail because the pool ran out.
+		// No cell holds an info yet, the cells were allocated just above.
+		PathfindCellInfo::allocateCellInfos(m_cellCount);
+#endif
 	}
 	classifyMap();
 	// Add existing objects.

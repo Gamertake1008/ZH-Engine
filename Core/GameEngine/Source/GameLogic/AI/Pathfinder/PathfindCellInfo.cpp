@@ -26,16 +26,17 @@ PathfindCellInfo *PathfindCellInfo::s_infoArray = nullptr;
 PathfindCellInfo *PathfindCellInfo::s_firstFree = nullptr;
 Int PathfindCellInfo::s_freeCount = 0;
 Int PathfindCellInfo::s_shiftedCount = 0;
+Int PathfindCellInfo::s_poolSize = 0;
 
 Int PathfindCellInfo::getPoolSize()
 {
-	return CELL_INFOS_TO_ALLOCATE;
+	return s_poolSize;
 }
 
 #if RETAIL_COMPATIBLE_PATHFINDING
 void PathfindCellInfo::forceCleanPathFindCellInfos()
 {
-	for (Int i = 0; i < CELL_INFOS_TO_ALLOCATE - 1; i++) {
+	for (Int i = 0; i < s_poolSize - 1; i++) {
 		s_infoArray[i].m_nextOpen = nullptr;
 		s_infoArray[i].m_prevOpen = nullptr;
 		s_infoArray[i].m_open = FALSE;
@@ -47,16 +48,17 @@ void PathfindCellInfo::forceCleanPathFindCellInfos()
 /**
  * Allocates a pool of pathfind cell infos.
  */
-void PathfindCellInfo::allocateCellInfos()
+void PathfindCellInfo::allocateCellInfos(Int count)
 {
 	releaseCellInfos();
-	s_infoArray = MSGNEW("PathfindCellInfo") PathfindCellInfo[CELL_INFOS_TO_ALLOCATE];	// pool[]ify
-	s_infoArray[CELL_INFOS_TO_ALLOCATE-1].m_pathParent = nullptr;
-	s_infoArray[CELL_INFOS_TO_ALLOCATE-1].m_isFree = true;
+	s_poolSize = count > (Int)CELL_INFOS_TO_ALLOCATE ? count : (Int)CELL_INFOS_TO_ALLOCATE;
+	s_infoArray = MSGNEW("PathfindCellInfo") PathfindCellInfo[s_poolSize];	// pool[]ify
+	s_infoArray[s_poolSize-1].m_pathParent = nullptr;
+	s_infoArray[s_poolSize-1].m_isFree = true;
 	s_firstFree = s_infoArray;
-	s_freeCount = CELL_INFOS_TO_ALLOCATE;
+	s_freeCount = s_poolSize;
 	s_shiftedCount = 0;
-	for (Int i=0; i<CELL_INFOS_TO_ALLOCATE-1; i++) {
+	for (Int i=0; i<s_poolSize-1; i++) {
 		s_infoArray[i].m_pathParent = &s_infoArray[i+1];
 		s_infoArray[i].m_isFree = true;
 	}
@@ -76,12 +78,13 @@ void PathfindCellInfo::releaseCellInfos()
 		DEBUG_ASSERTCRASH(s_firstFree->m_isFree, ("Should be freed."));
 		s_firstFree = s_firstFree->m_pathParent;
 	}
-	DEBUG_ASSERTCRASH(count==CELL_INFOS_TO_ALLOCATE, ("Error - Allocated cellinfos."));
+	DEBUG_ASSERTCRASH(count==s_poolSize, ("Error - Allocated cellinfos."));
 	delete[] s_infoArray;
 	s_infoArray = nullptr;
 	s_firstFree = nullptr;
 	s_freeCount = 0;
 	s_shiftedCount = 0;
+	s_poolSize = 0;
 }
 
 /**
