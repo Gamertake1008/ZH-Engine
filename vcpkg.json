@@ -9,7 +9,9 @@
   "features": {
     "ffmpeg": {
       "description": "Use FFmpeg instead of Bink for video rendering",
-      "dependencies": [ "ffmpeg" ]
+      "dependencies": [
+        { "name": "ffmpeg", "default-features": false, "features": [ "avcodec", "avformat", "swresample", "swscale" ] }
+      ]
     },
     "tests": {
       "description": "Link ICU into the unit tests to compare it with IcuLoader",

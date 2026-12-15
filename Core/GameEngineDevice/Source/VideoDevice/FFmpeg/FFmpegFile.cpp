@@ -344,7 +344,12 @@ Int FFmpegFile::getNumFrames() const
 	if (m_fmtCtx == nullptr || stream == nullptr || m_fmtCtx->streams[stream->stream_idx] == nullptr)
 		return 0;
 
-	return (m_fmtCtx->duration / (double)AV_TIME_BASE) * av_q2d(m_fmtCtx->streams[stream->stream_idx]->avg_frame_rate);
+	// The container knows the exact count (Bink stores it in its header); the duration
+	// times the frame rate is only a fallback, and rounded, not cut off.
+	const AVStream *avStream = m_fmtCtx->streams[stream->stream_idx];
+	if (avStream->nb_frames > 0)
+		return (Int)avStream->nb_frames;
+	return (Int)llround((m_fmtCtx->duration / (double)AV_TIME_BASE) * av_q2d(avStream->avg_frame_rate));
 }
 
 Int FFmpegFile::getCurrentFrame() const
@@ -364,10 +369,15 @@ Int FFmpegFile::getPixelFormat() const
 	return stream->codec_ctx->pix_fmt;
 }
 
-UnsignedInt FFmpegFile::getFrameTime() const
+Int64 FFmpegFile::getFrameStartMicroseconds(Int frameIndex) const
 {
 	const FFmpegStream *stream = findMatch(AVMEDIA_TYPE_VIDEO);
-	if (stream == nullptr)
-		return 0u;
-	return 1000u / av_q2d(m_fmtCtx->streams[stream->stream_idx]->avg_frame_rate);
+	if (stream == nullptr || frameIndex <= 0)
+		return 0;
+	// Exact in whole microseconds: 1000 / 30 ms per frame rounded down to 33 ms ran
+	// the picture 1 % ahead of the sound, 0.6 s after a mission briefing.
+	const AVRational rate = m_fmtCtx->streams[stream->stream_idx]->avg_frame_rate;
+	if (rate.num <= 0 || rate.den <= 0)
+		return 0;
+	return av_rescale(frameIndex, 1000000LL * rate.den, rate.num);
 }

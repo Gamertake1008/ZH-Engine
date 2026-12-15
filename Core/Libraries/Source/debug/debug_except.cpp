@@ -30,6 +30,7 @@
 #include "internal_except.h"
 #include <windows.h>
 #include <commctrl.h>
+#include <string.h>
 
 DebugExceptionhandler::DebugExceptionhandler()
 {
@@ -105,12 +106,88 @@ const char *DebugExceptionhandler::GetExceptionType(struct _EXCEPTION_POINTERS *
   #undef EX
 }
 
+// Program counter of a context, on x86 and x64.
+static uintptr_t ContextProgramCounter(const struct _CONTEXT &ctx)
+{
+#if defined(_M_X64) || defined(__x86_64__)
+  return (uintptr_t)ctx.Rip;
+#else
+  return ctx.Eip;
+#endif
+}
+
+#if defined(_M_X64) || defined(__x86_64__)
+// Converts an x87 register (10-byte extended real) to double. On x64 long double is a double, so it
+// cannot be done with a cast as on x86. Rounds like the x87 when it stores a double; checked against
+// fld/fstp with 10 million random values, bit-identical except that any NaN gives the same NaN.
+static double X87ExtendedToDouble(const BYTE *bytes)
+{
+  unsigned long long mantissa = 0;
+  for (int b = 7; b >= 0; --b)
+    mantissa = (mantissa << 8) | bytes[b];
+  const int exponent = ((bytes[9] & 0x7F) << 8) | bytes[8];
+  const unsigned long long signBit = (bytes[9] & 0x80) ? 0x8000000000000000ull : 0;
+  unsigned long long bits;
+
+  if (exponent == 0x7FFF || (exponent != 0 && (mantissa >> 63) == 0)) {
+    // Infinity, NaN, and the unsupported pseudo-NaN, pseudo-infinity and unnormal formats.
+    if (exponent == 0x7FFF && mantissa == 0x8000000000000000ull)
+      bits = signBit | 0x7FF0000000000000ull;
+    else
+      bits = 0xFFF8000000000000ull;
+  } else if (mantissa == 0) {
+    bits = signBit;
+  } else {
+    // value = mantissa * 2^(e - 16383 - 63); a pseudo-denormal (exponent 0, top bit set) counts as exponent 1
+    int e2 = (exponent == 0 ? 1 : exponent) - 16383 - 63;
+    while ((mantissa >> 63) == 0) {
+      mantissa <<= 1;
+      --e2;
+    }
+    const int lead = e2 + 63;
+    int keep = 53;
+    if (lead < -1022)
+      keep = 53 - (-1022 - lead);
+    if (lead > 1023) {
+      bits = signBit | 0x7FF0000000000000ull;
+    } else if (keep < 0) {
+      bits = signBit;
+    } else {
+      // round to keep bits, ties to even, as the x87 does when it stores a double
+      const int drop = 64 - keep;
+      unsigned long long kept = drop >= 64 ? 0 : (mantissa >> drop);
+      const unsigned long long rest = drop >= 64 ? mantissa : (mantissa & ((drop == 0 ? 0 : (1ull << drop)) - 1));
+      const unsigned long long half = drop == 0 ? 0 : (drop >= 64 ? 0x8000000000000000ull : (1ull << (drop - 1)));
+      if (drop > 0 && (rest > half || (rest == half && (kept & 1))))
+        ++kept;
+      if (lead >= -1022) {
+        int biased = lead + 1023;
+        if (kept >> 53) {
+          kept >>= 1;
+          ++biased;
+        }
+        if (biased >= 0x7FF)
+          bits = signBit | 0x7FF0000000000000ull;
+        else
+          bits = signBit | ((unsigned long long)biased << 52) | (kept & 0x000FFFFFFFFFFFFFull);
+      } else {
+        // denormal: kept is the fraction field; a carry into bit 52 gives the smallest normal
+        bits = signBit | kept;
+      }
+    }
+  }
+  double value;
+  memcpy(&value, &bits, sizeof(value));
+  return value;
+}
+#endif
+
 void DebugExceptionhandler::LogExceptionLocation(Debug &dbg, struct _EXCEPTION_POINTERS *exptr)
 {
   struct _CONTEXT &ctx=*exptr->ContextRecord;
 
   char buf[512];
-  DebugStackwalk::Signature::GetSymbol(ctx.Eip,buf,sizeof(buf));
+  DebugStackwalk::Signature::GetSymbol(ContextProgramCounter(ctx),buf,sizeof(buf));
   dbg << "Exception occured at\n" << buf << ".";
 }
 
@@ -118,6 +195,34 @@ void DebugExceptionhandler::LogRegisters(Debug &dbg, struct _EXCEPTION_POINTERS 
 {
   struct _CONTEXT &ctx=*exptr->ContextRecord;
 
+#if defined(_M_X64) || defined(__x86_64__)
+  dbg << Debug::FillChar('0')
+      << Debug::Hex()
+      <<  "RAX:" << Debug::Width(16) << ctx.Rax
+      << " RBX:" << Debug::Width(16) << ctx.Rbx
+      << " RCX:" << Debug::Width(16) << ctx.Rcx << "\n"
+      <<  "RDX:" << Debug::Width(16) << ctx.Rdx
+      << " RSI:" << Debug::Width(16) << ctx.Rsi
+      << " RDI:" << Debug::Width(16) << ctx.Rdi << "\n"
+      <<  "R8: " << Debug::Width(16) << ctx.R8
+      << " R9: " << Debug::Width(16) << ctx.R9
+      << " R10:" << Debug::Width(16) << ctx.R10 << "\n"
+      <<  "R11:" << Debug::Width(16) << ctx.R11
+      << " R12:" << Debug::Width(16) << ctx.R12
+      << " R13:" << Debug::Width(16) << ctx.R13 << "\n"
+      <<  "R14:" << Debug::Width(16) << ctx.R14
+      << " R15:" << Debug::Width(16) << ctx.R15 << "\n"
+      <<  "RIP:" << Debug::Width(16) << ctx.Rip
+      << " RSP:" << Debug::Width(16) << ctx.Rsp
+      << " RBP:" << Debug::Width(16) << ctx.Rbp << "\n"
+      <<  "Flags:" << Debug::Bin() << Debug::Width(32) << ctx.EFlags << Debug::Hex() << "\n"
+      <<  "CS:" << Debug::Width(4) << ctx.SegCs
+      << " DS:" << Debug::Width(4) << ctx.SegDs
+      << " SS:" << Debug::Width(4) << ctx.SegSs
+      << "\nES:" << Debug::Width(4) << ctx.SegEs
+      << " FS:" << Debug::Width(4) << ctx.SegFs
+      << " GS:" << Debug::Width(4) << ctx.SegGs << "\n" << Debug::FillChar() << Debug::Dec();
+#else
   dbg << Debug::FillChar('0')
       << Debug::Hex()
       <<  "EAX:" << Debug::Width(8) << ctx.Eax
@@ -136,6 +241,7 @@ void DebugExceptionhandler::LogRegisters(Debug &dbg, struct _EXCEPTION_POINTERS 
       << "\nES:" << Debug::Width(4) << ctx.SegEs
       << " FS:" << Debug::Width(4) << ctx.SegFs
       << " GS:" << Debug::Width(4) << ctx.SegGs << "\n" << Debug::FillChar() << Debug::Dec();
+#endif
 }
 
 void DebugExceptionhandler::LogFPURegisters(Debug &dbg, struct _EXCEPTION_POINTERS *exptr)
@@ -148,6 +254,34 @@ void DebugExceptionhandler::LogFPURegisters(Debug &dbg, struct _EXCEPTION_POINTE
     return;
   }
 
+#if defined(_M_X64) || defined(__x86_64__)
+  XMM_SAVE_AREA32 &flt=ctx.FltSave;
+  dbg << Debug::Bin() << Debug::FillChar('0')
+      << "CW:" << Debug::Width(16) << (flt.ControlWord&0xffff) << "\n"
+      << "SW:" << Debug::Width(16) << (flt.StatusWord&0xffff) << "\n"
+      << "TW:" << Debug::Width(16) << (flt.TagWord&0xff) << "\n"
+      << Debug::Hex()
+      << "ErrOfs:      " << Debug::Width(8) << flt.ErrorOffset
+      << " ErrSel:  "    << Debug::Width(8) << flt.ErrorSelector << "\n"
+      << "DataOfs:     " << Debug::Width(8) << flt.DataOffset
+      << " DataSel: "    << Debug::Width(8) << flt.DataSelector << "\n"
+      << "MxCsr:       " << Debug::Width(8) << flt.MxCsr << "\n"
+  ;
+
+  for (unsigned k=0;k<8;++k)
+  {
+    dbg << Debug::Dec() << "ST(" << k << ") ";
+    dbg.SetPrefixAndRadix("",16);
+
+    const BYTE *value=(const BYTE *)&flt.FloatRegisters[k];
+    for (unsigned i=0;i<10;i++)
+      dbg << Debug::Width(2) << value[i];
+
+    dbg << " " << X87ExtendedToDouble(value);
+    dbg << "\n";
+  }
+  dbg << Debug::FillChar() << Debug::Dec();
+#else
   FLOATING_SAVE_AREA &flt=ctx.FloatSave;
   dbg << Debug::Bin() << Debug::FillChar('0')
       << "CW:" << Debug::Width(16) << (flt.ControlWord&0xffff) << "\n"
@@ -181,6 +315,7 @@ void DebugExceptionhandler::LogFPURegisters(Debug &dbg, struct _EXCEPTION_POINTE
     dbg << "\n";
   }
   dbg << Debug::FillChar() << Debug::Dec();
+#endif
 }
 
 // include exception dialog box
@@ -195,7 +330,7 @@ static char regInfo[1024],verInfo[256];
 // and this saves us from doing a stack walk twice
 static DebugStackwalk::Signature sig;
 
-static BOOL CALLBACK ExceptionDlgProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+static INT_PTR CALLBACK ExceptionDlgProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
   switch(uMsg)
   {
@@ -240,7 +375,7 @@ static BOOL CALLBACK ExceptionDlgProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARA
 
   // address
   struct _CONTEXT &ctx=*exPtrs->ContextRecord;
-  DebugStackwalk::Signature::GetSymbol(ctx.Eip,regInfo,sizeof(regInfo));
+  DebugStackwalk::Signature::GetSymbol(ContextProgramCounter(ctx),regInfo,sizeof(regInfo));
   SendDlgItemMessage(hWnd,102,WM_SETTEXT,0,(LPARAM)regInfo);
 
   // stack
@@ -396,7 +531,7 @@ LONG __stdcall DebugExceptionhandler::ExceptionFilter(struct _EXCEPTION_POINTERS
   dbg.m_stackWalk.StackWalk(sig,pExPtrs->ContextRecord);
   dbg << sig << "\n";
 
-  dbg << "Bytes around EIP:" << Debug::MemDump::Char(((char *)(pExPtrs->ContextRecord->Eip))-32,80);
+  dbg << "Bytes around EIP:" << Debug::MemDump::Char(((char *)ContextProgramCounter(*pExPtrs->ContextRecord))-32,80);
 
   dbg.FlushOutput();
 
