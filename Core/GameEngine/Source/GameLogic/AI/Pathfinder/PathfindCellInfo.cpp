@@ -21,6 +21,12 @@
 #include "GameLogic/Pathfinder/PathfindCell.h"
 
 constexpr const UnsignedInt CELL_INFOS_TO_ALLOCATE = 30000;
+#if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+// The pool has an info for every cell of the map, so one search takes at most this many infos.
+// Without the limit a search that finds its goal far away runs through the whole map.
+constexpr const Int CELL_INFOS_PER_SEARCH = 30000;
+Int PathfindCellInfo::s_searchBase = -1;
+#endif
 
 PathfindCellInfo *PathfindCellInfo::s_infoArray = nullptr;
 PathfindCellInfo *PathfindCellInfo::s_firstFree = nullptr;
@@ -92,6 +98,11 @@ void PathfindCellInfo::releaseCellInfos()
  */
 PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord2D &pos)
 {
+#if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+	if (s_searchBase >= 0 && (s_poolSize - s_freeCount) - s_searchBase >= CELL_INFOS_PER_SEARCH) {
+		return nullptr;	// this search used up its share, as if the pool had run out
+	}
+#endif
 	PathfindCellInfo *info = s_firstFree;
 	if (s_firstFree) {
 		DEBUG_ASSERTCRASH(s_firstFree->m_isFree, ("Should be freed."));

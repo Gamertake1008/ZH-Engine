@@ -76,6 +76,9 @@ void PathfindCell::reset()
  */
 Bool PathfindCell::startPathfind( PathfindCell *goalCell  )
 {
+#if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+	PathfindCellInfo::beginSearchLimit();
+#endif
 	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
 	inf()->m_nextOpen = nullptr;
 	inf()->m_prevOpen = nullptr;

@@ -1263,6 +1263,9 @@ Bool Pathfinder::validMovementTerrain( PathfindLayerEnum layer, const Locomotor*
 // Releases the cells on the open & closed lists.
 //
 void Pathfinder::cleanOpenAndClosedLists() {
+#if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+	PathfindCellInfo::endSearchLimit();
+#endif
 	Int count = 0;
 	if (!search().m_openList.empty()) {
 		count += PathfindCell::releaseOpenList(search().m_openList);

@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include "Common/GameDefines.h"
+
 class PathfindCell;
 
 class PathfindCellInfo
@@ -34,6 +36,10 @@ public:
 	static PathfindCellInfo * getACellInfo(PathfindCell *cell, const ICoord2D &pos);
 	static void releaseACellInfo(PathfindCellInfo *theInfo);
 
+#if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+	static void beginSearchLimit() { s_searchBase = s_poolSize - s_freeCount; }	///< a search starts: count its infos from here
+	static void endSearchLimit() { s_searchBase = -1; }												///< no search runs: no limit
+#endif
 	static Int getPoolSize();																///< infos in the pool
 	static Int getFreeCount() { return s_freeCount; }				///< infos not in use
 	static Int getShiftedCount() { return s_shiftedCount; }	///< infos whose position is not the one of their cell
@@ -46,6 +52,9 @@ protected:
 	static Int s_freeCount;
 	static Int s_shiftedCount;
 	static Int s_poolSize;
+#if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+	static Int s_searchBase;	///< infos in use when the running search started, -1 if none runs
+#endif
 
 
 	PathfindCellInfo *m_nextOpen, *m_prevOpen;						///< for A* "open" list, shared by closed list
