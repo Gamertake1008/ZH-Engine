@@ -488,6 +488,9 @@ void LANAPI::handleJoinDeny( LANMessage *msg, UnsignedInt senderIP )
 			OnGameJoin(msg->GameNotJoined.reason, LookupGame(UnicodeString(msg->GameNotJoined.gameName)));
 			m_pendingAction = ACT_NONE;
 			m_expiration = 0;
+			// TheSuperHackers @bugfix Forget the direct connect host after it denied the join. Otherwise each of its
+			// game announcements sends the same join request again and the player gets one error box after another.
+			m_directConnectRemoteIP = 0;
 		}
 	}
 }
