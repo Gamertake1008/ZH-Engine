@@ -245,6 +245,9 @@ public:
     // (0 = no multisampling, 2, 4, 8); Get_Multisample_Count gives the value set.
     static void Set_Multisample_Count(int samples);
     static int Get_Multisample_Count();
+    // TheSuperHackers @feature Kollege 15/12/2026 Whether full screen waits for the screen's vertical blank
+    // (default, as Direct3D 8 did) with the next Set_Render_Device. The window never waits.
+    static void Set_VSync(bool on);
     static void Get_Device_Resolution(int & width, int & height, int & bits, bool & windowed);
     static void Get_Render_Target_Resolution(int & width, int & height, int & bits, bool & windowed);
     static int Get_Device_Resolution_Width();

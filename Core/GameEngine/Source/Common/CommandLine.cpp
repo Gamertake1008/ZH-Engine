@@ -128,6 +128,15 @@ Int parseWin(char *args[], int)
 
 //=============================================================================
 //=============================================================================
+Int parseNoVSync(char *args[], int)
+{
+	TheWritableGlobalData->m_useVSync = false;
+
+	return 1;
+}
+
+//=============================================================================
+//=============================================================================
 Int parseNoMusic(char *args[], int)
 {
 	TheWritableGlobalData->m_musicOn = false;
@@ -1222,6 +1231,10 @@ Int parseClearDebugLevel(char *args[], int num)
 static CommandLineParam paramsForStartup[] =
 {
 	{ "-win", parseWin },
+
+	// TheSuperHackers @feature Kollege 15/12/2026 Full screen does not wait for the vertical blank: more frames
+	// than the screen shows, possibly with tearing.
+	{ "-noVSync", parseNoVSync },
 	{ "-fullscreen", parseNoWin },
 
 	// TheSuperHackers @feature helmutbuhler 11/04/2025

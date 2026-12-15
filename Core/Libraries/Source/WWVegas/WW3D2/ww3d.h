@@ -266,6 +266,7 @@ public:
 
 	static void					Set_MSAA_Mode(MultiSampleModeEnum mode);
 	static MultiSampleModeEnum Get_MSAA_Mode();
+	static void					Set_VSync(bool on);	///< TheSuperHackers @feature Kollege 15/12/2026 full screen waits for the vertical blank
 
 	static void					Set_Mesh_Draw_Mode (MeshDrawModeEnum mode)	{ MeshDrawMode = mode; }
 	static MeshDrawModeEnum Get_Mesh_Draw_Mode ()								{ return (MeshDrawMode); }

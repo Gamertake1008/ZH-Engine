@@ -124,6 +124,7 @@ public:
 	Bool m_headless;
 
 	Bool m_windowed;
+	Bool m_useVSync;	///< TheSuperHackers @feature Kollege 15/12/2026 full screen waits for the vertical blank (-noVSync turns it off)
 	Int m_xResolution;
 	Int m_yResolution;
 	Int m_maxShellScreens;  ///< this many shells layouts can be loaded at once

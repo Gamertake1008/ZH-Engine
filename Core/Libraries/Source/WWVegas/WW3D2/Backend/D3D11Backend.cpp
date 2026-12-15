@@ -228,6 +228,7 @@ static int BitDepth = DEFAULT_BIT_DEPTH;
 static bool IsWindowed = false;
 static int TextureBitDepth = 16;
 static int MultisampleCount = 0;
+static bool UseVSync = true;
 static unsigned long FrameCount = 0;
 
 static std::unique_ptr<rhi::Device> Device;
@@ -942,7 +943,7 @@ static bool Create_Device()
     desc.fullscreen = !IsWindowed;
     // Direct3D 8 waited for the vertical blank only in full screen
     // (FullScreen_PresentationInterval DEFAULT); a windowed Present did not.
-    desc.vsync = !IsWindowed;
+    desc.vsync = !IsWindowed && UseVSync;
     std::string error;
     Device = rhi::createD3D11Device(desc, &error);
     if (!Device)
@@ -1146,6 +1147,11 @@ int Renderer::Get_Texture_Bitdepth()
 void Renderer::Set_Multisample_Count(int samples)
 {
     MultisampleCount = (samples == 2 || samples == 4 || samples == 8) ? samples : 0;
+}
+
+void Renderer::Set_VSync(bool on)
+{
+    UseVSync = on;
 }
 
 int Renderer::Get_Multisample_Count()

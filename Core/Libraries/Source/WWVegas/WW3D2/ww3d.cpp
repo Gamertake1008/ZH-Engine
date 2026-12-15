@@ -1236,6 +1236,11 @@ int WW3D::Get_Texture_Bitdepth()
 	return Renderer::Get_Texture_Bitdepth();
 }
 
+void WW3D::Set_VSync(bool on)
+{
+	Renderer::Set_VSync(on);
+}
+
 void WW3D::Set_MSAA_Mode(MultiSampleModeEnum mode)
 {
 	switch (mode) {
