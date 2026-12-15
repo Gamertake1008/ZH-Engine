@@ -1250,6 +1250,8 @@ private:
 	Int							m_cellCountY;			///< number of cells, y
 	Int							m_totalCellCount;	///< x * y
 	PartitionCell*	m_cells;					///< array of cells
+	UnsignedByte*		m_cellHasCoi;			///< per cell, like m_cells: nonzero if the cell has COIs. Small, so a search for
+																		///< objects can skip the empty cells without reading them.
 	PartitionData*	m_dirtyModules;
 	Bool						m_updatedSinceLastReset;	///< Used to force a return of OBJECTSHROUD_INVALID before update has been called.
 
@@ -1345,6 +1347,7 @@ public:
 
 	/// return the PartitionCell located at cell coordinates (x,y).
 	PartitionCell *getCellAt(Int x, Int y);
+	void friend_setCellHasCoi(Int x, Int y, Bool hasCoi) { m_cellHasCoi[y * m_cellCountX + x] = hasCoi ? 1 : 0; }
 	const PartitionCell *getCellAt(Int x, Int y) const;
 
 	/// A convenience function to reveal shroud at some location

@@ -41,6 +41,7 @@ public:
 	void classifyWallCells(ObjectID *wallPieces, Int numPieces);
 	Bool setDestroyed(Bool destroyed);
 	Bool isUnused(); // True if it doesn't contain a bridge.
+	const PathfindCell* getCellBlock(Int &count) const { count = m_width * m_height; return m_blockOfMapCells; } ///< the layer's cells, null if none
 	Bool isDestroyed() {return m_destroyed;} // True if it has been destroyed.
 	PathfindCell *getCell(Int x, Int y);
 	Int getZone() {return m_zone;}

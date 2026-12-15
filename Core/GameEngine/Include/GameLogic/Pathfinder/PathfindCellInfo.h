@@ -23,6 +23,7 @@ class PathfindCell;
 class PathfindCellInfo
 {
 	friend class PathfindCell;
+	friend class PathfindInfoOverlay;
 public:
 #if RETAIL_COMPATIBLE_PATHFINDING
 	static void forceCleanPathFindCellInfos();
@@ -33,9 +34,17 @@ public:
 	static PathfindCellInfo * getACellInfo(PathfindCell *cell, const ICoord2D &pos);
 	static void releaseACellInfo(PathfindCellInfo *theInfo);
 
+	static Int getPoolSize();																///< infos in the pool
+	static Int getFreeCount() { return s_freeCount; }				///< infos not in use
+	static Int getShiftedCount() { return s_shiftedCount; }	///< infos whose position is not the one of their cell
+
 protected:
+	void init(PathfindCell *cell, const ICoord2D &pos);			///< the values of a newly allocated info
+
 	static PathfindCellInfo *s_infoArray;
 	static PathfindCellInfo *s_firstFree;							///<
+	static Int s_freeCount;
+	static Int s_shiftedCount;
 
 
 	PathfindCellInfo *m_nextOpen, *m_prevOpen;						///< for A* "open" list, shared by closed list
@@ -44,6 +53,7 @@ protected:
 	PathfindCell *m_cell;															///< Cell this info belongs to currently.
 
 	UnsignedShort m_totalCost, m_costSoFar;	///< cost estimates for A* search
+	UnsignedShort m_openListCost; ///< m_totalCost when the cell was put on the open list (key in PathfindOpenIndex)
 
 	/// have to include cell's coordinates, since cells are often accessed via pointer only
 	ICoord2D m_pos;

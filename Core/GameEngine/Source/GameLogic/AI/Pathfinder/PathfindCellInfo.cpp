@@ -18,11 +18,19 @@
 
 #include "PreRTS.h"
 #include "GameLogic/Pathfinder/PathfindCellInfo.h"
+#include "GameLogic/Pathfinder/PathfindCell.h"
 
 constexpr const UnsignedInt CELL_INFOS_TO_ALLOCATE = 30000;
 
 PathfindCellInfo *PathfindCellInfo::s_infoArray = nullptr;
 PathfindCellInfo *PathfindCellInfo::s_firstFree = nullptr;
+Int PathfindCellInfo::s_freeCount = 0;
+Int PathfindCellInfo::s_shiftedCount = 0;
+
+Int PathfindCellInfo::getPoolSize()
+{
+	return CELL_INFOS_TO_ALLOCATE;
+}
 
 #if RETAIL_COMPATIBLE_PATHFINDING
 void PathfindCellInfo::forceCleanPathFindCellInfos()
@@ -46,6 +54,8 @@ void PathfindCellInfo::allocateCellInfos()
 	s_infoArray[CELL_INFOS_TO_ALLOCATE-1].m_pathParent = nullptr;
 	s_infoArray[CELL_INFOS_TO_ALLOCATE-1].m_isFree = true;
 	s_firstFree = s_infoArray;
+	s_freeCount = CELL_INFOS_TO_ALLOCATE;
+	s_shiftedCount = 0;
 	for (Int i=0; i<CELL_INFOS_TO_ALLOCATE-1; i++) {
 		s_infoArray[i].m_pathParent = &s_infoArray[i+1];
 		s_infoArray[i].m_isFree = true;
@@ -70,6 +80,8 @@ void PathfindCellInfo::releaseCellInfos()
 	delete[] s_infoArray;
 	s_infoArray = nullptr;
 	s_firstFree = nullptr;
+	s_freeCount = 0;
+	s_shiftedCount = 0;
 }
 
 /**
@@ -81,26 +93,39 @@ PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord
 	if (s_firstFree) {
 		DEBUG_ASSERTCRASH(s_firstFree->m_isFree, ("Should be freed."));
 		s_firstFree = s_firstFree->m_pathParent;
-		info->m_isFree = false;  // Just allocated it.
-		info->m_cell = cell;
-		info->m_pos = pos;
-
-		info->m_nextOpen = nullptr;
-		info->m_prevOpen = nullptr;
-		info->m_pathParent = nullptr;
-		info->m_costSoFar = 0;
-		info->m_totalCost = 0;
-		info->m_open = 0;
-		info->m_closed = 0;
-		info->m_obstacleID = INVALID_ID;
-		info->m_goalUnitID = INVALID_ID;
-		info->m_posUnitID = INVALID_ID;
-		info->m_goalAircraftID = INVALID_ID;
-		info->m_obstacleIsFence = false;
-		info->m_obstacleIsTransparent = false;
-		info->m_blockedByAlly = false;
+		--s_freeCount;
+		info->init(cell, pos);
+		if (!cell->hasOwnPosition(pos)) {
+			++s_shiftedCount;
+		}
 	}
 	return info;
+}
+
+/**
+ * Sets the values of a newly allocated info.
+ */
+void PathfindCellInfo::init(PathfindCell *cell, const ICoord2D &pos)
+{
+	m_isFree = false;  // Just allocated it.
+	m_cell = cell;
+	m_pos = pos;
+
+	m_nextOpen = nullptr;
+	m_prevOpen = nullptr;
+	m_pathParent = nullptr;
+	m_costSoFar = 0;
+	m_totalCost = 0;
+	m_openListCost = 0;
+	m_open = 0;
+	m_closed = 0;
+	m_obstacleID = INVALID_ID;
+	m_goalUnitID = INVALID_ID;
+	m_posUnitID = INVALID_ID;
+	m_goalAircraftID = INVALID_ID;
+	m_obstacleIsFence = false;
+	m_obstacleIsTransparent = false;
+	m_blockedByAlly = false;
 }
 
 /**
@@ -111,7 +136,11 @@ void PathfindCellInfo::releaseACellInfo(PathfindCellInfo *theInfo)
 	DEBUG_ASSERTCRASH(!theInfo->m_isFree, ("Shouldn't be free."));
 	//@ todo -fix this assert on usa04.  jba.
 	//DEBUG_ASSERTCRASH(theInfo->m_obstacleID==0, ("Shouldn't be obstacle."));
+	if (!theInfo->m_cell->hasOwnPosition(theInfo->m_pos)) {
+		--s_shiftedCount;
+	}
 	theInfo->m_pathParent = s_firstFree;
 	s_firstFree = theInfo;
 	s_firstFree->m_isFree = true;
+	++s_freeCount;
 }

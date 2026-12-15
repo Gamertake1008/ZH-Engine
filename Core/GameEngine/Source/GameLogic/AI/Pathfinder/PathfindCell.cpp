@@ -26,7 +26,7 @@
 /**
  * Constructor
  */
-PathfindCell::PathfindCell() :m_info(nullptr)
+PathfindCell::PathfindCell() :m_info(nullptr), m_xIndex(0), m_yIndex(0)
 {
 	reset();
 }
@@ -55,6 +55,7 @@ void PathfindCell::reset()
 	m_zone = 0;
 	m_aircraftGoal = false;
 	m_pinched = false;
+	DEBUG_ASSERTCRASH(PathfindInfoOverlay::s_active == nullptr, ("Cell reset during a search."));
 	if (m_info) {
 		m_info->m_obstacleID = INVALID_ID;
 		PathfindCellInfo::releaseACellInfo(m_info);
@@ -75,24 +76,24 @@ void PathfindCell::reset()
  */
 Bool PathfindCell::startPathfind( PathfindCell *goalCell  )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	m_info->m_nextOpen = nullptr;
-	m_info->m_prevOpen = nullptr;
-	m_info->m_pathParent = nullptr;
-	m_info->m_costSoFar = 0;		// start node, no cost to get here
-	m_info->m_totalCost = 0;
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	inf()->m_nextOpen = nullptr;
+	inf()->m_prevOpen = nullptr;
+	inf()->m_pathParent = nullptr;
+	inf()->m_costSoFar = 0;		// start node, no cost to get here
+	inf()->m_totalCost = 0;
 	if (goalCell) {
-		m_info->m_totalCost = costToGoal( goalCell );
+		inf()->m_totalCost = costToGoal( goalCell );
 	}
 #if RETAIL_COMPATIBLE_PATHFINDING
 	if (!s_useFixedPathfinding) {
-		m_info->m_open = TRUE;
+		inf()->m_open = TRUE;
 	} else
 #endif
 	{
-		m_info->m_open = FALSE;
+		inf()->m_open = FALSE;
 	}
-	m_info->m_closed = FALSE;
+	inf()->m_closed = FALSE;
 	return true;
 }
 
@@ -106,7 +107,7 @@ Bool PathfindCell::isBlockedByAlly() const
 		return m_blockedByAlly;
 	}
 
-	return m_info->m_blockedByAlly;
+	return inf()->m_blockedByAlly;
 #else
 	return m_blockedByAlly;
 #endif
@@ -120,7 +121,7 @@ void PathfindCell::setBlockedByAlly(Bool blocked)
 		return;
 	}
 
-	m_info->m_blockedByAlly = (blocked != 0);
+	inf()->m_blockedByAlly = (blocked != 0);
 #else
 	m_blockedByAlly = (blocked != 0);
 #endif
@@ -132,8 +133,8 @@ void PathfindCell::setBlockedByAlly(Bool blocked)
  */
 UnsignedInt PathfindCell::getTotalCostDifference(PathfindCell& other) const
 {
-	if (m_info && other.m_info)
-		return abs((Int)m_info->m_totalCost - (Int)other.m_info->m_totalCost);
+	if (inf() && other.inf())
+		return abs((Int)inf()->m_totalCost - (Int)other.inf()->m_totalCost);
 
 	return UINT_MAX;
 }
@@ -143,10 +144,10 @@ UnsignedInt PathfindCell::getTotalCostDifference(PathfindCell& other) const
  */
 void PathfindCell::setParentCell( PathfindCell* parent  )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	m_info->m_pathParent = parent->m_info;
-	Int dx = m_info->m_pos.x - parent->m_info->m_pos.x;
-	Int dy = m_info->m_pos.y - parent->m_info->m_pos.y;
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	inf()->m_pathParent = parent->inf();
+	Int dx = inf()->m_pos.x - parent->inf()->m_pos.x;
+	Int dy = inf()->m_pos.y - parent->inf()->m_pos.y;
 	if (dx<-1 || dx>1 || dy<-1 || dy>1) {
 		DEBUG_CRASH(("Invalid parent index."));
 	}
@@ -157,8 +158,8 @@ void PathfindCell::setParentCell( PathfindCell* parent  )
  */
 void PathfindCell::setParentCellHierarchical( PathfindCell* parent  )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	m_info->m_pathParent = parent->m_info;
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	inf()->m_pathParent = parent->inf();
 }
 
 /**
@@ -166,8 +167,8 @@ void PathfindCell::setParentCellHierarchical( PathfindCell* parent  )
  */
 void PathfindCell::clearParentCell(  )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	m_info->m_pathParent = nullptr;
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	inf()->m_pathParent = nullptr;
 }
 
 
@@ -176,6 +177,14 @@ void PathfindCell::clearParentCell(  )
  */
 Bool PathfindCell::allocateInfo( const ICoord2D &pos )
 {
+#if PATHFIND_INFO_OVERLAY
+	if (PathfindInfoOverlay* overlay = PathfindInfoOverlay::s_active) {
+		if (!overlay->infoOf(this)) {
+			return overlay->allocate(this, pos) != nullptr;
+		}
+		return true;
+	}
+#endif
 	if (!m_info) {
 		m_info = PathfindCellInfo::getACellInfo(this, pos);
 		return (m_info != nullptr);
@@ -195,8 +204,8 @@ void PathfindCell::releaseInfo()
 	if (s_useFixedPathfinding)
 #endif
 	{
-		if (m_info) {
-			m_info->m_pathParent = nullptr;
+		if (inf()) {
+			inf()->m_pathParent = nullptr;
 		}
 	}
 
@@ -204,19 +213,25 @@ void PathfindCell::releaseInfo()
 		return;
 	}
 
-	if (!m_info) {
+	if (!inf()) {
 		return;
 	}
 
-	DEBUG_ASSERTCRASH(m_info->m_prevOpen==nullptr && m_info->m_nextOpen==nullptr, ("Shouldn't be linked."));
-	DEBUG_ASSERTCRASH(m_info->m_open==0 && m_info->m_closed==0, ("Shouldn't be linked."));
-	DEBUG_ASSERTCRASH(m_info->m_goalUnitID==INVALID_ID && m_info->m_posUnitID==INVALID_ID, ("Shouldn't be occupied."));
-	DEBUG_ASSERTCRASH(m_info->m_goalAircraftID==INVALID_ID , ("Shouldn't be occupied by aircraft."));
-	if (m_info->m_prevOpen || m_info->m_nextOpen || m_info->m_open || m_info->m_closed) {
+	DEBUG_ASSERTCRASH(inf()->m_prevOpen==nullptr && inf()->m_nextOpen==nullptr, ("Shouldn't be linked."));
+	DEBUG_ASSERTCRASH(inf()->m_open==0 && inf()->m_closed==0, ("Shouldn't be linked."));
+	DEBUG_ASSERTCRASH(inf()->m_goalUnitID==INVALID_ID && inf()->m_posUnitID==INVALID_ID, ("Shouldn't be occupied."));
+	DEBUG_ASSERTCRASH(inf()->m_goalAircraftID==INVALID_ID , ("Shouldn't be occupied by aircraft."));
+	if (inf()->m_prevOpen || inf()->m_nextOpen || inf()->m_open || inf()->m_closed) {
 		// Bad release.  Skip for now, better leak than crash.  jba.
 		return;
 	}
 
+#if PATHFIND_INFO_OVERLAY
+	if (PathfindInfoOverlay* overlay = PathfindInfoOverlay::s_active) {
+		overlay->release(this);
+		return;
+	}
+#endif
 	PathfindCellInfo::releaseACellInfo(m_info);
 	m_info = nullptr;
 
@@ -229,9 +244,9 @@ void PathfindCell::setGoalUnit(ObjectID unitID, const ICoord2D &pos )
 {
 	if (unitID==INVALID_ID) {
 		// removing goal.
-		if (m_info) {
-			m_info->m_goalUnitID = INVALID_ID;
-			if (m_info->m_posUnitID == INVALID_ID) {
+		if (inf()) {
+			inf()->m_goalUnitID = INVALID_ID;
+			if (inf()->m_posUnitID == INVALID_ID) {
 				// No units here.
 				DEBUG_ASSERTCRASH(m_flags==UNIT_GOAL, ("Bad flags."));
 				m_flags = NO_UNITS;
@@ -244,18 +259,18 @@ void PathfindCell::setGoalUnit(ObjectID unitID, const ICoord2D &pos )
 		}
 	} else {
 		// adding goal.
-		if (!m_info) {
+		if (!inf()) {
 			DEBUG_ASSERTCRASH(m_flags == NO_UNITS, ("Bad flags."));
 			allocateInfo(pos);
 		}
-		if (!m_info) {
+		if (!inf()) {
 			DEBUG_CRASH(("Ran out of pathfind cells - fatal error!!!!! jba."));
 			return;
 		}
-		m_info->m_goalUnitID = unitID;
-		if (unitID==m_info->m_posUnitID) {
+		inf()->m_goalUnitID = unitID;
+		if (unitID==inf()->m_posUnitID) {
 			m_flags = UNIT_PRESENT_FIXED;
-		} else if (m_info->m_posUnitID==INVALID_ID) {
+		} else if (inf()->m_posUnitID==INVALID_ID) {
 			m_flags = UNIT_GOAL;
 		}	else {
 			m_flags = UNIT_GOAL_OTHER_MOVING;
@@ -271,8 +286,8 @@ void PathfindCell::setGoalAircraft(ObjectID unitID, const ICoord2D &pos )
 {
 	if (unitID==INVALID_ID) {
 		// removing goal.
-		if (m_info) {
-			m_info->m_goalAircraftID = INVALID_ID;
+		if (inf()) {
+			inf()->m_goalAircraftID = INVALID_ID;
 			m_aircraftGoal = false;
 			releaseInfo();
 		}	else {
@@ -280,15 +295,15 @@ void PathfindCell::setGoalAircraft(ObjectID unitID, const ICoord2D &pos )
 		}
 	} else {
 		// adding goal.
-		if (!m_info) {
+		if (!inf()) {
 			DEBUG_ASSERTCRASH(m_aircraftGoal==false, ("Bad flags."));
 			allocateInfo(pos);
 		}
-		if (!m_info) {
+		if (!inf()) {
 			DEBUG_CRASH(("Ran out of pathfind cells - fatal error!!!!! jba."));
 			return;
 		}
-		m_info->m_goalAircraftID = unitID;
+		inf()->m_goalAircraftID = unitID;
 		m_aircraftGoal = true;
 	}
 }
@@ -301,9 +316,9 @@ void PathfindCell::setPosUnit(ObjectID unitID, const ICoord2D &pos )
 {
 	if (unitID==INVALID_ID) {
 		// removing position.
-		if (m_info) {
-			m_info->m_posUnitID = INVALID_ID;
-			if (m_info->m_goalUnitID == INVALID_ID) {
+		if (inf()) {
+			inf()->m_posUnitID = INVALID_ID;
+			if (inf()->m_goalUnitID == INVALID_ID) {
 				// No units here.
 				DEBUG_ASSERTCRASH(m_flags==UNIT_PRESENT_MOVING, ("Bad flags."));
 				m_flags = NO_UNITS;
@@ -316,22 +331,22 @@ void PathfindCell::setPosUnit(ObjectID unitID, const ICoord2D &pos )
 		}
 	} else {
 		// adding goal.
-		if (!m_info) {
+		if (!inf()) {
 			DEBUG_ASSERTCRASH(m_flags == NO_UNITS, ("Bad flags."));
 			allocateInfo(pos);
 		}
-		if (!m_info) {
+		if (!inf()) {
 			DEBUG_CRASH(("Ran out of pathfind cells - fatal error!!!!! jba."));
 			return;
 		}
-		if (m_info->m_goalUnitID!=INVALID_ID && (m_info->m_goalUnitID==m_info->m_posUnitID)) {
+		if (inf()->m_goalUnitID!=INVALID_ID && (inf()->m_goalUnitID==inf()->m_posUnitID)) {
 			// A unit is already occupying this cell.
 			return;
 		}
-		m_info->m_posUnitID = unitID;
-		if (unitID==m_info->m_goalUnitID) {
+		inf()->m_posUnitID = unitID;
+		if (unitID==inf()->m_goalUnitID) {
 			m_flags = UNIT_PRESENT_FIXED;
-		} else if (m_info->m_goalUnitID==INVALID_ID) {
+		} else if (inf()->m_goalUnitID==INVALID_ID) {
 			m_flags = UNIT_PRESENT_MOVING;
 		}	else {
 			m_flags = UNIT_GOAL_OTHER_MOVING;
@@ -350,7 +365,7 @@ ObjectID PathfindCell::getObstacleID() const
 		return m_obstacleID;
 	}
 
-	return m_info ? m_info->m_obstacleID : INVALID_ID;
+	return inf() ? inf()->m_obstacleID : INVALID_ID;
 #else
 	return m_obstacleID;
 #endif
@@ -383,8 +398,8 @@ Bool PathfindCell::setTypeAsObstacle( Object *obstacle, Bool isFence, const ICoo
 			return true;
 		}
 
-		if (m_info) {
-			m_info->m_obstacleID = INVALID_ID;
+		if (inf()) {
+			inf()->m_obstacleID = INVALID_ID;
 			releaseInfo();
 		}
 #endif
@@ -430,7 +445,7 @@ void PathfindCell::setType( CellType type )
 		}
 	}
 
-	if (m_info && (m_info->m_obstacleID != INVALID_ID)) {
+	if (inf() && (inf()->m_obstacleID != INVALID_ID)) {
 		DEBUG_ASSERTCRASH(type==CELL_OBSTACLE, ("Wrong type."));
 		m_type = CELL_OBSTACLE;
 		return;
@@ -464,10 +479,10 @@ Bool PathfindCell::removeObstacle( Object *obstacle )
 		return true;
 	}
 
-	if (!m_info) return false;
-	if (m_info->m_obstacleID != obstacle->getID()) return false;
+	if (!inf()) return false;
+	if (inf()->m_obstacleID != obstacle->getID()) return false;
 	m_type = CELL_CLEAR;
-	m_info->m_obstacleID = INVALID_ID;
+	inf()->m_obstacleID = INVALID_ID;
 	releaseInfo();
 
 #else
@@ -484,18 +499,18 @@ Bool PathfindCell::removeObstacle( Object *obstacle )
 // Retail compatible insertion sort
 void PathfindCell::forwardInsertionSortRetailCompatible(PathfindCellList& list)
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	DEBUG_ASSERTCRASH(inf()->m_closed == FALSE && inf()->m_open == FALSE, ("Serious error - Invalid flags. jba"));
 
 	// mark the newCell as being on the open list
-	m_info->m_open = true;
-	m_info->m_closed = false;
+	inf()->m_open = true;
+	inf()->m_closed = false;
 
 	if (list.m_head == nullptr)
 	{
 		list.m_head = this;
-		m_info->m_prevOpen = nullptr;
-		m_info->m_nextOpen = nullptr;
+		inf()->m_prevOpen = nullptr;
+		inf()->m_nextOpen = nullptr;
 		return;
 	}
 
@@ -503,13 +518,13 @@ void PathfindCell::forwardInsertionSortRetailCompatible(PathfindCellList& list)
 	PathfindCell* currentCell = list.m_head;
 	PathfindCell* previousCell = nullptr;
 	UnsignedInt cellCount = 0;
-	while (currentCell && cellCount < PATHFIND_CELLS_PER_FRAME && currentCell->m_info->m_totalCost <= m_info->m_totalCost)
+	while (currentCell && cellCount < PATHFIND_CELLS_PER_FRAME && currentCell->inf()->m_totalCost <= inf()->m_totalCost)
 	{
 		// Prevent a retail crash where a pathfindCell has an m_info with a dangling nextOpen pointer
-		if (currentCell->m_info->m_nextOpen && !currentCell->m_info->m_nextOpen->m_cell->m_info)
+		if (currentCell->inf()->m_nextOpen && !currentCell->inf()->m_nextOpen->m_cell->inf())
 		{
-			currentCell->m_info->m_nextOpen->m_cell = nullptr;
-			currentCell->m_info->m_nextOpen = nullptr;
+			currentCell->inf()->m_nextOpen->m_cell = nullptr;
+			currentCell->inf()->m_nextOpen = nullptr;
 		}
 
 		cellCount++;
@@ -520,23 +535,23 @@ void PathfindCell::forwardInsertionSortRetailCompatible(PathfindCellList& list)
 	if (currentCell)
 	{
 		// insert just before "currentCell"
-		if (currentCell->m_info->m_prevOpen)
-			currentCell->m_info->m_prevOpen->m_nextOpen = this->m_info;
+		if (currentCell->inf()->m_prevOpen)
+			currentCell->inf()->m_prevOpen->m_nextOpen = this->inf();
 		else
 			list.m_head = this;
 
-		m_info->m_prevOpen = currentCell->m_info->m_prevOpen;
-		currentCell->m_info->m_prevOpen = this->m_info;
+		inf()->m_prevOpen = currentCell->inf()->m_prevOpen;
+		currentCell->inf()->m_prevOpen = this->inf();
 
-		m_info->m_nextOpen = currentCell->m_info;
+		inf()->m_nextOpen = currentCell->inf();
 
 	}
 	else
 	{
 		// append after "previousCell" - we are at the end of the list
-		previousCell->m_info->m_nextOpen = this->m_info;
-		m_info->m_prevOpen = previousCell->m_info;
-		m_info->m_nextOpen = nullptr;
+		previousCell->inf()->m_nextOpen = this->inf();
+		inf()->m_prevOpen = previousCell->inf();
+		inf()->m_nextOpen = nullptr;
 	}
 }
 #endif
@@ -544,94 +559,140 @@ void PathfindCell::forwardInsertionSortRetailCompatible(PathfindCellList& list)
 // Forward insertion sort, returns early if the list is being initialized or we are prepending the list
 void PathfindCell::forwardInsertionSort(PathfindCellList& list)
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	DEBUG_ASSERTCRASH(inf()->m_closed == FALSE && inf()->m_open == FALSE, ("Serious error - Invalid flags. jba"));
 
 	// mark the new cell as being on the open list
-	m_info->m_open = true;
-	m_info->m_closed = false;
+	inf()->m_open = true;
+	inf()->m_closed = false;
 
 	if (list.m_head == nullptr) {
-		m_info->m_prevOpen = nullptr;
-		m_info->m_nextOpen = nullptr;
+		inf()->m_prevOpen = nullptr;
+		inf()->m_nextOpen = nullptr;
 		list.m_head = this;
 		list.m_tail = this;
 		return;
 	}
 
 	// If the node needs inserting before the current list head
-	if (m_info->m_totalCost < list.m_head->m_info->m_totalCost) {
-		m_info->m_prevOpen = nullptr;
-		list.m_head->m_info->m_prevOpen = this->m_info;
-		m_info->m_nextOpen = list.m_head->m_info;
+	if (inf()->m_totalCost < list.m_head->inf()->m_totalCost) {
+		inf()->m_prevOpen = nullptr;
+		list.m_head->inf()->m_prevOpen = this->inf();
+		inf()->m_nextOpen = list.m_head->inf();
 		list.m_head = this;
 		return;
 	}
 
 	// Traverse the list to find correct position
 	PathfindCell* current = list.m_head;
-	while (current->m_info->m_nextOpen && current->m_info->m_nextOpen->m_totalCost <= m_info->m_totalCost) {
+	while (current->inf()->m_nextOpen && current->inf()->m_nextOpen->m_totalCost <= inf()->m_totalCost) {
 		current = current->getNextOpen();
 	}
 
 	// Insert the new node in the correct position
-	m_info->m_nextOpen = current->m_info->m_nextOpen;
-	if (current->m_info->m_nextOpen != nullptr) {
-		current->m_info->m_nextOpen->m_prevOpen = this->m_info;
+	inf()->m_nextOpen = current->inf()->m_nextOpen;
+	if (current->inf()->m_nextOpen != nullptr) {
+		current->inf()->m_nextOpen->m_prevOpen = this->inf();
 	}
 	else {
 		list.m_tail = this;
 	}
 
-	current->m_info->m_nextOpen = this->m_info;
-	m_info->m_prevOpen = current->m_info;
+	current->inf()->m_nextOpen = this->inf();
+	inf()->m_prevOpen = current->inf();
 }
 
 // Reverse insertion sort, returns early if the list is being initialized or we are appending the list
 void PathfindCell::reverseInsertionSort(PathfindCellList& list)
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	DEBUG_ASSERTCRASH(inf()->m_closed == FALSE && inf()->m_open == FALSE, ("Serious error - Invalid flags. jba"));
 
 	// mark the new cell as being on the open list
-	m_info->m_open = true;
-	m_info->m_closed = false;
+	inf()->m_open = true;
+	inf()->m_closed = false;
 
 	if (list.m_tail == nullptr) {
-		m_info->m_prevOpen = nullptr;
-		m_info->m_nextOpen = nullptr;
+		inf()->m_prevOpen = nullptr;
+		inf()->m_nextOpen = nullptr;
 		list.m_tail = this;
 		list.m_head = this;
 		return;
 	}
 
 	// If the node needs inserting after the current list tail
-	if (m_info->m_totalCost >= list.m_tail->m_info->m_totalCost) {
-		m_info->m_prevOpen = list.m_tail->m_info;
-		list.m_tail->m_info->m_nextOpen = this->m_info;
-		m_info->m_nextOpen = nullptr;
+	if (inf()->m_totalCost >= list.m_tail->inf()->m_totalCost) {
+		inf()->m_prevOpen = list.m_tail->inf();
+		list.m_tail->inf()->m_nextOpen = this->inf();
+		inf()->m_nextOpen = nullptr;
 		list.m_tail = this;
 		return;
 	}
 
 	// Traverse the list to find correct position
 	PathfindCell* current = list.m_tail;
-	while (current->m_info->m_prevOpen && current->m_info->m_prevOpen->m_totalCost > m_info->m_totalCost) {
+	while (current->inf()->m_prevOpen && current->inf()->m_prevOpen->m_totalCost > inf()->m_totalCost) {
 		current = current->getPrevOpen();
 	}
 
 	// Insert the new node in the correct position
-	m_info->m_prevOpen = current->m_info->m_prevOpen;
-	if (current->m_info->m_prevOpen != nullptr) {
-		current->m_info->m_prevOpen->m_nextOpen = this->m_info;
+	inf()->m_prevOpen = current->inf()->m_prevOpen;
+	if (current->inf()->m_prevOpen != nullptr) {
+		current->inf()->m_prevOpen->m_nextOpen = this->inf();
 	}
 	else {
 		list.m_head = this;
 	}
 
-	current->m_info->m_prevOpen = this->m_info;
-	m_info->m_nextOpen = current->m_info;
+	current->inf()->m_prevOpen = this->inf();
+	inf()->m_nextOpen = current->inf();
 }
+
+#if !RETAIL_COMPATIBLE_PATHFINDING
+// Insert at the same place as forwardInsertionSort and reverseInsertionSort, after the last cell whose cost is
+// lower or equal, but find that place with the index instead of walking the list.
+void PathfindCell::indexedInsert(PathfindCellList& list)
+{
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	DEBUG_ASSERTCRASH(inf()->m_closed == FALSE && inf()->m_open == FALSE, ("Serious error - Invalid flags. jba"));
+
+	PathfindOpenIndex& index = *list.m_index;
+
+	// mark the new cell as being on the open list
+	inf()->m_open = true;
+	inf()->m_closed = false;
+
+	const UnsignedInt cost = inf()->m_totalCost;
+	inf()->m_openListCost = inf()->m_totalCost;
+
+	const Int lowerOrEqual = index.findLowerOrEqual(cost);
+	if (lowerOrEqual < 0) {
+		// all cells cost more, insert at the head
+		inf()->m_prevOpen = nullptr;
+		inf()->m_nextOpen = list.m_head ? list.m_head->inf() : nullptr;
+		if (list.m_head)
+			list.m_head->inf()->m_prevOpen = this->inf();
+		else
+			list.m_tail = this;
+		list.m_head = this;
+	}
+	else {
+		// insert after the last cell of that cost
+		PathfindCell* current = index.m_last[lowerOrEqual];
+		inf()->m_nextOpen = current->inf()->m_nextOpen;
+		if (current->inf()->m_nextOpen != nullptr)
+			current->inf()->m_nextOpen->m_prevOpen = this->inf();
+		else
+			list.m_tail = this;
+		current->inf()->m_nextOpen = this->inf();
+		inf()->m_prevOpen = current->inf();
+	}
+
+	index.m_last[cost] = this;
+	index.set(cost);
+	++index.m_count;
+}
+#endif
 
 /// put self on "open" list in ascending cost order, return new list
 void PathfindCell::putOnSortedOpenList( PathfindCellList &list )
@@ -641,6 +702,11 @@ void PathfindCell::putOnSortedOpenList( PathfindCellList &list )
 		forwardInsertionSortRetailCompatible(list);
 		return;
 	}
+#else
+	if (!list.m_index)
+		list.m_index = MSGNEW("PathfindOpenIndex") PathfindOpenIndex;
+	indexedInsert(list);
+	return;
 #endif
 
 	// TheSuperHackers @performance Mauller 20/03/2026 Implement reverse insertion sorting.
@@ -657,22 +723,37 @@ void PathfindCell::putOnSortedOpenList( PathfindCellList &list )
 /// remove self from "open" list
 void PathfindCell::removeFromOpenList( PathfindCellList &list )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
-	if (m_info->m_nextOpen)
-		m_info->m_nextOpen->m_prevOpen = m_info->m_prevOpen;
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	DEBUG_ASSERTCRASH(inf()->m_closed==FALSE && inf()->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+#if !RETAIL_COMPATIBLE_PATHFINDING
+	// The callers may have changed m_totalCost already, the cell is filed under m_openListCost.
+	if (list.m_index) {
+		PathfindOpenIndex& index = *list.m_index;
+		const UnsignedInt cost = inf()->m_openListCost;
+		if (index.m_last[cost] == this) {
+			PathfindCellInfo* prev = inf()->m_prevOpen;
+			if (prev && prev->m_openListCost == cost)
+				index.m_last[cost] = prev->m_cell;
+			else
+				index.clear(cost);
+		}
+		--index.m_count;
+	}
+#endif
+	if (inf()->m_nextOpen)
+		inf()->m_nextOpen->m_prevOpen = inf()->m_prevOpen;
 	else {
 		list.m_tail = getPrevOpen();
 	}
 
-	if (m_info->m_prevOpen)
-		m_info->m_prevOpen->m_nextOpen = m_info->m_nextOpen;
+	if (inf()->m_prevOpen)
+		inf()->m_prevOpen->m_nextOpen = inf()->m_nextOpen;
 	else
 		list.m_head = getNextOpen();
 
-	m_info->m_open = false;
-	m_info->m_nextOpen = nullptr;
-	m_info->m_prevOpen = nullptr;
+	inf()->m_open = false;
+	inf()->m_nextOpen = nullptr;
+	inf()->m_prevOpen = nullptr;
 
 }
 
@@ -682,10 +763,10 @@ Int PathfindCell::releaseOpenList( PathfindCellList &list )
 	Int count = 0;
 	while (list.m_head) {
 		count++;
-		DEBUG_ASSERTCRASH(list.m_head->m_info, ("Has to have info."));
-		DEBUG_ASSERTCRASH(list.m_head->m_info->m_closed==FALSE && list.m_head->m_info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+		DEBUG_ASSERTCRASH(list.m_head->inf(), ("Has to have info."));
+		DEBUG_ASSERTCRASH(list.m_head->inf()->m_closed==FALSE && list.m_head->inf()->m_open==TRUE, ("Serious error - Invalid flags. jba"));
 		PathfindCell *cur = list.m_head;
-		PathfindCellInfo *curInfo = list.m_head->m_info;
+		PathfindCellInfo *curInfo = list.m_head->inf();
 
 #if RETAIL_COMPATIBLE_PATHFINDING
 		// TheSuperHackers @info This is only here to catch a crash point in the retail compatible pathfinding
@@ -698,6 +779,12 @@ Int PathfindCell::releaseOpenList( PathfindCellList &list )
 		}
 #endif
 
+#if !RETAIL_COMPATIBLE_PATHFINDING
+		if (list.m_index) {
+			list.m_index->clear(curInfo->m_openListCost);
+			--list.m_index->m_count;
+		}
+#endif
 		if (curInfo->m_nextOpen) {
 			list.m_head = curInfo->m_nextOpen->m_cell;
 		} else {
@@ -718,10 +805,10 @@ Int PathfindCell::releaseClosedList( PathfindCellList &list )
 	Int count = 0;
 	while (list.m_head) {
 		count++;
-		DEBUG_ASSERTCRASH(list.m_head->m_info, ("Has to have info."));
-		DEBUG_ASSERTCRASH(list.m_head->m_info->m_closed==TRUE && list.m_head->m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
+		DEBUG_ASSERTCRASH(list.m_head->inf(), ("Has to have info."));
+		DEBUG_ASSERTCRASH(list.m_head->inf()->m_closed==TRUE && list.m_head->inf()->m_open==FALSE, ("Serious error - Invalid flags. jba"));
 		PathfindCell *cur = list.m_head;
-		PathfindCellInfo *curInfo = list.m_head->m_info;
+		PathfindCellInfo *curInfo = list.m_head->inf();
 #if RETAIL_COMPATIBLE_PATHFINDING
 		// TheSuperHackers @info This is only here to catch a crash point in the retail compatible pathfinding
 		// One crash mode is where a cell has no PathfindCellInfo, resulting in a nullptr access and a crash.
@@ -750,29 +837,29 @@ Int PathfindCell::releaseClosedList( PathfindCellList &list )
 /// put self on "closed" list, return new list
 void PathfindCell::putOnClosedList( PathfindCellList &list )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	DEBUG_ASSERTCRASH(inf()->m_closed==FALSE && inf()->m_open==FALSE, ("Serious error - Invalid flags. jba"));
 	// only put on list if not already on it
-	if (m_info->m_closed == FALSE)
+	if (inf()->m_closed == FALSE)
 	{
-		m_info->m_closed = FALSE;
-		m_info->m_closed = TRUE;
+		inf()->m_closed = FALSE;
+		inf()->m_closed = TRUE;
 
-		m_info->m_prevOpen = nullptr;
-		m_info->m_nextOpen = list.m_head ? list.m_head->m_info : nullptr;
+		inf()->m_prevOpen = nullptr;
+		inf()->m_nextOpen = list.m_head ? list.m_head->inf() : nullptr;
 		if (list.m_head)
 #if RETAIL_COMPATIBLE_PATHFINDING
 		// TheSuperHackers @info This is only here to catch a crash point in the retail compatible pathfinding
 		// This crash mode occurs due to the closed list head not having an m_info associated with it
 		// A node cannot be put onto the closed list without an m_info under normal conditions
 		{
-			if (list.m_head->m_info)
+			if (list.m_head->inf())
 			{
-				list.m_head->m_info->m_prevOpen = this->m_info;
+				list.m_head->inf()->m_prevOpen = this->inf();
 			}
 		}
 #else
-			list.m_head->m_info->m_prevOpen = this->m_info;
+			list.m_head->inf()->m_prevOpen = this->inf();
 #endif
 
 		list.m_head = this;
@@ -783,19 +870,19 @@ void PathfindCell::putOnClosedList( PathfindCellList &list )
 /// remove self from "closed" list
 void PathfindCell::removeFromClosedList( PathfindCellList &list )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(m_info->m_closed==TRUE && m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
-	if (m_info->m_nextOpen)
-		m_info->m_nextOpen->m_prevOpen = m_info->m_prevOpen;
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	DEBUG_ASSERTCRASH(inf()->m_closed==TRUE && inf()->m_open==FALSE, ("Serious error - Invalid flags. jba"));
+	if (inf()->m_nextOpen)
+		inf()->m_nextOpen->m_prevOpen = inf()->m_prevOpen;
 
-	if (m_info->m_prevOpen)
-		m_info->m_prevOpen->m_nextOpen = m_info->m_nextOpen;
+	if (inf()->m_prevOpen)
+		inf()->m_prevOpen->m_nextOpen = inf()->m_nextOpen;
 	else
 		list.m_head = getNextOpen();
 
-	m_info->m_closed = false;
-	m_info->m_nextOpen = nullptr;
-	m_info->m_prevOpen = nullptr;
+	inf()->m_closed = false;
+	inf()->m_nextOpen = nullptr;
+	inf()->m_prevOpen = nullptr;
 
 }
 
@@ -811,8 +898,8 @@ Bool PathfindCell::isObstaclePresent(ObjectID objID) const
 			return m_obstacleID == objID;
 		}
 
-		DEBUG_ASSERTCRASH(m_info, ("Should have info to be obstacle."));
-		return (m_info && m_info->m_obstacleID == objID);
+		DEBUG_ASSERTCRASH(inf(), ("Should have info to be obstacle."));
+		return (inf() && inf()->m_obstacleID == objID);
 #else
 		return m_obstacleID == objID;
 #endif
@@ -832,7 +919,7 @@ Bool PathfindCell::isObstacleTransparent() const
 		return m_obstacleIsTransparent;
 	}
 
-	return m_info ? m_info->m_obstacleIsTransparent : false;
+	return inf() ? inf()->m_obstacleIsTransparent : false;
 #else
 	return m_obstacleIsTransparent;
 #endif
@@ -848,7 +935,7 @@ Bool PathfindCell::isObstacleFence() const
 		return m_obstacleIsFence;
 	}
 
-	return m_info ? m_info->m_obstacleIsFence : false;
+	return inf() ? inf()->m_obstacleIsFence : false;
 #else
 	return m_obstacleIsFence;
 #endif
@@ -856,9 +943,9 @@ Bool PathfindCell::isObstacleFence() const
 
 UnsignedInt PathfindCell::costToGoal( PathfindCell *goal )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	Int dx = m_info->m_pos.x - goal->getXIndex();
-	Int dy = m_info->m_pos.y - goal->getYIndex();
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
+	Int dx = inf()->m_pos.x - goal->getXIndex();
+	Int dy = inf()->m_pos.y - goal->getYIndex();
 #define NO_REAL_DIST
 #ifdef REAL_DIST
 	Int cost = COST_ORTHOGONAL*WWMath::Sqrt((float)(dx*dx + dy*dy));
@@ -880,20 +967,20 @@ UnsignedInt PathfindCell::costToGoal( PathfindCell *goal )
 
 UnsignedInt PathfindCell::costToHierGoal( PathfindCell *goal )
 {
-	if( !m_info )
+	if( !inf() )
 	{
 		DEBUG_CRASH( ("Has to have info.") );
 		return 100000; //...patch hack 1.01
 	}
-	Int dx = m_info->m_pos.x - goal->getXIndex();
-	Int dy = m_info->m_pos.y - goal->getYIndex();
+	Int dx = inf()->m_pos.x - goal->getXIndex();
+	Int dy = inf()->m_pos.y - goal->getYIndex();
 	Int cost = REAL_TO_INT_FLOOR(COST_ORTHOGONAL*WWMath::Sqrt((float)(dx*dx + dy*dy)) + 0.5f);
 	return cost;
 }
 
 UnsignedInt PathfindCell::costSoFar( PathfindCell *parent )
 {
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
+	DEBUG_ASSERTCRASH(inf(), ("Has to have info."));
 	// very first node in path - no turns, no cost
 	if (parent == nullptr)
 		return 0;
@@ -902,8 +989,8 @@ UnsignedInt PathfindCell::costSoFar( PathfindCell *parent )
 	ICoord2D prevDir;
 	Int cost;
 
-	prevDir.x = parent->getXIndex() - m_info->m_pos.x;
-	prevDir.y = parent->getYIndex() - m_info->m_pos.y;
+	prevDir.x = parent->getXIndex() - inf()->m_pos.x;
+	prevDir.y = parent->getYIndex() - inf()->m_pos.y;
 
 	// diagonal moves cost a bit more than orthogonal ones
 	if (prevDir.x == 0 || prevDir.y == 0)
@@ -1063,4 +1150,215 @@ Bool PathfindCell::groundCliff(const PathfindCell& targetCell, const PathfindCel
 		return true;
 	}
 	return false;
+}
+
+//-----------------------------------------------------------------------------
+// PathfindInfoOverlay
+//-----------------------------------------------------------------------------
+
+PathfindInfoOverlay* PathfindInfoOverlay::s_active = nullptr;
+
+PathfindInfoOverlay::PathfindInfoOverlay() :
+	m_blockCount(0), m_cellCount(0), m_slots(nullptr), m_slotCount(0), m_generation(1), m_touched(nullptr), m_touchedCount(0),
+	m_pool(nullptr), m_poolSize(0), m_poolUsed(0), m_poolFree(nullptr), m_free(0), m_shifted(0)
+{
+	m_blocks[0].m_first = nullptr;
+	m_blocks[0].m_end = nullptr;
+}
+
+PathfindInfoOverlay::~PathfindInfoOverlay()
+{
+	delete [] m_slots;
+	delete [] m_touched;
+	delete [] m_pool;
+}
+
+void PathfindInfoOverlay::clearCellBlocks()
+{
+	m_blockCount = 0;
+	m_cellCount = 0;
+	m_blocks[0].m_first = nullptr;
+	m_blocks[0].m_end = nullptr;
+}
+
+void PathfindInfoOverlay::addCellBlock(const PathfindCell* first, Int count)
+{
+	if (first == nullptr || count <= 0) {
+		return;
+	}
+	if (m_blockCount >= MAX_CELL_BLOCKS) {
+		RELEASE_CRASH(("PathfindInfoOverlay: too many cell blocks."));
+	}
+	CellBlock& block = m_blocks[m_blockCount++];
+	block.m_first = first;
+	block.m_end = first + count;
+	block.m_number = m_cellCount;
+	m_cellCount += count;
+}
+
+Int PathfindInfoOverlay::layerNumberOf(const PathfindCell* cell) const
+{
+	for (Int i = 1; i < m_blockCount; ++i) {
+		if (cell >= m_blocks[i].m_first && cell < m_blocks[i].m_end) {
+			return m_blocks[i].m_number + (Int)(cell - m_blocks[i].m_first);
+		}
+	}
+	RELEASE_CRASH(("PathfindInfoOverlay: cell is not in the grid."));
+	return 0;
+}
+
+void PathfindInfoOverlay::begin(Int cellCount)
+{
+	DEBUG_ASSERTCRASH(m_touchedCount == 0, ("Overlay not applied."));
+	if (cellCount != m_slotCount) {
+		delete [] m_slots;
+		delete [] m_touched;
+		m_slots = MSGNEW("PathfindInfoOverlay") Slot[cellCount];
+		memset(m_slots, 0, sizeof(Slot) * cellCount);
+		m_touched = MSGNEW("PathfindInfoOverlay") PathfindCell*[cellCount];
+		m_slotCount = cellCount;
+		m_generation = 1;
+	}
+	if (m_pool == nullptr) {
+		m_poolSize = PathfindCellInfo::getPoolSize();
+		m_pool = MSGNEW("PathfindInfoOverlay") PathfindCellInfo[m_poolSize];
+	}
+	m_touchedCount = 0;
+	m_poolUsed = 0;
+	m_poolFree = nullptr;
+	m_free = PathfindCellInfo::getFreeCount();
+	m_shifted = 0;
+}
+
+PathfindCellInfo* PathfindInfoOverlay::newInfo()
+{
+	PathfindCellInfo* info = m_poolFree;
+	if (info) {
+		m_poolFree = info->m_pathParent;
+		return info;
+	}
+	// The infos in use are copies of grid infos plus infos taken from m_free, so they never exceed the pool.
+	if (m_poolUsed >= m_poolSize) {
+		RELEASE_CRASH(("PathfindInfoOverlay ran out of infos."));
+	}
+	return &m_pool[m_poolUsed++];
+}
+
+PathfindCellInfo* PathfindInfoOverlay::firstTouch(const PathfindCell* cell, Slot& slot)
+{
+	slot.m_generation = m_generation;
+	if (cell->m_info) {
+		list(const_cast<PathfindCell*>(cell), slot);
+		PathfindCellInfo* info = newInfo();
+		*info = *cell->m_info;
+		slot.m_info = info;
+	} else {
+		slot.m_info = nullptr;
+	}
+	return slot.m_info;
+}
+
+PathfindCellInfo* PathfindInfoOverlay::allocate(PathfindCell* cell, const ICoord2D& pos)
+{
+	Slot& slot = m_slots[numberOf(cell)];
+	DEBUG_ASSERTCRASH(slot.m_generation == m_generation && slot.m_info == nullptr, ("Cell has an info."));
+	if (m_free <= 0) {
+		return nullptr;
+	}
+	--m_free;
+	if (!cell->hasOwnPosition(pos)) {
+		++m_shifted; // counted until the search ends, also if the info is released again
+	}
+	list(cell, slot);
+	PathfindCellInfo* info = newInfo();
+	info->init(cell, pos);
+	slot.m_info = info;
+	return info;
+}
+
+void PathfindInfoOverlay::release(PathfindCell* cell)
+{
+	Slot& slot = m_slots[numberOf(cell)];
+	PathfindCellInfo* info = slot.m_info;
+	DEBUG_ASSERTCRASH(slot.m_generation == m_generation && info != nullptr, ("Cell has no info."));
+	slot.m_info = nullptr;
+	info->m_pathParent = m_poolFree;
+	info->m_isFree = true;
+	m_poolFree = info;
+	++m_free;
+}
+
+PathfindCellInfo* PathfindInfoOverlay::toGrid(PathfindCellInfo* info) const
+{
+	if (info == nullptr || !isOwn(info)) {
+		return info; // a grid info the search did not change
+	}
+	if (info->m_isFree) {
+		return nullptr; // released during the search
+	}
+	return info->m_cell->m_info;
+}
+
+void PathfindInfoOverlay::copyToGrid(PathfindCell* cell, const PathfindCellInfo* info)
+{
+	PathfindCellInfo* gridInfo = cell->m_info;
+	if (!cell->hasOwnPosition(gridInfo->m_pos)) {
+		--PathfindCellInfo::s_shiftedCount;
+	}
+	*gridInfo = *info;
+	if (!cell->hasOwnPosition(gridInfo->m_pos)) {
+		++PathfindCellInfo::s_shiftedCount;
+	}
+}
+
+void PathfindInfoOverlay::apply()
+{
+	DEBUG_ASSERTCRASH(s_active != this, ("Overlay still active."));
+	// One pass releases the grid infos the search released and writes back the infos that need nothing
+	// else. Cells that still need a grid info, or whose info links to infos of the overlay, wait for the
+	// second pass: they come after all releases, so the shared pool never runs short, and the links can
+	// only be turned into grid infos once every cell has its grid info.
+	Int waiting = 0;
+	Int i;
+	for (i = 0; i < m_touchedCount; ++i) {
+		PathfindCell* cell = m_touched[i];
+		PathfindCellInfo* info = m_slots[numberOf(cell)].m_info;
+		if (info == nullptr) {
+			if (cell->m_info) {
+				PathfindCellInfo::releaseACellInfo(cell->m_info);
+				cell->m_info = nullptr;
+			}
+		} else if (cell->m_info && !isOwn(info->m_nextOpen) && !isOwn(info->m_prevOpen) && !isOwn(info->m_pathParent)) {
+			copyToGrid(cell, info);
+		} else {
+			m_touched[waiting++] = cell; // waiting <= i, the entry was read already
+		}
+	}
+	for (i = 0; i < waiting; ++i) {
+		PathfindCell* cell = m_touched[i];
+		if (cell->m_info == nullptr) {
+			cell->m_info = PathfindCellInfo::getACellInfo(cell, m_slots[numberOf(cell)].m_info->m_pos);
+			if (cell->m_info == nullptr) {
+				RELEASE_CRASH(("PathfindInfoOverlay: shared pool ran out of infos."));
+			}
+		}
+	}
+	for (i = 0; i < waiting; ++i) {
+		PathfindCell* cell = m_touched[i];
+		PathfindCellInfo* info = m_slots[numberOf(cell)].m_info;
+		PathfindCellInfo* gridInfo = cell->m_info;
+		copyToGrid(cell, info);
+		gridInfo->m_nextOpen = toGrid(info->m_nextOpen);
+		gridInfo->m_prevOpen = toGrid(info->m_prevOpen);
+		gridInfo->m_pathParent = toGrid(info->m_pathParent);
+	}
+	DEBUG_ASSERTCRASH(PathfindCellInfo::getFreeCount() == m_free, ("Overlay and shared pool disagree."));
+
+	m_touchedCount = 0;
+	m_poolUsed = 0;
+	m_poolFree = nullptr;
+	if (++m_generation == 0) {
+		memset(m_slots, 0, sizeof(Slot) * m_slotCount);
+		m_generation = 1;
+	}
 }

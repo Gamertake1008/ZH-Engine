@@ -27,3 +27,102 @@ Bool PathfindCellList::canReverseSort(PathfindCell& currentCell) const
 
 	return false;
 }
+
+PathfindCellList::~PathfindCellList()
+{
+	delete m_index;
+}
+
+#if !RETAIL_COMPATIBLE_PATHFINDING
+void PathfindCellList::reset()
+{
+	m_head = nullptr;
+	m_tail = nullptr;
+	if (m_index && m_index->m_count != 0)
+		m_index->clearAll();
+}
+#endif
+
+static inline Int highestBit(UnsignedInt value)
+{
+#if defined(_MSC_VER)
+	unsigned long index;
+	_BitScanReverse(&index, value);
+	return (Int)index;
+#else
+	return 31 - __builtin_clz(value);
+#endif
+}
+
+/// Bits 0 to bit, both included.
+static inline UnsignedInt bitsUpTo(UnsignedInt bit)
+{
+	return bit == 31 ? 0xFFFFFFFFu : (2u << bit) - 1u;
+}
+
+PathfindOpenIndex::PathfindOpenIndex() : m_count(0)
+{
+	memset(m_bits0, 0, sizeof(m_bits0));
+	memset(m_bits1, 0, sizeof(m_bits1));
+	memset(m_bits2, 0, sizeof(m_bits2));
+}
+
+void PathfindOpenIndex::clearAll()
+{
+	memset(m_bits0, 0, sizeof(m_bits0));
+	memset(m_bits1, 0, sizeof(m_bits1));
+	memset(m_bits2, 0, sizeof(m_bits2));
+	m_count = 0;
+}
+
+void PathfindOpenIndex::set(UnsignedInt cost)
+{
+	m_bits0[cost >> 5] |= 1u << (cost & 31);
+	m_bits1[cost >> 10] |= 1u << ((cost >> 5) & 31);
+	m_bits2[cost >> 15] |= 1u << ((cost >> 10) & 31);
+}
+
+void PathfindOpenIndex::clear(UnsignedInt cost)
+{
+	m_bits0[cost >> 5] &= ~(1u << (cost & 31));
+	if (m_bits0[cost >> 5] != 0)
+		return;
+	m_bits1[cost >> 10] &= ~(1u << ((cost >> 5) & 31));
+	if (m_bits1[cost >> 10] != 0)
+		return;
+	m_bits2[cost >> 15] &= ~(1u << ((cost >> 10) & 31));
+}
+
+Int PathfindOpenIndex::findLowerOrEqual(UnsignedInt cost) const
+{
+	// The word of m_bits0 that holds cost.
+	UnsignedInt word0 = cost >> 5;
+	UnsignedInt bits = m_bits0[word0] & bitsUpTo(cost & 31);
+	if (bits)
+		return (Int)((word0 << 5) | highestBit(bits));
+	if (word0 == 0)
+		return -1;
+
+	// A lower word of m_bits0, found in the word of m_bits1 that holds word0 - 1.
+	UnsignedInt below0 = word0 - 1;
+	UnsignedInt word1 = below0 >> 5;
+	bits = m_bits1[word1] & bitsUpTo(below0 & 31);
+	if (!bits) {
+		if (word1 == 0)
+			return -1;
+		// A lower word of m_bits1, found in m_bits2.
+		UnsignedInt below1 = word1 - 1;
+		UnsignedInt word2 = below1 >> 5;
+		bits = m_bits2[word2] & bitsUpTo(below1 & 31);
+		while (!bits && word2 > 0) {
+			--word2;
+			bits = m_bits2[word2];
+		}
+		if (!bits)
+			return -1;
+		word1 = (word2 << 5) | highestBit(bits);
+		bits = m_bits1[word1];
+	}
+	word0 = (word1 << 5) | highestBit(bits);
+	return (Int)((word0 << 5) | highestBit(m_bits0[word0]));
+}
