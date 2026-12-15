@@ -97,8 +97,11 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/PublicKey.h.in"
 configure_file("${CMAKE_CURRENT_BINARY_DIR}/generated/PublicKey.h.in" "${CMAKE_CURRENT_BINARY_DIR}/generated/PublicKey.h" @ONLY)
 
 # Where updates come from (see core/Update.h). Empty: the launcher only checks and starts.
-set(ZHL_CHANNEL_URL "" CACHE STRING "Update channel file address, with {channel}")
-set(ZHL_RELEASE_URL "" CACHE STRING "Release folder address, with {build}, ending in /")
+# Releases live on branch "releases" of the public engine repository (see RELEASES.md).
+set(ZHL_CHANNEL_URL "https://raw.githubusercontent.com/Gamertake1008/ZH-Engine/releases/channels/{channel}"
+    CACHE STRING "Update channel file address, with {channel}")
+set(ZHL_RELEASE_URL "https://raw.githubusercontent.com/Gamertake1008/ZH-Engine/releases/builds/{build}/"
+    CACHE STRING "Release folder address, with {build}, ending in /")
 set(ZHL_DEFAULT_CHANNEL "stable" CACHE STRING "Update channel: stable or test")
 foreach(value ZHL_CHANNEL_URL ZHL_RELEASE_URL ZHL_DEFAULT_CHANNEL)
     if("${${value}}" MATCHES "[\"\\]")
