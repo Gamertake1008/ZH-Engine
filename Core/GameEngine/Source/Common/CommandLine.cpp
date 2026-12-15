@@ -760,6 +760,25 @@ Int parseLoadReplay(char *args[], int num)
 	return 1;
 }
 
+Int parseJoinLAN(char *args[], int num)
+{
+	if (num > 1)
+	{
+		// Only take a complete IPv4 address, so the direct connect screen gets nothing it cannot parse.
+		Int ip1, ip2, ip3, ip4;
+		char rest;
+		if (sscanf(args[1], "%d.%d.%d.%d%c", &ip1, &ip2, &ip3, &ip4, &rest) == 4
+			&& ip1 >= 0 && ip1 <= 255 && ip2 >= 0 && ip2 <= 255 && ip3 >= 0 && ip3 <= 255 && ip4 >= 0 && ip4 <= 255)
+		{
+			TheWritableGlobalData->m_joinLANAddress.format("%d.%d.%d.%d", ip1, ip2, ip3, ip4);
+			TheWritableGlobalData->m_playIntro = FALSE;
+			TheWritableGlobalData->m_playSizzle = FALSE;
+		}
+		return 2;
+	}
+	return 1;
+}
+
 Int parseIgnoreReplaySyncErrors(char *args[], int)
 {
 	TheDebugIgnoreReplaySyncErrors = true;
@@ -1222,6 +1241,10 @@ static CommandLineParam paramsForEngineInit[] =
 
 	// TheSuperHackers @feature bobtista 08/08/2026 Continue replay playback on CRC mismatches and only log them.
 	{ "-ignoreReplaySyncErrors", parseIgnoreReplaySyncErrors },
+
+	// TheSuperHackers @feature Join the network game hosted at this IPv4 address, as with the direct
+	// connect screen. A launcher that lists the games of the network starts the game with it.
+	{ "-joinLAN", parseJoinLAN },
 
 	// TheSuperHackers @feature xezon 03/08/2025 Force full viewport for 'Control Bar Pro' Addons like GenTool did it.
 	{ "-forcefullviewport", parseFullViewport },

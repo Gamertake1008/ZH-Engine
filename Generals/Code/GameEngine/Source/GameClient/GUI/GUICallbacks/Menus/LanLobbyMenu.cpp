@@ -68,6 +68,7 @@ char *LANnextScreen = nullptr;
 
 static Int	initialGadgetDelay = 2;
 static Bool justEntered = FALSE;
+static Bool joinLANStarted = FALSE;
 
 
 
@@ -611,6 +612,16 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 
 	if (TheShell->isAnimFinished() && !LANbuttonPushed && TheLAN)
 		TheLAN->update();
+
+	// TheSuperHackers @feature Go on to the direct connect screen for the game named on the command line (-joinLAN),
+	// as the direct connect button does. The lobby stays below it: it keeps the network running.
+	if (TheGlobalData->m_joinLANAddress.isNotEmpty() && !joinLANStarted && !justEntered && !LANisShuttingDown
+		&& !LANbuttonPushed && TheLAN && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
+	{
+		joinLANStarted = TRUE;
+		TheLAN->RequestLobbyLeave( false );
+		TheShell->push("Menus/NetworkDirectConnect.wnd");
+	}
 
 	if (LANSocketErrorDetected == TRUE) {
 		LANSocketErrorDetected = FALSE;

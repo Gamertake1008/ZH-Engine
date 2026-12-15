@@ -393,6 +393,18 @@ void NetworkDirectConnectShutdown( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void NetworkDirectConnectUpdate( WindowLayout * layout, void *userData)
 {
+	// TheSuperHackers @feature Join the game named on the command line (-joinLAN) once the screen is shown,
+	// as if the player had typed its address and pressed the join button.
+	if (TheGlobalData->m_joinLANAddress.isNotEmpty() && !buttonPushed && !isShuttingDown
+		&& TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
+	{
+		UnicodeString address;
+		address.translate(TheGlobalData->m_joinLANAddress);
+		TheWritableGlobalData->m_joinLANAddress.clear();
+		GadgetComboBoxSetText(comboboxRemoteIP, address);
+		JoinDirectConnectGame();
+	}
+
 	// We'll only be successful if we've requested to
 	if(isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
