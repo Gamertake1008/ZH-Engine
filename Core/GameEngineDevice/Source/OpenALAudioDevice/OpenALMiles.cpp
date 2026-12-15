@@ -348,6 +348,7 @@ void AIL_quick_handles(HDIGDRIVER *pdig, HMDIDRIVER *pmdi, HDLSDEVICE *pdls)
 
 static void destroyStream(OalStream *stream);
 static void destroySample(OalSample *sample);
+static void dropPendingCallbacks(const OalObject *object);
 
 void AIL_shutdown()
 {
@@ -549,6 +550,7 @@ static void destroySample(OalSample *sample)
 		p_alDeleteFilters(1, &sample->filter);
 	}
 	s_samples.erase(std::remove(s_samples.begin(), s_samples.end(), sample), s_samples.end());
+	dropPendingCallbacks(sample);
 	delete sample;
 }
 
@@ -939,6 +941,7 @@ static void destroyStream(OalStream *stream)
 		stream->file->close();
 	}
 	s_streams.erase(std::remove(s_streams.begin(), s_streams.end(), stream), s_streams.end());
+	dropPendingCallbacks(stream);
 	delete stream;
 }
 
@@ -1186,13 +1189,24 @@ void AIL_quick_unload(HAUDIO audio)
 }
 
 //-------------------------------------------------------------------------------------------------
-// Worker: refills streams, notices ends, calls the callbacks (without holding the lock)
+// Worker: refills streams and notices ends. It does not call the end callbacks itself: the game
+// changes the audio events of playing sounds on its own thread (a drawable's ambient sound, for
+// example), so a callback on the worker raced with it and could find an event half changed.
+// The ends wait in s_pendingCallbacks until the game's audio update calls OAL_dispatch_callbacks.
 //-------------------------------------------------------------------------------------------------
 struct PendingCallback
 {
 	OalObject *object;
 	U32 generation;
 };
+
+static std::vector<PendingCallback> s_pendingCallbacks; // guarded by s_lock
+
+static void dropPendingCallbacks(const OalObject *object)
+{
+	s_pendingCallbacks.erase(std::remove_if(s_pendingCallbacks.begin(), s_pendingCallbacks.end(),
+		[object](const PendingCallback &pending) { return pending.object == object; }), s_pendingCallbacks.end());
+}
 
 static void serviceStream(OalStream *stream, std::vector<PendingCallback> &done)
 {
@@ -1230,50 +1244,56 @@ static void serviceStream(OalStream *stream, std::vector<PendingCallback> &done)
 
 static void workerMain()
 {
-	std::vector<PendingCallback> done;
 	while (!s_quitWorker) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(5));
-		done.clear();
-		{
-			Lock lock(s_lock);
-			for (OalSample *sample : s_samples) {
-				if (sample->state != STATE_PLAYING) continue;
-				ALint sourceState = AL_STOPPED;
-				alGetSourcei(sample->source, AL_SOURCE_STATE, &sourceState);
-				if (sourceState == AL_STOPPED) {
-					sample->state = STATE_DONE;
-					if (sample->eosCallback) {
-						done.push_back({ sample, sample->generation });
-					}
+		Lock lock(s_lock);
+		for (OalSample *sample : s_samples) {
+			if (sample->state != STATE_PLAYING) continue;
+			ALint sourceState = AL_STOPPED;
+			alGetSourcei(sample->source, AL_SOURCE_STATE, &sourceState);
+			if (sourceState == AL_STOPPED) {
+				sample->state = STATE_DONE;
+				if (sample->eosCallback) {
+					s_pendingCallbacks.push_back({ sample, sample->generation });
 				}
 			}
-			for (OalStream *stream : s_streams) {
-				serviceStream(stream, done);
-			}
 		}
+		for (OalStream *stream : s_streams) {
+			serviceStream(stream, s_pendingCallbacks);
+		}
+	}
+}
 
-		for (const PendingCallback &pending : done) {
-			AILSAMPLECB sampleCallback = nullptr;
-			AILSTREAMCB streamCallback = nullptr;
-			{
-				Lock lock(s_lock);
-				if (pending.object->kind == KIND_SAMPLE) {
-					OalSample *sample = (OalSample *)pending.object;
-					if (std::find(s_samples.begin(), s_samples.end(), sample) != s_samples.end()
-						&& sample->generation == pending.generation && sample->state == STATE_DONE) {
-						sampleCallback = sample->eosCallback;
-					}
-				} else {
-					OalStream *stream = (OalStream *)pending.object;
-					if (std::find(s_streams.begin(), s_streams.end(), stream) != s_streams.end()
-						&& stream->generation == pending.generation && stream->state == STATE_DONE) {
-						streamCallback = stream->callback;
-					}
+void OAL_dispatch_callbacks()
+{
+	std::vector<PendingCallback> pendings;
+	{
+		Lock lock(s_lock);
+		pendings.swap(s_pendingCallbacks);
+	}
+
+	for (const PendingCallback &pending : pendings) {
+		AILSAMPLECB sampleCallback = nullptr;
+		AILSTREAMCB streamCallback = nullptr;
+		{
+			// An earlier callback of this round may have restarted or released the object.
+			Lock lock(s_lock);
+			if (pending.object->kind == KIND_SAMPLE) {
+				OalSample *sample = (OalSample *)pending.object;
+				if (std::find(s_samples.begin(), s_samples.end(), sample) != s_samples.end()
+					&& sample->generation == pending.generation && sample->state == STATE_DONE) {
+					sampleCallback = sample->eosCallback;
+				}
+			} else {
+				OalStream *stream = (OalStream *)pending.object;
+				if (std::find(s_streams.begin(), s_streams.end(), stream) != s_streams.end()
+					&& stream->generation == pending.generation && stream->state == STATE_DONE) {
+					streamCallback = stream->callback;
 				}
 			}
-			if (sampleCallback) sampleCallback((HSAMPLE)pending.object);
-			if (streamCallback) streamCallback((HSTREAM)pending.object);
 		}
+		if (sampleCallback) sampleCallback((HSAMPLE)pending.object);
+		if (streamCallback) streamCallback((HSTREAM)pending.object);
 	}
 }
 

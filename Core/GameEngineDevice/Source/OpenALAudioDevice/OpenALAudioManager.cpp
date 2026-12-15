@@ -464,6 +464,8 @@ void OpenALAudioManager::reset()
 //-------------------------------------------------------------------------------------------------
 void OpenALAudioManager::update()
 {
+	// TheSuperHackers @bugfix Sounds that ended are handled here, on the game's thread (see OAL_dispatch_callbacks).
+	OAL_dispatch_callbacks();
 	AudioManager::update();
 	setDeviceListenerPosition();
 	processRequestList();

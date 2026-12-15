@@ -185,4 +185,9 @@ S32 OAL_WAV_info_of_file(void *data, U32 size, AILSOUNDINFO *info);
 // Returns -1 if the file is neither a WAV nor an MP3 with a valid first frame.
 long OAL_file_length_ms(const void *data, U32 size);
 
+// Not in Miles: calls the end callbacks of the samples and streams that finished since the last call,
+// on the calling thread. Miles calls them on its own thread; the game's audio update calls this once
+// per frame, so the callbacks never run beside the game changing the same audio events.
+void OAL_dispatch_callbacks();
+
 } // namespace OpenALDevice
