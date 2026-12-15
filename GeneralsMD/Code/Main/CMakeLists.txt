@@ -56,6 +56,22 @@ endfunction()
 
 add_game_executable(z_generals generalszh z_ww3d2_d3d11)
 
+# Builds for distribution start only through the Judgement launcher (WinMain.cpp, isLauncherTicketValid).
+# The secret is the launcher's game.secret and never goes into the repository. Empty = starts without launcher.
+set(RTS_LAUNCHER_SECRET_FILE "" CACHE FILEPATH "File with the 64 hex digit game secret of the Judgement launcher")
+if(RTS_LAUNCHER_SECRET_FILE)
+    file(READ "${RTS_LAUNCHER_SECRET_FILE}" launcher_secret)
+    string(STRIP "${launcher_secret}" launcher_secret)
+    string(TOLOWER "${launcher_secret}" launcher_secret)
+    string(LENGTH "${launcher_secret}" launcher_secret_length)
+    if(NOT launcher_secret_length EQUAL 64 OR NOT launcher_secret MATCHES "^[0-9a-f]+$")
+        message(FATAL_ERROR "${RTS_LAUNCHER_SECRET_FILE} must contain exactly 64 hex digits")
+    endif()
+    target_compile_definitions(z_generals PRIVATE RTS_LAUNCHER_SECRET="${launcher_secret}")
+    target_link_libraries(z_generals PRIVATE bcrypt)
+    message(STATUS "generalszh starts only through the Judgement launcher")
+endif()
+
 # TODO Originally referred to build host and user, replace with git info perhaps?
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/GeneratedVersion.h
 "#pragma once
