@@ -44,7 +44,8 @@ never goes into the repository, a release or a shared folder.
 ## Look
 
 The window uses fonts that come with Windows (Segoe UI, Bahnschrift) and four background
-pictures that are built into the exe (`app/Launcher.rc`). The pictures are made by
+pictures that are built into the exe (`app/Launcher.rc`). Right now these are four promotional pictures from the
+Steam store page of the game (EA, not GPL; see `assets/steam/SOURCE.md`). The pictures are made by
 `assets/make_backgrounds.py` from noise and simple shapes, so they contain nothing from the game;
 `assets/to_jpeg.ps1` turns them into the JPEG files that go into the exe. They are decoded with
 the Windows Imaging Component (no picture library).

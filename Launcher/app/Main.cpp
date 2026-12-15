@@ -268,9 +268,10 @@ void detailLine(const char *text)
 
 bool secondaryButton(const char *label, ImVec2 size = ImVec2(0, 0))
 {
-	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1, 1, 1, 0.06f));
-	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.13f));
-	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.20f));
+	// Dark enough to stay readable on a bright background picture.
+	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.06f, 0.07f, 0.09f, 0.82f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.14f, 0.16f, 0.19f, 0.90f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.20f, 0.22f, 0.26f, 0.95f));
 	const bool pressed = ImGui::Button(label, size);
 	ImGui::PopStyleColor(3);
 	return pressed;

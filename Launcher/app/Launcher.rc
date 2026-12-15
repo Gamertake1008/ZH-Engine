@@ -1,5 +1,8 @@
-// ZH-Engine launcher: resources. The backgrounds come from assets/make_backgrounds.py.
-101 RCDATA "../assets/background-1.jpg"
-102 RCDATA "../assets/background-2.jpg"
-103 RCDATA "../assets/background-3.jpg"
-104 RCDATA "../assets/background-4.jpg"
+// ZH-Engine launcher: resources. Background pictures, shown in this order.
+// Now: pictures from the Steam store page (see assets/steam/SOURCE.md, not GPL).
+// Our own pictures (assets/make_backgrounds.py) can take their place:
+//   101 RCDATA "../assets/background-1.jpg" ... 104 RCDATA "../assets/background-4.jpg"
+101 RCDATA "../assets/steam/steam-1-hero.jpg"
+102 RCDATA "../assets/steam/steam-2.jpg"
+103 RCDATA "../assets/steam/steam-3.jpg"
+104 RCDATA "../assets/steam/steam-4.jpg"
