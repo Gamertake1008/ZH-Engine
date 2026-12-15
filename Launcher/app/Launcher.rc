@@ -1,4 +1,9 @@
-// ZH-Engine launcher: resources. Background pictures, shown in this order.
+// ZH-Engine launcher: resources.
+
+// The icon: assets/make_icon.py draws it.
+1 ICON "../assets/launcher.ico"
+
+// Background pictures, shown in this order.
 // Now: pictures from the Steam store page (see assets/steam/SOURCE.md, not GPL).
 // Our own pictures (assets/make_backgrounds.py) can take their place:
 //   101 RCDATA "../assets/background-1.jpg" ... 104 RCDATA "../assets/background-4.jpg"
