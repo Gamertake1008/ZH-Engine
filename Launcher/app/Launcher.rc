@@ -1,0 +1,5 @@
+// ZH-Engine launcher: resources. The backgrounds come from assets/make_backgrounds.py.
+101 RCDATA "../assets/background-1.jpg"
+102 RCDATA "../assets/background-2.jpg"
+103 RCDATA "../assets/background-3.jpg"
+104 RCDATA "../assets/background-4.jpg"

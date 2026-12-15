@@ -40,3 +40,11 @@ Update addresses are set at configure time with `ZHL_CHANNEL_URL`, `ZHL_RELEASE_
 `zhrelease keygen` writes a private and a public key. Only the public key goes into the
 launcher. Whoever holds the private key can publish a version every launcher accepts, so it
 never goes into the repository, a release or a shared folder.
+
+## Look
+
+The window uses fonts that come with Windows (Segoe UI, Bahnschrift) and four background
+pictures that are built into the exe (`app/Launcher.rc`). The pictures are made by
+`assets/make_backgrounds.py` from noise and simple shapes, so they contain nothing from the game;
+`assets/to_jpeg.ps1` turns them into the JPEG files that go into the exe. They are decoded with
+the Windows Imaging Component (no picture library).

@@ -18,6 +18,7 @@
 #include "PublicKey.h"
 #include "Strings.h"
 #include "Updater.h"
+#include "Images.h"
 
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
@@ -27,6 +28,8 @@
 #include <shellapi.h>
 #include <shobjidl.h>
 
+#include <chrono>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -155,7 +158,123 @@ bool pickFolder(HWND owner, fs::path &folder)
 // ---------------------------------------------------------------------------------------------
 // The user interface
 
-void statusLine(bool ok, const char *text);
+struct Fonts
+{
+	ImFont *body = nullptr;    // Segoe UI
+	ImFont *bold = nullptr;    // Segoe UI Bold
+	ImFont *display = nullptr; // Bahnschrift: titles and the big button
+};
+Fonts g_fonts;
+std::vector<LoadedImage> g_backgrounds;
+
+namespace colour
+{
+const ImVec4 text(0.92f, 0.93f, 0.94f, 1.0f);
+const ImVec4 dim(0.62f, 0.66f, 0.71f, 1.0f);
+const ImVec4 accent(0.96f, 0.69f, 0.20f, 1.0f);
+const ImVec4 accentHover(1.00f, 0.78f, 0.32f, 1.0f);
+const ImVec4 accentActive(0.86f, 0.58f, 0.14f, 1.0f);
+const ImVec4 good(0.45f, 0.85f, 0.45f, 1.0f);
+const ImVec4 bad(0.95f, 0.45f, 0.40f, 1.0f);
+const ImVec4 busy(0.55f, 0.72f, 0.95f, 1.0f);
+const ImVec4 panel(0.045f, 0.055f, 0.068f, 0.82f);
+const ImVec4 panelBorder(1.0f, 1.0f, 1.0f, 0.07f);
+} // namespace colour
+
+// The backgrounds change every kShowSeconds and fade into each other over kFadeSeconds.
+constexpr double kShowSeconds = 10.0;
+constexpr double kFadeSeconds = 1.6;
+
+bool backgroundIsFading(double now)
+{
+	if (g_backgrounds.size() < 2)
+		return false;
+	return std::fmod(now, kShowSeconds) > kShowSeconds - kFadeSeconds;
+}
+
+void drawCover(ImDrawList *list, const LoadedImage &image, ImVec2 size, float alpha)
+{
+	if (image.view == nullptr || alpha <= 0.0f)
+		return;
+	// Fill the whole window and cut off what sticks out, keeping the picture's proportions.
+	const float windowAspect = size.x / size.y;
+	const float imageAspect = static_cast<float>(image.width) / static_cast<float>(image.height);
+	ImVec2 uv0(0.0f, 0.0f), uv1(1.0f, 1.0f);
+	if (imageAspect > windowAspect)
+	{
+		const float keep = windowAspect / imageAspect;
+		uv0.x = 0.5f - keep * 0.5f;
+		uv1.x = 0.5f + keep * 0.5f;
+	}
+	else
+	{
+		const float keep = imageAspect / windowAspect;
+		uv0.y = 0.5f - keep * 0.5f;
+		uv1.y = 0.5f + keep * 0.5f;
+	}
+	list->AddImage(ImTextureRef(reinterpret_cast<ImTextureID>(image.view)), ImVec2(0, 0), size, uv0, uv1,
+		ImGui::GetColorU32(ImVec4(1, 1, 1, alpha)));
+}
+
+void drawBackground(ImVec2 size, double now)
+{
+	ImDrawList *list = ImGui::GetBackgroundDrawList();
+	list->AddRectFilled(ImVec2(0, 0), size, ImGui::GetColorU32(ImVec4(0.035f, 0.043f, 0.055f, 1.0f)));
+	if (!g_backgrounds.empty())
+	{
+		const size_t count = g_backgrounds.size();
+		const size_t shown = static_cast<size_t>(now / kShowSeconds) % count;
+		const double into = std::fmod(now, kShowSeconds);
+		drawCover(list, g_backgrounds[shown], size, 1.0f);
+		if (count > 1 && into > kShowSeconds - kFadeSeconds)
+		{
+			const float t = static_cast<float>((into - (kShowSeconds - kFadeSeconds)) / kFadeSeconds);
+			drawCover(list, g_backgrounds[(shown + 1) % count], size, t * t * (3.0f - 2.0f * t));
+		}
+	}
+	// Darken where the text is: the left side, the top and the bottom.
+	const ImU32 dark = ImGui::GetColorU32(ImVec4(0.02f, 0.025f, 0.03f, 0.88f));
+	const ImU32 clear = ImGui::GetColorU32(ImVec4(0.02f, 0.025f, 0.03f, 0.0f));
+	list->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(size.x * 0.62f, size.y), dark, clear, clear, dark);
+	list->AddRectFilledMultiColor(ImVec2(0, size.y * 0.62f), size, clear, clear, dark, dark);
+	list->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(size.x, size.y * 0.22f), dark, dark, clear, clear);
+	// A thin accent line along the top edge.
+	list->AddRectFilled(ImVec2(0, 0), ImVec2(size.x, 3.0f * ImGui::GetStyle().FontScaleDpi),
+		ImGui::GetColorU32(colour::accent));
+}
+
+// One line of the status card: a coloured mark and a text.
+void checkLine(const ImVec4 &mark, const char *text)
+{
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+	const ImVec2 at = ImGui::GetCursorScreenPos();
+	const float lineHeight = ImGui::GetTextLineHeight();
+	ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + 5.0f * scale, at.y + lineHeight * 0.5f), 4.0f * scale,
+		ImGui::GetColorU32(mark));
+	ImGui::SetCursorScreenPos(ImVec2(at.x + 18.0f * scale, at.y));
+	ImGui::PushStyleColor(ImGuiCol_Text, colour::text);
+	ImGui::TextWrapped("%s", text);
+	ImGui::PopStyleColor();
+}
+
+void detailLine(const char *text)
+{
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f * scale);
+	ImGui::PushStyleColor(ImGuiCol_Text, colour::dim);
+	ImGui::TextWrapped("%s", text);
+	ImGui::PopStyleColor();
+}
+
+bool secondaryButton(const char *label, ImVec2 size = ImVec2(0, 0))
+{
+	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1, 1, 1, 0.06f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.13f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.20f));
+	const bool pressed = ImGui::Button(label, size);
+	ImGui::PopStyleColor(3);
+	return pressed;
+}
 
 // After a finished update: look at the new state, and replace the launcher itself if the new
 // version brings another one.
@@ -185,31 +304,93 @@ void afterUpdate(LauncherState &state)
 		state.message = std::string(zhl::text::selfUpdateFailed) + " " + error;
 }
 
-void drawUpdates(LauncherState &state, HWND hwnd)
+void drawSteamLines(LauncherState &state, HWND hwnd, bool details)
 {
-	ImGui::SeparatorText(zhl::text::sectionUpdates);
-	if (!state.source.configured())
+	if (state.zeroHour.empty())
+		checkLine(colour::bad, zhl::text::steamNotFound);
+	else if (!state.gameData.ok())
 	{
-		ImGui::TextDisabled("%s", zhl::text::updatesOff);
+		checkLine(colour::bad, zhl::text::notAZeroHourFolder);
+		for (const std::wstring &missing : state.gameData.missing)
+			detailLine((std::string(zhl::text::missingFile) + " " + zhl::toUtf8(missing)).c_str());
+	}
+	else
+		checkLine(colour::good, zhl::text::steamFound);
+	if (details && !state.zeroHour.empty())
+	{
+		detailLine(zhl::toUtf8(state.zeroHour.wstring()).c_str());
+		if (state.zeroHourByHand)
+			detailLine(zhl::text::steamByHand);
+	}
+	if (details || state.zeroHour.empty() || !state.gameData.ok())
+	{
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f * ImGui::GetStyle().FontScaleDpi);
+		if (secondaryButton(zhl::text::pickFolder))
+		{
+			fs::path folder;
+			if (pickFolder(hwnd, folder))
+			{
+				if (zhl::checkGameData(folder).ok())
+				{
+					zhl::writeSteamOverride(state.root, folder);
+					state.message.clear();
+				}
+				else
+					state.message = zhl::text::notAZeroHourFolder;
+				checkEverything(state);
+			}
+		}
+	}
+}
+
+void drawVersionLines(LauncherState &state, bool details)
+{
+	char line[256];
+	if (!state.hasVersion)
+	{
+		// No "current" yet is the normal first start; anything else is a damaged installation.
+		const bool nothingInstalled = zhl::readCurrentBuild(state.root) == 0;
+		checkLine(colour::bad, nothingInstalled ? zhl::text::noVersion : zhl::text::brokenVersion);
+		if (!nothingInstalled && details)
+			detailLine(state.versionError.c_str());
 		return;
 	}
+	const zhl::Manifest &manifest = state.version.manifest;
+	snprintf(line, sizeof(line), zhl::text::filesOk, manifest.files.size() - state.fileProblems.size(),
+		manifest.files.size());
+	checkLine(state.fileProblems.empty() ? colour::good : colour::bad, line);
+	for (const zhl::FileCheck &problem : state.fileProblems)
+		detailLine((problem.path + ": " + zhl::text::describe(problem.problem)).c_str());
+}
+
+void drawUpdateLines(LauncherState &state, HWND hwnd, bool details)
+{
 	char line[256];
+	if (!state.source.configured())
+	{
+		if (details)
+			checkLine(colour::dim, zhl::text::updatesOff);
+		return;
+	}
 	if (state.updater.running())
 	{
 		const Updater::Snapshot now = state.updater.snapshot();
 		if (now.progress.build == 0)
-			ImGui::TextUnformatted(zhl::text::updateChecking);
-		else
 		{
-			snprintf(line, sizeof(line), zhl::text::updateLoading, static_cast<unsigned long long>(now.progress.build),
-				now.progress.filesFetched, now.progress.filesToFetch, now.progress.bytesFetched / 1048576.0,
-				now.progress.bytesToFetch / 1048576.0);
-			ImGui::TextUnformatted(line);
-			const float fraction = now.progress.bytesToFetch == 0
-				? 1.0f
-				: static_cast<float>(static_cast<double>(now.progress.bytesFetched) / now.progress.bytesToFetch);
-			ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f));
+			checkLine(colour::busy, zhl::text::updateChecking);
+			return;
 		}
+		snprintf(line, sizeof(line), zhl::text::updateLoading, static_cast<unsigned long long>(now.progress.build),
+			now.progress.filesFetched, now.progress.filesToFetch, now.progress.bytesFetched / 1048576.0,
+			now.progress.bytesToFetch / 1048576.0);
+		checkLine(colour::busy, line);
+		const float fraction = now.progress.bytesToFetch == 0
+			? 1.0f
+			: static_cast<float>(static_cast<double>(now.progress.bytesFetched) / now.progress.bytesToFetch);
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f * ImGui::GetStyle().FontScaleDpi);
+		ImGui::PushStyleColor(ImGuiCol_PlotHistogram, colour::accent);
+		ImGui::ProgressBar(fraction, ImVec2(-1.0f, 6.0f * ImGui::GetStyle().FontScaleDpi), "");
+		ImGui::PopStyleColor();
 		return;
 	}
 	if (state.haveLastUpdate)
@@ -218,125 +399,152 @@ void drawUpdates(LauncherState &state, HWND hwnd)
 		switch (last.result)
 		{
 		case zhl::UpdateResult::UpToDate:
-			statusLine(true, zhl::text::updateUpToDate);
+			checkLine(colour::good, zhl::text::updateUpToDate);
 			break;
 		case zhl::UpdateResult::Installed:
 			snprintf(line, sizeof(line), zhl::text::updateInstalled, static_cast<unsigned long long>(last.installedBuild));
-			statusLine(true, line);
+			checkLine(colour::good, line);
 			break;
 		case zhl::UpdateResult::Cancelled:
 		case zhl::UpdateResult::Failed:
-			statusLine(false, zhl::text::updateFailed);
-			ImGui::TextDisabled("%s", last.error.c_str());
+			checkLine(colour::bad, zhl::text::updateFailed);
+			if (details)
+				detailLine(last.error.c_str());
 			break;
 		case zhl::UpdateResult::NoSource:
-			ImGui::TextDisabled("%s", zhl::text::updatesOff);
 			break;
 		}
 	}
-	if (ImGui::Button(zhl::text::updateCheck))
-		state.updater.start(state.root, state.publicKey, state.source, hwnd);
+	if (details)
+	{
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f * ImGui::GetStyle().FontScaleDpi);
+		if (secondaryButton(zhl::text::updateCheck))
+			state.updater.start(state.root, state.publicKey, state.source, hwnd);
+	}
 }
 
-void statusLine(bool ok, const char *text)
+void drawRuntimeLines(LauncherState &state, HWND hwnd)
 {
-	const ImVec4 green(0.45f, 0.85f, 0.45f, 1.0f);
-	const ImVec4 red(0.95f, 0.45f, 0.40f, 1.0f);
-	ImGui::TextColored(ok ? green : red, "%s", ok ? zhl::text::ok : zhl::text::problem);
-	ImGui::SameLine();
-	ImGui::TextWrapped("%s", text);
+	if (state.missingRuntime.empty())
+	{
+		checkLine(colour::good, zhl::text::runtimeOk);
+		return;
+	}
+	checkLine(colour::bad, zhl::text::runtimeMissing);
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f * ImGui::GetStyle().FontScaleDpi);
+	if (secondaryButton(zhl::text::runtimeDownload))
+		ShellExecuteW(hwnd, L"open", zhl::kVcRuntimeUrl, nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-void drawUi(LauncherState &state, HWND hwnd)
+void drawStatusCard(LauncherState &state, HWND hwnd, ImVec2 at, float width, float maxHeight)
+{
+	static bool showDetails = false;
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+	ImGui::SetCursorScreenPos(at);
+	ImGui::PushStyleColor(ImGuiCol_ChildBg, colour::panel);
+	ImGui::PushStyleColor(ImGuiCol_Border, colour::panelBorder);
+	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f * scale);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f * scale, 18.0f * scale));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * scale, 7.0f * scale));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, maxHeight));
+	ImGui::BeginChild("##status", ImVec2(width, 0.0f),
+		ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY);
+
+	const bool ready = state.readyToPlay();
+	const bool updating = state.updater.running();
+	const ImVec4 headColour = ready ? colour::good : (updating ? colour::busy : colour::bad);
+	const char *head = ready ? zhl::text::readyTitle : (updating ? zhl::text::updatingTitle : zhl::text::notReadyTitle);
+	ImGui::PushFont(g_fonts.display, 26.0f);
+	ImGui::PushStyleColor(ImGuiCol_Text, headColour);
+	ImGui::TextUnformatted(head);
+	ImGui::PopStyleColor();
+	ImGui::PopFont();
+	ImGui::Dummy(ImVec2(0.0f, 2.0f * scale));
+
+	drawSteamLines(state, hwnd, showDetails);
+	drawVersionLines(state, showDetails);
+	drawUpdateLines(state, hwnd, showDetails);
+	drawRuntimeLines(state, hwnd);
+
+	ImGui::Dummy(ImVec2(0.0f, 2.0f * scale));
+	ImGui::PushStyleColor(ImGuiCol_Text, colour::accent);
+	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.06f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.10f));
+	if (ImGui::SmallButton(showDetails ? zhl::text::hideDetails : zhl::text::showDetails))
+		showDetails = !showDetails;
+	ImGui::PopStyleColor(4);
+
+	ImGui::EndChild();
+	ImGui::PopStyleVar(3);
+	ImGui::PopStyleColor(2);
+}
+
+void drawUi(LauncherState &state, HWND hwnd, double now)
 {
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
+	const ImVec2 size = viewport->WorkSize;
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+	const float pad = 40.0f * scale;
+	drawBackground(size, now);
+
 	ImGui::SetNextWindowPos(viewport->WorkPos);
-	ImGui::SetNextWindowSize(viewport->WorkSize);
+	ImGui::SetNextWindowSize(size);
 	ImGui::Begin("##launcher", nullptr,
 		ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
-			| ImGuiWindowFlags_NoBringToFrontOnFocus);
+			| ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground);
 
+	// Header
+	ImGui::SetCursorScreenPos(ImVec2(pad, 30.0f * scale));
+	ImGui::PushFont(g_fonts.bold, 14.0f);
+	ImGui::PushStyleColor(ImGuiCol_Text, colour::accent);
+	ImGui::TextUnformatted(zhl::text::tagline);
+	ImGui::PopStyleColor();
+	ImGui::PopFont();
+	ImGui::SetCursorScreenPos(ImVec2(pad - 2.0f * scale, 50.0f * scale));
+	ImGui::PushFont(g_fonts.display, 50.0f);
+	ImGui::PushStyleColor(ImGuiCol_Text, colour::text);
 	ImGui::TextUnformatted(zhl::text::title);
-	ImGui::Separator();
-	ImGui::Spacing();
-
-	// The game data (Steam)
-	ImGui::SeparatorText(zhl::text::sectionSteam);
-	if (state.zeroHour.empty())
-		statusLine(false, zhl::text::steamNotFound);
-	else
-	{
-		const std::string folder = zhl::toUtf8(state.zeroHour.wstring());
-		statusLine(state.gameData.ok(), folder.c_str());
-		if (state.zeroHourByHand)
-			ImGui::TextDisabled("%s", zhl::text::steamByHand);
-		for (const std::wstring &missing : state.gameData.missing)
-			ImGui::BulletText("%s %s", zhl::text::missingFile, zhl::toUtf8(missing).c_str());
-	}
-	if (ImGui::Button(zhl::text::pickFolder))
-	{
-		fs::path folder;
-		if (pickFolder(hwnd, folder))
-		{
-			if (zhl::checkGameData(folder).ok())
-			{
-				zhl::writeSteamOverride(state.root, folder);
-				state.message.clear();
-			}
-			else
-				state.message = zhl::text::notAZeroHourFolder;
-			checkEverything(state);
-		}
-	}
-
-	// Our version
-	ImGui::SeparatorText(zhl::text::sectionVersion);
-	if (!state.hasVersion)
-	{
-		// No "current" yet is the normal first start; anything else is a damaged installation.
-		const bool nothingInstalled = zhl::readCurrentBuild(state.root) == 0;
-		statusLine(false, nothingInstalled ? zhl::text::noVersion : zhl::text::brokenVersion);
-		if (!nothingInstalled)
-			ImGui::TextDisabled("%s", state.versionError.c_str());
-	}
-	else
+	ImGui::PopStyleColor();
+	ImGui::PopFont();
+	if (state.hasVersion)
 	{
 		const zhl::Manifest &manifest = state.version.manifest;
 		char line[256];
-		snprintf(line, sizeof(line), zhl::text::versionLine, manifest.version.c_str(),
+		snprintf(line, sizeof(line), zhl::text::versionShort, manifest.version.c_str(),
 			static_cast<unsigned long long>(manifest.build), manifest.channel.c_str());
+		ImGui::SetCursorScreenPos(ImVec2(pad, 112.0f * scale));
+		ImGui::PushStyleColor(ImGuiCol_Text, colour::dim);
 		ImGui::TextUnformatted(line);
-		snprintf(line, sizeof(line), zhl::text::filesOk, manifest.files.size() - state.fileProblems.size(),
-			manifest.files.size());
-		statusLine(state.fileProblems.empty(), line);
-		for (const zhl::FileCheck &problem : state.fileProblems)
-			ImGui::BulletText("%s: %s", problem.path.c_str(), zhl::text::describe(problem.problem));
+		ImGui::PopStyleColor();
 	}
 
-	drawUpdates(state, hwnd);
+	// Status on the left
+	const float playHeight = 64.0f * scale;
+	const float cardTop = 150.0f * scale;
+	drawStatusCard(state, hwnd, ImVec2(pad, cardTop), 440.0f * scale, size.y - cardTop - playHeight - pad - 24.0f * scale);
 
-	// Windows
-	ImGui::SeparatorText(zhl::text::sectionWindows);
-	if (state.missingRuntime.empty())
-		statusLine(true, zhl::text::runtimeOk);
-	else
-	{
-		statusLine(false, zhl::text::runtimeMissing);
-		if (ImGui::Button(zhl::text::runtimeDownload))
-			ShellExecuteW(hwnd, L"open", zhl::kVcRuntimeUrl, nullptr, nullptr, SW_SHOWNORMAL);
-	}
-
-	ImGui::Spacing();
-	ImGui::Separator();
-	ImGui::Spacing();
-	if (ImGui::Button(zhl::text::recheck))
+	// The big button and "check again" at the bottom right
+	const float playWidth = 280.0f * scale;
+	const ImVec2 playAt(size.x - pad - playWidth, size.y - pad - playHeight);
+	const float recheckHeight = 40.0f * scale;
+	const float recheckWidth = 170.0f * scale;
+	ImGui::SetCursorScreenPos(ImVec2(playAt.x - recheckWidth - 14.0f * scale, playAt.y + (playHeight - recheckHeight) * 0.5f));
+	if (secondaryButton(zhl::text::recheck, ImVec2(recheckWidth, recheckHeight)))
 	{
 		state.message.clear();
 		checkEverything(state);
 	}
-	ImGui::SameLine();
+
+	ImGui::SetCursorScreenPos(playAt);
 	ImGui::BeginDisabled(!state.readyToPlay());
-	if (ImGui::Button(zhl::text::play, ImVec2(160.0f * ImGui::GetStyle().FontScaleDpi, 0.0f)))
+	ImGui::PushStyleColor(ImGuiCol_Button, colour::accent);
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, colour::accentHover);
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, colour::accentActive);
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.08f, 0.07f, 0.05f, 1.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f * scale);
+	ImGui::PushFont(g_fonts.display, 30.0f);
+	if (ImGui::Button(zhl::text::playBig, ImVec2(playWidth, playHeight)))
 	{
 		// Check again right before the start: files can change while the window is open.
 		checkEverything(state);
@@ -349,9 +557,21 @@ void drawUi(LauncherState &state, HWND hwnd)
 				state.message = std::string(zhl::text::startFailed) + " " + error;
 		}
 	}
+	ImGui::PopFont();
+	ImGui::PopStyleVar();
+	ImGui::PopStyleColor(4);
 	ImGui::EndDisabled();
+
 	if (!state.message.empty())
-		ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "%s", state.message.c_str());
+	{
+		const float width = 520.0f * scale;
+		ImGui::SetCursorScreenPos(ImVec2(size.x - pad - width, playAt.y - 54.0f * scale));
+		ImGui::PushTextWrapPos(size.x - pad);
+		ImGui::PushStyleColor(ImGuiCol_Text, colour::bad);
+		ImGui::TextWrapped("%s", state.message.c_str());
+		ImGui::PopStyleColor();
+		ImGui::PopTextWrapPos();
+	}
 
 	ImGui::End();
 }
@@ -447,17 +667,29 @@ LRESULT WINAPI windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-void loadFont(float scale)
+void loadFonts()
 {
+	// Fonts from Windows itself: Segoe UI has the umlauts, Bahnschrift is for titles. The built-in
+	// font stands in for any that is missing.
 	ImGuiIO &io = ImGui::GetIO();
 	wchar_t windows[MAX_PATH] = {};
 	GetWindowsDirectoryW(windows, MAX_PATH);
-	const std::string font = zhl::toUtf8((fs::path(windows) / L"Fonts" / L"segoeui.ttf").wstring());
-	// Segoe UI has the umlauts; the built-in font is the fallback.
-	if (GetFileAttributesW(zhl::fromUtf8(font).c_str()) == INVALID_FILE_ATTRIBUTES
-		|| io.Fonts->AddFontFromFileTTF(font.c_str(), 18.0f) == nullptr)
-		io.Fonts->AddFontDefault();
-	(void)scale;
+	auto load = [&](const wchar_t *file) -> ImFont * {
+		const fs::path path = fs::path(windows) / L"Fonts" / file;
+		if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
+			return nullptr;
+		return io.Fonts->AddFontFromFileTTF(zhl::toUtf8(path.wstring()).c_str(), 18.0f);
+	};
+	g_fonts.body = load(L"segoeui.ttf");
+	if (g_fonts.body == nullptr)
+		g_fonts.body = io.Fonts->AddFontDefault();
+	g_fonts.bold = load(L"segoeuib.ttf");
+	if (g_fonts.bold == nullptr)
+		g_fonts.bold = g_fonts.body;
+	g_fonts.display = load(L"bahnschrift.ttf");
+	if (g_fonts.display == nullptr)
+		g_fonts.display = g_fonts.bold;
+	io.FontDefault = g_fonts.body;
 }
 
 int runInstall(const fs::path &root, const zhl::KeyBlob &publicKey, const fs::path &release)
@@ -510,7 +742,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 		nullptr};
 	RegisterClassExW(&windowClass);
 	const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-	RECT rect = {0, 0, static_cast<LONG>(720 * scale), static_cast<LONG>(500 * scale)};
+	RECT rect = {0, 0, static_cast<LONG>(1100 * scale), static_cast<LONG>(640 * scale)};
 	AdjustWindowRect(&rect, style, FALSE);
 	HWND hwnd = CreateWindowW(windowClass.lpszClassName, zhl::fromUtf8(zhl::text::windowTitle).c_str(), style,
 		CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top, nullptr, nullptr, instance, nullptr);
@@ -532,9 +764,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 	ImGui::StyleColorsDark();
 	ImGuiStyle &imguiStyle = ImGui::GetStyle();
 	imguiStyle.FrameRounding = 3.0f;
+	imguiStyle.FramePadding = ImVec2(12.0f, 6.0f);
+	imguiStyle.Colors[ImGuiCol_Text] = colour::text;
 	imguiStyle.ScaleAllSizes(scale);
 	imguiStyle.FontScaleDpi = scale;
-	loadFont(scale);
+	loadFonts();
+	for (int id = 101; id <= 104; ++id)
+	{
+		LoadedImage image;
+		if (images::loadResource(g_device, id, image))
+			g_backgrounds.push_back(image);
+	}
 	ImGui_ImplWin32_Init(hwnd);
 	ImGui_ImplDX11_Init(g_device, g_context);
 
@@ -542,11 +782,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 	if (state.source.configured())
 		state.updater.start(state.root, state.publicKey, state.source, hwnd);
 
+	const auto started = std::chrono::steady_clock::now();
+	auto secondsSinceStart = [&]() {
+		return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+	};
 	bool done = false;
 	while (!done)
 	{
-		// Wait for input instead of drawing all the time: the launcher should cost nothing.
-		MsgWaitForMultipleObjects(0, nullptr, FALSE, 250, QS_ALLINPUT);
+		// Wait for input instead of drawing all the time: the launcher should cost nothing. Only
+		// while two backgrounds fade into each other does it draw smoothly.
+		MsgWaitForMultipleObjects(0, nullptr, FALSE, backgroundIsFading(secondsSinceStart()) ? 16 : 250, QS_ALLINPUT);
 		MSG msg;
 		while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
 		{
@@ -570,7 +815,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 		ImGui_ImplDX11_NewFrame();
 		ImGui_ImplWin32_NewFrame();
 		ImGui::NewFrame();
-		drawUi(state, hwnd);
+		drawUi(state, hwnd, secondsSinceStart());
 		ImGui::Render();
 		const float clear[4] = {0.06f, 0.06f, 0.07f, 1.0f};
 		g_context->OMSetRenderTargets(1, &g_renderTarget, nullptr);
@@ -583,6 +828,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 	}
 	state.updater.cancelAndWait();
 
+	images::releaseAll(g_backgrounds);
 	ImGui_ImplDX11_Shutdown();
 	ImGui_ImplWin32_Shutdown();
 	ImGui::DestroyContext();

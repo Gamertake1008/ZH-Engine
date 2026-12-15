@@ -12,6 +12,16 @@ namespace zhl::text
 inline constexpr const char *windowTitle = "ZH-Engine Launcher";
 inline constexpr const char *title = "ZH-Engine \xe2\x80\x93 Launcher";
 
+inline constexpr const char *tagline = "F\xc3\xbcr Command & Conquer: Generals \xe2\x80\x93 Zero Hour";
+inline constexpr const char *readyTitle = "Bereit zum Spielen";
+inline constexpr const char *notReadyTitle = "Noch nicht bereit";
+inline constexpr const char *updatingTitle = "Update l\xc3\xa4uft\xe2\x80\xa6";
+inline constexpr const char *steamFound = "Spieldaten aus Steam gefunden";
+inline constexpr const char *versionShort = "Version %s \xc2\xb7 Build %llu \xc2\xb7 %s";
+inline constexpr const char *showDetails = "Details anzeigen";
+inline constexpr const char *hideDetails = "Details ausblenden";
+inline constexpr const char *playBig = "SPIELEN";
+
 inline constexpr const char *ok = "OK";
 inline constexpr const char *problem = "FEHLER";
 
