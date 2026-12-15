@@ -26,6 +26,7 @@ constexpr const UnsignedInt CELL_INFOS_TO_ALLOCATE = 30000;
 // Without the limit a search that finds its goal far away runs through the whole map.
 constexpr const Int CELL_INFOS_PER_SEARCH = 30000;
 Int PathfindCellInfo::s_searchBase = -1;
+Bool PathfindCellInfo::s_searchRanOut = false;
 #endif
 
 PathfindCellInfo *PathfindCellInfo::s_infoArray = nullptr;
@@ -100,7 +101,11 @@ PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord
 {
 #if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
 	if (s_searchBase >= 0 && (s_poolSize - s_freeCount) - s_searchBase >= CELL_INFOS_PER_SEARCH) {
+		s_searchRanOut = true;
 		return nullptr;	// this search used up its share, as if the pool had run out
+	}
+	if (!s_firstFree) {
+		s_searchRanOut = true;
 	}
 #endif
 	PathfindCellInfo *info = s_firstFree;

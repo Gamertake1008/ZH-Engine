@@ -90,6 +90,12 @@ public:
 		If the destination is unreachable, it will adjust the to point.  */
 	virtual Path *findClosestPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 		Coord3D *to, Bool blocked, Real pathCostMultiplier, Bool moveAllies )=0;
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+	/** Like findPath, but if the search runs out of cell infos it returns a path to the closest cell it examined that
+		obj can stand on, and adjusts the to point, as findClosestPath with no path cost would. *gotClosest tells which. */
+	virtual Path *findPathOrClosest( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+		Coord3D *to, Bool *gotClosest )=0;
+#endif
 
 	/** Find a short, valid path to a location that obj can attack victim from.  */
 	virtual Path *findAttackPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
@@ -119,6 +125,10 @@ private:
 		If the destination is unreachable, it will adjust the to point.  */
 	virtual Path *findClosestPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 		Coord3D *to, Bool blocked, Real pathCostMultiplier, Bool moveAllies ) override;
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+	virtual Path *findPathOrClosest( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+		Coord3D *to, Bool *gotClosest ) override;
+#endif
 
 	/** Find a short, valid path to a location that obj can attack victim from.  */
 	virtual Path *findAttackPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
@@ -371,6 +381,11 @@ private:
 	PathfindSearchContext m_mainSearch;						///< open and closed lists and the other search state
 
 	Bool m_isMapReady;														///< True if all cells of map have been classified
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+	Bool m_wantClosestOnRunOut;										///< findPathOrClosest runs: a search that runs out builds the closest path
+	Bool m_gotClosestOnRunOut;										///< the last search built the closest path
+	Coord3D m_closestOnRunOutPos;									///< where that path ends
+#endif
 
 	Int m_frameToShowObstacles;										///< Time to redraw obstacles.  For debug output.
 

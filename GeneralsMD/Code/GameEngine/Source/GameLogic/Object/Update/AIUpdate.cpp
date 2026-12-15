@@ -1828,6 +1828,17 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 			theNewPath = pathServices->patchPath( getObject(), m_locomotorSet,
 				getPath(), m_isBlockedAndStuck);
 		}	else {
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+			if (m_path==nullptr) {
+				// If the search runs out, it gives the path that findClosestPath below would search for again.
+				Bool gotClosest = FALSE;
+				theNewPath = pathServices->findPathOrClosest( getObject(), m_locomotorSet, getObject()->getPosition(),
+					destination, &gotClosest);
+				if (gotClosest) {
+					m_retryPath = true;
+				}
+			} else
+#endif
 			theNewPath = pathServices->findPath( getObject(), m_locomotorSet, getObject()->getPosition(),
 				destination);
 		}

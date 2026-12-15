@@ -151,6 +151,11 @@ void Pathfinder::forceCleanCells()
 Pathfinder::Pathfinder() :m_map(nullptr)
 {
 	debugPath = nullptr;
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+	m_wantClosestOnRunOut = false;
+	m_gotClosestOnRunOut = false;
+	m_closestOnRunOutPos.zero();
+#endif
 	m_movementCache = nullptr;
 	m_movementCacheSize = 0;
 	m_movementCacheExtent.lo.x = m_movementCacheExtent.lo.y = m_movementCacheExtent.hi.x = m_movementCacheExtent.hi.y = 0;
@@ -2969,6 +2974,24 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 
 	return nullptr;
 }
+
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+Path *Pathfinder::findPathOrClosest( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+													 Coord3D *to, Bool *gotClosest)
+{
+	m_wantClosestOnRunOut = true;
+	m_gotClosestOnRunOut = false;
+	Path *path = findPath(obj, locomotorSet, from, to);
+	m_wantClosestOnRunOut = false;
+	*gotClosest = path != nullptr && m_gotClosestOnRunOut;
+	if (*gotClosest) {
+		to->x = m_closestOnRunOutPos.x;
+		to->y = m_closestOnRunOutPos.y;
+	}
+	m_gotClosestOnRunOut = false;
+	return path;
+}
+#endif
 /**
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
@@ -3108,6 +3131,9 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 		// somehow we got to an impassable location.
 		search().m_isTunneling = true;
 	}
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+	const Bool startedStuck = search().m_isTunneling;
+#endif
 
 	parentCell->startPathfind(goalCell);
 
@@ -3248,6 +3274,43 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 
 		DEBUG_LOG(("%d Pathfind failed from (%f,%f) to (%f,%f), OV %d --", TheGameLogic->getFrame(), from->x, from->y, to->x, to->y, valid));
 		DEBUG_LOG(("Unit '%s', time %f, cells %d", obj->getTemplate()->getName().str(), (::GetTickCount()-startTimeMS)/1000.0f,cellCount));
+	}
+#endif
+
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+	if (m_wantClosestOnRunOut && obj && PathfindCellInfo::hasSearchRunOut()) {
+		// The search ran out of cell infos before it reached the goal. Instead of a second search for the closest cell,
+		// as findClosestPath with no path cost, take the cell of this search closest to the goal that obj can stand on.
+		PathfindCell *closestCell = nullptr;
+		Real closestDistSqr = FLT_MAX;
+		for (PathfindCell *cell = search().m_closedList.getHead(); cell; cell = cell->getNextOpen()) {
+			const Real dx = IABS(goalCell->getXIndex()-cell->getXIndex());
+			const Real dy = IABS(goalCell->getYIndex()-cell->getYIndex());
+			const Real distSqr = dx*dx+dy*dy;
+			if (distSqr >= closestDistSqr) {
+				continue;
+			}
+			if (!checkDestination(obj, cell->getXIndex(), cell->getYIndex(), cell->getLayer(), radius, centerInCell)) {
+				continue;
+			}
+			if (startedStuck && !validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), cell )) {
+				continue;
+			}
+			closestCell = cell;
+			closestDistSqr = distSqr;
+		}
+		if (closestCell) {
+			search().m_isTunneling = false;
+			m_closestOnRunOutPos.x = closestCell->getXIndex()*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+			m_closestOnRunOutPos.y = closestCell->getYIndex()*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+			m_closestOnRunOutPos.z = rawTo->z;
+			m_gotClosestOnRunOut = true;
+			Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), from, closestCell, centerInCell, false );
+			cleanOpenAndClosedLists();
+			parentCell->releaseInfo();
+			goalCell->releaseInfo();
+			return path;
+		}
 	}
 #endif
 

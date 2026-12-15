@@ -37,7 +37,8 @@ public:
 	static void releaseACellInfo(PathfindCellInfo *theInfo);
 
 #if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
-	static void beginSearchLimit() { s_searchBase = s_poolSize - s_freeCount; }	///< a search starts: count its infos from here
+	static void beginSearchLimit() { s_searchBase = s_poolSize - s_freeCount; s_searchRanOut = false; }	///< a search starts: count its infos from here
+	static Bool hasSearchRunOut() { return s_searchRanOut; }										///< whether the running search was refused an info
 	static void endSearchLimit() { s_searchBase = -1; }												///< no search runs: no limit
 #endif
 	static Int getPoolSize();																///< infos in the pool
@@ -54,6 +55,7 @@ protected:
 	static Int s_poolSize;
 #if !PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
 	static Int s_searchBase;	///< infos in use when the running search started, -1 if none runs
+	static Bool s_searchRanOut;	///< the running search was refused an info
 #endif
 
 

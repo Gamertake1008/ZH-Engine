@@ -141,6 +141,16 @@
 #define PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL (0)
 #endif
 
+// Whether a path request that runs out of cell infos searches a second time for the closest reachable cell, as retail does.
+// Set this to 0 to take the closest cell from the cells the first search already examined; it needs the cell info pool
+// without PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL, whose limit per search makes the first search run out.
+#ifndef PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH
+#define PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH (PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL)
+#endif
+#if !PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH && PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL
+#error PRESERVE_RETAIL_PATHFIND_CLOSEST_SEARCH 0 needs PRESERVE_RETAIL_PATHFIND_CELL_INFO_POOL 0
+#endif
+
 // Whether to preserve the retail retries of a unit whose path requests make no progress. Such a unit asks for a new path
 // every few seconds for as long as it keeps its target. Set this to 0 to wait longer after repeated failures to the same
 // destination (2, 4, 8, at most 16 seconds); a new destination or a player command asks again right away.
