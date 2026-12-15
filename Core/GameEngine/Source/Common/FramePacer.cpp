@@ -37,6 +37,7 @@ FramePacer::FramePacer()
 
 	m_maxFPS = BaseFps;
 	m_logicTimeScaleFPS = LOGICFRAMES_PER_SECOND;
+	m_gameSpeedFPS = LOGICFRAMES_PER_SECOND;
 	m_updateTime = 1.0f / (Real)BaseFps; // initialized to something to avoid division by zero on first use
 	m_logicFramePhase = 1.0f;
 	m_enableFpsLimit = FALSE;
@@ -177,6 +178,17 @@ void FramePacer::setLogicTimeScaleFps( Int fps )
 Int FramePacer::getLogicTimeScaleFps() const
 {
 	return m_logicTimeScaleFPS;
+}
+
+void FramePacer::setGameSpeedFps( Int fps )
+{
+	m_gameSpeedFPS = fps;
+	setLogicTimeScaleFps(fps);
+}
+
+Int FramePacer::getGameSpeedFps() const
+{
+	return m_gameSpeedFPS;
 }
 
 void FramePacer::enableLogicTimeScale( Bool enable )

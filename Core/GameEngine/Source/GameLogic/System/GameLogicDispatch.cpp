@@ -882,15 +882,18 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 	if ( msg->getArgumentCount() >= 3 )
 		rankPoints = msg->getArgument( 2 )->integer;
 
+	// TheSuperHackers @feature Kollege 15/12/2026 The frame rate of the game setup (skirmish game speed, replays)
+	// sets the game speed, as it did when the logic ran once per render frame. The render frame rate stays
+	// the user's choice. Network games run at the network frame rate.
+	Int gameSpeedFps = LOGICFRAMES_PER_SECOND;
 	if ( msg->getArgumentCount() >= 4 )
 	{
-		Int maxFPS = msg->getArgument( 3 )->integer;
-		if (maxFPS < 1 || maxFPS > 1000)
-			maxFPS = TheGlobalData->m_framesPerSecondLimit;
-		DEBUG_LOG(("Setting max FPS limit to %d FPS", maxFPS));
-		TheFramePacer->setFramesPerSecondLimit(maxFPS);
-		TheWritableGlobalData->m_useFpsLimit = true;
+		gameSpeedFps = msg->getArgument( 3 )->integer;
+		if (gameSpeedFps < 1 || gameSpeedFps > 1000)
+			gameSpeedFps = LOGICFRAMES_PER_SECOND;
 	}
+	DEBUG_LOG(("Setting game speed to %d FPS", gameSpeedFps));
+	TheFramePacer->setGameSpeedFps(gameSpeedFps);
 
 	// prepare for new game
 	prepareNewGame( gameMode, diff, rankPoints );
