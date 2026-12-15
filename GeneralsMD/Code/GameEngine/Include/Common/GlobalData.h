@@ -194,6 +194,7 @@ public:
 	Real m_cameraHeight;
 #endif
 	Real m_maxCameraHeight;
+	Real m_maxCameraHeightDefault;	///< m_maxCameraHeight as the INI files set it, before the user setting
 	Real m_minCameraHeight;
 	Real m_terrainHeightAtEdgeOfMap;
 	Real m_unitDamagedThresh;
