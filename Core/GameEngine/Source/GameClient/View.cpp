@@ -197,6 +197,15 @@ void View::setPitchToDefault()
 	m_pitch = m_defaultPitch;
 }
 
+// TheSuperHackers @feature Kollege 15/12/2026 Changes the highest camera height while a map is shown, keeping
+// the factor the map set (setDefaultView). Lowers the camera if it is above the new limit.
+void View::scaleMaxHeightAboveGround(Real factor)
+{
+	m_maxHeightAboveGround = max(m_minHeightAboveGround, m_maxHeightAboveGround * factor);
+	if (getHeightAboveGround() > m_maxHeightAboveGround)
+		setHeightAboveGround(m_maxHeightAboveGround);
+}
+
 void View::setHeightAboveGround(Real z)
 {
 	// if our zoom is limited, we will stay within a predefined distance from the terrain

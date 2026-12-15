@@ -1379,7 +1379,9 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			}
 
 			// TheSuperHackers @info this clamps the logic time scale fps in network games
-			minFps = clamp<Int>(MIN_LOGIC_FRAMES, minFps, TheGlobalData->m_framesPerSecondLimit);
+			// TheSuperHackers @bugfix Kollege 15/12/2026 Clamp to the logic frame rate, not to the render frame
+			// rate limit: a limit above 30 (-fps, -noFPSLimit) made network games run faster than normal.
+			minFps = clamp<Int>(MIN_LOGIC_FRAMES, minFps, min<Int>(TheGlobalData->m_framesPerSecondLimit, LOGICFRAMES_PER_SECOND));
 			DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::updateRunAhead - minFps after adjustment is %d", minFps));
 
 			// TheSuperHackers @bugfix Mauller 21/08/2025 calculate the runahead so it always follows the latency

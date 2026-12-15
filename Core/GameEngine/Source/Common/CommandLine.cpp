@@ -36,6 +36,7 @@
 #include "GameClient/TerrainVisual.h" // for TERRAIN_LOD_MIN definition
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "Common/FrameRateLimit.h"
 
 #include <algorithm>
 
@@ -637,17 +638,6 @@ Int parseNoStaticLOD(char *args[], int num)
 }
 
 //=============================================================================
-//=============================================================================
-Int parseFPSLimit(char *args[], int num)
-{
-	if (num > 1)
-	{
-		TheWritableGlobalData->m_framesPerSecondLimit = atoi(args[1]);
-	}
-	return 2;
-}
-
-//=============================================================================
 Int parseNoViewLimit(char *args[], int)
 {
 	TheWritableGlobalData->m_useCameraConstraints = FALSE;
@@ -1101,10 +1091,27 @@ Int parseIgnoreStackTrace(char *args[], int num)
 }
 #endif
 
+// TheSuperHackers @feature Kollege 15/12/2026 -fps and -noFPSLimit are available in every build now: the
+// render frame rate no longer sets the game speed, so the user may choose it.
+Int parseFPSLimit(char *args[], int num)
+{
+	if (num > 1)
+	{
+		const Int fps = atoi(args[1]);
+		if (fps > 0)
+		{
+			TheWritableGlobalData->m_framesPerSecondLimit = fps;
+			TheWritableGlobalData->m_useFpsLimit = true;
+		}
+	}
+	return 2;
+}
+
 Int parseNoFPSLimit(char *args[], int num)
 {
 	TheWritableGlobalData->m_useFpsLimit = false;
-	TheWritableGlobalData->m_framesPerSecondLimit = 30000;
+	// TheSuperHackers @tweak Kollege 15/12/2026 The uncapped value, so the frame rate display shows no limit.
+	TheWritableGlobalData->m_framesPerSecondLimit = RenderFpsPreset::UncappedFpsValue;
 
 	return 1;
 }
@@ -1362,7 +1369,6 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-lowDetail", parseLowDetail },
 	{ "-noDynamicLOD", parseNoDynamicLOD },
 	{ "-noStaticLOD", parseNoStaticLOD },
-	{ "-fps", parseFPSLimit },
 	{ "-wireframe", parseWireframe },
 	{ "-showCollision", parseShowCollision },
 	{ "-noShowClientPhysics", parseNoShowClientPhysics },
@@ -1396,7 +1402,6 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-constantDebug", parseConstantDebug },
 	{ "-seed", parseSeed },
 	{ "-noagpfix", parseIncrAGPBuf },
-	{ "-noFPSLimit", parseNoFPSLimit },
 	{ "-dumpAssetUsage", parseDumpAssetUsage },
 	{ "-jumpToFrame", parseJumpToFrame },
 	{ "-updateImages", parseUpdateImages },
@@ -1419,6 +1424,10 @@ static CommandLineParam paramsForEngineInit[] =
 
 	//-allAdvice feature
 	//{ "-allAdvice", parseAllAdvice },
+
+	// TheSuperHackers @feature Kollege 15/12/2026 Render frame rate limit, see parseFPSLimit
+	{ "-fps", parseFPSLimit },
+	{ "-noFPSLimit", parseNoFPSLimit },
 
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 	{ "-preload", parsePreload },

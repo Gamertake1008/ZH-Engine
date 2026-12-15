@@ -59,6 +59,7 @@
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/View.h"
 #include "GameClient/GameText.h"
 #include "GameClient/Display.h"
 #include "GameClient/IMEManager.h"
@@ -108,6 +109,7 @@ static GameWindow *		checkDoubleClickAttackMove		= nullptr;
 
 static NameKeyType		sliderScrollSpeedID	= NAMEKEY_INVALID;
 static GameWindow *		sliderScrollSpeed		= nullptr;
+static GameWindow *		sliderCameraHeight	= nullptr;
 
 static NameKeyType    checkLanguageFilterID = NAMEKEY_INVALID;
 static GameWindow *   checkLanguageFilter   = nullptr;
@@ -215,6 +217,104 @@ WindowLayout *OptionsLayout = nullptr;
 
 static OptionPreferences *pref = nullptr;
 
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Kollege 15/12/2026 Slider for the highest camera height, from the INI value
+// (0) up to twice as high (100). The menu layout comes from the game's data files, which stay unchanged:
+// the scroll speed slider and its label give up the right half of their row to a copy of them.
+//-------------------------------------------------------------------------------------------------
+static void copyWindowLook( WinInstanceData *to, WinInstanceData *from )
+{
+	for( Int i = 0; i < MAX_DRAW_DATA; ++i )
+	{
+		to->m_enabledDrawData[ i ] = from->m_enabledDrawData[ i ];
+		to->m_disabledDrawData[ i ] = from->m_disabledDrawData[ i ];
+		to->m_hiliteDrawData[ i ] = from->m_hiliteDrawData[ i ];
+	}
+	to->m_enabledText = from->m_enabledText;
+	to->m_disabledText = from->m_disabledText;
+	to->m_hiliteText = from->m_hiliteText;
+	to->m_imageOffset = from->m_imageOffset;
+}
+
+static void createCameraHeightSlider()
+{
+	sliderCameraHeight = nullptr;
+	GameWindow *scrollLabel = TheWindowManager->winGetWindowFromId( nullptr, TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ScrollSpeedLabel" ) );
+	if( sliderScrollSpeed == nullptr || scrollLabel == nullptr || sliderScrollSpeed->winGetChild() == nullptr )
+		return;
+	SliderData *scrollData = (SliderData *)sliderScrollSpeed->winGetUserData();
+	TextData *labelData = (TextData *)scrollLabel->winGetUserData();
+	if( scrollData == nullptr || labelData == nullptr || scrollData->maxVal <= scrollData->minVal )
+		return;
+
+	Int sliderX, sliderY, sliderWidth, sliderHeight, labelX, labelY, labelWidth, labelHeight;
+	sliderScrollSpeed->winGetPosition( &sliderX, &sliderY );
+	sliderScrollSpeed->winGetSize( &sliderWidth, &sliderHeight );
+	scrollLabel->winGetPosition( &labelX, &labelY );
+	scrollLabel->winGetSize( &labelWidth, &labelHeight );
+	const Int gap = sliderWidth / 16;
+	const Int half = ( sliderWidth - gap ) / 2;
+	const Int rightX = sliderX + half + gap;
+	const Int rightLabelX = rightX - ( sliderX - labelX );
+
+	// Left half: scroll speed.
+	sliderScrollSpeed->winSetSize( half, sliderHeight );
+	scrollData->numTicks = (Real)( half - HORIZONTAL_SLIDER_THUMB_WIDTH ) / (Real)( scrollData->maxVal - scrollData->minVal );
+	scrollLabel->winSetSize( sliderX + half - labelX, labelHeight );
+
+	// Right half: camera height.
+	WinInstanceData sliderInst;
+	sliderInst.init();
+	sliderInst.m_style = sliderScrollSpeed->winGetStyle();
+	copyWindowLook( &sliderInst, sliderScrollSpeed->winGetInstanceData() );
+	SliderData cameraData = *scrollData;
+	cameraData.minVal = 0;
+	cameraData.maxVal = 100;
+	cameraData.position = 0;
+	sliderCameraHeight = TheWindowManager->gogoGadgetSlider( sliderScrollSpeed->winGetParent(), sliderScrollSpeed->winGetStatus(),
+		rightX, sliderY, half, sliderHeight, &sliderInst, &cameraData, sliderScrollSpeed->winGetFont(), FALSE );
+	if( sliderCameraHeight == nullptr )
+		return;
+	if( sliderCameraHeight->winGetChild() != nullptr )
+		copyWindowLook( sliderCameraHeight->winGetChild()->winGetInstanceData(), sliderScrollSpeed->winGetChild()->winGetInstanceData() );
+
+	WinInstanceData labelInst;
+	labelInst.init();
+	labelInst.m_style = scrollLabel->winGetStyle();
+	copyWindowLook( &labelInst, scrollLabel->winGetInstanceData() );
+	TextData cameraLabelData = *labelData;
+	cameraLabelData.text = nullptr;
+	GameWindow *cameraLabel = TheWindowManager->gogoGadgetStaticText( scrollLabel->winGetParent(), scrollLabel->winGetStatus(),
+		rightLabelX, labelY, labelX + labelWidth - rightLabelX, labelHeight, &labelInst, &cameraLabelData, scrollLabel->winGetFont(), FALSE );
+	if( cameraLabel != nullptr )
+	{
+		const Bool german = GetRegistryLanguage().compareNoCase( "german" ) == 0;
+		GadgetStaticTextSetText( cameraLabel, UnicodeString( german ? L"Kamerah\u00f6he" : L"Camera Height" ) );
+	}
+}
+
+static Int cameraHeightToSlider( Real height )
+{
+	const Real lowest = TheGlobalData->m_maxCameraHeightDefault;
+	if( lowest <= 0.0f )
+		return 0;
+	return clamp( 0, REAL_TO_INT( ( height / lowest - 1.0f ) * 100.0f ), 100 );
+}
+
+static void saveCameraHeight()
+{
+	if( sliderCameraHeight == nullptr )
+		return;
+	const Real height = TheGlobalData->m_maxCameraHeightDefault * ( 1.0f + GadgetSliderGetPosition( sliderCameraHeight ) / 100.0f );
+	const Real oldHeight = TheGlobalData->m_maxCameraHeight;
+	AsciiString prefString;
+	prefString.format( "%d", REAL_TO_INT( height ) );
+	(*pref)["MaxCameraHeight"] = prefString;
+	TheWritableGlobalData->m_maxCameraHeight = height;
+	if( TheTacticalView != nullptr && oldHeight > 0.0f && oldHeight != height )
+		TheTacticalView->scaleMaxHeightAboveGround( height / oldHeight );
+}
+
 static void setDefaults()
 {
 	constexpr const Bool ModifyDisplaySettings = FALSE;
@@ -268,6 +368,8 @@ static void setDefaults()
 //	// scroll speed val
 	Int scrollPos = (Int)(TheGlobalData->m_keyboardDefaultScrollFactor*100.0f);
 	GadgetSliderSetPosition( sliderScrollSpeed, scrollPos );
+	if( sliderCameraHeight )
+		GadgetSliderSetPosition( sliderCameraHeight, 0 );
 
 
 	Int valMin, valMax;
@@ -624,6 +726,7 @@ static void saveOptions()
 		prefString.format("%d", val);
 		(*pref)["ScrollFactor"] = prefString;
 	}
+	saveCameraHeight();
 
 	//-------------------------------------------------------------------------------------------------
 	// draw scroll anchor
@@ -969,6 +1072,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	checkDoubleClickAttackMove   = TheWindowManager->winGetWindowFromId( nullptr, checkDoubleClickAttackMoveID );
 	sliderScrollSpeedID	   = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:SliderScrollSpeed" );
 	sliderScrollSpeed		   = TheWindowManager->winGetWindowFromId( nullptr,  sliderScrollSpeedID);
+	createCameraHeightSlider();
 	comboBoxAntiAliasingID = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ComboBoxAntiAliasing" );
 	comboBoxAntiAliasing   = TheWindowManager->winGetWindowFromId( nullptr, comboBoxAntiAliasingID );
 	comboBoxResolutionID   = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ComboBoxResolution" );
@@ -1382,6 +1486,8 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		GadgetSliderSetPosition( sliderScrollSpeed, scrollPos );
 	}
 	DEBUG_LOG(("Scroll Speed %d", scrollPos));
+	if( sliderCameraHeight )
+		GadgetSliderSetPosition( sliderCameraHeight, cameraHeightToSlider( TheGlobalData->m_maxCameraHeight ) );
 
  	// set volume sliders
 

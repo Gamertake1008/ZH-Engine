@@ -6577,16 +6577,16 @@ void ScriptActions::executeAction( ScriptAction *pAction )
 			doSetStoppingDistance(pAction->getParameter(0)->getString(), pAction->getParameter(1)->getReal());
 			return;
 		case ScriptAction::SET_FPS_LIMIT:
+			// TheSuperHackers @feature Kollege 15/12/2026 The script frame rate sets the game speed, as it did when
+			// the logic ran once per render frame. The render frame rate stays the user's choice.
 			if (!pAction->getParameter(0)->getInt())
 			{
-				TheFramePacer->setFramesPerSecondLimit(TheGlobalData->m_framesPerSecondLimit);
+				TheFramePacer->setLogicTimeScaleFps(TheFramePacer->getGameSpeedFps());
 			}
 			else
 			{
-				TheFramePacer->setFramesPerSecondLimit(pAction->getParameter(0)->getInt());
+				TheFramePacer->setLogicTimeScaleFps(pAction->getParameter(0)->getInt());
 			}
-			// Setting the fps limit doesn't do much good if we don't use it.  jba.
-			TheWritableGlobalData->m_useFpsLimit = true;
 			return;
 
 		case ScriptAction::DISABLE_SPECIAL_POWER_DISPLAY:

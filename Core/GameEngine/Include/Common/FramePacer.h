@@ -67,6 +67,9 @@ public:
 	Real getLogicTimeStepSeconds(LogicTimeQueryFlags flags = 0) const; ///< Get the logic time step in seconds
 	Real getLogicTimeStepMilliseconds(LogicTimeQueryFlags flags = 0) const; ///< Get the logic time step in milliseconds
 
+	void setGameSpeedFps( Int fps ); ///< Set the game speed of the current game (skirmish speed, replay) and use it as the logic time scale.
+	Int  getGameSpeedFps() const; ///< Get the game speed of the current game, in logic frames per second.
+
 	Real getLogicFramePhase() const; ///< Get how far the current render step reaches into the current logic frame, in [0,1]. Used to interpolate render updates between logic updates.
 
 protected:
@@ -75,6 +78,7 @@ protected:
 
 	Int m_maxFPS; ///< Maximum frames per second for rendering
 	Int m_logicTimeScaleFPS; ///< Maximum frames per second for logic time scale
+	Int m_gameSpeedFPS; ///< Game speed of the current game, in logic frames per second
 
 	Real m_updateTime; ///< Last update delta time in seconds
 	Real m_logicFramePhase; ///< How far the current render step reaches into the current logic frame, ranging 0 to 1.

@@ -267,7 +267,8 @@ void LANAPI::OnGameStart()
 		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
 		msg->appendIntegerArgument(GAME_LAN);
 
-		TheWritableGlobalData->m_useFpsLimit = false;
+		// TheSuperHackers @feature Kollege 15/12/2026 The user's render frame rate limit also applies in network
+		// games: the logic runs at the network frame rate anyway.
 
 		// Set the seeds
 		InitRandom( m_currentGame->getSeed() );
