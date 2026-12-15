@@ -286,8 +286,8 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 #if defined(RTS_DEBUG)
 			if (TheGlobalData->m_netMinPlayers > 0) {
 #endif
-// TheSuperHackers @todo Enable CRC checks!
-#if !RTS_ZEROHOUR
+			// TheSuperHackers @tweak The CRC check is now also on in Zero Hour. A player whose executable
+			// or INI data differs from the host's cannot join, because their game would go out of sync.
 			if (msg->GameToJoin.iniCRC != TheGlobalData->m_iniCRC ||
 					msg->GameToJoin.exeCRC != TheGlobalData->m_exeCRC)
 			{
@@ -300,7 +300,6 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 				reply.GameNotJoined.playerIP = senderIP;
 				canJoin = false;
 			}
-#endif
 #if defined(RTS_DEBUG)
 			}
 #endif
