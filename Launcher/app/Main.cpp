@@ -9,6 +9,7 @@
 
 #include "../core/Game.h"
 #include "../core/Install.h"
+#include "../core/Lan.h"
 #include "../core/Steam.h"
 #include "../core/Text.h"
 #include "../core/Update.h"
@@ -64,6 +65,11 @@ struct LauncherState
 	Updater updater;
 	bool haveLastUpdate = false;
 	Updater::Snapshot lastUpdate;
+
+	// The games of the local network (LAN, Radmin VPN)
+	zhl::LanBrowser lan;
+	std::string lanError;
+	char joinAddress[64] = {};
 
 	std::string message;
 	bool startGameAndClose = false;
@@ -481,6 +487,143 @@ void drawStatusCard(LauncherState &state, HWND hwnd, ImVec2 at, float width, flo
 	ImGui::PopStyleColor(2);
 }
 
+// Starts the game, joining the network game at joinAddress when it is not 0.
+void startPlaying(LauncherState &state, std::uint32_t joinAddress)
+{
+	// Check again right before the start: files can change while the window is open.
+	checkEverything(state);
+	if (!state.readyToPlay())
+		return;
+	// The game needs the network port the list listens on.
+	state.lan.stop();
+	std::string error;
+	if (zhl::startGame(state.version.folder, state.zeroHour, error, joinAddress))
+	{
+		state.startGameAndClose = true;
+		return;
+	}
+	state.message = std::string(zhl::text::startFailed) + " " + error;
+	state.lanError.clear();
+	if (!state.lan.start(state.lanError))
+		state.lanError = std::string(zhl::text::lanFailed) + " " + state.lanError;
+}
+
+void drawNetworkCard(LauncherState &state, ImVec2 at, float width, float height)
+{
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+	ImGui::SetCursorScreenPos(at);
+	ImGui::PushStyleColor(ImGuiCol_ChildBg, colour::panel);
+	ImGui::PushStyleColor(ImGuiCol_Border, colour::panelBorder);
+	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f * scale);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f * scale, 18.0f * scale));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * scale, 7.0f * scale));
+	ImGui::BeginChild("##network", ImVec2(width, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+
+	ImGui::PushFont(g_fonts.display, 26.0f);
+	ImGui::TextUnformatted(zhl::text::lanTitle);
+	ImGui::PopFont();
+	ImGui::Dummy(ImVec2(0.0f, 2.0f * scale));
+
+	const bool ready = state.readyToPlay();
+	const float buttonWidth = 120.0f * scale;
+	// The list scrolls; the line for typing an address stays at the bottom.
+	const float bottomHeight = ImGui::GetFrameHeight() * 2.0f + ImGui::GetTextLineHeightWithSpacing() * 2.0f + 10.0f * scale;
+	ImGui::BeginChild("##games", ImVec2(0.0f, -bottomHeight), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+	if (!state.lanError.empty())
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, colour::bad);
+		ImGui::TextWrapped("%s", state.lanError.c_str());
+		ImGui::PopStyleColor();
+	}
+	const std::vector<zhl::LanGame> games = state.lan.games();
+	if (games.empty() && state.lanError.empty())
+	{
+		// A slowly pulsing dot: the search is running.
+		const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 3.0f);
+		checkLine(ImVec4(colour::accent.x, colour::accent.y, colour::accent.z, 0.35f + 0.65f * pulse), zhl::text::lanSearching);
+		ImGui::Dummy(ImVec2(0.0f, 2.0f * scale));
+		ImGui::PushStyleColor(ImGuiCol_Text, colour::dim);
+		ImGui::TextWrapped("%s", zhl::text::lanHint);
+		ImGui::PopStyleColor();
+	}
+	int row = 0;
+	for (const zhl::LanGame &game : games)
+	{
+		ImGui::PushID(row++);
+		const bool canJoin = !game.inProgress && game.openSlots > 0;
+		const int places = static_cast<int>(game.players.size()) + game.computers + game.openSlots;
+		const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+		const float rowWidth = ImGui::GetContentRegionAvail().x;
+
+		char line[256];
+		const std::string host = zhl::toUtf8(game.hostPlayer.empty() ? game.name : game.hostPlayer);
+		snprintf(line, sizeof(line), zhl::text::lanGameOf, host.c_str());
+		ImGui::PushFont(g_fonts.bold, 18.0f);
+		ImGui::TextUnformatted(line);
+		ImGui::PopFont();
+		std::string details;
+		snprintf(line, sizeof(line), zhl::text::lanDetails, zhl::mapDisplayName(game.map).c_str(),
+			static_cast<int>(game.players.size()) + game.computers, places);
+		details = line;
+		if (game.inProgress)
+			details += std::string(" \xc2\xb7 ") + zhl::text::lanStarted;
+		else if (game.openSlots == 0)
+			details += std::string(" \xc2\xb7 ") + zhl::text::lanFull;
+		details += " \xc2\xb7 " + zhl::formatIPv4(game.hostAddress);
+		ImGui::PushStyleColor(ImGuiCol_Text, colour::dim);
+		ImGui::TextUnformatted(details.c_str());
+		ImGui::PopStyleColor();
+		const ImVec2 rowEnd = ImGui::GetCursorScreenPos();
+
+		// The join button sits on the right, in the middle of the two lines.
+		const float buttonHeight = ImGui::GetFrameHeight();
+		ImGui::SetCursorScreenPos(ImVec2(rowStart.x + rowWidth - buttonWidth,
+			rowStart.y + (rowEnd.y - rowStart.y - buttonHeight) * 0.5f - 3.0f * scale));
+		ImGui::BeginDisabled(!ready || !canJoin);
+		ImGui::PushStyleColor(ImGuiCol_Button, colour::accent);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, colour::accentHover);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, colour::accentActive);
+		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.08f, 0.07f, 0.05f, 1.0f));
+		if (ImGui::Button(zhl::text::lanJoin, ImVec2(buttonWidth, 0.0f)))
+			startPlaying(state, game.hostAddress);
+		ImGui::PopStyleColor(4);
+		ImGui::EndDisabled();
+		ImGui::SetCursorScreenPos(rowEnd);
+		ImGui::Separator();
+		ImGui::PopID();
+	}
+	ImGui::EndChild();
+
+	// Joining by address, for games the list cannot see (direct connect, or a network that
+	// does not pass broadcasts on).
+	ImGui::Separator();
+	ImGui::PushStyleColor(ImGuiCol_Text, colour::dim);
+	ImGui::TextUnformatted(zhl::text::lanByAddress);
+	ImGui::PopStyleColor();
+	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttonWidth - 8.0f * scale);
+	ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.45f));
+	const bool entered = ImGui::InputTextWithHint("##address", zhl::text::lanAddressHint, state.joinAddress,
+		sizeof(state.joinAddress), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue);
+	ImGui::PopStyleColor();
+	ImGui::SameLine();
+	std::uint32_t typed = 0;
+	const bool valid = zhl::parseIPv4(state.joinAddress, typed);
+	ImGui::BeginDisabled(!ready || state.joinAddress[0] == 0);
+	const bool pressed = secondaryButton(zhl::text::lanJoin, ImVec2(buttonWidth, 0.0f));
+	ImGui::EndDisabled();
+	if ((pressed || (entered && ready)) && state.joinAddress[0] != 0)
+	{
+		if (valid)
+			startPlaying(state, typed);
+		else
+			state.message = zhl::text::lanBadAddress;
+	}
+
+	ImGui::EndChild();
+	ImGui::PopStyleVar(3);
+	ImGui::PopStyleColor(2);
+}
+
 void drawUi(LauncherState &state, HWND hwnd, double now)
 {
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
@@ -525,6 +668,11 @@ void drawUi(LauncherState &state, HWND hwnd, double now)
 	const float cardTop = 150.0f * scale;
 	drawStatusCard(state, hwnd, ImVec2(pad, cardTop), 440.0f * scale, size.y - cardTop - playHeight - pad - 24.0f * scale);
 
+	// The games of the network on the right, above the buttons and the message line
+	const float networkWidth = 460.0f * scale;
+	const float networkBottom = size.y - pad - playHeight - 70.0f * scale;
+	drawNetworkCard(state, ImVec2(size.x - pad - networkWidth, cardTop), networkWidth, networkBottom - cardTop);
+
 	// The big button and "check again" at the bottom right
 	const float playWidth = 280.0f * scale;
 	const ImVec2 playAt(size.x - pad - playWidth, size.y - pad - playHeight);
@@ -546,18 +694,7 @@ void drawUi(LauncherState &state, HWND hwnd, double now)
 	ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f * scale);
 	ImGui::PushFont(g_fonts.display, 30.0f);
 	if (ImGui::Button(zhl::text::playBig, ImVec2(playWidth, playHeight)))
-	{
-		// Check again right before the start: files can change while the window is open.
-		checkEverything(state);
-		if (state.readyToPlay())
-		{
-			std::string error;
-			if (zhl::startGame(state.version.folder, state.zeroHour, error))
-				state.startGameAndClose = true;
-			else
-				state.message = std::string(zhl::text::startFailed) + " " + error;
-		}
-	}
+		startPlaying(state, 0);
 	ImGui::PopFont();
 	ImGui::PopStyleVar();
 	ImGui::PopStyleColor(4);
@@ -778,6 +915,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 	}
 	ImGui_ImplWin32_Init(hwnd);
 	ImGui_ImplDX11_Init(g_device, g_context);
+
+	if (!state.lan.start(state.lanError))
+		state.lanError = std::string(zhl::text::lanFailed) + " " + state.lanError;
 
 	// Look for an update right away (Muss 4: updates arrive without handwork).
 	if (state.source.configured())

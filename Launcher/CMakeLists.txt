@@ -34,6 +34,8 @@ add_library(zhlauncher_core STATIC
     core/Http.h
     core/Install.cpp
     core/Install.h
+    core/Lan.cpp
+    core/Lan.h
     core/Manifest.cpp
     core/Manifest.h
     core/Signature.cpp
@@ -46,10 +48,13 @@ add_library(zhlauncher_core STATIC
     core/Update.h
     core/WinCommon.h
 )
-target_link_libraries(zhlauncher_core PUBLIC bcrypt advapi32 winhttp)
+target_link_libraries(zhlauncher_core PUBLIC bcrypt advapi32 winhttp ws2_32)
 
 add_executable(zhrelease tools/zhrelease.cpp)
 target_link_libraries(zhrelease PRIVATE zhlauncher_core)
+
+add_executable(zhlan tools/zhlan.cpp)
+target_link_libraries(zhlan PRIVATE zhlauncher_core)
 
 enable_testing()
 add_executable(zhlauncher_core_tests tests/core_tests.cpp)
@@ -69,7 +74,7 @@ target_include_directories(zhlauncher_imgui PUBLIC third_party/imgui third_party
 target_link_libraries(zhlauncher_imgui PUBLIC d3d11 dxgi d3dcompiler dwmapi)
 if(MSVC)
     target_compile_options(zhlauncher_imgui PRIVATE /W3)
-    foreach(target zhlauncher_core zhrelease zhlauncher_core_tests)
+    foreach(target zhlauncher_core zhrelease zhlan zhlauncher_core_tests)
         target_compile_options(${target} PRIVATE /W4)
     endforeach()
 endif()

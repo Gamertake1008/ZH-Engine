@@ -63,6 +63,21 @@ inline constexpr const char *recheck = "Erneut pr\xc3\xbc" "fen";
 inline constexpr const char *play = "Spielen";
 inline constexpr const char *startFailed = "Das Spiel konnte nicht gestartet werden:";
 
+inline constexpr const char *lanTitle = "Spiele im Netzwerk";
+inline constexpr const char *lanSearching = "Suche nach Spielen \xe2\x80\xa6";
+inline constexpr const char *lanHint =
+	"Spiele erscheinen hier, sobald jemand im Spiel unter Multiplayer \xe2\x86\x92 Netzwerk ein Spiel "
+	"er\xc3\xb6" "ffnet \xe2\x80\x93 im selben LAN oder \xc3\xbc" "ber Radmin VPN.";
+inline constexpr const char *lanFailed = "Die Suche im Netzwerk l\xc3\xa4uft nicht:";
+inline constexpr const char *lanGameOf = "Spiel von %s";
+inline constexpr const char *lanDetails = "%s \xc2\xb7 %d/%d Spieler";
+inline constexpr const char *lanStarted = "l\xc3\xa4uft bereits";
+inline constexpr const char *lanFull = "voll";
+inline constexpr const char *lanJoin = "Beitreten";
+inline constexpr const char *lanByAddress = "Per IP-Adresse beitreten";
+inline constexpr const char *lanAddressHint = "z. B. 26.86.91.81";
+inline constexpr const char *lanBadAddress = "Das ist keine IP-Adresse (Beispiel: 26.86.91.81).";
+
 inline constexpr const char *installDone = "Die Version wurde eingerichtet.";
 inline constexpr const char *installFailed = "Die Version wurde nicht eingerichtet.";
 inline constexpr const char *noDirect3D = "Direct3D 11 ist nicht verf\xc3\xbc" "gbar.";

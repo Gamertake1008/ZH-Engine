@@ -3,6 +3,8 @@
 
 #include "Game.h"
 
+#include "Lan.h"
+#include "Text.h"
 #include "WinCommon.h"
 
 namespace zhl
@@ -59,15 +61,20 @@ std::wstring quoteArgument(const std::wstring &argument)
 
 } // namespace
 
-std::wstring gameCommandLine(const std::filesystem::path &exe, const std::filesystem::path &zeroHourDir)
+std::wstring gameCommandLine(const std::filesystem::path &exe, const std::filesystem::path &zeroHourDir,
+	std::uint32_t joinAddress)
 {
-	return quoteArgument(exe.wstring()) + L" -setCwd " + quoteArgument(zeroHourDir.wstring());
+	std::wstring line = quoteArgument(exe.wstring()) + L" -setCwd " + quoteArgument(zeroHourDir.wstring());
+	if (joinAddress != 0)
+		line += L" -joinLAN " + fromUtf8(formatIPv4(joinAddress));
+	return line;
 }
 
-bool startGame(const std::filesystem::path &versionFolder, const std::filesystem::path &zeroHourDir, std::string &error)
+bool startGame(const std::filesystem::path &versionFolder, const std::filesystem::path &zeroHourDir, std::string &error,
+	std::uint32_t joinAddress)
 {
 	const std::filesystem::path exe = versionFolder / L"generalszh.exe";
-	std::wstring commandLine = gameCommandLine(exe, zeroHourDir);
+	std::wstring commandLine = gameCommandLine(exe, zeroHourDir, joinAddress);
 	STARTUPINFOW startup{};
 	startup.cb = sizeof(startup);
 	PROCESS_INFORMATION process{};

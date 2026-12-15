@@ -5,6 +5,7 @@
 #include "../core/Hash.h"
 #include "../core/Game.h"
 #include "../core/Install.h"
+#include "../core/Lan.h"
 #include "../core/Steam.h"
 #include "../core/Update.h"
 #include "../core/Manifest.h"
@@ -275,6 +276,58 @@ void testCommandLine()
 		== L"\"C:\\a b\\generalszh.exe\" -setCwd \"D:\\Steam Lib\\Zero Hour\"");
 	// A trailing backslash must not escape the closing quote.
 	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z\\") == L"\"x.exe\" -setCwd \"D:\\Z\\\\\"");
+	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0x1A565B51u) == L"\"x.exe\" -setCwd \"D:\\Z\" -joinLAN 26.86.91.81");
+}
+
+void testLan()
+{
+	const std::string options = "US=1;M=00maps/tournament desert;MC=1A2B3C;MS=123;SD=42;C=100;SR=0;SC=10000;O=N;"
+		"S=HLeon,C0A8B232,8088,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1:O:O:X:X:X:X:;";
+	const std::vector<std::uint8_t> message = zhl::makeGameAnnouncement(L"Leon", L"Leon", options, false);
+	const std::vector<std::uint8_t> packet = zhl::encodeLanPacket(message);
+	EXPECT(packet.size() == 477);
+
+	std::vector<std::uint8_t> decoded;
+	EXPECT(zhl::decodeLanPacket(packet.data(), packet.size(), decoded) && decoded == message);
+	zhl::LanGame game;
+	EXPECT(zhl::parseGameAnnouncement(decoded, 0xC0A8B232u, game));
+	EXPECT(game.name == L"Leon" && game.hostPlayer == L"Leon" && game.map == "tournament desert");
+	EXPECT(game.players.size() == 1 && game.players[0] == "Leon" && game.computers == 1 && game.openSlots == 2);
+	EXPECT(!game.inProgress && game.hostAddress == 0xC0A8B232u && zhl::formatIPv4(game.hostAddress) == "192.168.178.50");
+
+	// Every changed byte and every cut must be noticed.
+	for (std::size_t i = 0; i < packet.size(); i += 7)
+	{
+		std::vector<std::uint8_t> bad = packet;
+		bad[i] ^= 0x10;
+		EXPECT(!zhl::decodeLanPacket(bad.data(), bad.size(), decoded) || decoded != message);
+	}
+	EXPECT(!zhl::decodeLanPacket(packet.data(), 6, decoded));
+	EXPECT(!zhl::decodeLanPacket(nullptr, 0, decoded));
+
+	// Other messages and broken options are no game.
+	std::vector<std::uint8_t> other = message;
+	other[0] = 2;
+	EXPECT(!zhl::parseGameAnnouncement(other, 1, game));
+	EXPECT(!zhl::parseGameAnnouncement(std::vector<std::uint8_t>(100, 0), 1, game));
+	EXPECT(!zhl::parseGameAnnouncement(zhl::makeGameAnnouncement(L"x", L"x", "M=00maps/a;", false), 1, game));
+	EXPECT(!zhl::parseGameAnnouncement(zhl::makeGameAnnouncement(L"x", L"x", "S=HA,1:O:;", false), 1, game));
+	EXPECT(!zhl::parseGameAnnouncement(zhl::makeGameAnnouncement(L"", L"x", options, false), 1, game));
+	std::vector<std::uint8_t> unterminated = message;
+	std::fill(unterminated.begin() + 69, unterminated.begin() + 470, static_cast<std::uint8_t>('A'));
+	EXPECT(!zhl::parseGameAnnouncement(unterminated, 1, game));
+
+	std::uint32_t address = 0;
+	EXPECT(zhl::parseIPv4(" 26.86.91.81 ", address) && address == 0x1A565B51u);
+	EXPECT(zhl::parseIPv4("127.0.0.1", address) && address == 0x7F000001u);
+	for (const char *bad : {"", "1.2.3", "1.2.3.4.5", "256.1.1.1", "1.2.3.4x", "1..3.4", "a.b.c.d", "1.2.3.0004", "0.0.0.0",
+			 "255.255.255.255", "-1.2.3.4", "1.2.3.4 5"})
+		EXPECT(!zhl::parseIPv4(bad, address));
+	EXPECT(zhl::mapDisplayName("tournament desert") == "Tournament Desert");
+	EXPECT(zhl::mapDisplayName("bombardment beach (2)") == "Bombardment Beach (2)");
+
+	// A started game.
+	EXPECT(zhl::parseGameAnnouncement(zhl::makeGameAnnouncement(L"G", L"H", options, true), 5, game) && game.inProgress);
 }
 
 // Makes a release folder like zhrelease does.
@@ -604,6 +657,7 @@ int main()
 		testInstalledFiles(temp);
 		testSteamFiles();
 		testCommandLine();
+		testLan();
 		testInstall(temp);
 		testUpdateHelpers();
 		testUpdates(temp);

@@ -49,3 +49,13 @@ Steam store page of the game (EA, not GPL; see `assets/steam/SOURCE.md`). The pi
 `assets/make_backgrounds.py` from noise and simple shapes, so they contain nothing from the game;
 `assets/to_jpeg.ps1` turns them into the JPEG files that go into the exe. They are decoded with
 the Windows Imaging Component (no picture library).
+
+## Network games
+
+The right side of the window lists the network games of the local network: a LAN, or a
+virtual LAN such as Radmin VPN. The game announces a game hosted from its network lobby every
+10 seconds with a broadcast to UDP port 8086; the launcher only listens (`core/Lan.cpp`), so it
+never shows up in anybody's lobby. "Beitreten" starts the game with `-joinLAN <address>`, which
+needs a game built from branch `kollege/joinlan`. Games made with the direct connect screen are
+not announced; for them, and for networks that do not pass broadcasts on, the address can be
+typed in. `zhlan [seconds]` prints what the list would show.
