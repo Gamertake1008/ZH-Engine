@@ -36,12 +36,13 @@ int resolveFrameRate(int choice, int monitorHz);
 
 // The game's command line: our exe, and the Steam folder as its working folder for the data.
 // With a host address (IPv4, first part in the top byte) the game joins that network game.
-// frameRate (resolved) adds -fps <n>, or -noFPSLimit for kFrameRateUnlimited.
+// frameRate (resolved) adds -fps <n>, or -noFPSLimit for kFrameRateUnlimited; vsync false adds -noVSync
+// (full screen then does not wait for the screen).
 std::wstring gameCommandLine(const std::filesystem::path &exe, const std::filesystem::path &zeroHourDir,
-	std::uint32_t joinAddress = 0, int frameRate = kFrameRateGame);
+	std::uint32_t joinAddress = 0, int frameRate = kFrameRateGame, bool vsync = true);
 
 // Starts generalszh.exe from the version folder. Does not wait for it.
 bool startGame(const std::filesystem::path &versionFolder, const std::filesystem::path &zeroHourDir, std::string &error,
-	std::uint32_t joinAddress = 0, int frameRate = kFrameRateGame);
+	std::uint32_t joinAddress = 0, int frameRate = kFrameRateGame, bool vsync = true);
 
 } // namespace zhl

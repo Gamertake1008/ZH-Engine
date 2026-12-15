@@ -61,6 +61,8 @@ inline constexpr const char *runtimeDownload = "Bei Microsoft herunterladen";
 
 inline constexpr const char *recheck = "Erneut pr\xc3\xbc" "fen";
 inline constexpr const char *frameRate = "Bildrate";
+inline constexpr const char *vsync = "VSync";
+inline constexpr const char *vsyncHint = "Im Vollbild auf den Bildschirm warten: keine Bildrisse, aber h\xc3\xb6" "chstens so viele Bilder, wie der Bildschirm Hz hat. Aus: mehr Bilder, m\xc3\xb6glicherweise mit Bildrissen.";
 inline constexpr const char *frameRateMonitor = "Bildschirm (%d Hz)";
 inline constexpr const char *frameRateFixed = "%d FPS";
 inline constexpr const char *frameRateOriginal = "30 FPS (Original)";

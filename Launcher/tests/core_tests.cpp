@@ -280,6 +280,8 @@ void testCommandLine()
 	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0, 144) == L"\"x.exe\" -setCwd \"D:\\Z\" -fps 144");
 	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0, zhl::kFrameRateUnlimited) == L"\"x.exe\" -setCwd \"D:\\Z\" -noFPSLimit");
 	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0x1A565B51u, 60) == L"\"x.exe\" -setCwd \"D:\\Z\" -fps 60 -joinLAN 26.86.91.81");
+	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0, 144, false) == L"\"x.exe\" -setCwd \"D:\\Z\" -fps 144 -noVSync");
+	EXPECT(zhl::gameCommandLine(L"x.exe", L"D:\\Z", 0, 144, true) == L"\"x.exe\" -setCwd \"D:\\Z\" -fps 144");
 	EXPECT(zhl::frameRateFromSetting("") == zhl::kFrameRateMonitor);
 	EXPECT(zhl::frameRateFromSetting("monitor") == zhl::kFrameRateMonitor);
 	EXPECT(zhl::frameRateFromSetting("144") == 144);

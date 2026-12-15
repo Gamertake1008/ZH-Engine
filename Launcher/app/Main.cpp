@@ -57,6 +57,7 @@ struct LauncherState
 	std::string versionError;
 	int frameRate = zhl::kFrameRateMonitor;	///< choice from zhl::kFrameRateChoices, saved in launcher.ini
 	int monitorHz = 0;
+	bool vsync = true;	///< saved in launcher.ini
 	zhl::InstalledVersion version;
 	std::vector<zhl::FileCheck> fileProblems;
 
@@ -500,7 +501,7 @@ void startPlaying(LauncherState &state, std::uint32_t joinAddress)
 	state.lan.stop();
 	std::string error;
 	if (zhl::startGame(state.version.folder, state.zeroHour, error, joinAddress,
-			zhl::resolveFrameRate(state.frameRate, state.monitorHz)))
+			zhl::resolveFrameRate(state.frameRate, state.monitorHz), state.vsync))
 	{
 		state.startGameAndClose = true;
 		return;
@@ -572,11 +573,25 @@ void drawFrameRate(LauncherState &state, HWND hwnd, ImVec2 at, float width, floa
 	if (ImGui::IsItemHovered())
 		ImGui::SetTooltip("%s", zhl::text::frameRateHint);
 
-	// Its name above it.
-	ImGui::SetCursorScreenPos(ImVec2(at.x + 2.0f * scale, at.y - ImGui::GetFontSize() - 6.0f * scale));
+	// Its name above it, and the VSync switch at the right end of that line.
+	const float labelY = at.y - ImGui::GetFontSize() - 6.0f * scale;
+	ImGui::SetCursorScreenPos(ImVec2(at.x + 2.0f * scale, labelY));
 	ImGui::PushStyleColor(ImGuiCol_Text, colour::dim);
 	ImGui::TextUnformatted(zhl::text::frameRate);
 	ImGui::PopStyleColor();
+
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f * scale, 1.0f * scale));
+	const float boxWidth = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(zhl::text::vsync).x;
+	ImGui::SetCursorScreenPos(ImVec2(at.x + width - boxWidth, labelY - 1.0f * scale));
+	ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.06f, 0.07f, 0.09f, 0.82f));
+	ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.14f, 0.16f, 0.19f, 0.90f));
+	ImGui::PushStyleColor(ImGuiCol_CheckMark, colour::accent);
+	if (ImGui::Checkbox(zhl::text::vsync, &state.vsync))
+		zhl::writeSetting(state.root, "vsync", state.vsync ? "on" : "off");
+	ImGui::PopStyleColor(3);
+	ImGui::PopStyleVar();
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("%s", zhl::text::vsyncHint);
 }
 
 void drawNetworkCard(LauncherState &state, ImVec2 at, float width, float height)
@@ -991,6 +1006,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 	ImGui_ImplDX11_Init(g_device, g_context);
 
 	state.frameRate = zhl::frameRateFromSetting(zhl::readSetting(state.root, "fps"));
+	state.vsync = zhl::readSetting(state.root, "vsync") != "off";
 	if (!state.lan.start(state.lanError))
 		state.lanError = std::string(zhl::text::lanFailed) + " " + state.lanError;
 

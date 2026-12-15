@@ -88,23 +88,25 @@ int resolveFrameRate(int choice, int monitorHz)
 }
 
 std::wstring gameCommandLine(const std::filesystem::path &exe, const std::filesystem::path &zeroHourDir,
-	std::uint32_t joinAddress, int frameRate)
+	std::uint32_t joinAddress, int frameRate, bool vsync)
 {
 	std::wstring line = quoteArgument(exe.wstring()) + L" -setCwd " + quoteArgument(zeroHourDir.wstring());
 	if (frameRate == kFrameRateUnlimited)
 		line += L" -noFPSLimit";
 	else if (frameRate > 0)
 		line += L" -fps " + std::to_wstring(frameRate);
+	if (!vsync)
+		line += L" -noVSync";
 	if (joinAddress != 0)
 		line += L" -joinLAN " + fromUtf8(formatIPv4(joinAddress));
 	return line;
 }
 
 bool startGame(const std::filesystem::path &versionFolder, const std::filesystem::path &zeroHourDir, std::string &error,
-	std::uint32_t joinAddress, int frameRate)
+	std::uint32_t joinAddress, int frameRate, bool vsync)
 {
 	const std::filesystem::path exe = versionFolder / L"generalszh.exe";
-	std::wstring commandLine = gameCommandLine(exe, zeroHourDir, joinAddress, frameRate);
+	std::wstring commandLine = gameCommandLine(exe, zeroHourDir, joinAddress, frameRate, vsync);
 	STARTUPINFOW startup{};
 	startup.cb = sizeof(startup);
 	PROCESS_INFORMATION process{};
