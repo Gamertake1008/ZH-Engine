@@ -7,6 +7,8 @@
 #include "WinCommon.h"
 
 #include <system_error>
+#include <utility>
+#include <vector>
 
 namespace zhl
 {
@@ -179,11 +181,15 @@ bool installRelease(const fs::path &releaseDir, const fs::path &root, const KeyB
 	return true;
 }
 
-fs::path readSteamOverride(const fs::path &root)
+namespace
 {
+
+std::vector<std::pair<std::string, std::string>> readSettings(const fs::path &root)
+{
+	std::vector<std::pair<std::string, std::string>> settings;
 	std::string text;
 	if (!readSmallFile(root / L"launcher.ini", 64 * 1024, text))
-		return {};
+		return settings;
 	std::size_t pos = 0;
 	while (pos < text.size())
 	{
@@ -193,16 +199,81 @@ fs::path readSteamOverride(const fs::path &root)
 		std::string line = text.substr(pos, end - pos);
 		if (!line.empty() && line.back() == '\r')
 			line.pop_back();
-		if (line.compare(0, 6, "steam=") == 0)
-			return fs::path(fromUtf8(line.substr(6)));
+		const std::size_t equals = line.find('=');
+		if (equals != std::string::npos && equals > 0)
+			settings.emplace_back(line.substr(0, equals), line.substr(equals + 1));
 		pos = end + 1;
 	}
+	return settings;
+}
+
+} // namespace
+
+std::string readSetting(const fs::path &root, const std::string &key)
+{
+	for (const auto &setting : readSettings(root))
+		if (setting.first == key)
+			return setting.second;
 	return {};
+}
+
+bool writeSetting(const fs::path &root, const std::string &key, const std::string &value)
+{
+	if (key.empty() || key.find_first_of("=\r\n") != std::string::npos || value.find_first_of("\r\n") != std::string::npos)
+		return false;
+	std::vector<std::pair<std::string, std::string>> settings = readSettings(root);
+	bool found = false;
+	for (auto &setting : settings)
+	{
+		if (setting.first == key)
+		{
+			setting.second = value;
+			found = true;
+		}
+	}
+	if (!found)
+		settings.emplace_back(key, value);
+	std::string text;
+	for (const auto &setting : settings)
+		text += setting.first + "=" + setting.second + "\n";
+	return replaceFile(root / L"launcher.ini", text);
+}
+
+fs::path readSteamOverride(const fs::path &root)
+{
+	return fs::path(fromUtf8(readSetting(root, "steam")));
 }
 
 bool writeSteamOverride(const fs::path &root, const fs::path &zeroHourDir)
 {
-	return replaceFile(root / L"launcher.ini", "steam=" + toUtf8(zeroHourDir.wstring()) + "\n");
+	return writeSetting(root, "steam", toUtf8(zeroHourDir.wstring()));
+}
+
+void pruneVersions(const fs::path &root)
+{
+	const std::uint64_t current = readCurrentBuild(root);
+	std::error_code ec;
+	std::vector<std::uint64_t> builds;
+	std::vector<fs::path> leftovers;
+	for (fs::directory_iterator it(root / L"versions", ec), end; !ec && it != end; it.increment(ec))
+	{
+		const std::wstring name = it->path().filename().wstring();
+		std::uint64_t build = 0;
+		if (name.size() > 4 && name.compare(name.size() - 4, 4, L".new") == 0)
+			leftovers.push_back(it->path());
+		else if (parseBuild(toUtf8(name), build))
+			builds.push_back(build);
+	}
+	// The newest build below the current one stays as the fallback.
+	std::uint64_t previous = 0;
+	for (std::uint64_t build : builds)
+		if (build < current && build > previous)
+			previous = build;
+	for (std::uint64_t build : builds)
+		if (current != 0 && build != current && build != previous)
+			fs::remove_all(versionFolder(root, build), ec);
+	for (const fs::path &leftover : leftovers)
+		fs::remove_all(leftover, ec);
 }
 
 } // namespace zhl

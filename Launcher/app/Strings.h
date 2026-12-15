@@ -32,6 +32,17 @@ inline constexpr const char *brokenVersion =
 inline constexpr const char *versionLine = "Version %s (Build %llu, Kanal %s)";
 inline constexpr const char *filesOk = "%zu von %zu Dateien in Ordnung";
 
+inline constexpr const char *sectionUpdates = "Updates";
+inline constexpr const char *updatesOff = "Keine Update-Quelle eingestellt.";
+inline constexpr const char *updateChecking = "Suche nach einer neuen Version\xe2\x80\xa6";
+inline constexpr const char *updateLoading = "Lade Build %llu: %zu von %zu Dateien (%.1f von %.1f MB)";
+inline constexpr const char *updateUpToDate = "Du hast die neueste Version.";
+inline constexpr const char *updateInstalled = "Build %llu wurde eingerichtet.";
+inline constexpr const char *updateFailed =
+	"Update fehlgeschlagen. Die bisherige Version bleibt spielbar.";
+inline constexpr const char *updateCheck = "Nach Updates suchen";
+inline constexpr const char *selfUpdateFailed = "Der Launcher konnte sich nicht selbst erneuern:";
+
 inline constexpr const char *sectionWindows = "Windows";
 inline constexpr const char *runtimeOk = "Visual-C++-Laufzeit vorhanden";
 inline constexpr const char *runtimeMissing =

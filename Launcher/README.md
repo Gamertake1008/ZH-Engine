@@ -9,11 +9,13 @@ reads its data from Steam while its own exe and DLLs come from our folder.
 ## Parts
 
 - `app/`: the window (Win32, Direct3D 11, Dear ImGui). Shows the Steam folder, our version and
-  the Visual C++ runtime, and starts the game. `ZHLauncher.exe --install <release-folder>`
-  installs a local release until updates come from the internet.
+  the Visual C++ runtime, looks for an update in the background and installs it (the launcher
+  replaces itself when a release brings a new one), and starts the game.
+  `ZHLauncher.exe --install <release-folder>` installs a local release by hand.
 - `core/`: SHA-256, ECDSA P-256 signatures (Windows CNG, no third-party code), the manifest
   format (described in `core/Manifest.h`), the check of an installed version, the versions
-  folder (`core/Install.h`), finding Steam and starting the game.
+  folder (`core/Install.h`), updates (`core/Update.h`, where the server layout is described),
+  downloads (`core/Http.h`, HTTPS only), finding Steam and starting the game.
 - `third_party/imgui/`: Dear ImGui v1.93.1, unchanged, see `SOURCE.md`.
 - `tools/zhrelease.cpp`: makes and checks releases (`keygen`, `make`, `verify`, `check`).
 - `tests/core_tests.cpp`: tests, mostly that every kind of tampering is rejected.
@@ -28,6 +30,10 @@ ctest --test-dir build/launcher --output-on-failure
 
 From a Visual Studio x64 developer prompt. The launcher links the C++ runtime statically, so it
 runs on a PC without the Visual C++ redistributable.
+
+Update addresses are set at configure time with `ZHL_CHANNEL_URL`, `ZHL_RELEASE_URL` and
+`ZHL_DEFAULT_CHANNEL`, or per installation in `launcher.ini` (`channel_url`, `release_url`,
+`channel`). Releases are only accepted with the built-in key, wherever they come from.
 
 ## Keys
 

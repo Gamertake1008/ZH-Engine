@@ -4,7 +4,8 @@
 //   <root>/ZHLauncher.exe
 //   <root>/versions/<build>/            one complete version: its files, manifest.txt, manifest.sig
 //   <root>/current                      the build number that is played, as text
-//   <root>/launcher.ini                 settings (Steam folder chosen by hand)
+//   <root>/download/<build>/            an update being downloaded (may be resumed)
+//   <root>/launcher.ini                 settings (Steam folder chosen by hand, update channel)
 //
 // A version folder is filled under versions/<build>.new and renamed when every file is in place
 // and checked; "current" is replaced in one step afterwards. A crash at any point leaves the
@@ -39,7 +40,15 @@ bool loadCurrentVersion(const std::filesystem::path &root, const KeyBlob &public
 bool installRelease(const std::filesystem::path &releaseDir, const std::filesystem::path &root,
 	const KeyBlob &publicKey, std::string &error);
 
-// The Steam folder chosen by hand in launcher.ini, or empty.
+// Keeps the current version and the one before it (to fall back to), removes older version
+// folders and leftovers of interrupted installs (*.new).
+void pruneVersions(const std::filesystem::path &root);
+
+// launcher.ini: "key=value" lines, UTF-8. Unknown keys are kept when writing.
+std::string readSetting(const std::filesystem::path &root, const std::string &key);
+bool writeSetting(const std::filesystem::path &root, const std::string &key, const std::string &value);
+
+// The Steam folder chosen by hand ("steam"), or empty.
 std::filesystem::path readSteamOverride(const std::filesystem::path &root);
 bool writeSteamOverride(const std::filesystem::path &root, const std::filesystem::path &zeroHourDir);
 

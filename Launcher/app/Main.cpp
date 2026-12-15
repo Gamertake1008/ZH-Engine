@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ZH-Engine launcher: the window. Finds Steam, checks our files, starts the game and closes.
 //
-// Command line (until updates come from the internet, LA3):
+// At start it looks for an update (addresses from the build, see BuildConfig.h, or launcher.ini
+// "channel_url", "release_url", "channel") and installs it in the background.
+//
+// Command line:
 //   ZHLauncher.exe --install <release-folder>   installs a local release made by zhrelease
 
 #include "../core/Game.h"
 #include "../core/Install.h"
 #include "../core/Steam.h"
 #include "../core/Text.h"
+#include "../core/Update.h"
 #include "../core/WinCommon.h"
 
+#include "BuildConfig.h"
 #include "PublicKey.h"
 #include "Strings.h"
+#include "Updater.h"
 
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
@@ -50,14 +56,39 @@ struct LauncherState
 
 	std::vector<std::wstring> missingRuntime;
 
+	fs::path exePath;
+	zhl::UpdateSource source;
+	Updater updater;
+	bool haveLastUpdate = false;
+	Updater::Snapshot lastUpdate;
+
 	std::string message;
 	bool startGameAndClose = false;
+	bool restartLauncher = false;
 
 	bool readyToPlay() const
 	{
-		return !zeroHour.empty() && gameData.ok() && hasVersion && fileProblems.empty() && missingRuntime.empty();
+		return !zeroHour.empty() && gameData.ok() && hasVersion && fileProblems.empty() && missingRuntime.empty()
+			&& !updater.running();
 	}
 };
+
+zhl::UpdateSource loadUpdateSource(const fs::path &root)
+{
+	// launcher.ini may point somewhere else (local tests, the test channel). Whatever it points to,
+	// releases must still be signed with the built-in key.
+	zhl::UpdateSource source;
+	source.channelUrl = zhl::readSetting(root, "channel_url");
+	if (source.channelUrl.empty())
+		source.channelUrl = zhl::buildconfig::channelUrl;
+	source.releaseUrl = zhl::readSetting(root, "release_url");
+	if (source.releaseUrl.empty())
+		source.releaseUrl = zhl::buildconfig::releaseUrl;
+	source.channel = zhl::readSetting(root, "channel");
+	if (source.channel.empty())
+		source.channel = zhl::buildconfig::defaultChannel;
+	return source;
+}
 
 void checkEverything(LauncherState &state)
 {
@@ -123,6 +154,89 @@ bool pickFolder(HWND owner, fs::path &folder)
 
 // ---------------------------------------------------------------------------------------------
 // The user interface
+
+void statusLine(bool ok, const char *text);
+
+// After a finished update: look at the new state, and replace the launcher itself if the new
+// version brings another one.
+void afterUpdate(LauncherState &state)
+{
+	Updater::Snapshot finished;
+	if (!state.updater.takeFinished(finished))
+		return;
+	state.lastUpdate = finished;
+	state.haveLastUpdate = true;
+	if (finished.result != zhl::UpdateResult::Installed)
+		return;
+	checkEverything(state);
+	if (!state.hasVersion)
+		return;
+	const fs::path newLauncher = state.version.folder / L"ZHLauncher.exe";
+	if (GetFileAttributesW(newLauncher.c_str()) == INVALID_FILE_ATTRIBUTES)
+		return;
+	zhl::Sha256Digest running{}, shipped{};
+	std::uint64_t size = 0;
+	if (!zhl::sha256File(state.exePath, running, size) || !zhl::sha256File(newLauncher, shipped, size) || running == shipped)
+		return;
+	std::string error;
+	if (zhl::replaceRunningLauncher(state.exePath, newLauncher, error))
+		state.restartLauncher = true;
+	else
+		state.message = std::string(zhl::text::selfUpdateFailed) + " " + error;
+}
+
+void drawUpdates(LauncherState &state, HWND hwnd)
+{
+	ImGui::SeparatorText(zhl::text::sectionUpdates);
+	if (!state.source.configured())
+	{
+		ImGui::TextDisabled("%s", zhl::text::updatesOff);
+		return;
+	}
+	char line[256];
+	if (state.updater.running())
+	{
+		const Updater::Snapshot now = state.updater.snapshot();
+		if (now.progress.build == 0)
+			ImGui::TextUnformatted(zhl::text::updateChecking);
+		else
+		{
+			snprintf(line, sizeof(line), zhl::text::updateLoading, static_cast<unsigned long long>(now.progress.build),
+				now.progress.filesFetched, now.progress.filesToFetch, now.progress.bytesFetched / 1048576.0,
+				now.progress.bytesToFetch / 1048576.0);
+			ImGui::TextUnformatted(line);
+			const float fraction = now.progress.bytesToFetch == 0
+				? 1.0f
+				: static_cast<float>(static_cast<double>(now.progress.bytesFetched) / now.progress.bytesToFetch);
+			ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f));
+		}
+		return;
+	}
+	if (state.haveLastUpdate)
+	{
+		const Updater::Snapshot &last = state.lastUpdate;
+		switch (last.result)
+		{
+		case zhl::UpdateResult::UpToDate:
+			statusLine(true, zhl::text::updateUpToDate);
+			break;
+		case zhl::UpdateResult::Installed:
+			snprintf(line, sizeof(line), zhl::text::updateInstalled, static_cast<unsigned long long>(last.installedBuild));
+			statusLine(true, line);
+			break;
+		case zhl::UpdateResult::Cancelled:
+		case zhl::UpdateResult::Failed:
+			statusLine(false, zhl::text::updateFailed);
+			ImGui::TextDisabled("%s", last.error.c_str());
+			break;
+		case zhl::UpdateResult::NoSource:
+			ImGui::TextDisabled("%s", zhl::text::updatesOff);
+			break;
+		}
+	}
+	if (ImGui::Button(zhl::text::updateCheck))
+		state.updater.start(state.root, state.publicKey, state.source, hwnd);
+}
 
 void statusLine(bool ok, const char *text)
 {
@@ -198,6 +312,8 @@ void drawUi(LauncherState &state, HWND hwnd)
 		for (const zhl::FileCheck &problem : state.fileProblems)
 			ImGui::BulletText("%s: %s", problem.path.c_str(), zhl::text::describe(problem.problem));
 	}
+
+	drawUpdates(state, hwnd);
 
 	// Windows
 	ImGui::SeparatorText(zhl::text::sectionWindows);
@@ -363,6 +479,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 {
 	LauncherState state;
 	state.root = launcherFolder();
+	{
+		std::wstring self(32768, L'\0');
+		self.resize(GetModuleFileNameW(nullptr, self.data(), static_cast<DWORD>(self.size())));
+		state.exePath = fs::path(self);
+	}
 	state.publicKey.assign(std::begin(zhl::kReleasePublicKey), std::end(zhl::kReleasePublicKey));
 
 	int argc = 0;
@@ -377,6 +498,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 		LocalFree(argv);
 
 	CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+	zhl::removeOldLauncher(state.exePath);
+	state.source = loadUpdateSource(state.root);
 	checkEverything(state);
 
 	ImGui_ImplWin32_EnableDpiAwareness();
@@ -415,6 +538,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 	ImGui_ImplWin32_Init(hwnd);
 	ImGui_ImplDX11_Init(g_device, g_context);
 
+	// Look for an update right away (Muss 4: updates arrive without handwork).
+	if (state.source.configured())
+		state.updater.start(state.root, state.publicKey, state.source, hwnd);
+
 	bool done = false;
 	while (!done)
 	{
@@ -438,6 +565,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 			createRenderTarget();
 		}
 
+		afterUpdate(state);
+
 		ImGui_ImplDX11_NewFrame();
 		ImGui_ImplWin32_NewFrame();
 		ImGui::NewFrame();
@@ -449,9 +578,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 		ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 		g_swapChain->Present(1, 0);
 
-		if (state.startGameAndClose)
+		if (state.startGameAndClose || state.restartLauncher)
 			done = true;
 	}
+	state.updater.cancelAndWait();
 
 	ImGui_ImplDX11_Shutdown();
 	ImGui_ImplWin32_Shutdown();
@@ -460,5 +590,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 	DestroyWindow(hwnd);
 	UnregisterClassW(windowClass.lpszClassName, instance);
 	CoUninitialize();
+
+	if (state.restartLauncher)
+	{
+		// The new launcher takes over; it removes ZHLauncher.old.exe when it can.
+		STARTUPINFOW startup{};
+		startup.cb = sizeof(startup);
+		PROCESS_INFORMATION process{};
+		std::wstring commandLine = L"\"" + state.exePath.wstring() + L"\"";
+		if (CreateProcessW(state.exePath.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr,
+				state.root.c_str(), &startup, &process))
+		{
+			CloseHandle(process.hThread);
+			CloseHandle(process.hProcess);
+		}
+	}
 	return 0;
 }

@@ -6,6 +6,7 @@
 #include "../core/Game.h"
 #include "../core/Install.h"
 #include "../core/Steam.h"
+#include "../core/Update.h"
 #include "../core/Manifest.h"
 #include "../core/Signature.h"
 
@@ -13,6 +14,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <atomic>
 #include <fstream>
 #include <string>
 #include <utility>
@@ -350,6 +352,238 @@ void testInstall(const fs::path &temp)
 	EXPECT(zhl::readSteamOverride(root) == fs::path(L"D:\\Spiele\\Zero H\u00f6ur"));
 }
 
+// Serves "http://test/<path>" from a folder; can fail a chosen download and counts downloads.
+class FolderFetcher : public zhl::Fetcher
+{
+public:
+	explicit FolderFetcher(fs::path folder) : m_folder(std::move(folder)) {}
+
+	int fileFetches = 0;
+	int failFileFetch = -1; // index of the fetchFile call that breaks off halfway
+
+	bool fetchText(const std::string &url, std::size_t maxBytes, std::string &text, std::string &error) override
+	{
+		std::string contents;
+		if (!zhl::readSmallFile(map(url), maxBytes, contents))
+		{
+			error = "404 " + url;
+			return false;
+		}
+		text = contents;
+		return true;
+	}
+
+	bool fetchFile(const std::string &url, const fs::path &file, std::uint64_t maxBytes, const zhl::ProgressFn &progress,
+		std::string &error) override
+	{
+		const int index = fileFetches++;
+		std::string contents;
+		if (!zhl::readSmallFile(map(url), 1 << 20, contents))
+		{
+			error = "404 " + url;
+			return false;
+		}
+		if (contents.size() > maxBytes)
+		{
+			error = "too large";
+			return false;
+		}
+		if (index == failFileFetch)
+		{
+			writeFile(file, contents.substr(0, contents.size() / 2));
+			error = "connection lost";
+			return false;
+		}
+		writeFile(file, contents);
+		if (progress)
+			progress(contents.size());
+		return true;
+	}
+
+private:
+	fs::path map(const std::string &url) const
+	{
+		const std::string prefix = "http://test/";
+		return url.compare(0, prefix.size(), prefix) == 0 ? zhl::resolveManifestPath(m_folder, url.substr(prefix.size()))
+														   : fs::path();
+	}
+
+	fs::path m_folder;
+};
+
+// Publishes a release the way the server will hold it: releases/<build>/ with flat objects.
+void publish(const fs::path &server, const zhl::KeyBlob &privateKey, std::uint64_t build, const std::string &channel,
+	const std::vector<std::pair<std::string, std::string>> &files)
+{
+	const fs::path dir = server / "releases" / std::to_string(build);
+	zhl::Manifest manifest;
+	manifest.version = "1." + std::to_string(build);
+	manifest.build = build;
+	manifest.channel = channel;
+	for (const auto &file : files)
+	{
+		manifest.files.push_back(entry(file.first, file.second));
+		writeFile(dir / zhl::toHex(zhl::sha256(file.second)), file.second);
+	}
+	std::string text, error, signature;
+	EXPECT(zhl::writeManifest(manifest, text, error));
+	EXPECT(zhl::signManifest(text, privateKey, signature));
+	writeFile(dir / "manifest.txt", text);
+	writeFile(dir / "manifest.sig", signature);
+}
+
+void setChannel(const fs::path &server, const std::string &channel, std::uint64_t build)
+{
+	writeFile(server / "channels" / channel, std::to_string(build) + "\n");
+}
+
+void testUpdateHelpers()
+{
+	std::uint64_t build = 0;
+	EXPECT(zhl::parseChannelFile("12\n", build) && build == 12);
+	EXPECT(!zhl::parseChannelFile("12", build));
+	EXPECT(!zhl::parseChannelFile("012\n", build));
+	EXPECT(!zhl::parseChannelFile("0\n", build));
+	EXPECT(!zhl::parseChannelFile("1 2\n", build));
+	EXPECT(!zhl::parseChannelFile("\n", build));
+
+	EXPECT(zhl::isAllowedUrl("https://github.com/a/b/releases/download/build-1/"));
+	EXPECT(zhl::isAllowedUrl("http://127.0.0.1:8765/channels/test"));
+	EXPECT(zhl::isAllowedUrl("http://localhost/x"));
+	EXPECT(!zhl::isAllowedUrl("http://github.com/x"));
+	EXPECT(!zhl::isAllowedUrl("http://127.0.0.1.evil.com/x"));
+	EXPECT(!zhl::isAllowedUrl("file:///C:/x"));
+	EXPECT(!zhl::isAllowedUrl("https://"));
+
+	zhl::UpdateSource source{"http://test/channels/{channel}", "http://test/releases/{build}/", "test"};
+	EXPECT(zhl::channelUrlFor(source) == "http://test/channels/test");
+	EXPECT(zhl::releaseUrlFor(source, 42) == "http://test/releases/42/");
+	EXPECT(source.configured());
+	source.channel = "beta";
+	EXPECT(!source.configured());
+}
+
+void testUpdates(const fs::path &temp)
+{
+	const zhl::KeyPair pair = zhl::generateKeyPair();
+	const zhl::KeyPair other = zhl::generateKeyPair();
+	const fs::path server = temp / "server";
+	const fs::path root = temp / "updated";
+	fs::create_directories(root);
+	FolderFetcher fetcher(server);
+	const zhl::UpdateSource source{"http://test/channels/{channel}", "http://test/releases/{build}/", "test"};
+	std::uint64_t installed = 0;
+	std::string error;
+	auto update = [&]() {
+		error.clear();
+		return zhl::updateToLatest(fetcher, root, pair.publicBlob, source, nullptr, nullptr, installed, error);
+	};
+	auto intact = [&]() {
+		zhl::InstalledVersion version;
+		std::string e;
+		return zhl::loadCurrentVersion(root, pair.publicBlob, version, e)
+			&& zhl::checkInstalledFiles(version.folder, version.manifest).empty();
+	};
+
+	EXPECT(zhl::updateToLatest(fetcher, root, pair.publicBlob, zhl::UpdateSource{}, nullptr, nullptr, installed, error)
+		== zhl::UpdateResult::NoSource);
+	EXPECT(update() == zhl::UpdateResult::Failed); // no channel file yet
+
+	// First installation: everything is downloaded; the same content twice only once.
+	publish(server, pair.privateBlob, 1, "test", {{"generalszh.exe", "exe 1"}, {"a.dll", "dll"}, {"b.dll", "dll"}});
+	setChannel(server, "test", 1);
+	EXPECT(update() == zhl::UpdateResult::Installed && installed == 1);
+	EXPECT(fetcher.fileFetches == 2);
+	EXPECT(intact());
+	EXPECT(!fs::exists(root / "download"));
+
+	fetcher.fileFetches = 0;
+	EXPECT(update() == zhl::UpdateResult::UpToDate);
+	EXPECT(fetcher.fileFetches == 0);
+
+	// One changed file: only it is downloaded; the previous version stays as fallback.
+	publish(server, pair.privateBlob, 2, "test", {{"generalszh.exe", "exe 2"}, {"a.dll", "dll"}, {"b.dll", "dll"}});
+	setChannel(server, "test", 2);
+	EXPECT(update() == zhl::UpdateResult::Installed && installed == 2);
+	EXPECT(fetcher.fileFetches == 1);
+	EXPECT(fs::exists(root / "versions" / "1") && fs::exists(root / "versions" / "2"));
+
+	// Interrupted in the middle of the second download: current stays 2 and intact; the next try
+	// downloads only what is missing.
+	publish(server, pair.privateBlob, 3, "test", {{"generalszh.exe", "exe 3"}, {"c.dll", "new c"}, {"d.dll", "new d"}});
+	setChannel(server, "test", 3);
+	fetcher.fileFetches = 0;
+	fetcher.failFileFetch = 1;
+	EXPECT(update() == zhl::UpdateResult::Failed);
+	EXPECT(zhl::readCurrentBuild(root) == 2 && intact());
+	EXPECT(fs::exists(root / "download" / "3"));
+	fetcher.failFileFetch = -1;
+	fetcher.fileFetches = 0;
+	EXPECT(update() == zhl::UpdateResult::Installed && installed == 3);
+	EXPECT(fetcher.fileFetches == 2); // the first file was kept from the broken attempt
+	EXPECT(intact());
+	EXPECT(!fs::exists(root / "versions" / "1")); // only current and fallback remain
+	EXPECT(fs::exists(root / "versions" / "2"));
+
+	// A file on the server that does not match the manifest.
+	publish(server, pair.privateBlob, 4, "test", {{"generalszh.exe", "exe 4"}});
+	writeFile(server / "releases" / "4" / zhl::toHex(zhl::sha256("exe 4")), "exe X");
+	setChannel(server, "test", 4);
+	EXPECT(update() == zhl::UpdateResult::Failed);
+	EXPECT(zhl::readCurrentBuild(root) == 3 && intact());
+
+	// A release signed with another key.
+	publish(server, other.privateBlob, 5, "test", {{"generalszh.exe", "exe 5"}});
+	setChannel(server, "test", 5);
+	EXPECT(update() == zhl::UpdateResult::Failed);
+	EXPECT(zhl::readCurrentBuild(root) == 3);
+
+	// A stable release offered in the test channel.
+	publish(server, pair.privateBlob, 6, "stable", {{"generalszh.exe", "exe 6"}});
+	setChannel(server, "test", 6);
+	EXPECT(update() == zhl::UpdateResult::Failed);
+
+	// The channel file points to a build that does not exist / is older.
+	setChannel(server, "test", 7);
+	EXPECT(update() == zhl::UpdateResult::Failed);
+	setChannel(server, "test", 2);
+	EXPECT(update() == zhl::UpdateResult::UpToDate);
+	EXPECT(zhl::readCurrentBuild(root) == 3);
+
+	// A damaged installed file is repaired from the server.
+	setChannel(server, "test", 3);
+	writeFile(root / "versions" / "3" / "c.dll", "bad c");
+	EXPECT(!intact());
+	fetcher.fileFetches = 0;
+	EXPECT(update() == zhl::UpdateResult::Installed && installed == 3);
+	EXPECT(fetcher.fileFetches == 1);
+	EXPECT(intact());
+
+	// Cancelled before downloading.
+	publish(server, pair.privateBlob, 8, "test", {{"generalszh.exe", "exe 8"}});
+	setChannel(server, "test", 8);
+	std::atomic<bool> cancel{true};
+	EXPECT(zhl::updateToLatest(fetcher, root, pair.publicBlob, source, nullptr, &cancel, installed, error)
+		== zhl::UpdateResult::Cancelled);
+	EXPECT(zhl::readCurrentBuild(root) == 3 && intact());
+}
+
+void testReplaceLauncher(const fs::path &temp)
+{
+	const fs::path dir = temp / "self";
+	writeFile(dir / "ZHLauncher.exe", "old launcher");
+	writeFile(dir / "new.exe", "new launcher");
+	std::string error, contents;
+	EXPECT(zhl::replaceRunningLauncher(dir / "ZHLauncher.exe", dir / "new.exe", error));
+	EXPECT(zhl::readSmallFile(dir / "ZHLauncher.exe", 100, contents) && contents == "new launcher");
+	EXPECT(zhl::readSmallFile(dir / "ZHLauncher.old.exe", 100, contents) && contents == "old launcher");
+	zhl::removeOldLauncher(dir / "ZHLauncher.exe");
+	EXPECT(!fs::exists(dir / "ZHLauncher.old.exe"));
+	// A missing new file puts the old one back.
+	EXPECT(!zhl::replaceRunningLauncher(dir / "ZHLauncher.exe", dir / "missing.exe", error));
+	EXPECT(zhl::readSmallFile(dir / "ZHLauncher.exe", 100, contents) && contents == "new launcher");
+}
+
 } // namespace
 
 int main()
@@ -371,6 +605,9 @@ int main()
 		testSteamFiles();
 		testCommandLine();
 		testInstall(temp);
+		testUpdateHelpers();
+		testUpdates(temp);
+		testReplaceLauncher(temp);
 	}
 	catch (const std::exception &e)
 	{
