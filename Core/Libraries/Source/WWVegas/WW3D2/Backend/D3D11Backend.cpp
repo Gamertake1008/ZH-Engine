@@ -249,6 +249,14 @@ static std::unique_ptr<rhi::Texture> ProfilerPicture;     // its copy of the swa
 static std::unique_ptr<render::PostEffects> Post;
 static std::unique_ptr<rhi::Texture> PostPicture;
 static bool PostFailed = false;
+// Selective glow: between Begin_Post_Effects and Apply_Post_Effects the additive draws into
+// the back buffer write GlowSource too (as the back buffer target: same size and samples;
+// RGBA16F, so that what they add up may go above 1). GlowResolved: its resolve when
+// multisampled. GlowBound: GlowSource is bound as the second target now.
+static std::unique_ptr<rhi::Texture> GlowSource;
+static std::unique_ptr<rhi::Texture> GlowResolved;
+static bool GlowCapture = false;
+static bool GlowBound = false;
 static bool GammaSet = false;
 static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
@@ -906,6 +914,7 @@ static void Bind_Target(const BoundTarget & target)
     }
     Bound = target;
     Device->context().setRenderTargets(target.proxied != nullptr ? Proxy.get() : target.color, target.depth);
+    GlowBound = false;
     RenderViewport viewport;
     viewport.x = 0;
     viewport.y = 0;
@@ -965,6 +974,8 @@ static bool Create_Device()
         ProfilerPicture.reset();
         Post.reset();
         PostPicture.reset();
+        GlowSource.reset();
+        GlowResolved.reset();
         Device.reset();
         return false;
     }
@@ -997,6 +1008,8 @@ static bool Create_Device()
         ProfilerPicture.reset();
         Post.reset();
         PostPicture.reset();
+        GlowSource.reset();
+        GlowResolved.reset();
         Device.reset();
         return false;
     }
@@ -1033,6 +1046,10 @@ static void Release_Device()
     ProfilerPicture.reset();
     Post.reset();
     PostPicture.reset();
+    GlowSource.reset();
+    GlowResolved.reset();
+    GlowCapture = false;
+    GlowBound = false;
     PostFailed = false;
     GammaSet = false; // a new device has the display's own ramp
     Device.reset();
@@ -1336,6 +1353,7 @@ bool Renderer::Copy_Back_Buffer_Scaled(SurfaceClass * dest)
     std::vector<uint8_t> pixels;
     const bool read = ProfilerImage->read(*Device, *picture, blend, surface->width(), surface->height(), pixels);
     Device->context().setRenderTargets(Bound.proxied != nullptr ? Proxy.get() : Bound.color, Bound.depth);
+    GlowBound = false;
     if (!read)
     {
         Backend_Log("profiler image read failed: %s", Device->lastError().c_str());
@@ -1486,6 +1504,7 @@ void Renderer::Set_Gamma(float gamma, float bright, float contrast, bool calibra
     {
         Bound.color = new_picture;
         Device->context().setRenderTargets(Bound.color, Bound.depth);
+        GlowBound = false;
     }
 }
 
@@ -1509,6 +1528,7 @@ void Renderer::End_Scene(bool flip_frame)
             rhi::CommandContext & context = Device->context();
             Gamma->apply(context, *GammaPicture, Device->backBufferWidth(), Device->backBufferHeight());
             context.setRenderTargets(Bound.proxied != nullptr ? Proxy.get() : Bound.color, Bound.depth);
+            GlowBound = false;
         }
         Device->present();
         ++FrameCount;
@@ -1524,13 +1544,89 @@ void Renderer::End_Scene(bool flip_frame)
     Set_Material(nullptr);
 }
 
+// Binds GlowSource as the second target (glow) or takes it away again.
+static void Bind_Glow_Target(bool glow)
+{
+    if (glow == GlowBound)
+    {
+        return;
+    }
+    if (glow)
+    {
+        Device->context().setRenderTargets2(Bound.color, GlowSource.get(), Bound.depth);
+    }
+    else
+    {
+        Device->context().setRenderTargets(Bound.proxied != nullptr ? Proxy.get() : Bound.color, Bound.depth);
+    }
+    GlowBound = glow;
+}
+
+void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
+{
+    WWASSERT(Is_Main_Thread());
+    GlowCapture = false;
+    if (!effects.bloom || !(effects.bloom_strength > 0.0f) || !Device || PostFailed)
+    {
+        return;
+    }
+    if (Bound.texture != nullptr || Bound.proxied != nullptr)
+    {
+        return;
+    }
+    const uint32_t width = Device->backBufferWidth();
+    const uint32_t height = Device->backBufferHeight();
+    const uint32_t samples = Bound.color != nullptr ? Bound.color->desc().sampleCount : 1;
+    if (!GlowSource || GlowSource->desc().width != width || GlowSource->desc().height != height
+        || GlowSource->desc().sampleCount != samples)
+    {
+        GlowSource.reset();
+        GlowResolved.reset();
+        rhi::TextureDesc desc;
+        desc.width = width;
+        desc.height = height;
+        desc.format = rhi::Format::R16G16B16A16_Float;
+        desc.sampleCount = samples;
+        desc.bind = samples > 1 ? rhi::BindFlags::RenderTarget : rhi::BindFlags::RenderTarget | rhi::BindFlags::ShaderResource;
+        desc.debugName = "GlowSource";
+        GlowSource = Device->createTexture(desc);
+        if (GlowSource && samples > 1)
+        {
+            desc.sampleCount = 1;
+            desc.bind = rhi::BindFlags::ShaderResource;
+            desc.debugName = "GlowResolved";
+            GlowResolved = Device->createTexture(desc);
+        }
+        if (!GlowSource || (samples > 1 && !GlowResolved))
+        {
+            Backend_Log("glow target %ux%u (%u samples) failed: %s", width, height, samples, Device->lastError().c_str());
+            GlowSource.reset();
+            GlowResolved.reset();
+            PostFailed = true;
+            return;
+        }
+    }
+    const float black[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    Device->context().clearColor(GlowSource.get(), black);
+    GlowCapture = true;
+}
+
 void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
 {
     WWASSERT(Is_Main_Thread());
     render::PostEffectSettings settings;
     settings.bloom = effects.bloom;
     settings.bloomStrength = effects.bloom_strength;
-    if (!settings.anyActive() || !Device || PostFailed)
+    settings.bloomThreshold = effects.bloom_threshold;
+    settings.bloomKnee = effects.bloom_threshold * 0.5f;
+    settings.debugGlow = effects.bloom_debug;
+    const bool captured = GlowCapture;
+    GlowCapture = false;
+    if (GlowBound)
+    {
+        Bind_Glow_Target(false);
+    }
+    if (!settings.anyActive() || !Device || PostFailed || !captured)
     {
         return;
     }
@@ -1581,12 +1677,20 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     {
         context.copyTextureRegion(PostPicture.get(), 0, 0, GammaPicture.get(), nullptr);
     }
-    if (!Post->apply(*Device, *PostPicture, Bound.color, width, height, settings))
+    // What glowed, one sample per pixel.
+    const rhi::Texture * glow = GlowSource.get();
+    if (GlowResolved)
+    {
+        context.copyTexture(GlowResolved.get(), GlowSource.get());
+        glow = GlowResolved.get();
+    }
+    if (!Post->apply(*Device, *PostPicture, *glow, Bound.color, width, height, settings))
     {
         Backend_Log("post effects: glow textures for %ux%u failed: %s", width, height, Device->lastError().c_str());
     }
     // The draws set everything else again (pipeline, textures, samplers, constants, viewport).
     context.setRenderTargets(Bound.color, Bound.depth);
+    GlowBound = false;
 }
 
 void Renderer::Flip_To_Primary()
@@ -2803,6 +2907,74 @@ static DrawShaders Draw_Shaders(uint32_t bits)
     return shaders;
 }
 
+// Which glow shader a material draw takes while the glow is collected: emit for additive
+// draws, block for the usual alpha blend; nullptr for every other draw (not into the back
+// buffer, other blends), which then leaves the glow target alone.
+static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag)
+{
+    id_flag = 0;
+    if (!GlowCapture || Bound.texture != nullptr || Bound.proxied != nullptr || !DrawDevice.blendEnable
+        || DrawDevice.blendOp != rhi::BlendOp::Add || !GlowSource)
+    {
+        return nullptr;
+    }
+    const uint32_t samples = Bound.color != nullptr ? Bound.color->desc().sampleCount : 1;
+    if (GlowSource->desc().sampleCount != samples)
+    {
+        return nullptr;
+    }
+    const unsigned alpha_test = (bits & render::w3d::MASK_ALPHATEST) ? 1 : 0;
+    if (DrawDevice.dstBlend == rhi::BlendFactor::One)
+    {
+        // Measured (blitze.rep, 2026-12-16): the night passes of buildings (ntwalls*.tga,
+        // ntpwrplantslab.tga ...) and their lamps (pmredlight.tga, coplight4.tga ...) are lit
+        // ONE / ONE or SRC_ALPHA / ONE draws over the model: only their bright parts glow.
+        // Particles, lasers and streaks are unlit and glow whole. Additive draws without a
+        // texture (the flash of lightning over the screen, the heat vision pass) do not glow.
+        if (DrawDevice.stages[0].texture == nullptr)
+        {
+            return nullptr;
+        }
+        if (DrawDevice.material.lighting)
+        {
+            id_flag = 0x4000;
+            return MaterialShaders.pixelShaderGlowEmissiveMap[alpha_test].get();
+        }
+        id_flag = 0x1000;
+        return MaterialShaders.pixelShaderGlowEmit[alpha_test].get();
+    }
+    if (DrawDevice.srcBlend == rhi::BlendFactor::SrcAlpha && DrawDevice.dstBlend == rhi::BlendFactor::InvSrcAlpha)
+    {
+        id_flag = 0x2000;
+        return MaterialShaders.pixelShaderGlowBlock[alpha_test].get();
+    }
+    if (DrawDevice.srcBlend == rhi::BlendFactor::One && DrawDevice.dstBlend == rhi::BlendFactor::InvSrcAlpha)
+    {
+        id_flag = 0x3000;
+        return MaterialShaders.pixelShaderGlowPremultiplied[alpha_test].get();
+    }
+    return nullptr;
+}
+
+// A material draw's shaders with the glow variant when it takes one; true if it does (the
+// glow target must then be bound for the draw).
+static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
+{
+    if (shaders.pixelShader != MaterialShaders.pixelShaderFor(bits))
+    {
+        return false;
+    }
+    uint32_t flag = 0;
+    const rhi::Shader * glow = Glow_Pixel_Shader(bits, flag);
+    if (glow == nullptr)
+    {
+        return false;
+    }
+    shaders.pixelShader = glow;
+    shaders.id |= flag;
+    return true;
+}
+
 // The pipeline of a draw: the culling and alpha test variant of the applied shader bits, the
 // depth states, blending and colour writes the device holds, the vertex format, fill mode,
 // depth bias, topology and the shaders.
@@ -2997,12 +3169,14 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
         Report_Missing("draws of pretransformed vertices");
         return;
     }
-    const DrawShaders shaders = Draw_Shaders(bits);
+    DrawShaders shaders = Draw_Shaders(bits);
+    const bool glow = Use_Glow_Shader(shaders, bits);
     const rhi::Pipeline * pipeline = Draw_Pipeline(bits, format, topology, shaders);
     if (pipeline == nullptr)
     {
         return;
     }
+    Bind_Glow_Target(glow);
 
     rhi::CommandContext & context = Device->context();
     render::W3DMaterialDraw draw;
@@ -3194,6 +3368,7 @@ void Renderer::Draw_Points(unsigned int start_vertex, unsigned int count)
     shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
     shaders.id = 0x500 | ((bits & render::w3d::MASK_ALPHATEST) ? 1 : 0);
     shaders.name = "PointSprite";
+    const bool glow = Use_Glow_Shader(shaders, bits);
     const rhi::Pipeline * pipeline = Draw_Pipeline(bits, format, rhi::Topology::TriangleStrip, shaders, true);
     if (pipeline == nullptr)
     {
@@ -3237,6 +3412,7 @@ void Renderer::Draw_Points(unsigned int start_vertex, unsigned int count)
     context.setPipeline(pipeline);
     context.setStencilRef(DrawDevice.stencilRef);
     Set_Draw_Viewport(context);
+    Bind_Glow_Target(glow);
     context.drawInstanced(4, count, 0, start_vertex);
 }
 
@@ -3354,6 +3530,7 @@ static void Draw_From_Memory(uint32_t applied_bits, rhi::Topology topology, unsi
     context.setPipeline(pipeline);
     context.setStencilRef(DrawDevice.stencilRef);
     Set_Draw_Viewport(context);
+    Bind_Glow_Target(false);
     context.draw(vertex_count, 0);
 }
 

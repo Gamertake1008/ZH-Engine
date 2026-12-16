@@ -190,7 +190,7 @@ void PostEffects::pass(rhi::CommandContext& context, const rhi::Pipeline* pipeli
 	context.draw(3, 0);
 }
 
-bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, rhi::Texture* target,
+bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, const rhi::Texture& glow, rhi::Texture* target,
 	uint32_t width, uint32_t height, const PostEffectSettings& settings)
 {
 	if (!settings.anyActive())
@@ -203,10 +203,10 @@ bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, rhi::T
 	}
 	rhi::CommandContext& context = device.context();
 
-	// Down: the bright parts of the picture into level 0, then each level into the next.
+	// Down: what glows into level 0, then each level into the next.
 	const rhi::TextureDesc& first = m_glow[0]->desc();
 	setConstants(context, width, height, 1.0f, settings);
-	pass(context, m_prefilter.get(), m_glow[0].get(), first.width, first.height, &picture, nullptr);
+	pass(context, m_prefilter.get(), m_glow[0].get(), first.width, first.height, &glow, nullptr);
 	for (size_t i = 1; i < m_glow.size(); ++i)
 	{
 		const rhi::TextureDesc& src = m_glow[i - 1]->desc();
@@ -225,9 +225,19 @@ bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, rhi::T
 		pass(context, m_upsample.get(), m_glow[i - 1].get(), dst.width, dst.height, m_glow[i].get(), nullptr);
 	}
 
-	// The picture with the glow into the target.
-	setConstants(context, first.width, first.height, 1.0f, settings);
-	pass(context, m_composite.get(), target, width, height, &picture, m_glow[0].get());
+	// The picture with the glow into the target. Diagnosis: what glows, unblurred, alone.
+	if (settings.debugGlow)
+	{
+		PostEffectSettings none = settings;
+		none.bloomStrength = 0.0f;
+		setConstants(context, first.width, first.height, 1.0f, none);
+		pass(context, m_composite.get(), target, width, height, &glow, m_glow[0].get());
+	}
+	else
+	{
+		setConstants(context, first.width, first.height, 1.0f, settings);
+		pass(context, m_composite.get(), target, width, height, &picture, m_glow[0].get());
+	}
 
 	context.setTexture(rhi::ShaderStage::Pixel, 0, nullptr);
 	context.setTexture(rhi::ShaderStage::Pixel, 1, nullptr);

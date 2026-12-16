@@ -21,9 +21,10 @@
 // drawn after the world and before the user interface, so they never touch the interface.
 // With every effect off nothing is drawn and the picture stays as it was, bit for bit.
 //
-// Bloom: the bright parts of the picture glow (explosions, muzzle flashes, lasers). They
-// are taken in linear light, blurred over a chain of textures each half the size of the
-// one before, and added to the picture in linear light (Shaders/PostEffects.hlsl).
+// Bloom: what the renderer collected as glowing (the additive draws: explosions, muzzle
+// flashes, lasers, sparks; smoke over them covers them) is taken in linear light, blurred
+// over a chain of textures each half the size of the one before, and added to the picture
+// in linear light (Shaders/PostEffects.hlsl). White snow or a white wall do not glow.
 
 #pragma once
 
@@ -41,8 +42,9 @@ struct PostEffectSettings
 {
 	bool bloom = false;
 	float bloomStrength = 1.0f;  ///< share of the glow added to the picture
-	float bloomThreshold = 0.8f; ///< brightness in linear light (0..1) where the glow starts
-	float bloomKnee = 0.4f;      ///< softness of the start, in brightness
+	float bloomThreshold = 0.05f; ///< brightness of the collected glow (linear) where it starts
+	float bloomKnee = 0.05f;      ///< softness of the start, in brightness
+	bool debugGlow = false;       ///< diagnosis: show what glows (unblurred) instead of the picture
 
 	bool anyActive() const { return bloom && bloomStrength > 0.0f; }
 };
@@ -53,12 +55,14 @@ public:
 	static std::unique_ptr<PostEffects> create(rhi::Device& device, std::string* error = nullptr);
 
 	/// Draws the active effects. picture: a copy of the finished picture (B8G8R8A8, width x
-	/// height, not multisampled), read only. target: where the result is written (all of
-	/// it; may be multisampled; nullptr = the swap chain's back buffer), of the same size.
+	/// height, not multisampled), read only. glow: what glows (RGBA16F, the picture's
+	/// encoding, may go above 1; same size, not multisampled). target: where the result is
+	/// written (all of it; may be multisampled; nullptr = the swap chain's back buffer), of
+	/// the same size.
 	/// Changes the render targets, pipeline, viewport, constant buffer 0 and the pixel
 	/// shader's textures 0 and 1 and sampler 0; the caller binds its own again. False if a
 	/// texture could not be made (nothing written then).
-	bool apply(rhi::Device& device, const rhi::Texture& picture, rhi::Texture* target,
+	bool apply(rhi::Device& device, const rhi::Texture& picture, const rhi::Texture& glow, rhi::Texture* target,
 		uint32_t width, uint32_t height, const PostEffectSettings& settings);
 
 private:

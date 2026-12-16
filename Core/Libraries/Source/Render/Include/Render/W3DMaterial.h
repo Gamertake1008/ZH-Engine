@@ -359,6 +359,13 @@ struct W3DMaterialShaders
 	std::unique_ptr<rhi::Shader> pixelShader;
 	std::unique_ptr<rhi::Shader> pixelShaderAlphaTest;
 
+	// Selective glow (Render/PostEffects.h): the variants that write a second target,
+	// [alpha test]. Emit: additive draws; block: alpha-blended draws.
+	std::unique_ptr<rhi::Shader> pixelShaderGlowEmit[2];
+	std::unique_ptr<rhi::Shader> pixelShaderGlowBlock[2];
+	std::unique_ptr<rhi::Shader> pixelShaderGlowPremultiplied[2]; ///< ONE / INV_SRC_ALPHA (particle atlas)
+	std::unique_ptr<rhi::Shader> pixelShaderGlowEmissiveMap[2];   ///< SRC_ALPHA / ONE with lighting (building night pass)
+
 	const rhi::Shader* pixelShaderFor(uint32_t shaderBits) const
 	{
 		return (shaderBits & w3d::MASK_ALPHATEST) ? pixelShaderAlphaTest.get() : pixelShader.get();

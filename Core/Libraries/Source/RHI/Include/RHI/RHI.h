@@ -321,6 +321,10 @@ public:
 
 	/// Binds colour/depth targets. nullptr colour = back buffer, nullptr depth = none.
 	virtual void setRenderTargets(Texture* color, Texture* depth) = 0;
+	/// Binds two colour targets (SV_Target0 and SV_Target1) of the same size and sample count;
+	/// the pipeline's blend state applies to both. nullptr color = back buffer; second must
+	/// not be nullptr.
+	virtual void setRenderTargets2(Texture* color, Texture* second, Texture* depth) = 0;
 	virtual void clearColor(Texture* color, const float rgba[4]) = 0;
 	virtual void clearDepthStencil(Texture* depth, ClearFlags flags, float depthValue, uint8_t stencilValue) = 0;
 

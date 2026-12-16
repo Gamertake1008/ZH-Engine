@@ -966,6 +966,8 @@ GlobalData::GlobalData()
 	m_showMoneyPerMinute = FALSE;
 	m_useBloom = TRUE;
 	m_bloomStrength = 1.0f;
+	m_bloomThreshold = 0.05f;
+	m_bloomDebug = FALSE;
 	m_allowMoneyPerMinuteForPlayer = FALSE;
 
 	m_gameWindowTransitionSpeedMultiplier = 1.0f;

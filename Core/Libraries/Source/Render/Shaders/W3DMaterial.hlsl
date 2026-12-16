@@ -192,7 +192,50 @@ float4 shade(VSOut pin)
 	return result;
 }
 
-#ifdef DEPTH_OUT
+#if defined(GLOW_EMIT) || defined(GLOW_BLOCK) || defined(GLOW_PREMULTIPLIED) || defined(GLOW_EMISSIVE_MAP)
+// Selective glow (Render/PostEffects.h): while the post effects collect what glows, the
+// draws into the back buffer write a second target too, with the same blend state.
+//   GLOW_EMIT  (additive draws: fire, flashes, lasers): the colour as it goes to the picture,
+//              so the glow target sums up what these draws add.
+//   GLOW_BLOCK (alpha-blended draws: smoke, dust): black with the draw's alpha, so the glow
+//              behind them is covered as the picture is (glow * (1 - alpha)).
+//   GLOW_PREMULTIPLIED (ONE / INV_SRC_ALPHA: the particles of the texture atlas, W3DParticleSys.cpp):
+//              additive particles come with alpha 0 and glow with their colour; alpha particles
+//              (colour already times alpha: smoke) cover the glow behind them and do not glow.
+//   GLOW_EMISSIVE_MAP (lit additive draws: the night passes of buildings laid over the whole
+//              model, meshmdlio.cpp, and their lamps): only their bright parts glow (the
+//              lamps), not the dimmer rest over the walls.
+struct PSOutGlow
+{
+	float4 color : SV_Target0;
+	float4 glow  : SV_Target1;
+};
+
+PSOutGlow psMain(VSOut pin)
+{
+	PSOutGlow o;
+	o.color = shade(pin);
+#if defined(GLOW_EMIT)
+	o.glow = o.color;
+#elif defined(GLOW_EMISSIVE_MAP)
+	{
+		// Measured (blitze, tournament-city 2026-12-16): the walls of these passes reach about
+		// half brightness and their colour follows the night light (blue on some maps), so only
+		// what is brighter than that glows: the lamps. Windows are in the base texture, not here.
+		const float3 added = o.color.rgb * o.color.a;
+		const float bright = max(added.r, max(added.g, added.b));
+		o.glow = float4(o.color.rgb * smoothstep(0.5f, 0.85f, bright), o.color.a);
+	}
+#elif defined(GLOW_PREMULTIPLIED)
+	// Only the additive particles of the atlas (alpha exactly 0, W3DParticleSys.cpp) glow;
+	// alpha particles (smoke) only cover what glows behind them.
+	o.glow = float4(o.color.a < 0.002f ? o.color.rgb : 0.0f, o.color.a);
+#else
+	o.glow = float4(0.0f, 0.0f, 0.0f, o.color.a);
+#endif
+	return o;
+}
+#elif defined(DEPTH_OUT)
 // The depth unchanged, but from the shader: the driver must then put the pixels of a draw
 // into the depth buffer in the order of their triangles. Without it the AMD driver (RX 9060 XT,
 // measured 2026-12-11) let the trees' pixels of equal depth (leaves of a tree on top of each

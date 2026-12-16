@@ -587,12 +587,16 @@ struct RenderShadowFillDesc
 // the finished picture of the 3D world, after the world and before the user interface. With
 // every effect off it draws nothing and the picture stays as it was. Only into the back
 // buffer: while the game draws into a texture nothing is drawn.
-//   bloom: the bright parts of the picture glow; bloom_strength scales the glow (1 = as
-//          designed, 0 = none).
+//   bloom: what is drawn additively (fire, flashes, lasers, sparks) glows; smoke drawn over
+//          it covers the glow as it covers the picture. Collected between
+//          Begin_Post_Effects and Apply_Post_Effects. bloom_strength scales the glow
+//          (1 = as designed, 0 = none).
 // ----------------------------------------------------------------------------
 
 struct RenderPostEffectsDesc
 {
 	bool bloom;
 	float bloom_strength;
+	float bloom_threshold; // brightness of what glows (linear, 0..1) where the glow starts
+	bool bloom_debug;      // show what glows instead of the picture (diagnosis)
 };

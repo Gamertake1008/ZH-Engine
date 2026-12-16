@@ -366,6 +366,7 @@ public:
 
 	// CommandContext
 	void setRenderTargets(Texture* color, Texture* depth) override;
+	void setRenderTargets2(Texture* color, Texture* second, Texture* depth) override;
 	void clearColor(Texture* color, const float rgba[4]) override;
 	void clearDepthStencil(Texture* depth, ClearFlags flags, float depthValue, uint8_t stencilValue) override;
 	void setViewport(const Viewport& viewport) override;
@@ -1034,6 +1035,15 @@ void D3D11Device::setRenderTargets(Texture* color, Texture* depth)
 	auto* d = static_cast<D3D11Texture*>(depth);
 	ID3D11RenderTargetView* rtv = c ? c->rtv() : nullptr;
 	m_context->OMSetRenderTargets(rtv ? 1 : 0, rtv ? &rtv : nullptr, d ? d->dsv() : nullptr);
+}
+
+void D3D11Device::setRenderTargets2(Texture* color, Texture* second, Texture* depth)
+{
+	auto* c = color ? static_cast<D3D11Texture*>(color) : m_backBuffer.get();
+	auto* s = static_cast<D3D11Texture*>(second);
+	auto* d = static_cast<D3D11Texture*>(depth);
+	ID3D11RenderTargetView* rtv[2] = { c ? c->rtv() : nullptr, s ? s->rtv() : nullptr };
+	m_context->OMSetRenderTargets(2, rtv, d ? d->dsv() : nullptr);
 }
 
 void D3D11Device::clearColor(Texture* color, const float rgba[4])

@@ -56,6 +56,14 @@ set(_w3d_includes Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli)
 rhi_add_shader(core_render Shaders/W3DMaterial.hlsl vsMain vs_5_0 g_W3DMaterial_VS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowEmit DEFINES GLOW_EMIT INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowEmit_AlphaTest DEFINES GLOW_EMIT ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowBlock DEFINES GLOW_BLOCK INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowBlock_AlphaTest DEFINES GLOW_BLOCK ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowPremultiplied DEFINES GLOW_PREMULTIPLIED INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowEmissiveMap DEFINES GLOW_EMISSIVE_MAP INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowEmissiveMap_AlphaTest DEFINES GLOW_EMISSIVE_MAP ALPHA_TEST INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowPremultiplied_AlphaTest DEFINES GLOW_PREMULTIPLIED ALPHA_TEST INCLUDES ${_w3d_includes})
 
 # Effects (Render/W3DEffects.h): the vertex shaders and the pixel shader variants of each.
 # Terrain and roads share the vertex part with the projected layers (Layers.hlsli).

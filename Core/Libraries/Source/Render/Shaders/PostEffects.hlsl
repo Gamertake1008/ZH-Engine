@@ -2,7 +2,8 @@
 // Post effects on the finished picture of the 3D world (Render/PostEffects.h), drawn after the
 // world and before the user interface. Each pass is one triangle over the whole target.
 //
-// Bloom: the bright parts of the picture, taken in linear light, are filtered down a chain of
+// Bloom: what the renderer collected as glowing (the additive draws, Render/PostEffects.h),
+// taken in linear light, is filtered down a chain of
 // ever smaller textures (each half the size of the one before) and added up again on the way
 // back; the sum is added to the picture in linear light. The filters are the 13-tap
 // downsample and the 3x3 tent upsample of the usual "dual filter" chain; the first downsample
@@ -90,8 +91,15 @@ float karisWeight(float3 c)
 	return 1.0f / (1.0f + brightness(c));
 }
 
-// First pass: the picture (sRGB, full size) into the first glow texture (half size): bright
-// parts only, in linear light, each group weighed by its brightness.
+// What glows is in the picture's encoding (sRGB-like), but may sum up above 1 where several
+// additive draws overlap: decoded without clamping.
+float3 glowToLinear(float3 c)
+{
+	return pow(max(c, 0.0f), 2.2f);
+}
+
+// First pass: what glows (full size) into the first glow texture (half size), in linear
+// light, above the threshold, each group weighed by its brightness.
 float4 psPrefilter(Interpolants i) : SV_Target
 {
 	const float2 uv = i.uv;
@@ -99,8 +107,8 @@ float4 psPrefilter(Interpolants i) : SV_Target
 	float3 inner[4];
 	float3 outer[9];
 	taps13(uv, inner, outer);
-	[unroll] for (int k = 0; k < 4; ++k) inner[k] = brightPart(toLinear(inner[k]));
-	[unroll] for (int j = 0; j < 9; ++j) outer[j] = brightPart(toLinear(outer[j]));
+	[unroll] for (int k = 0; k < 4; ++k) inner[k] = brightPart(glowToLinear(inner[k]));
+	[unroll] for (int j = 0; j < 9; ++j) outer[j] = brightPart(glowToLinear(outer[j]));
 
 	const float3 g0 = (inner[0] + inner[1] + inner[2] + inner[3]) * 0.25f;
 	const float3 g1 = (outer[0] + outer[1] + outer[3] + outer[4]) * 0.25f;

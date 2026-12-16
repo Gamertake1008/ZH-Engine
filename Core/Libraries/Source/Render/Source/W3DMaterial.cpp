@@ -30,6 +30,14 @@ using BYTE = unsigned char;
 #include "g_W3DMaterial_VS.h"
 #include "g_W3DMaterial_PS.h"
 #include "g_W3DMaterial_PS_AlphaTest.h"
+#include "g_W3DMaterial_PS_GlowEmit.h"
+#include "g_W3DMaterial_PS_GlowEmit_AlphaTest.h"
+#include "g_W3DMaterial_PS_GlowBlock.h"
+#include "g_W3DMaterial_PS_GlowBlock_AlphaTest.h"
+#include "g_W3DMaterial_PS_GlowPremultiplied.h"
+#include "g_W3DMaterial_PS_GlowPremultiplied_AlphaTest.h"
+#include "g_W3DMaterial_PS_GlowEmissiveMap.h"
+#include "g_W3DMaterial_PS_GlowEmissiveMap_AlphaTest.h"
 
 namespace render
 {
@@ -276,7 +284,18 @@ bool createW3DMaterialShaders(rhi::Device& device, W3DMaterialShaders& out)
 	out.vertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_W3DMaterial_VS, sizeof(g_W3DMaterial_VS) }, "W3DMaterial_VS" });
 	out.pixelShader = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS, sizeof(g_W3DMaterial_PS) }, "W3DMaterial_PS" });
 	out.pixelShaderAlphaTest = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_AlphaTest, sizeof(g_W3DMaterial_PS_AlphaTest) }, "W3DMaterial_PS_AlphaTest" });
-	return out.vertexShader && out.pixelShader && out.pixelShaderAlphaTest;
+	out.pixelShaderGlowEmit[0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowEmit, sizeof(g_W3DMaterial_PS_GlowEmit) }, "W3DMaterial_PS_GlowEmit" });
+	out.pixelShaderGlowEmit[1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowEmit_AlphaTest, sizeof(g_W3DMaterial_PS_GlowEmit_AlphaTest) }, "W3DMaterial_PS_GlowEmit_AlphaTest" });
+	out.pixelShaderGlowBlock[0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowBlock, sizeof(g_W3DMaterial_PS_GlowBlock) }, "W3DMaterial_PS_GlowBlock" });
+	out.pixelShaderGlowBlock[1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowBlock_AlphaTest, sizeof(g_W3DMaterial_PS_GlowBlock_AlphaTest) }, "W3DMaterial_PS_GlowBlock_AlphaTest" });
+	out.pixelShaderGlowPremultiplied[0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowPremultiplied, sizeof(g_W3DMaterial_PS_GlowPremultiplied) }, "W3DMaterial_PS_GlowPremultiplied" });
+	out.pixelShaderGlowPremultiplied[1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowPremultiplied_AlphaTest, sizeof(g_W3DMaterial_PS_GlowPremultiplied_AlphaTest) }, "W3DMaterial_PS_GlowPremultiplied_AlphaTest" });
+	out.pixelShaderGlowEmissiveMap[0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowEmissiveMap, sizeof(g_W3DMaterial_PS_GlowEmissiveMap) }, "W3DMaterial_PS_GlowEmissiveMap" });
+	out.pixelShaderGlowEmissiveMap[1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowEmissiveMap_AlphaTest, sizeof(g_W3DMaterial_PS_GlowEmissiveMap_AlphaTest) }, "W3DMaterial_PS_GlowEmissiveMap_AlphaTest" });
+	return out.vertexShader && out.pixelShader && out.pixelShaderAlphaTest
+		&& out.pixelShaderGlowPremultiplied[0] && out.pixelShaderGlowPremultiplied[1]
+		&& out.pixelShaderGlowEmissiveMap[0] && out.pixelShaderGlowEmissiveMap[1]
+		&& out.pixelShaderGlowEmit[0] && out.pixelShaderGlowEmit[1] && out.pixelShaderGlowBlock[0] && out.pixelShaderGlowBlock[1];
 }
 
 } // namespace render

@@ -142,6 +142,21 @@ Int parseNoBloom(char *args[], int)
 	return 1;
 }
 
+Int parseBloomDebug(char *args[], int)
+{
+	TheWritableGlobalData->m_bloomDebug = TRUE;
+	return 1;
+}
+
+Int parseBloomThreshold(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_bloomThreshold = clamp(0, atoi(args[1]), 100) / 100.0f;
+	}
+	return 2;
+}
+
 Int parseBloomStrength(char *args[], int num)
 {
 	if (num > 1)
@@ -1308,6 +1323,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-bloom", parseBloom },
 	{ "-noBloom", parseNoBloom },
 	{ "-bloomStrength", parseBloomStrength },
+	{ "-bloomThreshold", parseBloomThreshold },
+	{ "-bloomDebug", parseBloomDebug },
 	{ "-xres", parseXRes },
 	{ "-yres", parseYRes },
 	{ "-fullVersion", parseFullVersion },

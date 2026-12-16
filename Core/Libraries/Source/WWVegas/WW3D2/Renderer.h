@@ -301,6 +301,9 @@ public:
     // The post effects (rendereffect.h) on the picture drawn so far: call once per frame
     // after the 3D world, before the user interface.
     static void Apply_Post_Effects(const RenderPostEffectsDesc & effects);
+    // Call before the 3D world with the same effects: starts collecting what glows (the
+    // additive draws into the back buffer) for the selective bloom.
+    static void Begin_Post_Effects(const RenderPostEffectsDesc & effects);
     static void Flip_To_Primary();
     static void Clear(bool clear_color, bool clear_z_stencil,
                       const Vector3 & color,

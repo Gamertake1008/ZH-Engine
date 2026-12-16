@@ -1960,16 +1960,19 @@ void W3DDisplay::draw()
 				if (numRenderTargetPolygons || numRenderTargetVertices)
 					Debug_Statistics::Record_DX8_Polys_And_Vertices(numRenderTargetPolygons,numRenderTargetVertices,ShaderClass::_PresetOpaqueShader);
 
+				// TheSuperHackers @feature Kollege 15/12/2026 Post effects on the picture of the world, before the interface (Etappe 3b):
+				// what glows is collected while the world is drawn.
+				RenderPostEffectsDesc postEffects;
+				postEffects.bloom = TheGlobalData->m_useBloom;
+				postEffects.bloom_strength = TheGlobalData->m_bloomStrength;
+				postEffects.bloom_threshold = TheGlobalData->m_bloomThreshold;
+				postEffects.bloom_debug = TheGlobalData->m_bloomDebug;
+				Renderer::Begin_Post_Effects(postEffects);
+
 				// draw all views of the world
 				drawViews();
 
-				// TheSuperHackers @feature Kollege 15/12/2026 Post effects on the picture of the world, before the interface (Etappe 3b)
-				{
-					RenderPostEffectsDesc postEffects;
-					postEffects.bloom = TheGlobalData->m_useBloom;
-					postEffects.bloom_strength = TheGlobalData->m_bloomStrength;
-					Renderer::Apply_Post_Effects(postEffects);
-				}
+				Renderer::Apply_Post_Effects(postEffects);
 
 				// draw the user interface
 				TheInGameUI->DRAW();

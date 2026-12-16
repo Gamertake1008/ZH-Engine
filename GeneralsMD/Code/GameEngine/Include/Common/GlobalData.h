@@ -436,6 +436,8 @@ public:
 	// TheSuperHackers @feature Kollege 15/12/2026 Post effects on the picture of the 3D world (Etappe 3b)
 	Bool m_useBloom;            ///< the bright parts of the picture glow (Options.ini Bloom, -bloom, -noBloom)
 	Real m_bloomStrength;       ///< 1 = as designed (Options.ini BloomStrength in percent, -bloomStrength)
+	Real m_bloomThreshold;      ///< brightness (linear) of what glows where the glow starts (-bloomThreshold in percent)
+	Bool m_bloomDebug;          ///< -bloomDebug: show what glows instead of the picture
 
 	// TheSuperHackers @feature bobtista 28/06/2026 user-configurable speed multiplier for game window transitions
 	Real m_gameWindowTransitionSpeedMultiplier;
