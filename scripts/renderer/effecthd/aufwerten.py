@@ -48,6 +48,19 @@ def fire_structure(rgba):
     out = c + (c2 - c) * smoothstep(0.06, 0.3, lum)[:, :, None]
     r = rgba.copy(); r[:, :, :3] = np.clip(out * 255 + 0.5, 0, 255).astype(np.uint8); return r
 
+DARK = float(__import__('os').environ.get('ZH_FIRE_DARK', '0.45'))  # brightness of the flame stream textures (user: 45 %)
+
+def fire_darker(rgba):
+    """Flame stream (many additive particles on top of each other, glow on): structure only, darker (DARK),
+    so the stream keeps its orange instead of blowing out white."""
+    r = fire_structure(rgba)
+    r[:, :, :3] = (r[:, :, :3].astype(float) * DARK + 0.5).astype(np.uint8); return r
+
+def fire_darker_warm(rgba):
+    """Warm flame (only tinted warm): the fire colours, darker (DARK)."""
+    r = fire(rgba)
+    r[:, :, :3] = (r[:, :, :3].astype(float) * DARK + 0.5).astype(np.uint8); return r
+
 def smoke(rgba):
     """Alpha smoke: billows in alpha, light from above (lighter tops, darker bottoms), soft edge kept."""
     c = rgba[:, :, :3].astype(float) / 255; a = rgba[:, :, 3].astype(float) / 255; n = a.shape[0]
@@ -57,6 +70,16 @@ def smoke(rgba):
     shade = np.clip(1 - 6 * gy, 0.6, 1.35)[:, :, None]
     c2 = np.clip((c + 0.6 * (c - blur(c, n / 20))) * shade, 0, 1)
     r = rgba.copy(); r[:, :, :3] = (c2 * 255 + 0.5).astype(np.uint8); r[:, :, 3] = (a2 * 255 + 0.5).astype(np.uint8); return r
+
+
+def beam(rgba):
+    """Laser beam noise (particle cannon, EXNoise02, grey, coloured by the beam): sharper energy strands,
+    darker gaps, so the overlapping beam cylinders show threads instead of adding up to a flat glow."""
+    c = rgba[:, :, :3].astype(float) / 255; n = c.shape[0]
+    lum = c.mean(2)
+    detail = lum - blur(lum, n / 40)
+    v = np.clip(smoothstep(0.12, 0.9, lum) + 1.2 * detail, 0, 1) ** 1.25
+    r = rgba.copy(); r[:, :, :3] = (np.repeat(v[:, :, None], 3, 2) * 255 + 0.5).astype(np.uint8); return r
 
 TEX = [('EXexplo03', fire_neutral, 'add'), ('EXFire01', fire, 'add'), ('EXSmokNew1', smoke, 'alpha'), ('EXCloud01', smoke, 'alpha')]
 

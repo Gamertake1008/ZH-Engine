@@ -46,10 +46,11 @@ struct PostConstants
 	float upsampleRadius;
 	float time;          // composite: seconds, for the heat shimmer
 	float heatShimmer;   // composite: heat shimmer strength in pixels, 0 = off
-	float waveInfo[4];   // count, 1 / picture width, 1 / picture height, unused
+	float waveInfo[4];   // count, 1 / picture width, 1 / picture height, glow limit
 	float waves[PostEffectSettings::MaxShockwaves][4];
+	float glowInfo[4];   // most a pixel of what glows counts, 0 = no limit; unused
 };
-static_assert(sizeof(PostConstants) == 48 + 16 * PostEffectSettings::MaxShockwaves, "PostConstants must match the cbuffer");
+static_assert(sizeof(PostConstants) == 64 + 16 * PostEffectSettings::MaxShockwaves, "PostConstants must match the cbuffer");
 
 // The smallest glow level is at least this many texels on its shorter side.
 constexpr uint32_t MinGlowSize = 4;
@@ -170,6 +171,8 @@ void PostEffects::setConstants(rhi::CommandContext& context, uint32_t sourceWidt
 	c.knee = settings.bloomKnee;
 	c.strength = settings.bloomStrength;
 	c.upsampleRadius = upsampleRadius;
+	c.waveInfo[3] = settings.bloomLimit;
+	c.glowInfo[0] = settings.bloomSourceLimit;
 	// The shockwaves: only for the composite (pictureWidth given).
 	if (pictureWidth != 0 && pictureHeight != 0)
 	{

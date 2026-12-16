@@ -44,6 +44,12 @@ struct PostEffectSettings
 	float bloomStrength = 1.0f;  ///< share of the glow added to the picture
 	float bloomThreshold = 0.05f; ///< brightness of the collected glow (linear) where it starts
 	float bloomKnee = 0.05f;      ///< softness of the start, in brightness
+	/// The added glow eases towards this brightness (linear), so that a large area of overlapping
+	/// additive draws (superweapons) does not burn the picture white; 0 = no limit.
+	float bloomLimit = 0.0f;
+	/// A pixel of what glows counts at most this much (picture encoding, 1 = one white additive draw),
+	/// however many draws overlap there; 0 = no limit.
+	float bloomSourceLimit = 0.0f;
 	bool debugGlow = false;       ///< diagnosis: show what glows (unblurred) instead of the picture
 	/// Shockwaves, drawn in the composite: screen x, y, radius and strength in pixels.
 	static constexpr int MaxShockwaves = 8;

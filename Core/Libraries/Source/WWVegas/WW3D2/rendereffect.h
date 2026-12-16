@@ -598,6 +598,8 @@ struct RenderPostEffectsDesc
 	bool bloom;
 	float bloom_strength;
 	float bloom_threshold; // brightness of what glows (linear, 0..1) where the glow starts
+	float bloom_limit;     // the added glow eases towards this brightness (linear); 0 = no limit
+	float bloom_source_limit; // a pixel of what glows counts at most this much (1 = one white draw); 0 = no limit
 	bool bloom_debug;      // show what glows instead of the picture (diagnosis)
 	// Soft particles: billboard particles (PointGroupClass) fade out over soft_particle_distance
 	// world units in front of what is behind them, instead of cutting hard into the ground,
