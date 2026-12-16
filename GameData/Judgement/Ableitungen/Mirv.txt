@@ -5,6 +5,7 @@
 Kopie SpecialPower SuperweaponNeutronMissile JudgementSkyfireProtocol
   Setze Enum = NUKE_SPECIAL_NEUTRON_MISSILE
   Setze ReloadTime = 420000
+  Nach ^\s*ReloadTime\s*=    InitiateSound = JudgementSkyfireAnsage
   Setze RadiusCursorRadius = 262
 Ende
 
