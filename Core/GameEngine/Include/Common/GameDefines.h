@@ -100,6 +100,14 @@
 #define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
 
+// Whether to preserve how a group of vehicles gets its waypoints (AIGroup::friend_moveVehicleToPos).
+// Retail shifts the waypoints of each column sideways without checking the ground (waypoints inside buildings or
+// cliffs make the vehicle detour and turn back), and evens out the columns so that vehicles change sides and cross.
+// Set this to 0 to keep the waypoints on passable ground and each vehicle on its own side (Judgement, user 2026-12-16).
+#ifndef PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
+#define PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS (0)
+#endif
+
 // Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects that move via a Locomotor.
 // Set this to 0 when world objects need to move at consistent speed in all directions.
 #ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY

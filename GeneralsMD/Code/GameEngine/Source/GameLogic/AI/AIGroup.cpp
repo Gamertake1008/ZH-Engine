@@ -1365,6 +1365,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 	}
 
 	iter2->sort(ITER_SORTED_FAR_TO_NEAR);
+#if PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
 	// Even out columns by priority.
 	Int group;
 	Int column2[3] = {0,0,0};
@@ -1429,6 +1430,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 			ai->setTmpValue( (threeColumnDelta<<16)|(columnDelta&0x00ffff));
 		}
 	}
+#endif // else: each vehicle keeps the column of its side of the group (first pass), no crossing
 
 
 
@@ -1482,10 +1484,32 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 				dest.y -= 0.5f*PATHFIND_CELL_SIZE_F * cornerVectorNormal.y;
 			}
 
+			clampToMap(&dest, controllingPlayerType);
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
+			// TheSuperHackers @tweak Kollege 16/12/2026 Keep the shifted waypoint on passable ground, reachable from the
+			// group path and from the previous waypoint; else move it halfway back, else onto the group path itself.
+			{
+				const Coord3D center = *node->getPosition();
+				const LocomotorSurfaceTypeMask surfaces = ai->getLocomotorSet().getValidSurfaces();
+				const Bool crusher = theUnit->getCrusherLevel() > 0;
+				for (Int tryHalf = 0; tryHalf < 3; ++tryHalf) {
+					if (tryHalf == 2) {
+						dest = center;
+						break;
+					}
+					if (TheAI->pathfinder()->validMovementPosition(crusher, LAYER_GROUND, ai->getLocomotorSet(), &dest) &&
+						TheAI->pathfinder()->isLinePassable(theUnit, surfaces, LAYER_GROUND, center, dest, false, true) &&
+						TheAI->pathfinder()->isLinePassable(theUnit, surfaces, LAYER_GROUND, prevPos, dest, false, true)) {
+						break;
+					}
+					dest.x = 0.5f*(dest.x + center.x);
+					dest.y = 0.5f*(dest.y + center.y);
+				}
+			}
+#endif
 			Coord2D curVector;
 			curVector.x = dest.x-prevPos.x;
 			curVector.y = dest.y-prevPos.y;
-			clampToMap(&dest, controllingPlayerType);
 			// Make sure that this dest is going in the same direction as the vector.
 			if (cornerVector.x*curVector.x + cornerVector.y*curVector.y > 0) {
 				path.push_back( dest );
@@ -1543,6 +1567,21 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 			}
 		}
 		clampToMap(&dest, controllingPlayerType);
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
+		// TheSuperHackers @tweak Kollege 16/12/2026 The end slot must be reachable from the click point: a slot behind a
+		// wall or cliff sent the vehicle around it. Move it towards the click point until it is.
+		{
+			const LocomotorSurfaceTypeMask surfaces = ai->getLocomotorSet().getValidSurfaces();
+			for (Int tryHalf = 0; tryHalf < 3; ++tryHalf) {
+				if (TheAI->pathfinder()->isLinePassable(theUnit, surfaces, layer, *pos, dest, false, true)) {
+					break;
+				}
+				dest.x = 0.5f*(dest.x + pos->x);
+				dest.y = 0.5f*(dest.y + pos->y);
+				dest.z = TheTerrainLogic->getLayerHeight( dest.x, dest.y, layer );
+			}
+		}
+#endif
 		TheAI->pathfinder()->adjustDestination(theUnit, ai->getLocomotorSet(), &dest, nullptr);
 		TheAI->pathfinder()->updateGoal(theUnit, &dest, LAYER_GROUND);
 		path.push_back(dest);
