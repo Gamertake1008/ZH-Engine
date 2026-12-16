@@ -967,6 +967,7 @@ GlobalData::GlobalData()
 	m_softParticleDistance = 8.0f;
 	m_textureFilterOverride = -1;
 	m_useGroundDetail = TRUE;
+	m_useHdTerrain = TRUE;
 	m_anisotropyOverride = -1;
 	m_allowMoneyPerMinuteForPlayer = FALSE;
 
@@ -1240,6 +1241,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_bloomStrength = optionPref.getBloomStrength();
 	TheWritableGlobalData->m_useSoftParticles = optionPref.getSoftParticlesEnabled();
 	TheWritableGlobalData->m_useGroundDetail = optionPref.getGroundDetailEnabled();
+	TheWritableGlobalData->m_useHdTerrain = optionPref.getHdTerrainEnabled();
 	TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = optionPref.getGameWindowTransitionSpeedMultiplier();
 
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();

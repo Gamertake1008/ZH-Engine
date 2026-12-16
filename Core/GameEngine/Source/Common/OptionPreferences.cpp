@@ -946,6 +946,15 @@ Real OptionPreferences::getBloomStrength() const
 	return percent / 100.0f;
 }
 
+Bool OptionPreferences::getHdTerrainEnabled() const
+{
+	OptionPreferences::const_iterator it = find("HdTerrain");
+	if (it == end())
+		return TheGlobalData->m_useHdTerrain;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getGroundDetailEnabled() const
 {
 	OptionPreferences::const_iterator it = find("GroundDetail");

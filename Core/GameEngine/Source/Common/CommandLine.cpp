@@ -182,6 +182,18 @@ Int parseAnisotropy(char *args[], int num)
 	return 2;
 }
 
+Int parseHdTerrain(char *args[], int)
+{
+	TheWritableGlobalData->m_useHdTerrain = TRUE;
+	return 1;
+}
+
+Int parseNoHdTerrain(char *args[], int)
+{
+	TheWritableGlobalData->m_useHdTerrain = FALSE;
+	return 1;
+}
+
 Int parseGroundDetail(char *args[], int)
 {
 	TheWritableGlobalData->m_useGroundDetail = TRUE;
@@ -1384,6 +1396,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-anisotropy", parseAnisotropy },
 	{ "-groundDetail", parseGroundDetail },
 	{ "-noGroundDetail", parseNoGroundDetail },
+	{ "-hdTerrain", parseHdTerrain },
+	{ "-noHdTerrain", parseNoHdTerrain },
 	{ "-xres", parseXRes },
 	{ "-yres", parseYRes },
 	{ "-fullVersion", parseFullVersion },

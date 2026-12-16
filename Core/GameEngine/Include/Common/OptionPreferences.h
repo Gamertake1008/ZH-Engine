@@ -138,4 +138,5 @@ public:
 	Real getBloomStrength() const; ///< BloomStrength in percent (0..300), returned as a factor
 	Bool getSoftParticlesEnabled() const; ///< SoftParticles = yes/no, default the GlobalData value
 	Bool getGroundDetailEnabled() const; ///< GroundDetail = yes/no, default the GlobalData value
+	Bool getHdTerrainEnabled() const; ///< HdTerrain = yes/no, default the GlobalData value
 };

@@ -31,6 +31,7 @@
 #include "windows.h"
 #include "stdlib.h"
 #include <limits.h>
+#include <vector>
 #include "Common/STLTypedefs.h"
 
 #include "Common/DataChunk.h"
@@ -1090,7 +1091,22 @@ void WorldHeightMap::readTexClass(TXTextureClass *texClass, TileData **tileData)
 					break;
 				}
 			}
-			WorldHeightMap::readTiles(pStr, tileData+texClass->firstTile, width);
+			if (WorldHeightMap::readTiles(pStr, tileData+texClass->firstTile, width)
+				&& TheGlobalData && TheGlobalData->m_useHdTerrain && terrain != nullptr) {
+				// TheSuperHackers @feature Kollege 16/12/2026 HD terrain: the same texture at twice the
+				// resolution from Art/TerrainHD, else the normal tiles scaled up.
+				Bool haveHd = false;
+				snprintf( texturePath, ARRAY_SIZE(texturePath), "%s%s", TERRAIN_HD_TGA_DIR_PATH, terrain->getTexture().str() );
+				File *hdFile = TheFileSystem->openFile( texturePath, File::READ|File::BINARY);
+				if (hdFile != nullptr) {
+					GDIFileStream hdStream(hdFile);
+					haveHd = WorldHeightMap::readTilesHd(&hdStream, tileData+texClass->firstTile, width);
+					hdFile->close();
+				}
+				if (!haveHd) {
+					WorldHeightMap::upscaleTilesHd(tileData+texClass->firstTile, width);
+				}
+			}
 		}
 		theFile->close();
 	}
@@ -1542,6 +1558,77 @@ Bool WorldHeightMap::readTiles(InputStream *pStr, TileData **tiles, Int numRows)
 }
 
 
+
+/** readTilesHd - as readTiles, for a file with TILE_HD_EXTENT pixels per tile, into the
+	HD copies. False, and nothing changed, unless the file is exactly twice the size the
+	tiles need (or larger, as readTiles allows). */
+Bool WorldHeightMap::readTilesHd(InputStream *pStr, TileData **tiles, Int numRows)
+{
+	TTargaHeader hdr;
+	if (pStr->read(&hdr, sizeof(hdr)) != sizeof(hdr)) return false;
+	if (hdr.colorMapType != 0) return false;
+	if (hdr.imageType != 0x2 && hdr.imageType != 0xA) return false;
+	const Int extent = TILE_HD_EXTENT;
+	if (hdr.imageWidth < numRows*extent || hdr.imageHeight < numRows*extent) return false;
+	const Bool compressed = (hdr.imageType & 0x08) != 0;
+	const int bytesPerPixel = (hdr.pixelDepth+7)/8;
+	if (bytesPerPixel < 3 || bytesPerPixel > 4) return false;
+	if (hdr.idLength) {
+		UnsignedByte skip[256];
+		pStr->read(skip, hdr.idLength);
+	}
+	// Read into a buffer first: a short file changes nothing.
+	const Int side = numRows*extent;
+	std::vector<UnsignedByte> image(side*side*TILE_BYTES_PER_PIXEL);
+	UnsignedByte buf[4] = {0, 0, 0, 255};
+	int repeatCount = 0;
+	Bool running = false;
+	for (int row = 0; row < side; row++) {
+		for (int column = 0; column < hdr.imageWidth; column++) {
+			if (compressed && repeatCount==0) {
+				UnsignedByte flag;
+				if (pStr->read(&flag, 1) != 1) return false;
+				repeatCount = (flag&0x7f) + 1;
+				running = (flag&0x80) != 0;
+				if (running && pStr->read(buf, bytesPerPixel) != bytesPerPixel) return false;
+			}
+			if (compressed) repeatCount--;
+			if (!running && pStr->read(buf, bytesPerPixel) != bytesPerPixel) return false;
+			if (column >= side) continue;
+			UnsignedByte *pixel = &image[(row*side + column)*TILE_BYTES_PER_PIXEL];
+			pixel[0] = buf[0];
+			pixel[1] = buf[1];
+			pixel[2] = buf[2];
+			pixel[3] = bytesPerPixel==4 ? buf[3] : 255;
+		}
+	}
+	for (int t = 0; t < numRows*numRows; t++) {
+		UnsignedByte *dest = tiles[t]->allocHdData();
+		const int tx = (t % numRows)*extent;
+		const int ty = (t / numRows)*extent;
+		for (int y = 0; y < extent; y++) {
+			memcpy(dest + y*extent*TILE_BYTES_PER_PIXEL, &image[((ty+y)*side + tx)*TILE_BYTES_PER_PIXEL], extent*TILE_BYTES_PER_PIXEL);
+		}
+	}
+	return true;
+}
+
+/** upscaleTilesHd - HD copies of a texture class from its normal tiles, each pixel doubled:
+	sampled bilinearly that comes closest to the normal atlas. */
+void WorldHeightMap::upscaleTilesHd(TileData **tiles, Int numRows)
+{
+	const Int lo = TILE_PIXEL_EXTENT;
+	const Int hi = TILE_HD_EXTENT;
+	for (int t = 0; t < numRows*numRows; t++) {
+		const UnsignedByte *src = tiles[t]->getDataPtr();
+		UnsignedByte *dest = tiles[t]->allocHdData();
+		for (int y = 0; y < hi; y++) {
+			for (int x = 0; x < hi; x++) {
+				memcpy(dest + (y*hi + x)*TILE_BYTES_PER_PIXEL, src + ((y/TILE_HD_SCALE)*lo + x/TILE_HD_SCALE)*TILE_BYTES_PER_PIXEL, TILE_BYTES_PER_PIXEL);
+			}
+		}
+	}
+}
 
 /** updateTileTexturePositions - assigns each tile a location in the texture.
 */
@@ -2244,8 +2331,24 @@ TextureClass *WorldHeightMap::getTerrainTexture()
 			pow2Height *=2;
 		}
 		REF_PTR_RELEASE(m_terrainTex);
-		m_terrainTex = MSGNEW("WorldHeightMap_getTerrainTexture") TerrainTextureClass(pow2Height);
+		// TheSuperHackers @feature Kollege 16/12/2026 HD terrain when every tile has its HD copy.
+		Bool hd = TheGlobalData && TheGlobalData->m_useHdTerrain;
+		for (Int t = 0; hd && t < m_numBitmapTiles; t++) {
+			if (m_sourceTiles[t] && !m_sourceTiles[t]->getHdData())
+				hd = false;
+		}
+		if (hd)
+			m_terrainTex = TerrainTextureClass::createHd(pow2Height);
+		else
+			m_terrainTex = MSGNEW("WorldHeightMap_getTerrainTexture") TerrainTextureClass(pow2Height);
 		m_terrainTexHeight = m_terrainTex->update(this);
+		// The atlas holds the HD tiles now (a later atlas is a normal one).
+		for (Int t = 0; t < NUM_SOURCE_TILES; t++) {
+			if (m_sourceTiles[t])
+				m_sourceTiles[t]->freeHdData();
+			if (m_edgeTiles[t])
+				m_edgeTiles[t]->freeHdData();
+		}
 		DEBUG_LOG(("Base tex height %d", pow2Height));
 		REF_PTR_RELEASE(m_alphaTerrainTex);
 		m_alphaTerrainTex = MSGNEW("WorldHeightMap_getTerrainTexture") AlphaTerrainTextureClass(m_terrainTex);

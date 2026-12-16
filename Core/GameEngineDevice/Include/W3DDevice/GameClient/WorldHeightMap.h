@@ -351,6 +351,8 @@ public:  // modify height value
 	};
 public: // Read tile utilities. jba [7/9/2003]
 	static Bool readTiles(InputStream *pStrm, TileData **tiles, Int numRows);
+	static Bool readTilesHd(InputStream *pStrm, TileData **tiles, Int numRows); ///< a file of TILE_HD_EXTENT tiles into the HD copies
+	static void upscaleTilesHd(TileData **tiles, Int numRows); ///< HD copies from the normal tiles, where there is no HD file
 	static Int countTiles(InputStream *pStrm, Bool *halfTile=nullptr);
 
 protected:

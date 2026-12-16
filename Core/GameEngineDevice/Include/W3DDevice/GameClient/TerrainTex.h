@@ -33,6 +33,7 @@
 #include "Common/AsciiString.h"
 
 class WorldHeightMap;
+class SurfaceClass;
 #define TILE_OFFSET 8
 /** ***********************************************************************
 **                             TerrainTextureClass
@@ -48,11 +49,20 @@ public:
 		/// Create texture for a height map.
 		TerrainTextureClass(int height, int width);
 
+		/// Create the HD tile atlas (Etappe 3b): TILE_HD_SCALE times the normal atlas of this
+		/// height, 32 bits per pixel. update() returns the normal atlas' height.
+		static TerrainTextureClass *createHd(int height);
+
+private:
+		TerrainTextureClass(int width, int height, WW3DFormat format, MipCountType mips);
+public:
+
 		// just use default destructor. ~TerrainTextureClass();
 public:
 	int update(WorldHeightMap *htMap); ///< Sets the pixels, and returns the actual height of the texture.
 	Bool updateFlat(WorldHeightMap *htMap, Int xCell, Int yCell, Int cellWidth, Int pixelsPerCell); ///< Sets the pixels.
 	void setLOD(Int LOD);
+	int updateHd(WorldHeightMap *htMap, SurfaceClass *surface_level, Int texWidth, Int texHeight); ///< update for the HD atlas; returns the normal height
 };
 
 

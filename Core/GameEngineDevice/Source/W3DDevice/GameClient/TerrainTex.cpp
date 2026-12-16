@@ -86,6 +86,19 @@ TerrainTextureClass::TerrainTextureClass(int height, int width) :
 {
 }
 
+TerrainTextureClass::TerrainTextureClass(int width, int height, WW3DFormat format, MipCountType mips) :
+	TextureClass(width, height, format, mips)
+{
+}
+
+// TheSuperHackers @feature Kollege 16/12/2026 HD terrain: one more mip level than the normal
+// atlas, so the smallest level matches it.
+TerrainTextureClass *TerrainTextureClass::createHd(int height)
+{
+	return MSGNEW("TerrainTextureClass::createHd") TerrainTextureClass(TEXTURE_WIDTH*TILE_HD_SCALE,
+		height*TILE_HD_SCALE, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_4);
+}
+
 
 //=============================================================================
 // TerrainTextureClass::update
@@ -105,6 +118,10 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 	if (surface_desc.Width < TEXTURE_WIDTH) {
 		REF_PTR_RELEASE(surface_level);
 		return 0;
+	}
+
+	if (surface_desc.Format == WW3D_FORMAT_A8R8G8B8 && surface_desc.Width == TEXTURE_WIDTH*TILE_HD_SCALE) {
+		return updateHd(htMap, surface_level, surface_desc.Width, surface_desc.Height);
 	}
 
 	locked_rect.pBits = surface_level->Lock(&locked_rect.Pitch);
@@ -202,6 +219,68 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 	return(surface_desc.Height);
 }
 
+
+//=============================================================================
+// TerrainTextureClass::updateHd
+//=============================================================================
+/** The HD atlas (Etappe 3b): as update, with every position, size and border
+	TILE_HD_SCALE times as large and 32 bits per pixel. Releases surface_level. */
+//=============================================================================
+int TerrainTextureClass::updateHd(WorldHeightMap *htMap, SurfaceClass *surface_level, Int texWidth, Int texHeight)
+{
+	const Int scale = TILE_HD_SCALE;
+	const Int extent = TILE_HD_EXTENT;
+	const Int border = 4*scale;
+	const Int pixelBytes = 4;
+	int pitch = 0;
+	UnsignedByte *bits = (UnsignedByte *)surface_level->Lock(&pitch);
+
+	for (Int tileNdx=0; tileNdx < htMap->m_numBitmapTiles; tileNdx++) {
+		TileData *pTile = htMap->getSourceTile(tileNdx);
+		if (!pTile || !pTile->getHdData()) continue;
+		ICoord2D position = pTile->m_tileLocationInTexture;
+		if (position.x<=0) continue; // all real tile offsets start at 2.  jba.
+		for (Int j=0; j<extent; j++) {
+			const UnsignedByte *pBGR = pTile->getHdData() + (extent-1-j)*TILE_BYTES_PER_PIXEL*extent; // invert to match.
+			UnsignedByte *pBGRX = bits + ((position.y*scale+j)*texWidth + position.x*scale)*pixelBytes;
+			for (Int i=0; i<extent; i++) {
+				pBGRX[0] = pBGR[0];
+				pBGRX[1] = pBGR[1];
+				pBGRX[2] = pBGR[2];
+				pBGRX[3] = 0xff;
+				pBGRX += pixelBytes;
+				pBGR += TILE_BYTES_PER_PIXEL;
+			}
+		}
+	}
+	// The border around each tile class, as update: the class wraps around.
+	for (Int texClass=0; texClass<htMap->m_numTextureClasses; texClass++) {
+		ICoord2D origin = htMap->m_textureClasses[texClass].positionInTexture;
+		if (origin.x<=0) continue;
+		const Int width = htMap->m_textureClasses[texClass].width*extent;
+		const Int ox = origin.x*scale;
+		const Int oy = origin.y*scale;
+		const Int rowBytes = texWidth*pixelBytes;
+		for (Int j=0; j<width; j++) {
+			UnsignedByte *pBGRX = bits + (oy+j)*rowBytes + ox*pixelBytes;
+			memcpy(pBGRX-border*pixelBytes, pBGRX+(width-border)*pixelBytes, border*pixelBytes);
+			memcpy(pBGRX+width*pixelBytes, pBGRX, border*pixelBytes);
+		}
+		for (Int j=0; j<border; j++) {
+			UnsignedByte *target = bits + (oy-j-1)*rowBytes + (ox-border)*pixelBytes;
+			memcpy(target, target+width*rowBytes, (width+2*border)*pixelBytes);
+			target = bits + (oy+j)*rowBytes + (ox-border)*pixelBytes;
+			memcpy(target+width*rowBytes, target, (width+2*border)*pixelBytes);
+		}
+	}
+	surface_level->Unlock();
+	REF_PTR_RELEASE(surface_level);
+	Generate_Mip_Levels_From_Top();
+	if (WW3D::Get_Texture_Reduction()) {
+		Set_Texture_LOD(WW3D::Get_Texture_Reduction());
+	}
+	return texHeight/scale;
+}
 
 //=============================================================================
 // TerrainTextureClass::setLOD

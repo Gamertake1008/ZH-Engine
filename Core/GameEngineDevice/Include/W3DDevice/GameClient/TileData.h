@@ -56,6 +56,12 @@ typedef struct {
 #define TILE_PIXEL_EXTENT_MIP5 2
 #define TILE_PIXEL_EXTENT_MIP6 1
 #define TEXTURE_WIDTH 2048 // was 1024 jba
+// HD terrain (Etappe 3b): the tile atlas holds each tile at twice the resolution. The tile
+// positions and the texture coordinates stay those of the normal atlas; only the pixels are
+// twice as many.
+#define TILE_HD_SCALE 2
+#define TILE_HD_EXTENT (TILE_PIXEL_EXTENT*TILE_HD_SCALE)
+#define HD_DATA_LEN_BYTES (TILE_HD_EXTENT*TILE_HD_EXTENT*TILE_BYTES_PER_PIXEL)
 
 /** This class holds the bitmap data from the .tga texture files.  It is used to
 create the D3D texture in the game and 3d windows, and to create DIB data for the
@@ -76,6 +82,9 @@ protected:
 	UnsignedByte m_tileDataMip2[TILE_PIXEL_EXTENT_MIP5*TILE_PIXEL_EXTENT_MIP5*TILE_BYTES_PER_PIXEL];
 	UnsignedByte m_tileDataMip1[TILE_PIXEL_EXTENT_MIP6*TILE_PIXEL_EXTENT_MIP6*TILE_BYTES_PER_PIXEL];
 
+	/// The tile at TILE_HD_EXTENT, laid out as m_tileData; null without HD terrain.
+	UnsignedByte *m_hdData;
+
 public:
 	ICoord2D	m_tileLocationInTexture;
 
@@ -89,12 +98,17 @@ protected:
 
 public:
 	TileData();
+	virtual ~TileData();
 
 public:
 	UnsignedByte *getDataPtr() {return(m_tileData);};
 	static Int dataLen() {return(DATA_LEN_BYTES);};
 
 	void updateMips();
+
+	UnsignedByte *getHdData() {return m_hdData;}
+	UnsignedByte *allocHdData(); ///< allocates the HD copy if needed and returns it
+	void freeHdData() {delete [] m_hdData; m_hdData = nullptr;} ///< once the atlas holds it
 
 	Bool hasRGBDataForWidth(Int width);
 	UnsignedByte *getRGBDataForWidth(Int width);
