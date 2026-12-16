@@ -252,6 +252,18 @@ Int parseNoHeatShimmer(char *args[], int)
 	return 1;
 }
 
+Int parseDamageMarks(char *args[], int)
+{
+	TheWritableGlobalData->m_useDamageMarks = TRUE;
+	return 1;
+}
+
+Int parseNoDamageMarks(char *args[], int)
+{
+	TheWritableGlobalData->m_useDamageMarks = FALSE;
+	return 1;
+}
+
 Int parseGroundDetail(char *args[], int)
 {
 	TheWritableGlobalData->m_useGroundDetail = TRUE;
@@ -1467,6 +1479,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noShockwaves", parseNoShockwaves },
 	{ "-heatShimmer", parseHeatShimmer },
 	{ "-noHeatShimmer", parseNoHeatShimmer },
+	{ "-damageMarks", parseDamageMarks },
+	{ "-noDamageMarks", parseNoDamageMarks },
 	{ "-hdTerrain", parseHdTerrain },
 	{ "-noHdTerrain", parseNoHdTerrain },
 	{ "-hdEffects", parseHdEffects },

@@ -969,6 +969,7 @@ GlobalData::GlobalData()
 	m_useGroundDetail = TRUE;
 	m_useShockwaves = TRUE;
 	m_useHeatShimmer = TRUE;
+	m_useDamageMarks = TRUE;
 	m_useHdTerrain = TRUE;
 	m_useHdEffects = TRUE;
 	m_useSharpParticles = TRUE;
@@ -1248,6 +1249,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useGroundDetail = optionPref.getGroundDetailEnabled();
 	TheWritableGlobalData->m_useShockwaves = optionPref.getShockwavesEnabled();
 	TheWritableGlobalData->m_useHeatShimmer = optionPref.getHeatShimmerEnabled();
+	TheWritableGlobalData->m_useDamageMarks = optionPref.getDamageMarksEnabled();
 	TheWritableGlobalData->m_useHdTerrain = optionPref.getHdTerrainEnabled();
 	TheWritableGlobalData->m_useHdEffects = optionPref.getHdEffectsEnabled();
 	TheWritableGlobalData->m_useSharpParticles = optionPref.getSharpParticlesEnabled();

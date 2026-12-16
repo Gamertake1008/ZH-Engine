@@ -54,6 +54,7 @@ struct VSOut
 	float3 uv0      : TEXCOORD0; // u, v, q (q = 1 unless the mapping is projected)
 	float3 uv1      : TEXCOORD1;
 	float  fog      : FOG;      // 1 = no fog, 0 = fog colour
+	float3 viewPos  : TEXCOORD2; // camera space (damage marks)
 };
 
 //-----------------------------------------------------------------------------
@@ -70,6 +71,7 @@ VSOut vsMain(VSIn vin)
 	o.uv0 = v.uv0;
 	o.uv1 = v.uv1;
 	o.fog = v.fog;
+	o.viewPos = v.viewPos;
 	return o;
 }
 
@@ -182,6 +184,76 @@ float4 applySoft(float4 result, float4 position)
 	return result;
 }
 
+// Damage marks (W3DMaterial.h DamageMarkConstants, Plan/Grafik-Gesamtplan D1): soot, cracks
+// and chipped plaster where a building was hit. The marks come in camera space; their noise
+// runs in world space around each mark, so it stays put when the camera moves and when the
+// building changes to its damaged model. Off (none bound, or no marks): the colour stays.
+cbuffer DamageMarks : register(b4)
+{
+	float4 damageInfo;           // x: number of marks (0 = none)
+	float4 damageViewToWorld[3]; // rows: camera space offsets to world space offsets
+	float4 damageMarks[16];      // xyz: centre in camera space, w: radius in world units
+	float4 damageParams[16];     // x: strength 0..1, y: seed 0..1
+};
+
+float damageHash(float3 p)
+{
+	p = frac(p * 0.3183099f + 0.1f);
+	p *= 17.0f;
+	return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float damageNoise(float3 p)
+{
+	const float3 i = floor(p);
+	const float3 f = frac(p);
+	const float3 u = f * f * (3.0f - 2.0f * f);
+	return lerp(lerp(lerp(damageHash(i + float3(0, 0, 0)), damageHash(i + float3(1, 0, 0)), u.x),
+	                 lerp(damageHash(i + float3(0, 1, 0)), damageHash(i + float3(1, 1, 0)), u.x), u.y),
+	            lerp(lerp(damageHash(i + float3(0, 0, 1)), damageHash(i + float3(1, 0, 1)), u.x),
+	                 lerp(damageHash(i + float3(0, 1, 1)), damageHash(i + float3(1, 1, 1)), u.x), u.y), u.z);
+}
+
+float3 applyDamage(float3 color, float3 viewPos)
+{
+	float soot = 0.0f;
+	float crack = 0.0f;
+	float chip = 0.0f;
+	const int count = (int)damageInfo.x;
+	[loop] for (int i = 0; i < count; ++i)
+	{
+		const float3 offView = viewPos - damageMarks[i].xyz;
+		const float radius = damageMarks[i].w;
+		const float distSqr = dot(offView, offView);
+		if (distSqr >= radius * radius)
+			continue;
+		const float3 w = float3(dot(damageViewToWorld[0].xyz, offView), dot(damageViewToWorld[1].xyz, offView),
+		                        dot(damageViewToWorld[2].xyz, offView));
+		const float strength = damageParams[i].x;
+		const float3 seed = damageParams[i].y * float3(57.0f, 113.0f, 31.0f);
+		const float d = sqrt(distSqr) / radius;
+		// Soot: dark in the middle, fading out with a ragged edge that scales with the mark.
+		const float3 q = w * (3.0f / radius) + seed;
+		const float edge = damageNoise(q) * 0.6f + damageNoise(q * 2.3f) * 0.4f;
+		const float blotch = 0.55f + 0.45f * smoothstep(0.3f, 0.7f, damageNoise(w * 0.9f + seed * 2.3f));
+		soot = max(soot, strength * blotch * (1.0f - smoothstep(0.05f, 0.85f, d + (edge - 0.5f) * 0.7f)));
+		// Chipped plaster: a few small blotches near the middle.
+		const float n2 = damageNoise(w * 0.5f + seed);
+		chip = max(chip, strength * smoothstep(0.64f, 0.7f, n2) * (1.0f - smoothstep(0.2f, 0.7f, d)));
+		// Cracks: thin lines where the noise crosses one half, only in some parts of the mark.
+		const float n3 = damageNoise(w * 0.22f + seed * 1.7f) * 0.7f + damageNoise(w * 0.6f + seed) * 0.3f;
+		const float crackLine = 1.0f - saturate(abs(n3 - 0.5f) * 14.0f);
+		const float crackArea = smoothstep(0.4f, 0.55f, damageNoise(w * (1.2f / radius) + seed * 3.1f));
+		crack = max(crack, strength * crackLine * crackArea * (1.0f - smoothstep(0.3f, 0.8f, d)));
+	}
+	// Chipped plaster shows grey concrete; the colour fades only there, so team colours stay.
+	const float luma = dot(color, float3(0.299f, 0.587f, 0.114f));
+	color = lerp(color, luma * 0.55f + 0.22f, saturate(chip) * 0.7f);
+	color *= 1.0f - saturate(crack) * 0.85f;
+	color *= 1.0f - saturate(soot) * 0.8f;
+	return color;
+}
+
 float4 shade(VSOut pin)
 {
 	const float4 D = pin.diffuse;
@@ -218,6 +290,9 @@ float4 shade(VSOut pin)
 	// Secondary gradient: the specular colour is added after the texture work, before fog.
 	if (flags.z != 0)
 		result.rgb = saturate(result.rgb + pin.specular.rgb);
+
+	[branch] if (damageInfo.x > 0.0f)
+		result.rgb = applyDamage(result.rgb, pin.viewPos);
 
 	result.rgb = applyFog(result.rgb, pin.fog);
 

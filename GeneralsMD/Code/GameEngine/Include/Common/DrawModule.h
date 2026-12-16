@@ -179,6 +179,10 @@ public:
 	virtual void updateProjectileClipStatus( UnsignedInt shotsRemaining, UnsignedInt maxShots, WeaponSlotType slot ) = 0; ///< This will do the show/hide work if ProjectileBoneFeedbackEnabled is set.
 	virtual void updateDrawModuleSupplyStatus( Int maxSupply, Int currentSupply ) = 0; ///< This will do visual feedback on Supplies carried
 	virtual void notifyDrawModuleDependencyCleared() = 0; ///< if you were waiting for something before you drew, it's ready now
+	// TheSuperHackers @feature Judgement 16/12/2026 Damage marks (Plan/Grafik-Gesamtplan D1): a hit at this
+	// point of a building, in world space. Drawing only: called from the logic as it deals damage, the
+	// draw module only remembers it and the logic never reads anything back.
+	virtual void addDamageMark(const Coord3D& worldPoint, Real radius, Real strength, Real seed) {}
 
 	virtual void setHidden(Bool h) = 0;
 	virtual void replaceModelConditionState(const ModelConditionFlags& a) = 0;

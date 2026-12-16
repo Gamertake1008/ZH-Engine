@@ -33,6 +33,7 @@ struct VSOut
 	float3 uv0      : TEXCOORD0;
 	float3 uv1      : TEXCOORD1;
 	float  fog      : FOG;
+	float3 viewPos  : TEXCOORD2; // damage marks only: never any on these draws
 };
 
 VSOut vsMain(VSIn vin)
@@ -61,5 +62,6 @@ VSOut vsMain(VSIn vin)
 	// and no fog (they have FOG_DISABLE).
 	o.specular = 0.0f;
 	o.fog = 1.0f;
+	o.viewPos = 0.0f;
 	return o;
 }

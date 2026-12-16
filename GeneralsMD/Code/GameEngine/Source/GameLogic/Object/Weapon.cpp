@@ -50,6 +50,7 @@
 #include "Common/Xfer.h"
 
 #include "GameClient/Drawable.h"
+#include "Common/DrawModule.h"
 #include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
@@ -1343,6 +1344,155 @@ void WeaponTemplate::processHistoricDamage(const Object* source, const Coord3D* 
 #endif
 
 //-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 16/12/2026 Damage marks (Plan/Grafik-Gesamtplan D1): soot and cracks
+// where a building is hit. Drawing only: these functions only read the logic and hand the point to
+// the draw modules; no logic state, no logic random numbers. The logic gives a direct hit only the
+// centre of the victim, so the point on the wall is worked out here: for a detonation (a missile,
+// a shell) the point of the building nearest to it, for a direct shot where the line from the
+// shooter enters the building's box, spread over the wall by a hash of the shot.
+static Bool damageTypeLeavesMarks(DamageType type)
+{
+	switch (type)
+	{
+		case DAMAGE_EXPLOSION:
+		case DAMAGE_ARMOR_PIERCING:
+		case DAMAGE_SMALL_ARMS:
+		case DAMAGE_GATTLING:
+		case DAMAGE_FLAME:
+		case DAMAGE_LASER:
+		case DAMAGE_PARTICLE_BEAM:
+		case DAMAGE_INFANTRY_MISSILE:
+		case DAMAGE_AURORA_BOMB:
+		case DAMAGE_LAND_MINE:
+		case DAMAGE_JET_MISSILES:
+		case DAMAGE_STEALTHJET_MISSILES:
+		case DAMAGE_MOLOTOV_COCKTAIL:
+		case DAMAGE_COMANCHE_VULCAN:
+			return TRUE;
+		default:
+			return FALSE;
+	}
+}
+
+static Real damageMarkHash(UnsignedInt& h)
+{
+	h ^= h >> 16;
+	h *= 0x7feb352dU;
+	h ^= h >> 15;
+	h *= 0x846ca68bU;
+	h ^= h >> 16;
+	return (Real)(h & 0xffffU) / 65535.0f;
+}
+
+static void reportDamageMark(const Object *victim, const Object *source, const Coord3D *hintPos, Bool direct,
+	Real damageRadius, Real amount)
+{
+	Drawable *draw = victim->getDrawable();
+	if (draw == nullptr)
+		return;
+
+	const GeometryInfo& geom = victim->getGeometryInfo();
+	const Coord3D *center = victim->getPosition();
+	const Real height = max(geom.getMaxHeightAbovePosition(), 1.0f);
+	const Real extentX = max(geom.getMajorRadius(), 1.0f);
+	const Real extentY = geom.getGeomType() == GEOMETRY_BOX ? max(geom.getMinorRadius(), 1.0f) : extentX;
+	const Real angle = victim->getOrientation();
+	const Real c = Cos(angle);
+	const Real s = Sin(angle);
+
+	UnsignedInt h = (UnsignedInt)victim->getID() * 2654435761U ^ TheGameLogic->getFrame() * 40503U
+		^ (source ? (UnsignedInt)source->getID() : 0U) * 3266489917U ^ (UnsignedInt)(amount * 16.0f) * 668265263U;
+	const Real jx = damageMarkHash(h) * 2.0f - 1.0f;
+	const Real jy = damageMarkHash(h) * 2.0f - 1.0f;
+	const Real jz = damageMarkHash(h);
+	const Real seed = damageMarkHash(h);
+
+	// The building's box in its own frame: x, y in [-extent, extent], z in [0, height].
+	Real lx, ly, lz;
+	if (!direct && hintPos != nullptr)
+	{
+		const Real dx = hintPos->x - center->x;
+		const Real dy = hintPos->y - center->y;
+		lx = clamp(-extentX, dx * c + dy * s, extentX);
+		ly = clamp(-extentY, -dx * s + dy * c, extentY);
+		lz = clamp(0.0f, hintPos->z - center->z, height);
+		// Inside the box: out to the nearest wall or the roof.
+		const Real toX = extentX - fabs(lx);
+		const Real toY = extentY - fabs(ly);
+		const Real toRoof = height - lz;
+		if (toX > 0.0f && toY > 0.0f && toRoof > 0.0f)
+		{
+			if (toRoof <= toX && toRoof <= toY)
+				lz = height;
+			else if (toX <= toY)
+				lx = lx < 0.0f ? -extentX : extentX;
+			else
+				ly = ly < 0.0f ? -extentY : extentY;
+		}
+	}
+	else
+	{
+		// From the shooter (at half its height) towards a point inside the box, spread by the hash.
+		Coord3D from;
+		if (source != nullptr)
+		{
+			from = *source->getPosition();
+			from.z += source->getGeometryInfo().getMaxHeightAbovePosition() * 0.5f;
+		}
+		else
+		{
+			from.set(center->x + extentX * 4.0f, center->y, center->z + height * 0.5f);
+		}
+		const Real fx = from.x - center->x;
+		const Real fy = from.y - center->y;
+		const Real ox = fx * c + fy * s;
+		const Real oy = -fx * s + fy * c;
+		const Real oz = from.z - center->z;
+		const Real tx = jx * extentX * 0.6f;
+		const Real ty = jy * extentY * 0.6f;
+		const Real tz = height * (0.15f + 0.6f * jz);
+		const Real o[3] = { ox, oy, oz };
+		const Real d[3] = { tx - ox, ty - oy, tz - oz };
+		const Real lo[3] = { -extentX, -extentY, 0.0f };
+		const Real hi[3] = { extentX, extentY, height };
+		Real enter = 0.0f;
+		for (Int axis = 0; axis < 3; ++axis)
+		{
+			if (fabs(d[axis]) > 1.0e-4f)
+			{
+				const Real t0 = (lo[axis] - o[axis]) / d[axis];
+				const Real t1 = (hi[axis] - o[axis]) / d[axis];
+				enter = max(enter, min(t0, t1));
+			}
+		}
+		enter = min(enter, 1.0f);
+		lx = ox + d[0] * enter;
+		ly = oy + d[1] * enter;
+		lz = oz + d[2] * enter;
+	}
+
+	Coord3D point;
+	point.x = center->x + lx * c - ly * s;
+	point.y = center->y + lx * s + ly * c;
+	point.z = center->z + lz;
+
+	// Bullets leave small marks, explosions larger ones. The strength goes by how much of the
+	// building's health the hit took: a tank shell on a small building marks more than on a big one.
+	const Real radius = clamp(3.0f, damageRadius * 0.75f, 14.0f);
+	const BodyModuleInterface *body = victim->getBodyModule();
+	const Real maxHealth = body != nullptr ? body->getMaxHealth() : 0.0f;
+	const Real share = maxHealth > 0.0f ? amount / maxHealth : 0.05f;
+	const Real strength = clamp(0.25f, 0.25f + share * 6.0f, 0.95f);
+
+	for (DrawModule **dm = draw->getDrawModulesNonDirty(); *dm; ++dm)
+	{
+		ObjectDrawInterface *di = (*dm)->getObjectDrawInterface();
+		if (di != nullptr)
+			di->addDamageMark(point, radius, strength, seed);
+	}
+}
+
 void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, const Coord3D *pos, const WeaponBonus& bonus, Bool isProjectileDetonation) const
 {
 	if (sourceID == 0)	// must have a source
@@ -1356,6 +1506,9 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 	processHistoricDamage(source, pos);
 
 //DEBUG_LOG(("WeaponTemplate::dealDamageInternal: dealing damage %s at frame %d",m_name.str(),TheGameLogic->getFrame()));
+
+	// Damage marks: where the shot detonated, before a specific victim's centre replaces it.
+	const Coord3D *damageMarkPos = pos;
 
 	// if there's a specific victim, use it's pos (overriding the value passed in)
 	Object *primaryVictim = victimID ? TheGameLogic->findObjectByID(victimID) : nullptr;	// might be null...
@@ -1573,6 +1726,14 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			}
 
 			curVictim->attemptDamage(&damageInfo);
+
+			// TheSuperHackers @feature Judgement 16/12/2026 Damage marks on buildings, drawing only (see reportDamageMark).
+			if (TheGlobalData->m_useDamageMarks && damageInfo.out.m_actualDamageDealt > 0.0f
+				&& curVictim->isKindOf(KINDOF_STRUCTURE) && damageTypeLeavesMarks(damageType))
+			{
+				reportDamageMark(curVictim, source, damageMarkPos, curVictim == primaryVictim,
+					max(getPrimaryDamageRadius(bonus), getSecondaryDamageRadius(bonus) * 0.5f), damageInfo.out.m_actualDamageDealt);
+			}
 			//DEBUG_ASSERTLOG(damageInfo.out.m_noEffect, ("WeaponTemplate::dealDamageInternal: dealt to %s %08lx: attempted %f, actual %f (%f)",
 			//	curVictim->getTemplate()->getName().str(),curVictim,
 			//	damageInfo.in.m_amount, damageInfo.out.m_actualDamageDealt, damageInfo.out.m_actualDamageClipped));

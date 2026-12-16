@@ -66,6 +66,7 @@
 #include "WW3D2/rendobj.h"
 #include "WW3D2/mesh.h"
 #include "WW3D2/meshmdl.h"
+#include "WW3D2/damagemarks.h"
 #include "Common/BitFlagsIO.h"
 
 
@@ -1717,6 +1718,7 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	m_curState = nullptr;
 	m_hexColor = 0;
 	m_renderObject = nullptr;
+	m_damageMarks = nullptr;
 	m_shadow = nullptr;
 	m_shadowEnabled = TRUE;
 	m_terrainDecal = nullptr;
@@ -1788,6 +1790,20 @@ W3DModelDraw::~W3DModelDraw()
 	}
 
 	nukeCurrentRender(nullptr);
+	delete m_damageMarks;
+	m_damageMarks = nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 16/12/2026 Damage marks (Plan/Grafik-Gesamtplan D1): remembered here
+// and set on the render object, so the material shader darkens and cracks the walls at the hits.
+void W3DModelDraw::addDamageMark(const Coord3D& worldPoint, Real radius, Real strength, Real seed)
+{
+	if (m_damageMarks == nullptr)
+		m_damageMarks = new RenderDamageMarks;
+	m_damageMarks->add(Vector3(worldPoint.x, worldPoint.y, worldPoint.z), radius, strength, seed);
+	if (m_renderObject != nullptr)
+		m_renderObject->Set_Damage_Marks(m_damageMarks);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2786,6 +2802,8 @@ void W3DModelDraw::nukeCurrentRender(Matrix3D* xform)
 			*xform = m_renderObject->Get_Transform();
 		if (W3DDisplay::m_3DScene != nullptr)
 			W3DDisplay::m_3DScene->Remove_Render_Object(m_renderObject);
+		// The marks belong to this module: a render object kept elsewhere must not point at them.
+		m_renderObject->Set_Damage_Marks(nullptr);
 		REF_PTR_RELEASE(m_renderObject);
 		m_renderObject = nullptr;
 	}
@@ -3014,6 +3032,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 		{
 			m_renderObject = W3DDisplay::m_assetManager->Create_Render_Obj(newState->m_modelName.str(), draw->getScale(), m_hexColor);
 			DEBUG_ASSERTCRASH(m_renderObject, ("*** ASSET ERROR: Model %s not found!",newState->m_modelName.str()));
+			// The marks stay with the building when it changes model (damaged, really damaged).
+			if (m_renderObject != nullptr)
+				m_renderObject->Set_Damage_Marks(m_damageMarks);
 		}
 
 		//BONEPOS_LOG(("validateStuff() from within W3DModelDraw::setModelState()"));

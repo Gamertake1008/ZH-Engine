@@ -70,6 +70,7 @@
 #include "WWMath/rect.h"
 #include "WWMath/vector3.h"
 #include "WW3D2/packedcolor.h"
+#include "WW3D2/damagemarks.h"
 
 #include <windows.h>
 #include <dxgi.h>
@@ -272,6 +273,13 @@ static unsigned long SoftDepthFrame = ~0ul;
 static std::unique_ptr<rhi::Buffer> SoftConstants;
 static std::unique_ptr<rhi::Buffer> SoftNone;
 static const rhi::Buffer * SoftBound = nullptr;
+// Damage marks (damagemarks.h, Plan/Grafik-Gesamtplan D1): the marks of the building whose opaque
+// meshes are drawn now (Set_Damage_Marks, meshrenderer.cpp), else none. DamageConstants: their
+// constants (b4), DamageNone: all zero for every other draw. DamageBound: what b4 holds now.
+static const RenderDamageMarks * DamageMarksNow = nullptr;
+static std::unique_ptr<rhi::Buffer> DamageConstants;
+static std::unique_ptr<rhi::Buffer> DamageNone;
+static const rhi::Buffer * DamageBound = nullptr;
 static bool GammaSet = false;
 static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
@@ -584,6 +592,16 @@ static bool Create_Draw_Resources()
         Backend_Log("soft particle buffers failed: %s", Device->lastError().c_str());
         return false;
     }
+    const render::DamageMarkConstants no_damage = {};
+    DamageNone = Device->createBuffer(
+        { sizeof(no_damage), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Immutable, "DamageNone" }, &no_damage);
+    DamageConstants = Device->createBuffer(
+        { sizeof(render::DamageMarkConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Damage" });
+    if (!DamageNone || !DamageConstants)
+    {
+        Backend_Log("damage mark buffers failed: %s", Device->lastError().c_str());
+        return false;
+    }
     if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants || !ScreenVertices || !ScreenConstants
         || !TreeConstantsBuffer)
     {
@@ -603,6 +621,10 @@ static void Release_Draw_Resources()
     SoftConstants.reset();
     SoftNone.reset();
     SoftBound = nullptr;
+    DamageConstants.reset();
+    DamageNone.reset();
+    DamageBound = nullptr;
+    DamageMarksNow = nullptr;
     SoftDepth.reset();
     SoftDepthFrame = ~0ul;
     SoftOn = false;
@@ -1620,6 +1642,11 @@ void Renderer::Set_Soft_Particles(float fade_distance)
 void Renderer::Set_Particle_Billboard(bool billboard)
 {
     RenderState.particle_billboard = billboard;
+}
+
+void Renderer::Set_Damage_Marks(const RenderDamageMarks * marks)
+{
+    DamageMarksNow = marks;
 }
 
 bool Renderer::Are_Soft_Particles_On()
@@ -3064,6 +3091,48 @@ static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
     return true;
 }
 
+// Damage marks: the constants (b4) of a draw, the marks moved into camera space with the view of
+// the draw. Without marks the shader finds zero marks (DamageNone).
+static void Bind_Damage_Marks(rhi::CommandContext & context)
+{
+    const RenderDamageMarks * marks = DamageMarksNow;
+    if (marks == nullptr || marks->count <= 0 || !DamageConstants)
+    {
+        if (DamageBound != DamageNone.get() && DamageNone)
+        {
+            context.setConstantBuffer(rhi::ShaderStage::Pixel, render::damageslot::Constants, DamageNone.get());
+            DamageBound = DamageNone.get();
+        }
+        return;
+    }
+    const Matrix4x4 & view = DrawDevice.view;
+    render::DamageMarkConstants c = {};
+    const int count = marks->count < RenderDamageMarks::MAX_MARKS ? marks->count : int(RenderDamageMarks::MAX_MARKS);
+    c.info[0] = float(count);
+    // The view is rigid: its rotation transposed takes camera space offsets back to world space.
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int col = 0; col < 3; ++col)
+        {
+            c.viewToWorld[row][col] = view[col][row];
+        }
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        const Vector4 p = view * Vector3(marks->marks[i][0], marks->marks[i][1], marks->marks[i][2]);
+        c.marks[i][0] = p.X;
+        c.marks[i][1] = p.Y;
+        c.marks[i][2] = p.Z;
+        c.marks[i][3] = marks->marks[i][3];
+        c.params[i][0] = marks->params[i][0];
+        c.params[i][1] = marks->params[i][1];
+    }
+    std::memcpy(context.map(DamageConstants.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
+    context.unmap(DamageConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::damageslot::Constants, DamageConstants.get());
+    DamageBound = DamageConstants.get();
+}
+
 // Soft particles: the constants (b3) and the depth copy (t4, multisampled t5) of a draw. With
 // the effect off nothing is bound and the shader reads zeros (unbound constants): no change.
 static void Bind_Soft_Particles(rhi::CommandContext & context)
@@ -3371,6 +3440,7 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
     context.unmap(PixelConstants.get());
     Bind_Soft_Particles(context);
+    Bind_Damage_Marks(context);
 
     if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::FlatTerrain || ActiveEffect == DrawEffect::Road
         || ActiveEffect == DrawEffect::Water)
@@ -3415,6 +3485,12 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
         // The other draw paths do not bind b3: they must find the effect off.
         context.setConstantBuffer(rhi::ShaderStage::Pixel, render::softslot::Constants, SoftNone.get());
         SoftBound = SoftNone.get();
+    }
+    if (DamageBound == DamageConstants.get())
+    {
+        // The other draw paths do not bind b4: they must find no marks.
+        context.setConstantBuffer(rhi::ShaderStage::Pixel, render::damageslot::Constants, DamageNone.get());
+        DamageBound = DamageNone.get();
     }
 }
 
