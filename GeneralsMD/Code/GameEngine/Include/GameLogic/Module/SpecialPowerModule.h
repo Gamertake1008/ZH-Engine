@@ -62,6 +62,10 @@ public:
 	virtual void doSpecialPower( UnsignedInt commandOptions ) = 0;
 	virtual void doSpecialPowerAtObject( Object *obj, UnsignedInt commandOptions ) = 0;
 	virtual void doSpecialPowerAtLocation( const Coord3D *loc, Real angle, UnsignedInt commandOptions ) = 0;
+	// TheSuperHackers @feature Kollege 16/12/2026 Multi-target powers (MIRV): how many extra target clicks follow the
+	// main target, and how far from it they may be.
+	virtual Int getExtraTargetCount() const { return 0; }
+	virtual Real getExtraTargetRadius() const { return 0.0f; }
 	virtual void doSpecialPowerUsingWaypoints( const Waypoint *way, UnsignedInt commandOptions ) = 0;
 	virtual void markSpecialPowerTriggered( const Coord3D *location ) = 0;
 	virtual void startPowerRecharge() = 0;

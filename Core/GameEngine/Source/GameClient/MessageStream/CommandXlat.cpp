@@ -1179,6 +1179,20 @@ GameMessage::Type CommandTranslator::issueAttackCommand( Drawable *target,
 }
 
 //-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Kollege 16/12/2026 Aiming a multi-target power (MIRV): the main target and then the extra
+// targets are clicked one after the other; the message goes out with the last click. Leaving the aiming mode
+// (right click, Esc, other command) forgets the clicks.
+static std::vector<Coord3D> s_multiTargets;
+static const CommandButton *s_multiTargetCommand = nullptr;
+static Bool s_keepGuiCommand = FALSE;
+
+void CommandTranslator::resetMultiTarget()
+{
+	s_multiTargets.clear();
+	s_multiTargetCommand = nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
 GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButton *command, CommandEvaluateType commandType, Drawable *target, const Coord3D *pos, Object* ignoreSelObj )
 {
 	GameMessage::Type msgType = GameMessage::MSG_INVALID;
@@ -1219,12 +1233,53 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 	{
 		//LOCATION BASED SPECIAL
 		msgType = GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION;
+#if !RTS_GENERALS
+		Int extraTargets = 0;
+		Real extraRadius = 0.0f;
+		{
+			const Object *sourceObj = sourceDraw ? sourceDraw->getObject() : nullptr;
+			const SpecialPowerModuleInterface *sp = sourceObj ? sourceObj->getSpecialPowerModule( command->getSpecialPowerTemplate() ) : nullptr;
+			if (sp)
+			{
+				extraTargets = sp->getExtraTargetCount();
+				extraRadius = sp->getExtraTargetRadius();
+			}
+		}
+		if( commandType == DO_COMMAND && extraTargets > 0 )
+		{
+			if (s_multiTargetCommand != command)
+			{
+				s_multiTargets.clear();
+				s_multiTargetCommand = command;
+			}
+			if (!s_multiTargets.empty() && extraRadius > 0.0f)
+			{
+				const Coord3D &m = s_multiTargets.front();
+				if (sqr(pos->x - m.x) + sqr(pos->y - m.y) > sqr(extraRadius))
+				{
+					s_keepGuiCommand = TRUE;	// too far from the main target: ignore this click, keep aiming
+					return msgType;
+				}
+			}
+			s_multiTargets.push_back( *pos );
+			if ((Int)s_multiTargets.size() < 1 + extraTargets)
+			{
+				s_keepGuiCommand = TRUE;
+				return msgType;
+			}
+		}
+#endif
 		if( commandType == DO_COMMAND )
 		{
 			GameMessage *msg;
 			msg = TheMessageStream->appendMessage( msgType );
 			msg->appendIntegerArgument( command->getSpecialPowerTemplate()->getID() );
+#if !RTS_GENERALS
+			// Multi-target power: the first click is the main target (pos is the last click).
+			msg->appendLocationArgument( (extraTargets > 0 && !s_multiTargets.empty()) ? s_multiTargets.front() : *pos );
+#else
 			msg->appendLocationArgument( *pos );
+#endif
 #if !(RTS_GENERALS && RETAIL_COMPATIBLE_NETWORKING)
 			msg->appendRealArgument( INVALID_ANGLE ); //We don't use the angle (unless we're using a construction special in PlaceEventTranslator).
 #endif
@@ -1233,6 +1288,14 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 			msg->appendObjectIDArgument( targetID );
 			msg->appendIntegerArgument( command->getOptions() );
 			msg->appendObjectIDArgument( specificSource );
+#if !RTS_GENERALS
+			if (extraTargets > 0 && !s_multiTargets.empty())
+			{
+				for (size_t k = 1; k < s_multiTargets.size(); ++k)
+					msg->appendLocationArgument( s_multiTargets[k] );
+				resetMultiTarget();
+			}
+#endif
 
 			// say   something like " I think I'll put a timed charge on the ground, here."
 			PickAndPlayInfo info;
@@ -1753,10 +1816,11 @@ GameMessage::Type CommandTranslator::handleGuiCommand( const CommandButton *comm
 			}
 
 			// null out the GUI command if we're actually doing something
-			if( type == DO_COMMAND )
+			if( type == DO_COMMAND && !s_keepGuiCommand )
 			{
 				TheInGameUI->setGUICommand( nullptr );
 			}
+			s_keepGuiCommand = FALSE;
 
 		}
 		else

@@ -74,6 +74,12 @@ public:
 	//for construction sites like the sneak attack.
 	AsciiString				m_referenceThingName;
 
+	// TheSuperHackers @feature Kollege 16/12/2026 MIRV: MirvTargets extra warheads with MirvOCL, each at a target the
+	// player clicks after the main target (or picked automatically), at most MirvRadius from the main target.
+	Int												m_mirvTargets;
+	Real											m_mirvRadius;
+	const ObjectCreationList*	m_mirvOCL;
+
 	OCLSpecialPowerModuleData();
 	static void buildFieldParse(MultiIniFieldParse& p);
 
@@ -99,7 +105,15 @@ public:
 	//If the special power launches a construction site, we need to know the final product for placement purposes.
 	virtual const ThingTemplate* getReferenceThingTemplate() const override;
 
+	virtual Int getExtraTargetCount() const override;
+	virtual Real getExtraTargetRadius() const override;
+
+	/// The extra targets of the special power message being executed (set by GameLogic around the call).
+	static void setPendingExtraTargets( const Coord3D *targets, Int count );
+
 protected:
 
 	const ObjectCreationList* findOCL() const;
+	void createOCLAt( const ObjectCreationList *ocl, const Coord3D &targetCoord, Real angle );
+	void pickExtraTargets( const Coord3D &main, std::vector<Coord3D> &targets ) const;
 };

@@ -70,6 +70,7 @@
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/Display.h"
 #include "GameClient/WindowLayout.h"
+#include "GameClient/CommandXlat.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shadow.h"
@@ -3191,6 +3192,9 @@ void InGameUI::setGUICommand( const CommandButton *command )
 {
 	if (TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 		return;
+
+	if (command != m_pendingGUICommand)
+		CommandTranslator::resetMultiTarget();
 
 	// sanity
 	if( command )

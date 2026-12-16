@@ -64,6 +64,9 @@
 #include "GameLogic/Module/OpenContain.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
+#if !RTS_GENERALS
+#include "GameLogic/Module/OCLSpecialPower.h"
+#endif
 #include "GameLogic/ScriptActions.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/VictoryConditions.h"
@@ -1225,6 +1228,21 @@ bool GameLogic::onDoSpecialPowerAtLocation(MAYBE_UNUSED GameMessage *msg, AIGrou
 	// check for possible specific source, ignoring selection.
 	ObjectID sourceID = msg->getArgument( argumentIndex++ )->objectID;
 	Object* source = findObjectByID( sourceID );
+
+#if !RTS_GENERALS
+	// TheSuperHackers @feature Kollege 16/12/2026 Extra targets of a multi-target power (MIRV) follow as locations.
+	{
+		Coord3D extra[8];
+		Int extraCount = 0;
+		while (argumentIndex < msg->getArgumentCount() && extraCount < 8
+			&& msg->getArgumentDataType( argumentIndex ) == ARGUMENTDATATYPE_LOCATION)
+		{
+			extra[extraCount++] = msg->getArgument( argumentIndex++ )->location;
+		}
+		OCLSpecialPower::setPendingExtraTargets( extra, extraCount );
+	}
+#endif
+
 	if (source != nullptr)
 	{
 #if !RETAIL_COMPATIBLE_CRC
@@ -1257,6 +1275,9 @@ bool GameLogic::onDoSpecialPowerAtLocation(MAYBE_UNUSED GameMessage *msg, AIGrou
 			currentlySelectedGroup->groupDoSpecialPowerAtLocation( specialPowerID, &targetCoord, angle, objectInWay, options );
 		}
 	}
+#if !RTS_GENERALS
+	OCLSpecialPower::setPendingExtraTargets( nullptr, 0 );
+#endif
 
 	return true;
 }
