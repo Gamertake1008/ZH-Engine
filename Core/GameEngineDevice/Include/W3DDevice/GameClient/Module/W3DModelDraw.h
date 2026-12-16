@@ -379,6 +379,7 @@ public:
 	virtual void updateProjectileClipStatus( UnsignedInt shotsRemaining, UnsignedInt maxShots, WeaponSlotType slot ) override; ///< This will do the show/hide work if ProjectileBoneFeedbackEnabled is set.
 	virtual void updateDrawModuleSupplyStatus( Int maxSupply, Int currentSupply ) override; ///< This will do visual feedback on Supplies carried
 	virtual void notifyDrawModuleDependencyCleared() override {}///< if you were waiting for something before you drew, it's ready now
+	virtual void addDamageMark(const Coord3D& worldPoint, Real radius, Real strength, Real seed) override;
 
 	virtual void setHidden(Bool h) override;
 	virtual void replaceModelConditionState(const ModelConditionFlags& c) override;
@@ -499,6 +500,7 @@ private:
 	Bool													m_fullyObscuredByShroud;
 	Bool													m_shadowEnabled;	///< cached state of shadow.  Used to determine if shadows should be enabled via options screen.
 	RenderObjClass*								m_renderObject;										///< W3D Render object for this drawable
+	struct RenderDamageMarks*			m_damageMarks;										///< where the building was hit (damagemarks.h), set on each render object; null until the first hit
 	Shadow*												m_shadow;													///< Updates/Renders shadows of this object
 	Shadow*												m_terrainDecal;
 	TerrainTracksRenderObjClass*	m_trackRenderObject;							///< This is rendered under object

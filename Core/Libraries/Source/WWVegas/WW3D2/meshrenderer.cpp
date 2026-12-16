@@ -58,6 +58,7 @@
 #include "stripoptimizer.h"
 #include "meshgeometry.h"
 #include "texture.h"
+#include "damagemarks.h"
 
 /*
 ** Global Instance of the DX8MeshRender
@@ -1831,6 +1832,12 @@ void DX8TextureCategoryClass::Render()
 		} else {
 			//non-transparent mesh that will be rendered immediately.  Okay to adjust the shader/material
 			//if necessary
+			// TheSuperHackers @feature Judgement 16/12/2026 Damage marks of the building the mesh belongs to
+			// (damagemarks.h), only for the opaque meshes drawn here: not the sorted (transparent) ones.
+			const RenderDamageMarks * damageMarks = nullptr;
+			for (RenderObjClass * owner = mesh; owner != nullptr && damageMarks == nullptr; owner = owner->Get_Container())
+				damageMarks = owner->Peek_Damage_Marks();
+			Renderer::Set_Damage_Marks(damageMarks);
 			if (mesh->Get_Alpha_Override() != 1.0 || (mesh->Get_User_Data() && *(int *)mesh->Get_User_Data() == RenderObjClass::USER_DATA_MATERIAL_OVERRIDE))
 			{
 				//mesh has material override of some kind
@@ -1884,6 +1891,7 @@ void DX8TextureCategoryClass::Render()
 			}
 			else
 				renderer->Render(mesh->Get_Base_Vertex_Offset());
+			Renderer::Set_Damage_Marks(nullptr);
 		}
 //--------------------------------------------------------------------
 		if (mesh->Get_ObjectScale() != 1.0f)

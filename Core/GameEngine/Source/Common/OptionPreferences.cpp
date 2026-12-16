@@ -1000,6 +1000,15 @@ Bool OptionPreferences::getHeatShimmerEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getDamageMarksEnabled() const
+{
+	OptionPreferences::const_iterator it = find("DamageMarks");
+	if (it == end())
+		return TheGlobalData->m_useDamageMarks;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getGroundDetailEnabled() const
 {
 	OptionPreferences::const_iterator it = find("GroundDetail");

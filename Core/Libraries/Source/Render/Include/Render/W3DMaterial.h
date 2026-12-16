@@ -387,6 +387,21 @@ struct SoftParticleConstants
 	float depthRange[4];    ///< the viewport's min z and its range
 };
 
+/// Damage marks (W3DMaterial.hlsl, b4, Plan/Grafik-Gesamtplan D1): soot and cracks where a
+/// building was hit. All zero = none.
+struct DamageMarkConstants
+{
+	float info[4];           ///< number of marks, 0, 0, 0
+	float viewToWorld[3][4]; ///< rows: camera space offsets to world space offsets
+	float marks[16][4];      ///< centre in camera space, radius
+	float params[16][4];     ///< strength 0..1, seed 0..1, 0, 0
+};
+
+namespace damageslot
+{
+constexpr uint32_t Constants = 4; ///< b4, pixel shader
+} // namespace damageslot
+
 namespace softslot
 {
 constexpr uint32_t Constants = 3; ///< b3, pixel shader

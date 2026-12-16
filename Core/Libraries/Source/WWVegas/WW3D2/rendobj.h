@@ -422,6 +422,11 @@ public:
 	virtual MaterialInfoClass * Get_Material_Info() 													{ return nullptr; }
 	virtual void					Set_User_Data(void *value, bool recursive = false)					{ User_Data = value; };
 	virtual void *					Get_User_Data()																{ return User_Data; };
+	// TheSuperHackers @feature Judgement 16/12/2026 Damage marks (damagemarks.h) of the building this object
+	// draws, owned by its draw module. Set on the top object: meshes find it through their containers.
+	// Not copied: a copy (ghost objects under the shroud) does not outlive the owner with it.
+	void							Set_Damage_Marks(const struct RenderDamageMarks * marks)			{ DamageMarks = marks; }
+	const struct RenderDamageMarks * Peek_Damage_Marks() const										{ return DamageMarks; }
 	virtual int						Get_Num_Snap_Points()													{ return 0; }
 	virtual void					Get_Snap_Point(int index,Vector3 * set)								{ }
 //	virtual float					Calculate_Texture_Reduction_Factor(float norm_screensize);
@@ -528,6 +533,7 @@ protected:
 	SceneClass *					Scene;
 	RenderObjClass *				Container;
 	void *							User_Data;
+	const struct RenderDamageMarks * DamageMarks;
 
 	RenderHookClass *				RenderHook;
 

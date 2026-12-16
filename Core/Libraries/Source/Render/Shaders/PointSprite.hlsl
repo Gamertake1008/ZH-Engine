@@ -30,6 +30,7 @@ struct VSOut
 	float3 uv0      : TEXCOORD0;
 	float3 uv1      : TEXCOORD1;
 	float  fog      : FOG;
+	float3 viewPos  : TEXCOORD2; // damage marks only: never any on these draws
 };
 
 VSOut vsMain(VSIn vin, uint corner : SV_VertexID)
@@ -57,5 +58,6 @@ VSOut vsMain(VSIn vin, uint corner : SV_VertexID)
 	o.uv0 = float3(uv, 1.0);
 	o.uv1 = float3(uv, 1.0);
 	o.fog = v.fog;
+	o.viewPos = v.viewPos;
 	return o;
 }
