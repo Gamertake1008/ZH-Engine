@@ -973,6 +973,7 @@ GlobalData::GlobalData()
 	m_textureFilterOverride = -1;
 	m_useGroundDetail = TRUE;
 	m_useShockwaves = TRUE;
+	m_useHeatShimmer = TRUE;
 	m_useHdTerrain = TRUE;
 	m_anisotropyOverride = -1;
 	m_allowMoneyPerMinuteForPlayer = FALSE;
@@ -1248,6 +1249,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useSoftParticles = optionPref.getSoftParticlesEnabled();
 	TheWritableGlobalData->m_useGroundDetail = optionPref.getGroundDetailEnabled();
 	TheWritableGlobalData->m_useShockwaves = optionPref.getShockwavesEnabled();
+	TheWritableGlobalData->m_useHeatShimmer = optionPref.getHeatShimmerEnabled();
 	TheWritableGlobalData->m_useHdTerrain = optionPref.getHdTerrainEnabled();
 	TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = optionPref.getGameWindowTransitionSpeedMultiplier();
 

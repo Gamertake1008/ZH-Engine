@@ -1671,6 +1671,11 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
         }
         ++settings.shockwaveCount;
     }
+    if (effects.heat_shimmer > 0.0f && Device)
+    {
+        settings.heatShimmer = effects.heat_shimmer * float(Device->backBufferHeight()) / 1080.0f;
+        settings.time = effects.time_seconds;
+    }
     const bool captured = GlowCapture;
     GlowCapture = false;
     SoftOn = false;

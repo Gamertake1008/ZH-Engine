@@ -611,4 +611,9 @@ struct RenderPostEffectsDesc
 	enum { MAX_SHOCKWAVES = 8 };
 	int shockwave_count;
 	float shockwaves[MAX_SHOCKWAVES][4];
+	// Heat shimmer: the hot air above what glows (fire, explosions, exhaust flames) wavers,
+	// drawn with the glow (only while bloom is on). Strength in pixels at 1080 lines, 0 = off;
+	// time_seconds moves the waves (any running clock of the client, never the logic).
+	float heat_shimmer;
+	float time_seconds;
 };

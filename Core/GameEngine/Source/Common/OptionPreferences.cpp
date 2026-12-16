@@ -964,6 +964,15 @@ Bool OptionPreferences::getShockwavesEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getHeatShimmerEnabled() const
+{
+	OptionPreferences::const_iterator it = find("HeatShimmer");
+	if (it == end())
+		return TheGlobalData->m_useHeatShimmer;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getGroundDetailEnabled() const
 {
 	OptionPreferences::const_iterator it = find("GroundDetail");

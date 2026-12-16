@@ -49,6 +49,10 @@ struct PostEffectSettings
 	static constexpr int MaxShockwaves = 8;
 	int shockwaveCount = 0;
 	float shockwaves[MaxShockwaves][4] = {};
+	/// Heat shimmer above what glows, drawn in the composite: strength in pixels of the
+	/// picture (0 = off), and the time in seconds that moves it.
+	float heatShimmer = 0.0f;
+	float time = 0.0f;
 
 	bool anyActive() const { return bloom && bloomStrength > 0.0f; }
 };

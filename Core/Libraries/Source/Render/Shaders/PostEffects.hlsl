@@ -16,7 +16,8 @@ cbuffer PostConstants : register(b0)
 	float  g_knee;            // softness of the start, in brightness
 	float  g_strength;        // how much of the glow is added to the picture
 	float  g_upsampleRadius;  // tent radius of the upsample, in texels of the texture read
-	float2 g_pad;
+	float  g_time;            // composite: seconds, moves the heat shimmer
+	float  g_heatShimmer;     // composite: heat shimmer strength in pixels, 0 = off
 	float4 g_waveInfo;        // composite: shockwave count, 1 / picture size (xy of yz)
 	float4 g_waves[8];        // composite: screen x, y, radius, strength (pixels)
 };
@@ -192,14 +193,70 @@ float2 shockwaveShift(float2 p)
 	return shift;
 }
 
+// Heat shimmer: above what glows (fire, explosions, exhaust flames) the picture wavers, as
+// seen through hot air. Where: the glow a little below the pixel (hot air rises), so the
+// shimmer stands over the flames and reaches above them. How: smooth noise that rises with
+// time, in pixels at 1080 lines so it looks the same in every resolution. Only the client's
+// clock moves it.
+float hash12(float2 p)
+{
+	float3 p3 = frac(float3(p.x, p.y, p.x) * 0.1031f);
+	p3 += dot(p3, p3.yzx + 33.33f);
+	return frac((p3.x + p3.y) * p3.z);
+}
+
+float valueNoise(float2 p)
+{
+	const float2 i = floor(p);
+	const float2 f = frac(p);
+	const float2 u = f * f * (3.0f - 2.0f * f);
+	return lerp(lerp(hash12(i), hash12(i + float2(1, 0)), u.x),
+		lerp(hash12(i + float2(0, 1)), hash12(i + float2(1, 1)), u.x), u.y);
+}
+
+// How hot the air at uv is (0..1): the strongest glow a little below it. The faint far
+// halo of the glow (and of small lamps at night) stays still: heat starts at a clear glow.
+float heatAt(float2 uv)
+{
+	const float a = brightness(g_glow.SampleLevel(g_linearClamp, uv + float2(0.0f, 0.010f), 0).rgb);
+	const float b = brightness(g_glow.SampleLevel(g_linearClamp, uv + float2(0.0f, 0.028f), 0).rgb);
+	return smoothstep(0.03f, 0.2f, max(a, b * 0.8f));
+}
+
+float2 heatShimmerShift(float2 p, float2 uv)
+{
+	const float heat = heatAt(uv);
+	float2 shift = 0.0f;
+	[branch] if (heat > 0.001f)
+	{
+		const float2 q = p * (1080.0f * g_waveInfo.z); // pixels at 1080 lines
+		const float t = g_time;
+		const float2 coarse = float2(valueNoise(q / 11.0f + float2(0.0f, t * 2.2f)),
+			valueNoise(q / 11.0f + float2(19.7f, t * 2.2f + 7.3f)));
+		const float2 fine = float2(valueNoise(q / 5.0f + float2(41.3f, t * 4.1f)),
+			valueNoise(q / 5.0f + float2(3.1f, t * 4.1f + 23.9f)));
+		const float2 n = (coarse * 2.0f - 1.0f) + (fine * 2.0f - 1.0f) * 0.5f;
+		shift = n * (g_heatShimmer * heat);
+	}
+	return shift;
+}
+
 float4 psComposite(Interpolants i) : SV_Target
 {
 	float2 uv = i.uv;
 	const float4 position = i.position;
 	float4 picture;
-	[branch] if (g_waveInfo.x > 0.0f)
+	[branch] if (g_waveInfo.x > 0.0f || g_heatShimmer > 0.0f)
 	{
-		const float2 shift = shockwaveShift(position.xy);
+		float2 shift = 0.0f;
+		[branch] if (g_waveInfo.x > 0.0f)
+		{
+			shift += shockwaveShift(position.xy);
+		}
+		[branch] if (g_heatShimmer > 0.0f)
+		{
+			shift += heatShimmerShift(position.xy, uv);
+		}
 		uv = (position.xy - shift) * g_waveInfo.yz;
 		picture = g_source.SampleLevel(g_linearClamp, uv, 0);
 	}

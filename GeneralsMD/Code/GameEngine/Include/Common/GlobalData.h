@@ -442,6 +442,7 @@ public:
 	Real m_softParticleDistance; ///< over how many world units they fade (-softParticleDistance)
 	Bool m_useHdTerrain;         ///< ground tiles at twice the resolution (Options.ini HdTerrain, -hdTerrain, -noHdTerrain)
 	Bool m_useShockwaves;        ///< refraction rings of big explosions (Options.ini Shockwaves, -shockwaves, -noShockwaves)
+	Bool m_useHeatShimmer;       ///< hot air shimmers above what glows (Options.ini HeatShimmer, -heatShimmer, -noHeatShimmer)
 	Bool m_useGroundDetail;      ///< fine grain and variation on the ground (Options.ini GroundDetail, -groundDetail, -noGroundDetail)
 	Int m_textureFilterOverride; ///< -textureFilter <None|Point|Bilinear|Trilinear|Anisotropic>, over Options.ini; -1 none
 	Int m_anisotropyOverride;    ///< -anisotropy <2|4|8|16>, over Options.ini; -1 none

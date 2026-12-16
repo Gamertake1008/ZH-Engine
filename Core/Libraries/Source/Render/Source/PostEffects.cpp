@@ -44,7 +44,8 @@ struct PostConstants
 	float knee;
 	float strength;
 	float upsampleRadius;
-	float pad[2];
+	float time;          // composite: seconds, for the heat shimmer
+	float heatShimmer;   // composite: heat shimmer strength in pixels, 0 = off
 	float waveInfo[4];   // count, 1 / picture width, 1 / picture height, unused
 	float waves[PostEffectSettings::MaxShockwaves][4];
 };
@@ -175,6 +176,8 @@ void PostEffects::setConstants(rhi::CommandContext& context, uint32_t sourceWidt
 		c.waveInfo[0] = float(settings.shockwaveCount);
 		c.waveInfo[1] = 1.0f / float(pictureWidth);
 		c.waveInfo[2] = 1.0f / float(pictureHeight);
+		c.time = settings.time;
+		c.heatShimmer = settings.heatShimmer;
 		for (int i = 0; i < settings.shockwaveCount && i < PostEffectSettings::MaxShockwaves; ++i)
 		{
 			std::memcpy(c.waves[i], settings.shockwaves[i], sizeof(c.waves[i]));

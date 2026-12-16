@@ -139,5 +139,6 @@ public:
 	Bool getSoftParticlesEnabled() const; ///< SoftParticles = yes/no, default the GlobalData value
 	Bool getGroundDetailEnabled() const; ///< GroundDetail = yes/no, default the GlobalData value
 	Bool getShockwavesEnabled() const; ///< Shockwaves = yes/no, default the GlobalData value
+	Bool getHeatShimmerEnabled() const; ///< HeatShimmer = yes/no, default the GlobalData value
 	Bool getHdTerrainEnabled() const; ///< HdTerrain = yes/no, default the GlobalData value
 };
