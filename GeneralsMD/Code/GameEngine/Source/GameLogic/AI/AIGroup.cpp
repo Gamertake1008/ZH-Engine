@@ -45,6 +45,7 @@
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/Locomotor.h"
+#include "GameLogic/Weapon.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -1688,7 +1689,7 @@ Bool AIGroup::computeRallyPoint( const Coord3D *dest, Coord3D *rally ) const
 	Real length = 0;
 	for (size_t k = 1; k < nodes.size(); ++k)
 	{
-		Coord3D d; d.set(&nodes[k]); d.sub(&nodes[k-1]);
+		Coord3D d = nodes[k]; d.sub(nodes[k-1]);
 		length += d.length();
 	}
 	if (length < RALLY_MIN_PATH_LENGTH)
@@ -1696,7 +1697,7 @@ Bool AIGroup::computeRallyPoint( const Coord3D *dest, Coord3D *rally ) const
 	Real remaining = RALLY_DISTANCE_BEFORE_DESTINATION;
 	for (size_t k = nodes.size()-1; k > 0; --k)
 	{
-		Coord3D d; d.set(&nodes[k-1]); d.sub(&nodes[k]);
+		Coord3D d = nodes[k-1]; d.sub(nodes[k]);
 		Real segment = d.length();
 		if (segment >= remaining && segment > 0)
 		{
@@ -1754,7 +1755,7 @@ void AIGroup::updateTactics()
 			continue;
 		following.push_back(obj);
 
-		BodyModule *body = obj->getBodyModule();
+		BodyModuleInterface *body = obj->getBodyModule();
 		const UnsignedInt *hitFrame = body ? body->getLastDamageTimestamp() : nullptr;
 		const DamageInfo *hit = body ? body->getLastDamageInfo() : nullptr;
 		if (attacker == nullptr && hitFrame && hit && *hitFrame >= m_tacticsStartFrame && *hitFrame + 10 >= now)
@@ -1775,7 +1776,7 @@ void AIGroup::updateTactics()
 		}
 		if (m_tacticsState == 1)
 		{
-			Coord3D d; d.set(obj->getPosition()); d.sub(&m_tacticsRally);
+			Coord3D d = *obj->getPosition(); d.sub(m_tacticsRally);
 			if (ai->isIdle() || d.x*d.x + d.y*d.y <= sqr(RALLY_ARRIVED_DISTANCE))
 				++arrived;
 		}
