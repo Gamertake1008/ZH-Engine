@@ -573,7 +573,24 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 
 	// TheSuperHackers @feature Kollege 16/12/2026 Soft particles (Etappe 3b): billboards fade where
 	// they meet the scene. Not the ground-aligned ones: they lie on the ground.
-	Renderer::Set_Soft_Particles(Billboard && Renderer::Are_Soft_Particles_On());
+	// TheSuperHackers @fix Judgement 16/12/2026 How far they fade goes by the mean width of the
+	// particles of this group (one particle system), so small impacts stay visible.
+	float soft_size = 0.0f;
+	if (Billboard && Renderer::Are_Soft_Particles_On() && PointCount > 0)
+	{
+		if (current_size != nullptr)
+		{
+			for (int i = 0; i < PointCount; ++i)
+				soft_size += current_size[i];
+			soft_size /= (float)PointCount;
+		}
+		else
+		{
+			soft_size = DefaultPointSize;
+		}
+		soft_size = Renderer::Soft_Particle_Distance(soft_size);
+	}
+	Renderer::Set_Soft_Particles(soft_size);
 
 	current = 0;
 	while (current<vnum)
@@ -621,7 +638,7 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 
 		current+=delta;
 	}
-	Renderer::Set_Soft_Particles(false);
+	Renderer::Set_Soft_Particles(0.0f);
 
 	// restore the matrices
 	Renderer::Set_Transform(RenderTransform_View,view);

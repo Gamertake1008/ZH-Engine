@@ -660,7 +660,7 @@ void SortingRendererClass::Flush()
 
 
 	// The state of the last sorted draw stays: it must not make the next draws soft.
-	Renderer::Set_Soft_Particles(false);
+	Renderer::Set_Soft_Particles(0.0f);
 	Renderer::Set_Transform(RenderTransform_View,old_view);
 	Renderer::Set_Transform(RenderTransform_World,old_world);
 

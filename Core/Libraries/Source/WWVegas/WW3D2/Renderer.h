@@ -305,8 +305,11 @@ public:
     // additive draws into the back buffer) for the selective bloom.
     static void Begin_Post_Effects(const RenderPostEffectsDesc & effects);
     // Soft particles (rendereffect.h): the draws that follow are billboard particles that fade
-    // where they meet the scene. Are_Soft_Particles_On: the effect is on in this frame.
-    static void Set_Soft_Particles(bool soft);
+    // where they come nearer than fade_distance world units to the scene (0 = not soft).
+    // Soft_Particle_Distance: the fade distance for particles of this width.
+    // Are_Soft_Particles_On: the effect is on in this frame.
+    static void Set_Soft_Particles(float fade_distance);
+    static float Soft_Particle_Distance(float particle_size);
     static bool Are_Soft_Particles_On();
     static void Flip_To_Primary();
     static void Clear(bool clear_color, bool clear_z_stencil,
