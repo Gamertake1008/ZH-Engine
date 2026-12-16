@@ -16,6 +16,15 @@ lädt sie zusätzlich. Inhalt:
   clear()), deshalb die volle Kopie, und alle Zusätze zu einem Effekt aus allen Dateien in einer.
   Die Original-Daten von EA stehen so nicht im Repo, sie werden beim Bauen aus INIZH.big gelesen.
 
+- Ableitungen/*.txt     -> Kopien und Änderungen von Original-Definitionen aus INIZH.big:
+  "Kopie <Art> <Original> <Neu>" ... "Ende" schreibt eine geänderte Kopie unter neuem Namen nach
+  Data\\INI\\<Art>\\JudgementAbleitungen.ini (die Ordner werden nach der Original-Datei geladen).
+  "Aendere <Art> <Name>" ... "Ende" ändert die Definition in ihrer Original-Datei; die ganze Datei
+  kommt geändert in die .big und ersetzt dort das Original (-mod überschreibt gleichnamige Dateien).
+  Befehle im Block: "Setze <Feld> = <Wert>" (Feld genau einmal), "Mal <Feld-Muster> <Faktor>"
+  (erste Zahl nach dem =, mindestens ein Treffer), "Ersetze <Wort> <Neu>" (mindestens einmal),
+  "Nach <Zeilen-Muster> <neue Zeile>" (neue Zeile mit gleicher Einrückung nach der einen Treffer-Zeile).
+
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
 """
 import os
@@ -108,6 +117,110 @@ def lan_menue_mit_geschwindigkeit(spielordner):
     return lan[:a] + beschriftung + regler + zahl + chat + lan[e:]
 
 
+ART_ORDNER = {'object': 'Object', 'weapon': 'Weapon', 'objectcreationlist': 'ObjectCreationList',
+              'specialpower': 'SpecialPower', 'commandbutton': 'CommandButton', 'commandset': 'CommandSet',
+              'fxlist': 'FXList', 'particlesystem': 'ParticleSystem', 'locomotor': 'Locomotor', 'armor': 'Armor'}
+
+
+def finde_definition(ini_dateien, art, name):
+    """(Dateiname, Anfang, Ende) der Definition 'art name' bis zum End in Spalte 0."""
+    treffer = []
+    for datei, text in ini_dateien.items():
+        for m in re.finditer(rf'^{art}[ \t]+{re.escape(name)}[ \t]*(?:;[^\n]*)?\n.*?^End\b[^\n]*', text, re.S | re.M | re.I):
+            treffer.append((datei, m.start(), m.end()))
+    if len(treffer) != 1:
+        raise SystemExit(f'{art} {name}: {len(treffer)} Definitionen im Original, erwartet genau eine')
+    return treffer[0]
+
+
+def wende_an(block, befehle, wo):
+    for befehl in befehle:
+        teile = befehl.split(None, 1)
+        op, rest = teile[0], teile[1] if len(teile) > 1 else ''
+        if op == 'Setze':
+            feld, wert = [t.strip() for t in rest.split('=', 1)]
+            block, anzahl = re.subn(rf'^([ \t]*){re.escape(feld)}([ \t]*)=[^\n]*$',
+                                    lambda t: f'{t.group(1)}{feld}{t.group(2)}= {wert}', block, flags=re.M | re.I)
+            if anzahl != 1:
+                raise SystemExit(f'{wo}: Setze {feld}: {anzahl} Treffer, erwartet einer')
+        elif op == 'Mal':
+            muster, faktor = rest.split()
+            faktor = float(faktor)
+
+            def mal(t):
+                wert = float(t.group(3)) * faktor
+                text = f'{wert:.2f}'.rstrip('0').rstrip('.') if '.' in t.group(3) else str(int(round(wert)))
+                return f'{t.group(1)}{t.group(2)}{text}'
+            block, anzahl = re.subn(rf'^([ \t]*(?:{muster})[ \t]*=[ \t]*)()(-?\d+(?:\.\d*)?)', mal, block, flags=re.M | re.I)
+            if anzahl == 0:
+                raise SystemExit(f'{wo}: Mal {muster}: kein Treffer')
+        elif op == 'Ersetze':
+            alt, neu = rest.split()
+            block, anzahl = re.subn(rf'(?<![A-Za-z0-9_]){re.escape(alt)}(?![A-Za-z0-9_])', neu, block)
+            if anzahl == 0:
+                raise SystemExit(f'{wo}: Ersetze {alt}: kein Treffer')
+        elif op == 'Nach':
+            muster, zeile = rest.split(None, 1)
+            m = list(re.finditer(rf'(?:{muster})[^\n]*\n', block, re.M | re.I))
+            if len(m) != 1:
+                raise SystemExit(f'{wo}: Nach {muster}: {len(m)} Treffer, erwartet einer')
+            einzug = re.match(r'[ \t]*', block[m[0].start():]).group(0)
+            block = block[:m[0].end()] + einzug + zeile.strip() + '\n' + block[m[0].end():]
+        else:
+            raise SystemExit(f'{wo}: unbekannter Befehl {op}')
+    return block
+
+
+def ableitungen(spielordner, dateien):
+    ordner = os.path.join(HIER, 'Ableitungen')
+    if not os.path.isdir(ordner):
+        return
+    big = os.path.join(spielordner, 'INIZH.big')
+    ini = {}
+    with open(big, 'rb') as f:
+        for n, off, size in entries(big):
+            if n.lower().endswith('.ini') and n.lower().startswith('data\\ini\\'):
+                f.seek(off)
+                ini[n] = f.read(size).decode('latin-1').replace('\r\n', '\n')
+    kopien, aenderungen = {}, {}
+    for quelle in sorted(n for n in os.listdir(ordner) if n.lower().endswith('.txt')):
+        auftrag, befehle = None, []
+        for nr, zeile in enumerate(open(os.path.join(ordner, quelle), encoding='utf-8'), 1):
+            zeile = zeile.split('#', 1)[0].strip()
+            if not zeile:
+                continue
+            wo = f'{quelle}:{nr}'
+            teile = zeile.split()
+            if teile[0] in ('Kopie', 'Aendere'):
+                assert auftrag is None, wo
+                auftrag, befehle = (teile, wo), []
+            elif teile[0] == 'Ende':
+                (kopf, kwo) = auftrag
+                art = kopf[1]
+                datei, a, e = finde_definition(ini, art, kopf[2])
+                block = ini[datei][a:e]
+                if kopf[0] == 'Kopie':
+                    block = re.sub(rf'^{art}[ \t]+{re.escape(kopf[2])}', f'{art} {kopf[3]}', block, count=1, flags=re.I)
+                    block = wende_an(block, befehle, kwo)
+                    kopien.setdefault(ART_ORDNER[art.lower()], []).append(block)
+                else:
+                    aenderungen.setdefault(datei, []).append((a, e, wende_an(block, befehle, kwo)))
+                auftrag = None
+            else:
+                assert auftrag is not None, wo
+                befehle.append(zeile)
+        assert auftrag is None, f'{quelle}: Block ohne Ende'
+    for art_ordner, bloecke in kopien.items():
+        dateien['Data\\INI\\' + art_ordner + '\\JudgementAbleitungen.ini'] = (
+            '; Erzeugt von GameData/Judgement/judgement_big.py aus Ableitungen/*.txt und INIZH.big.\n\n'
+            + '\n\n'.join(bloecke) + '\n')
+    for datei, liste in aenderungen.items():
+        text = ini[datei]
+        for a, e, neu in sorted(liste, reverse=True):
+            text = text[:a] + neu + text[e:]
+        dateien[datei] = text
+
+
 def main(spielordner, ausgabe):
     dateien = {}
 
@@ -151,6 +264,7 @@ def main(spielordner, ausgabe):
     dateien['Data\\INI\\FXList\\JudgementFXList.ini'] = ''.join(aus)
 
     dateien['Window\\Menus\\LanGameOptionsMenu.wnd'] = lan_menue_mit_geschwindigkeit(spielordner)
+    ableitungen(spielordner, dateien)
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]

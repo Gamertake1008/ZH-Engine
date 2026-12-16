@@ -1,0 +1,74 @@
+# Superwaffe "Skyfire Protocol" (MIRV) des Nuklear-Generals, Plan/Superwaffe-MIRV im Vault.
+# Grundlage ist die heutige Atomrakete (NeutronMissile: Radius 210, 3500 Schaden innen).
+
+# Neue Fähigkeit: 7 Minuten Aufladen, eigene Vorlage nur für den Nuklear-General.
+Kopie SpecialPower SuperweaponNeutronMissile JudgementSkyfireProtocol
+  Setze Enum = NUKE_SPECIAL_NEUTRON_MISSILE
+  Setze ReloadTime = 420000
+  Setze RadiusCursorRadius = 262
+Ende
+
+# Hauptkopf: 125 % Schaden und Radius, kommt nach den Nebenköpfen an (etwas langsamer).
+Kopie Object NeutronMissile JudgementMirvHauptkopf
+  Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
+  Ersetze OCL_NukeRadiationField JudgementMirvStrahlungOCL
+  Mal Blast\dMaxDamage|Blast\dMinDamage 1.25
+  Mal Blast\dInnerRadius|Blast\dOuterRadius|ScorchMarkSize|DeliveryDecalRadius 1.25
+  Setze RelativeSpeed = 1.9
+Ende
+
+# Nebenkopf: ein Drittel des Schadens, ein Drittel der Fläche (Radius x 0,58), etwas schneller.
+Kopie Object NeutronMissile JudgementMirvNebenkopf
+  Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
+  Ersetze OCL_NukeRadiationField JudgementMirvStrahlungOCL
+  Mal Blast\dMaxDamage|Blast\dMinDamage 0.3333
+  Mal Blast\dInnerRadius|Blast\dOuterRadius|ScorchMarkSize|DeliveryDecalRadius 0.58
+  Setze RelativeSpeed = 2.2
+Ende
+
+Kopie Weapon NeutronMissileWeapon JudgementMirvHauptkopfWaffe
+  Setze ProjectileObject = JudgementMirvHauptkopf
+Ende
+
+Kopie Weapon NeutronMissileWeapon JudgementMirvNebenkopfWaffe
+  Setze ProjectileObject = JudgementMirvNebenkopf
+Ende
+
+Kopie ObjectCreationList SUPERWEAPON_NeutronMissile JudgementMirvHauptkopfOCL
+  Setze Weapon = JudgementMirvHauptkopfWaffe
+Ende
+
+Kopie ObjectCreationList SUPERWEAPON_NeutronMissile JudgementMirvNebenkopfOCL
+  Setze Weapon = JudgementMirvNebenkopfWaffe
+Ende
+
+# Strahlung 1,5x so lange (45 s statt 30 s); die vier Felder überlappen zu einer Zone.
+Kopie Object NukeRadiationFieldWeapon JudgementMirvStrahlung
+  Setze MinLifetime = 45000
+  Setze MaxLifetime = 45000
+Ende
+
+Kopie ObjectCreationList OCL_NukeRadiationField JudgementMirvStrahlungOCL
+  Setze ObjectNames = JudgementMirvStrahlung
+Ende
+
+# Silo: +50 % Kosten, Bauzeit und Strom, höchstens 1, feuert Hauptkopf + 3 Nebenköpfe.
+Aendere Object Nuke_ChinaNuclearMissileLauncher
+  Setze BuildCost = 6750
+  Setze BuildTime = 90.0
+  Setze EnergyProduction = -15
+  Setze MaxSimultaneousOfType = 1
+  Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
+  Setze OCL = JudgementMirvHauptkopfOCL
+  Nach ^\s*OCL\s*=\s*JudgementMirvHauptkopfOCL    MirvTargets = 3
+  Nach ^\s*MirvTargets\s*=    MirvRadius = 210
+  Nach ^\s*MirvRadius\s*=    MirvOCL = JudgementMirvNebenkopfOCL
+Ende
+
+Aendere CommandButton Nuke_Command_NeutronMissile
+  Setze SpecialPower = JudgementSkyfireProtocol
+Ende
+
+Aendere CommandButton Nuke_Command_NeutronMissileFromShortcut
+  Setze SpecialPower = JudgementSkyfireProtocol
+Ende
