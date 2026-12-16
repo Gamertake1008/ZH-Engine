@@ -71,6 +71,9 @@ OCLSpecialPowerModuleData::OCLSpecialPowerModuleData()
 	m_upgradeOCL.clear();
 	m_createLoc = CREATE_AT_EDGE_NEAR_SOURCE;
 	m_isOCLAdjustPositionToPassable = FALSE;
+	m_mirvTargets = 0;
+	m_mirvRadius = 0.0f;
+	m_mirvOCL = nullptr;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -99,6 +102,9 @@ static void parseOCLUpgradePair( INI* ini, void * /*instance*/, void *store, con
 		{ "CreateLocation", INI::parseIndexList, TheOCLCreateLocTypeNames, offsetof( OCLSpecialPowerModuleData, m_createLoc ) },
 		{ "ReferenceObject", INI::parseAsciiString, nullptr, offsetof( OCLSpecialPowerModuleData, m_referenceThingName ) },
 		{ "OCLAdjustPositionToPassable", INI::parseBool, nullptr, offsetof( OCLSpecialPowerModuleData, m_isOCLAdjustPositionToPassable ) },
+		{ "MirvTargets", INI::parseInt, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvTargets ) },
+		{ "MirvRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvRadius ) },
+		{ "MirvOCL", INI::parseObjectCreationList, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvOCL ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	p.add(dataFieldParse);
@@ -185,6 +191,107 @@ void OCLSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, 
 #endif
 
 	const ObjectCreationList* ocl = findOCL();
+
+	// TheSuperHackers @feature Kollege 16/12/2026 MIRV: the extra warheads first (they strike before the main one;
+	// the timing itself comes from the data), then the main warhead.
+	if (modData->m_mirvTargets > 0 && modData->m_mirvOCL != nullptr)
+	{
+		std::vector<Coord3D> extra;
+		pickExtraTargets( targetCoord, extra );
+		for (size_t k = 0; k < extra.size(); ++k)
+			createOCLAt( modData->m_mirvOCL, extra[k], angle );
+	}
+	createOCLAt( ocl, targetCoord, angle );
+}
+
+//-------------------------------------------------------------------------------------------------
+static std::vector<Coord3D> s_pendingExtraTargets;
+
+void OCLSpecialPower::setPendingExtraTargets( const Coord3D *targets, Int count )
+{
+	s_pendingExtraTargets.assign( targets, targets + (count > 0 ? count : 0) );
+}
+
+Int OCLSpecialPower::getExtraTargetCount() const
+{
+	const OCLSpecialPowerModuleData *d = getOCLSpecialPowerModuleData();
+	return d->m_mirvOCL ? d->m_mirvTargets : 0;
+}
+
+Real OCLSpecialPower::getExtraTargetRadius() const
+{
+	return getOCLSpecialPowerModuleData()->m_mirvRadius;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The extra targets: the clicked ones (kept within MirvRadius of the main target), the rest on the most
+		expensive enemy structures in range, the rest on a circle around the main target. */
+void OCLSpecialPower::pickExtraTargets( const Coord3D &main, std::vector<Coord3D> &targets ) const
+{
+	const OCLSpecialPowerModuleData *d = getOCLSpecialPowerModuleData();
+	const Real radius = d->m_mirvRadius > 0.0f ? d->m_mirvRadius : 200.0f;
+	targets.clear();
+	for (size_t k = 0; k < s_pendingExtraTargets.size() && (Int)targets.size() < d->m_mirvTargets; ++k)
+	{
+		Coord3D t = s_pendingExtraTargets[k];
+		Real dx = t.x - main.x, dy = t.y - main.y;
+		Real dist = sqrtf(dx*dx + dy*dy);
+		if (dist > radius && dist > 0.0f)
+		{
+			t.x = main.x + dx*radius/dist;
+			t.y = main.y + dy*radius/dist;
+		}
+		t.z = TheTerrainLogic->getGroundHeight( t.x, t.y );
+		targets.push_back( t );
+	}
+	if ((Int)targets.size() < d->m_mirvTargets)
+	{
+		// Most expensive enemy structures in range, not on top of the main target or each other.
+		PartitionFilterRelationship enemies( getObject(), PartitionFilterRelationship::ALLOW_ENEMIES );
+		PartitionFilterAcceptByKindOf structures( MAKE_KINDOF_MASK( KINDOF_STRUCTURE ), KINDOFMASK_NONE );
+		PartitionFilter *filters[] = { &enemies, &structures, nullptr };
+		ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &main, radius, FROM_CENTER_2D, filters, ITER_FASTEST );
+		MemoryPoolObjectHolder hold( iter );
+		std::vector< std::pair<Int, Coord3D> > found;
+		for (Object *obj = iter->first(); obj; obj = iter->next())
+			found.push_back( std::make_pair( obj->getTemplate()->calcCostToBuild( obj->getControllingPlayer() ), *obj->getPosition() ) );
+		// Stable order: cost, then position, so every client picks the same.
+		for (size_t a = 1; a < found.size(); ++a)
+			for (size_t b = a; b > 0; --b)
+			{
+				const std::pair<Int, Coord3D> &p = found[b-1], &q = found[b];
+				if (p.first > q.first || (p.first == q.first && (p.second.x < q.second.x || (p.second.x == q.second.x && p.second.y <= q.second.y))))
+					break;
+				std::swap( found[b-1], found[b] );
+			}
+		const Real minSpacing = radius * 0.3f;
+		for (size_t k = 0; k < found.size() && (Int)targets.size() < d->m_mirvTargets; ++k)
+		{
+			const Coord3D &c = found[k].second;
+			Bool farEnough = sqr(c.x - main.x) + sqr(c.y - main.y) >= sqr(minSpacing);
+			for (size_t t = 0; farEnough && t < targets.size(); ++t)
+				farEnough = sqr(c.x - targets[t].x) + sqr(c.y - targets[t].y) >= sqr(minSpacing);
+			if (farEnough)
+				targets.push_back( c );
+		}
+		for (Int k = (Int)targets.size(); k < d->m_mirvTargets; ++k)
+		{
+			Real a = (2.0f * PI * k) / MAX(1, d->m_mirvTargets);
+			Coord3D t;
+			t.x = main.x + Cos(a) * radius * 0.6f;
+			t.y = main.y + Sin(a) * radius * 0.6f;
+			t.z = TheTerrainLogic->getGroundHeight( t.x, t.y );
+			targets.push_back( t );
+		}
+	}
+	s_pendingExtraTargets.clear();
+}
+
+//-------------------------------------------------------------------------------------------------
+void OCLSpecialPower::createOCLAt( const ObjectCreationList *ocl, const Coord3D &targetCoordIn, Real angle )
+{
+	const OCLSpecialPowerModuleData *modData = getOCLSpecialPowerModuleData();
+	Coord3D targetCoord = targetCoordIn;
 
 	// at what point will the "deliverer" come in
 	Coord3D creationCoord;
