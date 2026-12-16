@@ -278,6 +278,8 @@ static const rhi::Buffer * SoftBound = nullptr;
 // meshes are drawn now (Set_Damage_Marks, meshrenderer.cpp), else none. DamageConstants: their
 // constants (b4), DamageNone: all zero for every other draw. DamageBound: what b4 holds now.
 static const RenderDamageMarks * DamageMarksNow = nullptr;
+// Additive draws without a texture glow only while this is on (Renderer::Set_Glow_Untextured).
+static bool GlowUntextured = false;
 static std::unique_ptr<rhi::Buffer> DamageConstants;
 static std::unique_ptr<rhi::Buffer> DamageNone;
 static const rhi::Buffer * DamageBound = nullptr;
@@ -626,6 +628,7 @@ static void Release_Draw_Resources()
     DamageNone.reset();
     DamageBound = nullptr;
     DamageMarksNow = nullptr;
+    GlowUntextured = false;
     SoftDepth.reset();
     SoftDepthFrame = ~0ul;
     SoftOn = false;
@@ -1653,6 +1656,11 @@ void Renderer::Set_Model_Mesh(bool model)
 void Renderer::Set_Damage_Marks(const RenderDamageMarks * marks)
 {
     DamageMarksNow = marks;
+}
+
+void Renderer::Set_Glow_Untextured(bool glow)
+{
+    GlowUntextured = glow;
 }
 
 bool Renderer::Are_Soft_Particles_On()
@@ -3065,8 +3073,9 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag)
         // ntpwrplantslab.tga ...) and their lamps (pmredlight.tga, coplight4.tga ...) are lit
         // ONE / ONE or SRC_ALPHA / ONE draws over the model: only their bright parts glow.
         // Particles, lasers and streaks are unlit and glow whole. Additive draws without a
-        // texture (the flash of lightning over the screen, the heat vision pass) do not glow.
-        if (DrawDevice.stages[0].texture == nullptr)
+        // texture (the flash of lightning over the screen, the heat vision pass) do not glow,
+        // unless the draw asks for it (Set_Glow_Untextured: the glowing tracers, line3d.cpp).
+        if (DrawDevice.stages[0].texture == nullptr && !GlowUntextured)
         {
             return nullptr;
         }

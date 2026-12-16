@@ -314,6 +314,10 @@ public:
     // TheSuperHackers @feature Judgement 16/12/2026 Damage marks (damagemarks.h): the draws that follow are
     // the opaque meshes of a building with these marks (nullptr = none). meshrenderer.cpp sets and clears it.
     static void Set_Damage_Marks(const struct RenderDamageMarks * marks);
+    // TheSuperHackers @feature Judgement 16/12/2026 Glowing tracers: additive draws without a texture
+    // normally do not glow (the flash of lightning over the screen); the draws that follow while this
+    // is on do (line3d.cpp, additive lines). Set it back to false after the draw.
+    static void Set_Glow_Untextured(bool glow);
     // Billboard particles are drawn: while sharp particles are on, their textures are sampled with
     // a mip bias (one level sharper), so the HD levels of the effect textures show at 1080 lines.
     static void Set_Particle_Billboard(bool billboard);

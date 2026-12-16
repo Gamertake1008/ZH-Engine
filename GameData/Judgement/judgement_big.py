@@ -8,10 +8,12 @@ lädt sie zusätzlich. Inhalt:
 - <Ordner>/*.ini        -> Data\\INI\\<Ordner>\\Judgement<Name>.ini, zum Beispiel ParticleSystem
   (eigene Partikelsysteme) oder Multiplayer (Startgeld-Stufen). INI::loadFileDirectory lädt den
   gleichnamigen Ordner nach der Original-Datei (ParticleSystem.ini, Multiplayer.ini).
-- FXList/*.txt          -> Data\\INI\\FXList\\Judgement<Name>.ini
-  Jede Zeile "<FXList> <Partikelsystem>": Die Original-Definition aus INIZH.big wird mit einem
-  zusätzlichen ParticleSystem-Block neu geschrieben. Eine spätere FXList-Definition ersetzt die
-  frühere ganz (FXListStore::parseFXListDefinition ruft clear()), deshalb die volle Kopie.
+- FXList/*.txt          -> Data\\INI\\FXList\\JudgementFXList.ini (alle Dateien zusammen)
+  Zeile "<FXList> <Partikelsystem>": Die Original-Definition aus INIZH.big wird mit einem
+  zusätzlichen ParticleSystem-Block neu geschrieben.
+  Zeile "<FXList> Tracer <Feld>=<Wert> ...": setzt Felder im Tracer-Block des Originals (Leuchtspur).
+  Eine spätere FXList-Definition ersetzt die frühere ganz (FXListStore::parseFXListDefinition ruft
+  clear()), deshalb die volle Kopie, und alle Zusätze zu einem Effekt aus allen Dateien in einer.
   Die Original-Daten von EA stehen so nicht im Repo, sie werden beim Bauen aus INIZH.big gelesen.
 
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
@@ -42,6 +44,22 @@ def fxlist_bloecke(text):
     for m in re.finditer(r'^FXList[ \t]+(\S+)[^\n]*\n(.*?)^End[ \t]*(?:;[^\n]*)?$', text, re.S | re.M):
         bloecke[m.group(1).lower()] = (m.group(1), m.group(2))
     return bloecke
+
+
+def setze_tracer(name, rumpf, felder):
+    """Setzt Felder im (einzigen) Tracer-Block eines FXList-Rumpfs; fehlende Felder vor dessen End."""
+    m = list(re.finditer(r'^([ \t]*)Tracer[ \t]*\n(.*?)^[ \t]*End[ \t]*$', rumpf, re.S | re.M))
+    if len(m) != 1:
+        raise SystemExit(f'FXList {name}: {len(m)} Tracer-Blöcke, erwartet genau einer')
+    block = m[0].group(2)
+    for feld, wert in felder.items():
+        block, anzahl = re.subn(rf'^([ \t]*){feld}[ \t]*=[^\n]*$', lambda t: f'{t.group(1)}{feld} = {wert}', block,
+                                flags=re.M | re.I)
+        if anzahl == 0:
+            block += f'    {feld} = {wert}\n'
+        elif anzahl > 1:
+            raise SystemExit(f'FXList {name}: Tracer-Feld {feld} {anzahl}-mal')
+    return rumpf[:m[0].start(2)] + block + rumpf[m[0].end(2):]
 
 
 def fenster_block(text, name):
@@ -104,26 +122,33 @@ def main(spielordner, ausgabe):
 
     original = fxlist_bloecke(lies_aus_big(os.path.join(spielordner, 'INIZH.big'), 'Data\\INI\\FXList.ini'))
     fx_ordner = os.path.join(HIER, 'FXList')
-    for n in sorted(os.listdir(fx_ordner)):
-        if not n.lower().endswith('.txt'):
-            continue
-        zusatz = {}
+    quellen = sorted(n for n in os.listdir(fx_ordner) if n.lower().endswith('.txt'))
+    partikel, tracer = {}, {}
+    for n in quellen:
         for zeile in open(os.path.join(fx_ordner, n), encoding='utf-8'):
             zeile = zeile.split('#', 1)[0].split()
             if not zeile:
                 continue
-            assert len(zeile) == 2, zeile
-            zusatz.setdefault(zeile[0].lower(), []).append(zeile[1])
-        aus = [f'; Erzeugt von GameData/Judgement/judgement_big.py aus {n} und der Original-FXList.ini.\n']
-        for key in sorted(zusatz):
+            key = zeile[0].lower()
             if key not in original:
-                raise SystemExit(f'FXList {key} gibt es im Original nicht')
-            name, rumpf = original[key]
-            aus.append(f'\nFXList {name}\n{rumpf}')
-            for ps in zusatz[key]:
-                aus.append(f'  ParticleSystem\n    Name = {ps}\n    OrientToObject = Yes\n  End\n')
-            aus.append('End\n')
-        dateien['Data\\INI\\FXList\\Judgement' + n[:-4] + '.ini'] = ''.join(aus)
+                raise SystemExit(f'{n}: FXList {zeile[0]} gibt es im Original nicht')
+            if len(zeile) >= 3 and zeile[1] == 'Tracer':
+                for paar in zeile[2:]:
+                    feld, wert = paar.split('=', 1)
+                    tracer.setdefault(key, {})[feld] = wert.replace('_', ' ')  # Farbe: R:255_G:214_B:140
+            else:
+                assert len(zeile) == 2, zeile
+                partikel.setdefault(key, []).append(zeile[1])
+    aus = [f'; Erzeugt von GameData/Judgement/judgement_big.py aus {", ".join(quellen)} und der Original-FXList.ini.\n']
+    for key in sorted(set(partikel) | set(tracer)):
+        name, rumpf = original[key]
+        if key in tracer:
+            rumpf = setze_tracer(name, rumpf, tracer[key])
+        aus.append(f'\nFXList {name}\n{rumpf}')
+        for ps in partikel.get(key, []):
+            aus.append(f'  ParticleSystem\n    Name = {ps}\n    OrientToObject = Yes\n  End\n')
+        aus.append('End\n')
+    dateien['Data\\INI\\FXList\\JudgementFXList.ini'] = ''.join(aus)
 
     dateien['Window\\Menus\\LanGameOptionsMenu.wnd'] = lan_menue_mit_geschwindigkeit(spielordner)
 

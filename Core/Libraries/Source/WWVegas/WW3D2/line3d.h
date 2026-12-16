@@ -93,6 +93,10 @@ class Line3DClass : public RenderObjClass
 		// Reset the line opacity
 		void Set_Opacity(float opacity);
 
+		// TheSuperHackers @feature Judgement 16/12/2026 Glowing tracers: draw the line additively (it
+		// glows: the bloom collects additive draws); the opacity then scales the colour.
+		void Set_Additive(bool additive);
+
 		// For non-opaque lines, allow them to render last.
 		virtual void							Set_Sort_Level(int level) override { SortLevel = level; }
 		virtual int							Get_Sort_Level() const override { return SortLevel; }
@@ -107,6 +111,7 @@ class Line3DClass : public RenderObjClass
 
 		// shader
 		ShaderClass				Shader;
+		bool					Additive;
 		// vertices
 		Vector3						vert[8];
 		// color

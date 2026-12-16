@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include <stdlib.h>
 
+#include "Common/GlobalData.h"
 #include "Common/Thing.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
@@ -60,6 +61,7 @@ W3DTracerDraw::W3DTracerDraw( Thing *thing, const ModuleData* moduleData ) : Dra
 	m_color.blue = 0.7f;
 	m_speedInDistPerFrame = 1.0f;
 	m_theTracer = nullptr;
+	m_lastFrame = 0;
 
 }
 
@@ -79,6 +81,7 @@ void W3DTracerDraw::setTracerParms(Real speed, Real length, Real width, const RG
 		m_theTracer->Reset(start, stop, m_width);
 		m_theTracer->Re_Color(m_color.red, m_color.green, m_color.blue);
 		m_theTracer->Set_Opacity( m_opacity );
+		m_theTracer->Set_Additive( TheGlobalData->m_useTracerGlow != FALSE );
 		// these calls nuke the internal transform, so re-set it here
 		m_theTracer->Set_Transform( *getDrawable()->getTransformMatrix() );
 	}
@@ -126,6 +129,7 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 																	 m_color.green,  // green
 																	 m_color.blue,  // blue
 																	 m_opacity );  // transparency
+		m_theTracer->Set_Additive( TheGlobalData->m_useTracerGlow != FALSE );
 		W3DDisplay::m_3DScene->Add_Render_Object( m_theTracer );
 
 		// set the transform for the tracer to that of the drawable
@@ -133,20 +137,33 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 
 	}
 
-	UnsignedInt expDate = getDrawable()->getExpirationDate();
-	if (expDate != 0)
-	{
-		Real decay = m_opacity / (expDate - TheGameLogic->getFrame());
-		m_opacity -= decay;
-		m_theTracer->Set_Opacity( m_opacity );
-	}
+	// TheSuperHackers @bugfix Judgement 16/12/2026 The tracer moved and faded once per drawn frame, so
+	// above 30 frames per second it flew too fast and past its target. Now once per logic frame (the
+	// same as before at 30 frames per second; a paused game no longer moves it).
+	const UnsignedInt now = TheGameLogic->getFrame();
+	UnsignedInt steps = 1;
+	if (m_lastFrame != 0)
+		steps = now > m_lastFrame ? min<UnsignedInt>(now - m_lastFrame, 30) : 0;
+	m_lastFrame = now;
 
-	// set the position for the tracer
-	if (m_speedInDistPerFrame != 0.0f)
+	for (UnsignedInt step = 0; step < steps; ++step)
 	{
-		Matrix3D pos = m_theTracer->Get_Transform();
-		pos.Translate( Vector3( m_speedInDistPerFrame, 0.0f, 0.0 ) );
-		m_theTracer->Set_Transform( pos );
+		const UnsignedInt frame = now - (steps - 1 - step);
+		UnsignedInt expDate = getDrawable()->getExpirationDate();
+		if (expDate != 0)
+		{
+			Real decay = m_opacity / (expDate - frame);
+			m_opacity -= decay;
+			m_theTracer->Set_Opacity( m_opacity );
+		}
+
+		// set the position for the tracer
+		if (m_speedInDistPerFrame != 0.0f)
+		{
+			Matrix3D pos = m_theTracer->Get_Transform();
+			pos.Translate( Vector3( m_speedInDistPerFrame, 0.0f, 0.0 ) );
+			m_theTracer->Set_Transform( pos );
+		}
 	}
 
 }
