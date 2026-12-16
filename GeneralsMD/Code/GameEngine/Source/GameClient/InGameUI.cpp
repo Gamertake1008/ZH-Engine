@@ -1249,6 +1249,8 @@ InGameUI::InGameUI()
 	m_preferSelection		= false;
 
 	m_curRcType = RADIUSCURSOR_NONE;
+	m_multiTargetDecalCount = 0;
+	m_curRadiusCursorRadius = 0.0f;
 
 	m_soloNexusSelectedDrawableID = INVALID_DRAWABLE_ID;
 
@@ -1402,6 +1404,9 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 
 	m_curRadiusCursor.clear();
 	m_curRcType = RADIUSCURSOR_NONE;
+	for (Int k = 0; k < m_multiTargetDecalCount; ++k)
+		m_multiTargetDecals[k].clear();
+	m_multiTargetDecalCount = 0;
 
 	if (cursorType == RADIUSCURSOR_NONE)
 		return;
@@ -1491,6 +1496,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 	Coord3D pos = { 0, 0, 0 };	// will be updated right away
 	m_radiusCursors[cursorType].createRadiusDecal(pos, radius, controller, m_curRadiusCursor);
 	m_curRcType = cursorType;
+	m_curRadiusCursorRadius = radius;
 
 	handleRadiusCursor();
 }
@@ -1500,6 +1506,26 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 //-------------------------------------------------------------------------------------------------
 void InGameUI::handleRadiusCursor()
 {
+	// Multi-target power: mark the targets clicked so far (main target full size, the others smaller),
+	// only for the player aiming. Leaving the aiming mode clears them.
+	{
+		const std::vector<Coord3D> &ziele = CommandTranslator::getMultiTargets();
+		Int soll = m_curRadiusCursor.isEmpty() ? 0 : MIN( (Int)ziele.size(), (Int)MAX_MULTI_TARGET_DECALS );
+		if (soll < m_multiTargetDecalCount)
+		{
+			for (Int k = soll; k < m_multiTargetDecalCount; ++k)
+				m_multiTargetDecals[k].clear();
+			m_multiTargetDecalCount = soll;
+		}
+		for (Int k = m_multiTargetDecalCount; k < soll; ++k)
+		{
+			Real r = k == 0 ? m_curRadiusCursorRadius : m_curRadiusCursorRadius * 0.47f;
+			m_radiusCursors[m_curRcType].createRadiusDecal( ziele[k], r, ThePlayerList->getLocalPlayer(), m_multiTargetDecals[k] );
+			m_multiTargetDecals[k].update();
+		}
+		m_multiTargetDecalCount = soll;
+	}
+
 	if (!m_curRadiusCursor.isEmpty())
 	{
     if ( TheGlobalData->m_doubleClickAttackMove && m_duringDoubleClickAttackMoveGuardHintTimer > 0 )

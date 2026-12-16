@@ -1186,6 +1186,11 @@ static std::vector<Coord3D> s_multiTargets;
 static const CommandButton *s_multiTargetCommand = nullptr;
 static Bool s_keepGuiCommand = FALSE;
 
+const std::vector<Coord3D>& CommandTranslator::getMultiTargets()
+{
+	return s_multiTargets;
+}
+
 void CommandTranslator::resetMultiTarget()
 {
 	s_multiTargets.clear();

@@ -944,6 +944,11 @@ protected:
 	RadiusDecalTemplate					m_radiusCursors[RADIUSCURSOR_COUNT];
 	RadiusDecal									m_curRadiusCursor;
 	RadiusCursorType						m_curRcType;
+	// TheSuperHackers @feature Kollege 16/12/2026 Multi-target power (MIRV): the targets already clicked stay marked.
+	enum { MAX_MULTI_TARGET_DECALS = 8 };
+	RadiusDecal									m_multiTargetDecals[MAX_MULTI_TARGET_DECALS];
+	Int													m_multiTargetDecalCount;
+	Real												m_curRadiusCursorRadius;
 
 	//Floating Text Data
 	FloatingTextList						m_floatingTextList;				///< Our list of floating text
