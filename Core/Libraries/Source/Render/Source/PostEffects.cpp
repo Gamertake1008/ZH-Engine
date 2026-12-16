@@ -46,7 +46,7 @@ struct PostConstants
 	float upsampleRadius;
 	float time;          // composite: seconds, for the heat shimmer
 	float heatShimmer;   // composite: heat shimmer strength in pixels, 0 = off
-	float waveInfo[4];   // count, 1 / picture width, 1 / picture height, unused
+	float waveInfo[4];   // count, 1 / picture width, 1 / picture height, glow limit
 	float waves[PostEffectSettings::MaxShockwaves][4];
 };
 static_assert(sizeof(PostConstants) == 48 + 16 * PostEffectSettings::MaxShockwaves, "PostConstants must match the cbuffer");
@@ -170,6 +170,7 @@ void PostEffects::setConstants(rhi::CommandContext& context, uint32_t sourceWidt
 	c.knee = settings.bloomKnee;
 	c.strength = settings.bloomStrength;
 	c.upsampleRadius = upsampleRadius;
+	c.waveInfo[3] = settings.bloomLimit;
 	// The shockwaves: only for the composite (pictureWidth given).
 	if (pictureWidth != 0 && pictureHeight != 0)
 	{

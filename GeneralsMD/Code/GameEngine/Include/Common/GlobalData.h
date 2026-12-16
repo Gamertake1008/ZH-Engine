@@ -438,6 +438,7 @@ public:
 	Real m_bloomStrength;       ///< 1 = as designed (Options.ini BloomStrength in percent, -bloomStrength)
 	Real m_bloomThreshold;      ///< brightness (linear) of what glows where the glow starts (-bloomThreshold in percent)
 	Bool m_bloomDebug;          ///< -bloomDebug: show what glows instead of the picture
+	Real m_bloomLimit;          ///< the added glow eases towards this brightness (linear), 0 = no limit (-bloomLimit in percent)
 	Bool m_useSoftParticles;    ///< particles fade where they meet the scene (Options.ini SoftParticles, -softParticles, -noSoftParticles)
 	Real m_softParticleDistance; ///< over how many world units they fade (-softParticleDistance)
 	Bool m_useSharpParticles;    ///< billboard particle textures one mip level sharper (Options.ini SharpParticles, -sharpParticles, -noSharpParticles)

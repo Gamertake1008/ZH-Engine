@@ -18,7 +18,7 @@ cbuffer PostConstants : register(b0)
 	float  g_upsampleRadius;  // tent radius of the upsample, in texels of the texture read
 	float  g_time;            // composite: seconds, moves the heat shimmer
 	float  g_heatShimmer;     // composite: heat shimmer strength in pixels, 0 = off
-	float4 g_waveInfo;        // composite: shockwave count, 1 / picture size (xy of yz)
+	float4 g_waveInfo;        // composite: shockwave count, 1 / picture size (yz), glow limit (w)
 	float4 g_waves[8];        // composite: screen x, y, radius, strength (pixels)
 };
 
@@ -275,6 +275,20 @@ float4 psComposite(Interpolants i) : SV_Target
 		+ g_glow.SampleLevel(g_linearClamp, uv + float2(-t.x,  t.y), 0).rgb
 		+ g_glow.SampleLevel(g_linearClamp, uv + float2( t.x,  t.y), 0).rgb;
 	glow *= 1.0f / 16.0f;
-	const float3 c = toLinear(picture.rgb) + glow * g_strength;
+	glow *= g_strength;
+	// The levels add up, so a large bright area glows several times its brightness. Above half
+	// the limit the glow eases towards the limit (hue kept); small lights stay as they are.
+	const float limit = g_waveInfo.w;
+	[branch] if (limit > 0.0f)
+	{
+		const float knee = 0.5f * limit;
+		const float b = brightness(glow);
+		if (b > knee)
+		{
+			const float over = b - knee;
+			glow *= (knee + over / (1.0f + over / (limit - knee))) / b;
+		}
+	}
+	const float3 c = toLinear(picture.rgb) + glow;
 	return float4(toSrgb(c), picture.a);
 }
