@@ -1,5 +1,6 @@
 """HD particle textures (Aufgabe 44), same method as the HD terrain (terrainhd.py).
 
+  (set ZH_GENERALS_DIR and ZH_ZEROHOUR_DIR to the game folders first)
   effecthd.py prep <work> <name> [<name> ...]   -> <work>/in/<base>.png (colour), <work>/in/<base>_a.png (alpha
                                                    as grey), <work>/meta.json; names like EXexplo03 (no extension)
   (run realesrgan-ncnn-vulkan -i <work>/in -o <work>/x4 -n realesrgan-x4plus, then x4/*.png -> x4bmp/*.bmp 24 bit)
@@ -19,14 +20,15 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from biglist import entries  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "terrainhd"))
+from biglist import entries  # noqa: E402
 from terrainhd import write_png, read_png, read_bmp, down2  # noqa: E402
 from bcenc import encode  # noqa: E402
 
 PAD = 8
-G = 'D:/Command and Conquer - Generals/Command and Conquer Generals/'
-Z = 'C:/Users/leonh/Desktop/game/'
+# The game folders: ZH_GENERALS_DIR = Generals (Textures.big), ZH_ZEROHOUR_DIR = Zero Hour (TexturesZH.big).
+G = os.environ.get('ZH_GENERALS_DIR', '.').rstrip('/\\') + '/'
+Z = os.environ.get('ZH_ZEROHOUR_DIR', '.').rstrip('/\\') + '/'
 BIGS = [G + 'Textures.big', Z + 'TexturesZH.big']  # later wins, as in the game
 
 
