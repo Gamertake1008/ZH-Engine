@@ -1,0 +1,8 @@
+# Label = Deutsch | Englisch   (\n wie in den Original-Texten als Zeichen \ und n)
+GUI:JudgementSkyfireProtocol = Skyfire Protocol | Skyfire Protocol
+OBJECT:JudgementMirvSilo = Thermonuklearer MIRV-Silokomplex | Thermonuclear MIRV Silo Complex
+CONTROLBAR:JudgementSkyfire = Skyfire Protocol &abfeuern | Skyfire Protocol: &Nuclear Launch
+CONTROLBAR:JudgementSkyfireShortcut = Skyfire Protocol | Skyfire Protocol
+CONTROLBAR:TooltipJudgementSkyfire = Vier Sprengköpfe: erst das Hauptziel, dann 3 Nebenziele anklicken (im Umkreis des Hauptziels; Rechtsklick bricht ab). EMP lähmt Fahrzeuge und Gebäude, die Strahlung verschont nur eigene Einheiten. \n \n Countdown: 7:00 | Four warheads: click the main target, then 3 secondary targets (near the main target; right click cancels). EMP stuns vehicles and structures, the radiation spares only your own units. \n \n Countdown Timer: 7:00
+CONTROLBAR:JudgementConstructMirvSilo = Thermonuklearer MIRV-Silokomplex (&A) | Thermonuclear MIRV Silo Complex (&M)
+CONTROLBAR:ToolTipJudgementBuildMirvSilo = Feuert das Skyfire Protocol ab (Haupt- und 3 Nebensprengköpfe). Produziert wichtige asiatische Upgrades. Höchstens einer. \n \n Energiebedarf: 15 | Launches the Skyfire Protocol (main and 3 secondary warheads). Builds important Chinese upgrades. Limit one. \n \n Power Required: 15

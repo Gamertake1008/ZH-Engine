@@ -85,6 +85,7 @@ Aendere Object Nuke_ChinaNuclearMissileLauncher
   Setze EnergyProduction = -15
   Setze MaxSimultaneousOfType = 1
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
+  Setze DisplayName = OBJECT:JudgementMirvSilo
   Setze OCL = JudgementMirvHauptkopfOCL
   Nach ^\s*OCL\s*=\s*JudgementMirvHauptkopfOCL    MirvTargets = 3
   Nach ^\s*MirvTargets\s*=    MirvRadius = 210
@@ -93,8 +94,17 @@ Ende
 
 Aendere CommandButton Nuke_Command_NeutronMissile
   Setze SpecialPower = JudgementSkyfireProtocol
+  Setze TextLabel = CONTROLBAR:JudgementSkyfire
+  Setze DescriptLabel = CONTROLBAR:TooltipJudgementSkyfire
 Ende
 
 Aendere CommandButton Nuke_Command_NeutronMissileFromShortcut
   Setze SpecialPower = JudgementSkyfireProtocol
+  Setze TextLabel = CONTROLBAR:JudgementSkyfireShortcut
+  Setze DescriptLabel = CONTROLBAR:TooltipJudgementSkyfire
+Ende
+
+Aendere CommandButton Nuke_Command_ConstructChinaNuclearMissileLauncher
+  Setze TextLabel = CONTROLBAR:JudgementConstructMirvSilo
+  Setze DescriptLabel = CONTROLBAR:ToolTipJudgementBuildMirvSilo
 Ende

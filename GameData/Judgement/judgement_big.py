@@ -25,6 +25,10 @@ lädt sie zusätzlich. Inhalt:
   (erste Zahl nach dem =, mindestens ein Treffer), "Ersetze <Wort> <Neu>" (mindestens einmal),
   "Nach <Zeilen-Muster> <neue Zeile>" (neue Zeile mit gleicher Einrückung nach der einen Treffer-Zeile).
 
+- Texte/*.txt          -> Data\\German\\generals.csf und Data\\English\\generals.csf: die Original-Texte aus
+  GermanZH.big/EnglishZH.big mit zusätzlichen oder geänderten Labels ("<Label> = <Deutsch> | <Englisch>").
+  Ersetzt per -mod die Text-Datei der jeweiligen Sprache.
+
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
 """
 import os
@@ -34,6 +38,7 @@ import sys
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HIER, '..', '..', 'scripts', 'renderer', 'terrainhd'))
+sys.path.insert(0, HIER)
 from biglist import entries  # noqa: E402
 
 
@@ -221,6 +226,41 @@ def ableitungen(spielordner, dateien):
         dateien[datei] = text
 
 
+def texte(spielordner, dateien):
+    import csf
+    ordner = os.path.join(HIER, 'Texte')
+    if not os.path.isdir(ordner):
+        return
+    neu = {}
+    for quelle in sorted(n for n in os.listdir(ordner) if n.lower().endswith('.txt')):
+        for nr, zeile in enumerate(open(os.path.join(ordner, quelle), encoding='utf-8'), 1):
+            if not zeile.strip() or zeile.lstrip().startswith('#'):
+                continue
+            label, rest = [t.strip() for t in zeile.split('=', 1)]
+            de, en = [t.strip().replace('\\n', '\n') for t in rest.split('|')]
+            if label in neu:
+                raise SystemExit(f'{quelle}:{nr}: {label} doppelt')
+            neu[label] = (de, en)
+    for sprache, big, i in (('German', 'GermanZH.big', 0), ('English', 'EnglishZH.big', 1)):
+        pfad = f'Data\\{sprache}\\generals.csf'
+        b = os.path.join(spielordner, big)
+        with open(b, 'rb') as f:
+            daten = [(off, size) for n, off, size in entries(b) if n.lower() == pfad.lower()]
+            if len(daten) != 1:
+                raise SystemExit(f'{pfad} nicht in {big}')
+            f.seek(daten[0][0])
+            kopf, labels = csf.lies(f.read(daten[0][1]))
+        index = {name.lower(): k for k, (name, _) in enumerate(labels)}
+        for label in sorted(neu):
+            text = neu[label][i]
+            if label.lower() in index:
+                k = index[label.lower()]
+                labels[k] = (labels[k][0], [(text, None)])
+            else:
+                labels.append((label, [(text, None)]))
+        dateien[pfad] = csf.schreibe(kopf, labels)
+
+
 def main(spielordner, ausgabe):
     dateien = {}
 
@@ -265,9 +305,10 @@ def main(spielordner, ausgabe):
 
     dateien['Window\\Menus\\LanGameOptionsMenu.wnd'] = lan_menue_mit_geschwindigkeit(spielordner)
     ableitungen(spielordner, dateien)
+    texte(spielordner, dateien)
 
     namen = sorted(dateien, key=str.lower)
-    daten = [dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]
+    daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]
     start = 16 + sum(8 + len(k) + 1 for k in namen)
     off = start
     with open(ausgabe, 'wb') as f:
