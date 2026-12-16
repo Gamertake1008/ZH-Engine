@@ -1976,6 +1976,8 @@ void W3DDisplay::draw()
 				postEffects.soft_particles = TheGlobalData->m_useSoftParticles;
 				postEffects.soft_particle_distance = TheGlobalData->m_softParticleDistance;
 				postEffects.ground_detail = TheGlobalData->m_useGroundDetail;
+				postEffects.shockwave_count = TheTacticalView != nullptr
+					? TheTacticalView->getShockwaves(postEffects.shockwaves, RenderPostEffectsDesc::MAX_SHOCKWAVES) : 0;
 				Renderer::Begin_Post_Effects(postEffects);
 
 				// draw all views of the world

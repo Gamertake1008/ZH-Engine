@@ -45,8 +45,10 @@ struct PostConstants
 	float strength;
 	float upsampleRadius;
 	float pad[2];
+	float waveInfo[4];   // count, 1 / picture width, 1 / picture height, unused
+	float waves[PostEffectSettings::MaxShockwaves][4];
 };
-static_assert(sizeof(PostConstants) == 32, "PostConstants must match the cbuffer");
+static_assert(sizeof(PostConstants) == 48 + 16 * PostEffectSettings::MaxShockwaves, "PostConstants must match the cbuffer");
 
 // The smallest glow level is at least this many texels on its shorter side.
 constexpr uint32_t MinGlowSize = 4;
@@ -158,7 +160,7 @@ bool PostEffects::makeGlowChain(rhi::Device& device, uint32_t width, uint32_t he
 }
 
 void PostEffects::setConstants(rhi::CommandContext& context, uint32_t sourceWidth, uint32_t sourceHeight,
-	float upsampleRadius, const PostEffectSettings& settings)
+	float upsampleRadius, const PostEffectSettings& settings, uint32_t pictureWidth, uint32_t pictureHeight)
 {
 	PostConstants c = {};
 	c.sourceTexel[0] = 1.0f / float(sourceWidth);
@@ -167,6 +169,17 @@ void PostEffects::setConstants(rhi::CommandContext& context, uint32_t sourceWidt
 	c.knee = settings.bloomKnee;
 	c.strength = settings.bloomStrength;
 	c.upsampleRadius = upsampleRadius;
+	// The shockwaves: only for the composite (pictureWidth given).
+	if (pictureWidth != 0 && pictureHeight != 0)
+	{
+		c.waveInfo[0] = float(settings.shockwaveCount);
+		c.waveInfo[1] = 1.0f / float(pictureWidth);
+		c.waveInfo[2] = 1.0f / float(pictureHeight);
+		for (int i = 0; i < settings.shockwaveCount && i < PostEffectSettings::MaxShockwaves; ++i)
+		{
+			std::memcpy(c.waves[i], settings.shockwaves[i], sizeof(c.waves[i]));
+		}
+	}
 	std::memcpy(context.map(m_constants.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
 	context.unmap(m_constants.get());
 }
@@ -235,7 +248,7 @@ bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, const 
 	}
 	else
 	{
-		setConstants(context, first.width, first.height, 1.0f, settings);
+		setConstants(context, first.width, first.height, 1.0f, settings, width, height);
 		pass(context, m_composite.get(), target, width, height, &picture, m_glow[0].get());
 	}
 

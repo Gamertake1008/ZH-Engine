@@ -1662,6 +1662,15 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     settings.bloomThreshold = effects.bloom_threshold;
     settings.bloomKnee = effects.bloom_threshold * 0.5f;
     settings.debugGlow = effects.bloom_debug;
+    settings.shockwaveCount = 0;
+    for (int i = 0; i < effects.shockwave_count && i < render::PostEffectSettings::MaxShockwaves; ++i)
+    {
+        for (int k = 0; k < 4; ++k)
+        {
+            settings.shockwaves[i][k] = effects.shockwaves[i][k];
+        }
+        ++settings.shockwaveCount;
+    }
     const bool captured = GlowCapture;
     GlowCapture = false;
     SoftOn = false;

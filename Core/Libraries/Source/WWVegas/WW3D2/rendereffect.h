@@ -606,4 +606,9 @@ struct RenderPostEffectsDesc
 	float soft_particle_distance;
 	// Ground detail: a large-scale variation of the brightness on the terrain (Terrain.hlsl).
 	bool ground_detail;
+	// Shockwaves: refraction rings drawn with the glow (only while bloom is on). Each: screen
+	// x, y, radius and strength in pixels of the back buffer.
+	enum { MAX_SHOCKWAVES = 8 };
+	int shockwave_count;
+	float shockwaves[MAX_SHOCKWAVES][4];
 };

@@ -17,6 +17,8 @@ cbuffer PostConstants : register(b0)
 	float  g_strength;        // how much of the glow is added to the picture
 	float  g_upsampleRadius;  // tent radius of the upsample, in texels of the texture read
 	float2 g_pad;
+	float4 g_waveInfo;        // composite: shockwave count, 1 / picture size (xy of yz)
+	float4 g_waves[8];        // composite: screen x, y, radius, strength (pixels)
 };
 
 Texture2D<float4> g_source : register(t0); // the texture this pass reads
@@ -167,11 +169,44 @@ float4 psUpsample(Interpolants i) : SV_Target
 
 // Last pass: picture + glow in linear light, back to sRGB. Reads the picture exactly (one
 // texel per pixel), the glow tent-filtered from half size. The picture's alpha is kept.
+// Shockwaves: each a ring around its centre, as wide as 0.35 of its radius, through which the
+// picture is shifted along the radius (out on the outer half, in on the inner, a lens). The
+// shift in pixels: strength * x * (1 - x^2)^2, x the place across the ring (-1..1).
+float2 shockwaveShift(float2 p)
+{
+	float2 shift = 0.0f;
+	const int count = (int)g_waveInfo.x;
+	[loop] for (int k = 0; k < count; ++k)
+	{
+		const float4 w = g_waves[k];
+		const float2 d = p - w.xy;
+		const float dist = length(d);
+		const float width = max(w.z * 0.35f, 4.0f);
+		const float x = (dist - w.z) / width;
+		if (abs(x) < 1.0f)
+		{
+			const float s = 1.0f - x * x;
+			shift += (d / max(dist, 1.0f)) * (w.w * x * s * s);
+		}
+	}
+	return shift;
+}
+
 float4 psComposite(Interpolants i) : SV_Target
 {
-	const float2 uv = i.uv;
+	float2 uv = i.uv;
 	const float4 position = i.position;
-	const float4 picture = g_source.Load(int3(int2(position.xy), 0));
+	float4 picture;
+	[branch] if (g_waveInfo.x > 0.0f)
+	{
+		const float2 shift = shockwaveShift(position.xy);
+		uv = (position.xy - shift) * g_waveInfo.yz;
+		picture = g_source.SampleLevel(g_linearClamp, uv, 0);
+	}
+	else
+	{
+		picture = g_source.Load(int3(int2(position.xy), 0));
+	}
 	const float2 t = g_sourceTexel * g_upsampleRadius; // here: the glow's texel
 	float3 glow = g_glow.SampleLevel(g_linearClamp, uv, 0).rgb * 4.0f;
 	glow += (g_glow.SampleLevel(g_linearClamp, uv + float2(-t.x, 0), 0).rgb

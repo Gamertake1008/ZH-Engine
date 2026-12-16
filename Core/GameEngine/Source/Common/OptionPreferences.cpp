@@ -955,6 +955,15 @@ Bool OptionPreferences::getHdTerrainEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getShockwavesEnabled() const
+{
+	OptionPreferences::const_iterator it = find("Shockwaves");
+	if (it == end())
+		return TheGlobalData->m_useShockwaves;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getGroundDetailEnabled() const
 {
 	OptionPreferences::const_iterator it = find("GroundDetail");

@@ -194,6 +194,18 @@ Int parseNoHdTerrain(char *args[], int)
 	return 1;
 }
 
+Int parseShockwaves(char *args[], int)
+{
+	TheWritableGlobalData->m_useShockwaves = TRUE;
+	return 1;
+}
+
+Int parseNoShockwaves(char *args[], int)
+{
+	TheWritableGlobalData->m_useShockwaves = FALSE;
+	return 1;
+}
+
 Int parseGroundDetail(char *args[], int)
 {
 	TheWritableGlobalData->m_useGroundDetail = TRUE;
@@ -1396,6 +1408,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-anisotropy", parseAnisotropy },
 	{ "-groundDetail", parseGroundDetail },
 	{ "-noGroundDetail", parseNoGroundDetail },
+	{ "-shockwaves", parseShockwaves },
+	{ "-noShockwaves", parseNoShockwaves },
 	{ "-hdTerrain", parseHdTerrain },
 	{ "-noHdTerrain", parseNoHdTerrain },
 	{ "-xres", parseXRes },

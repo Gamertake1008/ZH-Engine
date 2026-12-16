@@ -153,6 +153,9 @@ Real W3DView::getHeightAroundPos(Real x, Real y, Real terrainSampleSize) const
 //-------------------------------------------------------------------------------------------------
 W3DView::W3DView()
 {
+	for (Int i = 0; i < MAX_SHOCKWAVES; ++i)
+		m_shockwaves[i].used = FALSE;
+	m_nextShockwave = 0;
 
 	m_3DCamera = nullptr;
 	m_2DCamera = nullptr;
@@ -3626,6 +3629,75 @@ void W3DView::shake( const Coord3D *epicenter, CameraShakeType shakeType )
 	const Real maxIntensity = 3.0f;
 	if (m_shakeIntensity > TheGlobalData->m_maxShakeIntensity)
 		m_shakeIntensity = maxIntensity;
+}
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Kollege 16/12/2026 Shockwaves: a refraction ring over the picture where an
+// explosion shakes the view (ViewShakeFXNugget). Drawn by the post effects; it reads the logic
+// frame and changes nothing else. Sizes in world units, strength in pixels at 1080 lines.
+//-------------------------------------------------------------------------------------------------
+static const Real ShockwaveRadius[View::SHAKE_COUNT] = { 30.0f, 60.0f, 100.0f, 150.0f, 220.0f, 260.0f };
+static const Real ShockwaveStrength[View::SHAKE_COUNT] = { 7.0f, 12.0f, 18.0f, 24.0f, 30.0f, 34.0f };
+static const UnsignedInt ShockwaveFrames = 20; // logic frames (2/3 s)
+
+void W3DView::addShockwave( const Coord3D *epicenter, CameraShakeType shakeType )
+{
+	if (!TheGlobalData->m_useShockwaves || epicenter == nullptr || TheGameLogic == nullptr)
+		return;
+	if (shakeType < 0 || shakeType >= SHAKE_COUNT)
+		return;
+	Shockwave &wave = m_shockwaves[m_nextShockwave];
+	m_nextShockwave = (m_nextShockwave + 1) % MAX_SHOCKWAVES;
+	wave.pos = *epicenter;
+	wave.frame = TheGameLogic->getFrame();
+	wave.type = shakeType;
+	wave.used = TRUE;
+}
+
+Int W3DView::getShockwaves( Real (*out)[4], Int max )
+{
+	if (!TheGlobalData->m_useShockwaves || TheGameLogic == nullptr)
+		return 0;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Real pixelScale = getHeight() / 1080.0f;
+	Int count = 0;
+	// Newest first, so the latest ones are kept when there are more than max.
+	for (Int k = 1; k <= MAX_SHOCKWAVES && count < max; ++k)
+	{
+		Shockwave &wave = m_shockwaves[(m_nextShockwave - k + MAX_SHOCKWAVES) % MAX_SHOCKWAVES];
+		if (!wave.used)
+			continue;
+		// Over, or from before a restart of the logic.
+		if (now < wave.frame || now - wave.frame >= ShockwaveFrames)
+		{
+			wave.used = FALSE;
+			continue;
+		}
+		const Real t = (now - wave.frame + 1) / (Real)ShockwaveFrames;
+		const Real grow = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+		const Real worldRadius = ShockwaveRadius[wave.type] * grow;
+		ICoord2D centre, edgeX, edgeY;
+		if (worldToScreenTriReturn(&wave.pos, &centre) == WTS_INVALID)
+			continue;
+		Coord3D p = wave.pos;
+		p.x += worldRadius;
+		if (worldToScreenTriReturn(&p, &edgeX) == WTS_INVALID)
+			continue;
+		p = wave.pos;
+		p.y += worldRadius;
+		if (worldToScreenTriReturn(&p, &edgeY) == WTS_INVALID)
+			continue;
+		const Real rx = (Real)sqrt((Real)((edgeX.x - centre.x) * (edgeX.x - centre.x) + (edgeX.y - centre.y) * (edgeX.y - centre.y)));
+		const Real ry = (Real)sqrt((Real)((edgeY.x - centre.x) * (edgeY.x - centre.x) + (edgeY.y - centre.y) * (edgeY.y - centre.y)));
+		const Real fade = (1.0f - t) * (1.0f - t);
+		out[count][0] = (Real)centre.x;
+		out[count][1] = (Real)centre.y;
+		out[count][2] = rx > ry ? rx : ry;
+		out[count][3] = ShockwaveStrength[wave.type] * pixelScale * fade;
+		if (out[count][2] >= 2.0f && out[count][3] > 0.05f)
+			++count;
+	}
+	return count;
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -390,7 +390,11 @@ public:
 		if (primary)
 		{
 			if (TheTacticalView)
+			{
 				TheTacticalView->shake(primary, m_shake);
+				// TheSuperHackers @feature Kollege 16/12/2026 A shockwave where the explosion shakes the view.
+				TheTacticalView->addShockwave(primary, m_shake);
+			}
 		}
 		else
 		{

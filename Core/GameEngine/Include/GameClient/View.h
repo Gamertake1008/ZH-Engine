@@ -273,6 +273,11 @@ public:
 	/// Add an impulse force to shake the camera
 	virtual void shake( const Coord3D *epicenter, CameraShakeType shakeType ) { };
 
+	/// Shockwaves (post effect): one at epicenter, as large as the shake type. Client only.
+	virtual void addShockwave( const Coord3D *epicenter, CameraShakeType shakeType ) { }
+	/// The shockwaves to draw now, at most max: screen x, y, radius and strength in pixels.
+	virtual Int getShockwaves( Real (*out)[4], Int max ) { return 0; }
+
 	virtual Real getFXPitch() const { return 1.0f; }					///< returns the FX pitch angle
 	virtual void forceCameraAreaConstraintRecalc() {}
 	virtual void setGuardBandBias( const Coord2D *gb ) = 0;

@@ -234,6 +234,8 @@ public:
 
 	/// Add an impulse force to shake the camera
 	virtual void shake( const Coord3D *epicenter, CameraShakeType shakeType ) override;
+	virtual void addShockwave( const Coord3D *epicenter, CameraShakeType shakeType ) override;
+	virtual Int getShockwaves( Real (*out)[4], Int max ) override;
 
 	virtual Real getFXPitch() const override { return m_FXPitch; }					///< returns the FX pitch angle
 
@@ -263,6 +265,11 @@ private:
 	Coord2D m_shakeOffset;													///< the offset to add to the camera position
 	Real m_shakeAngleCos;														///< the cosine of the orientation of the oscillation
 	Real m_shakeAngleSin;														///< the sine of the orientation of the oscillation
+	// Shockwaves (addShockwave): a ring of the latest ones, by the logic frame they began.
+	enum { MAX_SHOCKWAVES = 16 };
+	struct Shockwave { Coord3D pos; UnsignedInt frame; Int type; Bool used; };
+	Shockwave m_shockwaves[MAX_SHOCKWAVES];
+	Int m_nextShockwave;
 	Real m_shakeIntensity;													///< the intensity of the oscillation
 	Vector3 m_shakerAngles;													//WST 11/12/2002 new multiple instance camera shaker system
 

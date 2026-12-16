@@ -45,6 +45,10 @@ struct PostEffectSettings
 	float bloomThreshold = 0.05f; ///< brightness of the collected glow (linear) where it starts
 	float bloomKnee = 0.05f;      ///< softness of the start, in brightness
 	bool debugGlow = false;       ///< diagnosis: show what glows (unblurred) instead of the picture
+	/// Shockwaves, drawn in the composite: screen x, y, radius and strength in pixels.
+	static constexpr int MaxShockwaves = 8;
+	int shockwaveCount = 0;
+	float shockwaves[MaxShockwaves][4] = {};
 
 	bool anyActive() const { return bloom && bloomStrength > 0.0f; }
 };
@@ -70,7 +74,7 @@ private:
 
 	bool makeGlowChain(rhi::Device& device, uint32_t width, uint32_t height);
 	void setConstants(rhi::CommandContext& context, uint32_t sourceWidth, uint32_t sourceHeight,
-		float upsampleRadius, const PostEffectSettings& settings);
+		float upsampleRadius, const PostEffectSettings& settings, uint32_t pictureWidth = 0, uint32_t pictureHeight = 0);
 	void pass(rhi::CommandContext& context, const rhi::Pipeline* pipeline, rhi::Texture* target,
 		uint32_t width, uint32_t height, const rhi::Texture* source, const rhi::Texture* second);
 
