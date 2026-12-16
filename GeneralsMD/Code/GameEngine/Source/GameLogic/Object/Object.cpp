@@ -4766,6 +4766,14 @@ void Object::onDie( DamageInfo *damageInfo )
 			die->onDie(damageInfo);
 	}
 
+	// TheSuperHackers @feature Judgement 17/12/2026 Dust when a building dies (Plan/Grafik-Gesamtplan D4),
+	// drawing only: client particles, nothing the logic reads (see StructureCollapseUpdate.cpp).
+	if (TheGlobalData->m_useCollapseFX && getDrawable() != nullptr && isKindOf(KINDOF_STRUCTURE))
+	{
+		extern void spawnStructureDeathDust(const Object *building);
+		spawnStructureDeathDust(this);
+	}
+
 	// When objects die we remove from the radar as they're really not interesting anymore
 	if( m_radarData )
 		TheRadar->removeObject( this );

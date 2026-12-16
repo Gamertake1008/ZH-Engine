@@ -15,3 +15,11 @@ WeaponFX_GattlingTankMachineGunFire   JG_MuzzleSmokeMedium
 WeaponFX_GattlingCannonMachineGunFire JG_MuzzleSmokeMedium
 WeaponFX_Comanche20mmCannonFire       JG_MuzzleSmokeMedium
 WeaponFX_SpectreGattlingMuzzleFlash   JG_MuzzleSmokeMedium
+
+# Panzer und Artillerie (B5-Rest): Das Original hat nur 2 Woelkchen fuer 1,7 s; dazu eine nachziehende Wolke.
+WeaponFX_GenericTankGunNoTracerSmall       JG_MuzzleSmokeTank
+WeaponFX_HeroicGenericTankGunNoTracerSmall JG_MuzzleSmokeTank
+WeaponFX_GenericTankGunNoTracer            JG_MuzzleSmokeLarge
+WeaponFX_HeroicGenericTankGunNoTracer      JG_MuzzleSmokeLarge
+WeaponFX_NukeCannonMuzzleFlash             JG_MuzzleSmokeLarge
+WeaponFX_HeroicNukeCannonMuzzleFlash       JG_MuzzleSmokeLarge
