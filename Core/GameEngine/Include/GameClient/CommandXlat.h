@@ -35,7 +35,8 @@ enum GUICommandType CPP_11(: Int);
 class CommandTranslator : public GameMessageTranslator
 {
 public:
-	static void resetMultiTarget();	///< forget the targets of a multi-target power (MIRV) being aimed
+	static void resetMultiTarget();
+	static const std::vector<Coord3D>& getMultiTargets();	///< targets of a multi-target power clicked so far	///< forget the targets of a multi-target power (MIRV) being aimed
 
 
 	CommandTranslator();
