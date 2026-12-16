@@ -32,7 +32,12 @@ struct FrameCaptureRequest
 {
 	std::vector<UnsignedInt> frames; ///< ascending logic frames still to capture
 	AsciiString directory;           ///< where frame_NNNNNN.bmp files go (default: working directory)
+	Bool fastForward = FALSE;        ///< -captureFastForward: replay fast forward until FastForwardLead frames before the first capture
 	Bool isActive() const { return !frames.empty(); }
+	/// Lead of normal play before the first capture: effects seen in it build up as without fast forward.
+	enum { FastForwardLead = 300 };
+	/// Whether the replay fast forward (the F key, TiVO mode) is to be on at this logic frame.
+	Bool wantsFastForward(UnsignedInt frame) const { return fastForward && isActive() && frame + FastForwardLead < frames.front(); }
 };
 
 extern FrameCaptureRequest TheFrameCapture;
