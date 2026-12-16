@@ -1446,6 +1446,116 @@ static void spawnDamageDebris(const Coord3D& point, const Coord3D& normal, Damag
 	}
 }
 
+// TheSuperHackers @feature Judgement 16/12/2026 Smoldering spots (Plan/Grafik-Gesamtplan D3): after a heavy
+// hit (an explosion, a big direct hit, a beam) or fire a small burning spot stays on the wall: flames,
+// rising embers and a thin column of smoke that die down by themselves (ParticleSystem/Gebaeudeschaden.ini).
+// The systems are attached to the building's Drawable, so they go when it is destroyed. A small client
+// table keeps them apart and few: at most SmolderPerBuilding live spots on a building, none closer than
+// SmolderMinDistance to another, at most SmolderMax in all. Only client state, logic frames for time.
+namespace
+{
+	enum { SmolderMax = 48, SmolderPerBuilding = 3, SmolderFrames = 600 };
+	const Real SmolderMinDistance = 7.0f;
+	struct SmolderSpot
+	{
+		DrawableID drawable;
+		Coord3D point;
+		UnsignedInt startFrame;
+	};
+	SmolderSpot s_smolderSpots[SmolderMax];
+	Int s_smolderCount = 0;
+}
+
+static Bool smolderSpotFree(const Drawable *draw, const Coord3D& point)
+{
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	Int onBuilding = 0;
+	for (Int i = 0; i < s_smolderCount; )
+	{
+		SmolderSpot& spot = s_smolderSpots[i];
+		// Gone out, or left over from an earlier game (the frame count started again).
+		if (frame < spot.startFrame || frame - spot.startFrame >= (UnsignedInt)SmolderFrames)
+		{
+			spot = s_smolderSpots[--s_smolderCount];
+			continue;
+		}
+		if (spot.drawable == draw->getID())
+		{
+			const Real dx = spot.point.x - point.x;
+			const Real dy = spot.point.y - point.y;
+			const Real dz = spot.point.z - point.z;
+			if (dx * dx + dy * dy + dz * dz < SmolderMinDistance * SmolderMinDistance)
+				return FALSE;
+			++onBuilding;
+		}
+		++i;
+	}
+	return onBuilding < SmolderPerBuilding && s_smolderCount < SmolderMax;
+}
+
+static void spawnSmolderSystem(const char *name, const Drawable *draw, const Matrix3D& local, Real size)
+{
+	if (TheParticleSystemManager == nullptr)
+		return;
+	const ParticleSystemTemplate *tmpl = TheParticleSystemManager->findTemplate(name);
+	if (tmpl == nullptr)
+		return;
+	ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmpl);
+	if (sys == nullptr)
+		return;
+	sys->setLocalTransform(&local);
+	sys->setSizeMultiplier(size);
+	sys->attachToDrawable(draw);
+}
+
+static void placeSmolder(const Drawable *draw, const Coord3D& point, const Coord3D& normal, Real strength);
+
+static void spawnSmolder(const Drawable *draw, const Coord3D& point, const Coord3D& normal, DamageType damageType,
+	Real damageRadius, Real strength)
+{
+	const Bool fire = damageType == DAMAGE_FLAME || damageType == DAMAGE_MOLOTOV_COCKTAIL;
+	const Bool beam = damageType == DAMAGE_LASER || damageType == DAMAGE_PARTICLE_BEAM;
+	Real chance = 0.0f;
+	if (fire)
+		chance = 0.3f;
+	else if ((damageRadius >= 4.0f || beam) && strength >= 0.3f)
+		chance = 0.5f;
+	else if (strength >= 0.45f)
+		chance = 0.35f;
+	if (chance <= 0.0f || GameClientRandomValueReal(0.0f, 1.0f) >= chance)
+		return;
+	placeSmolder(draw, point, normal, strength);
+}
+
+static void placeSmolder(const Drawable *draw, const Coord3D& point, const Coord3D& normal, Real strength)
+{
+	if (!smolderSpotFree(draw, point))
+		return;
+
+	SmolderSpot& spot = s_smolderSpots[s_smolderCount++];
+	spot.drawable = draw->getID();
+	spot.point = point;
+	spot.startFrame = TheGameLogic->getFrame();
+
+	// Z out of the wall as for the debris, a little off the wall so the flames do not cut into it.
+	Vector3 z(normal.x, normal.y, normal.z);
+	Vector3 x = fabs(z.Z) > 0.9f ? Vector3(1.0f, 0.0f, 0.0f) : Vector3(0.0f, 0.0f, 1.0f);
+	Vector3 y;
+	Vector3::Cross_Product(z, x, &y);
+	y.Normalize();
+	Vector3::Cross_Product(y, z, &x);
+	const Matrix3D world(x, y, z, Vector3(point.x, point.y, point.z) + z * 0.4f);
+	Matrix3D toDrawable;
+	draw->getTransformMatrix()->Get_Inverse(toDrawable);
+	Matrix3D local;
+	Matrix3D::Multiply(toDrawable, world, &local);
+
+	const Real size = clamp(0.8f, 0.6f + strength, 1.4f);
+	spawnSmolderSystem("JGSmolderFlame", draw, local, size);
+	spawnSmolderSystem("JGSmolderEmbers", draw, local, 1.0f);
+	spawnSmolderSystem("JGSmolderSmoke", draw, local, size);
+}
+
 static void reportDamageMark(const Object *victim, const Object *source, const Coord3D *hintPos, Bool direct,
 	Real damageRadius, Real amount, DamageType damageType)
 {
@@ -1562,6 +1672,8 @@ static void reportDamageMark(const Object *victim, const Object *source, const C
 
 	if (TheGlobalData->m_useDamageDebris)
 		spawnDamageDebris(point, normal, damageType, damageRadius, strength);
+	if (TheGlobalData->m_useSmolder)
+		spawnSmolder(draw, point, normal, damageType, damageRadius, strength);
 	if (!TheGlobalData->m_useDamageMarks)
 		return;
 
@@ -1808,7 +1920,7 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			curVictim->attemptDamage(&damageInfo);
 
 			// TheSuperHackers @feature Judgement 16/12/2026 Damage marks on buildings, drawing only (see reportDamageMark).
-			if ((TheGlobalData->m_useDamageMarks || TheGlobalData->m_useDamageDebris) && damageInfo.out.m_actualDamageDealt > 0.0f
+			if ((TheGlobalData->m_useDamageMarks || TheGlobalData->m_useDamageDebris || TheGlobalData->m_useSmolder) && damageInfo.out.m_actualDamageDealt > 0.0f
 				&& curVictim->isKindOf(KINDOF_STRUCTURE) && damageTypeLeavesMarks(damageType))
 			{
 				reportDamageMark(curVictim, source, damageMarkPos, curVictim == primaryVictim,

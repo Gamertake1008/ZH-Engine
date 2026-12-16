@@ -142,6 +142,7 @@ public:
 	Bool getHeatShimmerEnabled() const; ///< HeatShimmer = yes/no, default the GlobalData value
 	Bool getDamageMarksEnabled() const; ///< DamageMarks = yes/no, default the GlobalData value
 	Bool getDamageDebrisEnabled() const; ///< DamageDebris = yes/no, default the GlobalData value
+	Bool getSmolderEnabled() const; ///< Smolder = yes/no, default the GlobalData value
 	Bool getTracerGlowEnabled() const; ///< TracerGlow = yes/no, default the GlobalData value
 	Bool getGroundGlowEnabled() const; ///< GroundGlow = yes/no, default the GlobalData value
 	Bool getLensFlareEnabled() const; ///< LensFlare = yes/no, default the GlobalData value

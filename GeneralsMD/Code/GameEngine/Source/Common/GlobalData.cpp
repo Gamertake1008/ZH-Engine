@@ -978,6 +978,7 @@ GlobalData::GlobalData()
 	m_useHeatShimmer = TRUE;
 	m_useDamageMarks = TRUE;
 	m_useDamageDebris = TRUE;
+	m_useSmolder = TRUE;
 	m_useTracerGlow = TRUE;
 	m_useGroundGlow = TRUE;
 	m_useLensFlare = TRUE;
@@ -1263,6 +1264,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useHeatShimmer = optionPref.getHeatShimmerEnabled();
 	TheWritableGlobalData->m_useDamageMarks = optionPref.getDamageMarksEnabled();
 	TheWritableGlobalData->m_useDamageDebris = optionPref.getDamageDebrisEnabled();
+	TheWritableGlobalData->m_useSmolder = optionPref.getSmolderEnabled();
 	TheWritableGlobalData->m_useTracerGlow = optionPref.getTracerGlowEnabled();
 	TheWritableGlobalData->m_useGroundGlow = optionPref.getGroundGlowEnabled();
 	TheWritableGlobalData->m_useLensFlare = optionPref.getLensFlareEnabled();
