@@ -449,6 +449,7 @@ public:
 	Bool m_useShockwaves;        ///< refraction rings of big explosions (Options.ini Shockwaves, -shockwaves, -noShockwaves)
 	Bool m_useHeatShimmer;       ///< hot air shimmers above what glows (Options.ini HeatShimmer, -heatShimmer, -noHeatShimmer)
 	Bool m_useDamageMarks;       ///< soot, cracks and chipped plaster where buildings are hit, drawing only (Options.ini DamageMarks, -damageMarks, -noDamageMarks)
+	Bool m_useGroundGlow;        ///< glowing ground (plasma, embers) along the particle cannon's path, drawing only (Options.ini GroundGlow, -groundGlow, -noGroundGlow)
 	Bool m_useGroundDetail;      ///< fine grain and variation on the ground (Options.ini GroundDetail, -groundDetail, -noGroundDetail)
 	Int m_textureFilterOverride; ///< -textureFilter <None|Point|Bilinear|Trilinear|Anisotropic>, over Options.ini; -1 none
 	Int m_anisotropyOverride;    ///< -anisotropy <2|4|8|16>, over Options.ini; -1 none

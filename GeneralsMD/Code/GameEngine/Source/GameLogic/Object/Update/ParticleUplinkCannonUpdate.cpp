@@ -679,6 +679,13 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				("ParticleUplinkCannonUpdate's laser radius does not match LaserUpdate's laser radius - will cause mismatch in VS6 retail compatible builds"));
 #endif
 
+			// TheSuperHackers @feature Judgement 16/12/2026 Glowing ground along the beam's path (W3DGroundGlow,
+			// Plan/Grafik-Gesamtplan E1). Drawing only, like the scorch marks below: nothing is read back.
+			if( TheGlobalData->m_useGroundGlow )
+			{
+				TheGameClient->addGroundGlow( &m_currentTargetPosition, scorchRadius );
+			}
+
 			//Create scorch marks periodically
 			if( m_nextScorchMarkFrame <= now )
 			{

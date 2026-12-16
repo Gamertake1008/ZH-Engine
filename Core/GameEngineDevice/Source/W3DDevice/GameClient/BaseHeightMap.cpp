@@ -77,6 +77,7 @@
 #include "W3DDevice/GameClient/W3DWaypointBuffer.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "W3DDevice/GameClient/W3DScorch.h"
+#include "W3DDevice/GameClient/W3DGroundGlow.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
 #include "W3DDevice/GameClient/W3DWater.h"
@@ -149,6 +150,7 @@ Int BaseHeightMapRenderObjClass::freeMapResources()
 {
 	m_scorches->freeBuffers();
 	m_staticScorches->freeBuffers();
+	m_groundGlow->freeBuffers();
 
 	REF_PTR_RELEASE(m_vertexMaterialClass);
 	REF_PTR_RELEASE(m_stageZeroTexture);
@@ -172,6 +174,7 @@ void BaseHeightMapRenderObjClass::drawScorches()
 	if (m_map && Is_Hidden() == 0) {
 		m_staticScorches->drawScorches(*m_map);
 		m_scorches->drawScorches(*m_map);
+		m_groundGlow->draw(*m_map);
 	}
 }
 
@@ -216,6 +219,9 @@ BaseHeightMapRenderObjClass::~BaseHeightMapRenderObjClass()
 
 	delete m_staticScorches;
 	m_staticScorches = nullptr;
+
+	delete m_groundGlow;
+	m_groundGlow = nullptr;
 
 	delete [] m_shoreLineTilePositions;
 	m_shoreLineTilePositions = nullptr;
@@ -280,6 +286,7 @@ BaseHeightMapRenderObjClass::BaseHeightMapRenderObjClass()
 	m_scorches = NEW W3DScorchDummy;
 	m_staticScorches = NEW W3DScorchDummy;
 #endif
+	m_groundGlow = NEW W3DGroundGlow;
 	m_bridgeBuffer = NEW W3DBridgeBuffer;
 
 	if (TheGlobalData->m_headless)
@@ -1870,6 +1877,7 @@ Int BaseHeightMapRenderObjClass::initHeightData(Int x, Int y, WorldHeightMap *pM
 		initDestAlphaLUT();
 		m_scorches->allocateBuffers();
 		m_staticScorches->allocateBuffers();
+		m_groundGlow->allocateBuffers();
 
 		m_vertexMaterialClass=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
 
@@ -1888,6 +1896,17 @@ void BaseHeightMapRenderObjClass::clearAllScorches()
 {
 	m_scorches->clearAllScorches();
 	m_staticScorches->clearAllScorches();
+	m_groundGlow->clearAll();
+}
+
+//=============================================================================
+// BaseHeightMapRenderObjClass::addGroundGlow
+//=============================================================================
+/** TheSuperHackers @feature Judgement 16/12/2026 The particle cannon's beam touches the ground here. */
+//=============================================================================
+void BaseHeightMapRenderObjClass::addGroundGlow(Vector3 location, Real radius)
+{
+	m_groundGlow->add(location, radius);
 }
 
 //=============================================================================
