@@ -257,6 +257,17 @@ static std::unique_ptr<rhi::Texture> GlowSource;
 static std::unique_ptr<rhi::Texture> GlowResolved;
 static bool GlowCapture = false;
 static bool GlowBound = false;
+// Soft particles: between Begin_Post_Effects and Apply_Post_Effects (SoftOn) the draws of
+// billboard particles read SoftDepth, a copy of the back buffer's depth buffer made before the
+// first of them in a frame (SoftDepthFrame). SoftConstants: their constants (b3), SoftNone: the
+// same with the effect off for the other draws. SoftBound: what b3 holds now.
+static bool SoftOn = false;
+static float SoftDistance = 8.0f;
+static std::unique_ptr<rhi::Texture> SoftDepth;
+static unsigned long SoftDepthFrame = ~0ul;
+static std::unique_ptr<rhi::Buffer> SoftConstants;
+static std::unique_ptr<rhi::Buffer> SoftNone;
+static const rhi::Buffer * SoftBound = nullptr;
 static bool GammaSet = false;
 static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
@@ -559,6 +570,16 @@ static bool Create_Draw_Resources()
         { sizeof(render::ScreenConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Screen" });
     TreeConstantsBuffer = Device->createBuffer(
         { sizeof(render::TreeConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Trees" });
+    const render::SoftParticleConstants no_soft = {};
+    SoftNone = Device->createBuffer(
+        { sizeof(no_soft), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Immutable, "SoftNone" }, &no_soft);
+    SoftConstants = Device->createBuffer(
+        { sizeof(render::SoftParticleConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Soft" });
+    if (!SoftNone || !SoftConstants)
+    {
+        Backend_Log("soft particle buffers failed: %s", Device->lastError().c_str());
+        return false;
+    }
     if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants || !ScreenVertices || !ScreenConstants
         || !TreeConstantsBuffer)
     {
@@ -575,6 +596,12 @@ static void Release_Draw_Resources()
     ScreenConstants.reset();
     ScreenVertices.reset();
     TreeConstantsBuffer.reset();
+    SoftConstants.reset();
+    SoftNone.reset();
+    SoftBound = nullptr;
+    SoftDepth.reset();
+    SoftDepthFrame = ~0ul;
+    SoftOn = false;
     EffectConstants.reset();
     PixelConstants.reset();
     VertexConstants.reset();
@@ -1562,10 +1589,22 @@ static void Bind_Glow_Target(bool glow)
     GlowBound = glow;
 }
 
+void Renderer::Set_Soft_Particles(bool soft)
+{
+    RenderState.soft_particles = soft;
+}
+
+bool Renderer::Are_Soft_Particles_On()
+{
+    return SoftOn;
+}
+
 void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
 {
     WWASSERT(Is_Main_Thread());
     GlowCapture = false;
+    SoftOn = effects.soft_particles && effects.soft_particle_distance > 0.0f && Device != nullptr;
+    SoftDistance = effects.soft_particle_distance;
     if (!effects.bloom || !(effects.bloom_strength > 0.0f) || !Device || PostFailed)
     {
         return;
@@ -1622,6 +1661,7 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     settings.debugGlow = effects.bloom_debug;
     const bool captured = GlowCapture;
     GlowCapture = false;
+    SoftOn = false;
     if (GlowBound)
     {
         Bind_Glow_Target(false);
@@ -2975,6 +3015,92 @@ static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
     return true;
 }
 
+// Soft particles: the constants (b3) and the depth copy (t4, multisampled t5) of a draw. With
+// the effect off nothing is bound and the shader reads zeros (unbound constants): no change.
+static void Bind_Soft_Particles(rhi::CommandContext & context)
+{
+    if (!SoftOn && SoftBound == nullptr)
+    {
+        return;
+    }
+    float mode = 0.0f;
+    if (SoftOn && RenderState.soft_particles && Bound.texture == nullptr && Bound.proxied == nullptr
+        && Bound.depth != nullptr && Bound.depth == DepthBuffer.get() && DrawDevice.blendEnable
+        && DrawDevice.blendOp == rhi::BlendOp::Add)
+    {
+        // How a draw fades, by its blending: additive draws add less colour, alpha-blended ones
+        // cover less, premultiplied ones (the particle atlas) both.
+        if (DrawDevice.dstBlend == rhi::BlendFactor::One)
+        {
+            mode = 2.0f;
+        }
+        else if (DrawDevice.srcBlend == rhi::BlendFactor::SrcAlpha && DrawDevice.dstBlend == rhi::BlendFactor::InvSrcAlpha)
+        {
+            mode = 1.0f;
+        }
+        else if (DrawDevice.srcBlend == rhi::BlendFactor::One && DrawDevice.dstBlend == rhi::BlendFactor::InvSrcAlpha)
+        {
+            mode = 3.0f;
+        }
+    }
+    if (mode != 0.0f && SoftDepthFrame != FrameCount)
+    {
+        const rhi::TextureDesc & depth = DepthBuffer->desc();
+        if (!SoftDepth || SoftDepth->desc().width != depth.width || SoftDepth->desc().height != depth.height
+            || SoftDepth->desc().sampleCount != depth.sampleCount)
+        {
+            rhi::TextureDesc desc;
+            desc.width = depth.width;
+            desc.height = depth.height;
+            desc.format = rhi::Format::D24_UNorm_S8_UInt;
+            desc.sampleCount = depth.sampleCount;
+            desc.bind = rhi::BindFlags::ShaderResource;
+            desc.debugName = "SoftDepth";
+            SoftDepth = Device->createTexture(desc);
+            if (!SoftDepth)
+            {
+                Backend_Log("soft particle depth %ux%u failed: %s", desc.width, desc.height, Device->lastError().c_str());
+                SoftOn = false;
+            }
+        }
+        if (SoftDepth)
+        {
+            context.setTexture(rhi::ShaderStage::Pixel, 4, nullptr);
+            context.setTexture(rhi::ShaderStage::Pixel, 5, nullptr);
+            context.copyTexture(SoftDepth.get(), DepthBuffer.get());
+            SoftDepthFrame = FrameCount;
+        }
+    }
+    if (mode == 0.0f || SoftDepthFrame != FrameCount)
+    {
+        if (SoftBound != SoftNone.get())
+        {
+            context.setConstantBuffer(rhi::ShaderStage::Pixel, render::softslot::Constants, SoftNone.get());
+            SoftBound = SoftNone.get();
+        }
+        return;
+    }
+    // The view depth of a depth buffer value d: with the row-vector projection P,
+    // z_ndc = (z P22 + P32) / (z P23 + P33), so z = (P32 - z_ndc P33) / (z_ndc P23 - P22).
+    float projection[4][4];
+    Transpose(projection, Projection);
+    render::SoftParticleConstants c = {};
+    c.mode = mode;
+    c.inverseDistance = 1.0f / SoftDistance;
+    c.multisampled = DepthBuffer->desc().sampleCount > 1 ? 1.0f : 0.0f;
+    c.projection[0] = projection[2][2];
+    c.projection[1] = projection[3][2];
+    c.projection[2] = projection[2][3];
+    c.projection[3] = projection[3][3];
+    c.depthRange[0] = Viewport.min_z;
+    c.depthRange[1] = Viewport.max_z > Viewport.min_z ? Viewport.max_z - Viewport.min_z : 1.0f;
+    std::memcpy(context.map(SoftConstants.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
+    context.unmap(SoftConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::softslot::Constants, SoftConstants.get());
+    SoftBound = SoftConstants.get();
+    context.setTexture(rhi::ShaderStage::Pixel, c.multisampled != 0.0f ? 5 : 4, SoftDepth.get());
+}
+
 // The pipeline of a draw: the culling and alpha test variant of the applied shader bits, the
 // depth states, blending and colour writes the device holds, the vertex format, fill mode,
 // depth bias, topology and the shaders.
@@ -3190,6 +3316,7 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     context.unmap(VertexConstants.get());
     std::memcpy(context.map(PixelConstants.get(), rhi::MapMode::WriteDiscard), &pixel_constants, sizeof(pixel_constants));
     context.unmap(PixelConstants.get());
+    Bind_Soft_Particles(context);
 
     if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::FlatTerrain || ActiveEffect == DrawEffect::Road
         || ActiveEffect == DrawEffect::Water)
@@ -3229,6 +3356,12 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     context.setStencilRef(DrawDevice.stencilRef);
     Set_Draw_Viewport(context);
     context.drawIndexed(index_count, first_index, int32_t(DrawDevice.baseVertex));
+    if (SoftBound == SoftConstants.get())
+    {
+        // The other draw paths do not bind b3: they must find the effect off.
+        context.setConstantBuffer(rhi::ShaderStage::Pixel, render::softslot::Constants, SoftNone.get());
+        SoftBound = SoftNone.get();
+    }
 }
 
 void Renderer::Draw_Triangles(unsigned int buffer_type, unsigned int start_index, unsigned int polygon_count,

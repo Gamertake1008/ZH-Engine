@@ -142,6 +142,27 @@ Int parseNoBloom(char *args[], int)
 	return 1;
 }
 
+Int parseSoftParticles(char *args[], int)
+{
+	TheWritableGlobalData->m_useSoftParticles = TRUE;
+	return 1;
+}
+
+Int parseNoSoftParticles(char *args[], int)
+{
+	TheWritableGlobalData->m_useSoftParticles = FALSE;
+	return 1;
+}
+
+Int parseSoftParticleDistance(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_softParticleDistance = (Real)clamp(1, atoi(args[1]), 100);
+	}
+	return 2;
+}
+
 Int parseBloomDebug(char *args[], int)
 {
 	TheWritableGlobalData->m_bloomDebug = TRUE;
@@ -1325,6 +1346,9 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-bloomStrength", parseBloomStrength },
 	{ "-bloomThreshold", parseBloomThreshold },
 	{ "-bloomDebug", parseBloomDebug },
+	{ "-softParticles", parseSoftParticles },
+	{ "-noSoftParticles", parseNoSoftParticles },
+	{ "-softParticleDistance", parseSoftParticleDistance },
 	{ "-xres", parseXRes },
 	{ "-yres", parseYRes },
 	{ "-fullVersion", parseFullVersion },

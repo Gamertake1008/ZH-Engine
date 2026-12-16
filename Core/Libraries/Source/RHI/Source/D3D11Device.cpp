@@ -700,6 +700,11 @@ std::unique_ptr<Texture> D3D11Device::createTexture(const TextureDesc& desc, std
 		td.Format = DXGI_FORMAT_B8G8R8A8_TYPELESS;
 	}
 	const bool multisampled = td.SampleDesc.Count > 1;
+	// A D24S8 texture that shaders read (the copy of the depth buffer for soft particles):
+	// stored typeless, read as R24 depth, as a depth target D24S8.
+	const bool readableDepth = desc.format == Format::D24_UNorm_S8_UInt && hasFlag(desc.bind, BindFlags::ShaderResource);
+	if (readableDepth)
+		td.Format = DXGI_FORMAT_R24G8_TYPELESS;
 
 	std::vector<D3D11_SUBRESOURCE_DATA> init;
 	for (const SubresourceData& s : initialData)
@@ -734,10 +739,10 @@ std::unique_ptr<Texture> D3D11Device::createTexture(const TextureDesc& desc, std
 	if (hasFlag(desc.bind, BindFlags::ShaderResource))
 	{
 		D3D11_SHADER_RESOURCE_VIEW_DESC vd = {};
-		vd.Format = viewFormat;
+		vd.Format = readableDepth ? DXGI_FORMAT_R24_UNORM_X8_TYPELESS : viewFormat;
 		vd.ViewDimension = multisampled ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
 		vd.Texture2D.MipLevels = UINT(-1);
-		hr = m_device->CreateShaderResourceView(texture.get(), desc.gammaResolve ? &vd : nullptr, out->m_srv.put());
+		hr = m_device->CreateShaderResourceView(texture.get(), (desc.gammaResolve || readableDepth) ? &vd : nullptr, out->m_srv.put());
 		if (FAILED(hr)) { fail(hresultText("CreateShaderResourceView", hr)); return nullptr; }
 	}
 	if (hasFlag(desc.bind, BindFlags::RenderTarget))
@@ -750,7 +755,10 @@ std::unique_ptr<Texture> D3D11Device::createTexture(const TextureDesc& desc, std
 	}
 	if (hasFlag(desc.bind, BindFlags::DepthStencil))
 	{
-		hr = m_device->CreateDepthStencilView(texture.get(), nullptr, out->m_dsv.put());
+		D3D11_DEPTH_STENCIL_VIEW_DESC dd = {};
+		dd.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+		dd.ViewDimension = multisampled ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
+		hr = m_device->CreateDepthStencilView(texture.get(), readableDepth ? &dd : nullptr, out->m_dsv.put());
 		if (FAILED(hr)) { fail(hresultText("CreateDepthStencilView", hr)); return nullptr; }
 	}
 	return out;

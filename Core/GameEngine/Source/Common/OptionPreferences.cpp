@@ -931,6 +931,15 @@ Real OptionPreferences::getBloomStrength() const
 	return percent / 100.0f;
 }
 
+Bool OptionPreferences::getSoftParticlesEnabled() const
+{
+	OptionPreferences::const_iterator it = find("SoftParticles");
+	if (it == end())
+		return TheGlobalData->m_useSoftParticles;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 {
 	OptionPreferences::const_iterator it = find("GameWindowTransitionSpeedMultiplier");

@@ -599,4 +599,9 @@ struct RenderPostEffectsDesc
 	float bloom_strength;
 	float bloom_threshold; // brightness of what glows (linear, 0..1) where the glow starts
 	bool bloom_debug;      // show what glows instead of the picture (diagnosis)
+	// Soft particles: billboard particles (PointGroupClass) fade out over soft_particle_distance
+	// world units in front of what is behind them, instead of cutting hard into the ground,
+	// buildings and units. Off: no draw changes.
+	bool soft_particles;
+	float soft_particle_distance;
 };

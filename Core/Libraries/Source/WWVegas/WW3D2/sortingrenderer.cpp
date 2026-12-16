@@ -360,7 +360,7 @@ static_assert(sizeof(RenderLightDesc) == sizeof(RenderLightType) + 19 * sizeof(f
 
 static bool Same_Render_State(const RenderStateStruct& a, const RenderStateStruct& b)
 {
-	if (a.shader.Get_Bits() != b.shader.Get_Bits() || a.material != b.material)
+	if (a.shader.Get_Bits() != b.shader.Get_Bits() || a.material != b.material || a.soft_particles != b.soft_particles)
 	{
 		return false;
 	}
@@ -394,6 +394,7 @@ static void Apply_Render_State(RenderStateStruct& render_state)
 	Renderer::Set_Shader(render_state.shader);
 
 	Renderer::Set_Material(render_state.material);
+	Renderer::Set_Soft_Particles(render_state.soft_particles);
 
 	for (int i=0;i<Renderer::Get_Max_Textures_Per_Pass();++i)
 	{
@@ -658,6 +659,8 @@ void SortingRendererClass::Flush()
 	DynamicVBAccessClass::_Reset(false);
 
 
+	// The state of the last sorted draw stays: it must not make the next draws soft.
+	Renderer::Set_Soft_Particles(false);
 	Renderer::Set_Transform(RenderTransform_View,old_view);
 	Renderer::Set_Transform(RenderTransform_World,old_world);
 

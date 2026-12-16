@@ -150,6 +150,38 @@ float4 detailStage(float4 L, float2 uv1, float luminance)
 /// Coloring (WW3D::Enable_Coloring, the wireframe view): stage 0 selects the texture factor
 /// for colour and alpha whatever the gradient and texture; stage 1 as the bits set it (off
 /// without texturing), over the factor with its coordinates unmoved.
+// Soft particles (W3DMaterial.h SoftParticleConstants): billboard particles fade out where
+// they come near what is behind them, so they do not cut hard into the ground and models.
+// Off (all zero, or nothing bound): the colour stays as it is.
+cbuffer SoftParticles : register(b3)
+{
+	float4 softMode;       // x: mode (0 off, 1 alpha, 2 colour, 3 both), y: 1 / distance, z: multisampled
+	float4 softProjection; // P22, P32, P23, P33
+	float4 softDepthRange; // min z, range
+};
+Texture2D<float> softDepth : register(t4);
+Texture2DMS<float> softDepthMS : register(t5);
+
+float softViewDepth(float d)
+{
+	const float ndc = (d - softDepthRange.x) / softDepthRange.y;
+	return abs((softProjection.y - ndc * softProjection.w) / (ndc * softProjection.z - softProjection.x));
+}
+
+float4 applySoft(float4 result, float4 position)
+{
+	if (softMode.x == 0.0f)
+		return result;
+	const int2 pixel = int2(position.xy);
+	const float scene = softMode.z != 0.0f ? softDepthMS.Load(pixel, 0) : softDepth.Load(int3(pixel, 0));
+	const float fade = saturate((softViewDepth(scene) - softViewDepth(position.z)) * softMode.y);
+	if (softMode.x != 2.0f)
+		result.a *= fade;
+	if (softMode.x != 1.0f)
+		result.rgb *= fade;
+	return result;
+}
+
 float4 shade(VSOut pin)
 {
 	const float4 D = pin.diffuse;
@@ -189,7 +221,7 @@ float4 shade(VSOut pin)
 
 	result.rgb = applyFog(result.rgb, pin.fog);
 
-	return result;
+	return applySoft(result, pin.position);
 }
 
 #if defined(GLOW_EMIT) || defined(GLOW_BLOCK) || defined(GLOW_PREMULTIPLIED) || defined(GLOW_EMISSIVE_MAP)

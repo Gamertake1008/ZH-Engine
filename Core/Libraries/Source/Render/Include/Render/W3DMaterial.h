@@ -375,6 +375,24 @@ struct W3DMaterialShaders
 bool createW3DMaterialShaders(rhi::Device& device, W3DMaterialShaders& out);
 
 /// Register slots of W3DMaterial.hlsl.
+/// Soft particles (W3DMaterial.hlsl, b3): the billboard particles fade where they meet the
+/// scene. All zero = off. mode: 1 fades the alpha, 2 the colour, 3 both.
+struct SoftParticleConstants
+{
+	float mode;
+	float inverseDistance;  ///< 1 / the depth over which a particle fades, world units
+	float multisampled;     ///< 1: the depth copy is multisampled (t5), 0: t4
+	float pad;
+	float projection[4];    ///< P22, P32, P23, P33 of the row-vector projection
+	float depthRange[4];    ///< the viewport's min z and its range
+};
+
+namespace softslot
+{
+constexpr uint32_t Constants = 3; ///< b3, pixel shader
+constexpr uint32_t Depth = 4;     ///< t4: the depth copy, t5 when multisampled
+} // namespace softslot
+
 namespace w3dslot
 {
 constexpr uint32_t VertexConstants = 0; ///< b0, vertex shader

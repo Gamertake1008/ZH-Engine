@@ -571,6 +571,10 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 		indexbuffer = sort ? static_cast <IndexBufferClass*> (SortingTris) : static_cast <IndexBufferClass*> (Tris);
 	}
 
+	// TheSuperHackers @feature Kollege 16/12/2026 Soft particles (Etappe 3b): billboards fade where
+	// they meet the scene. Not the ground-aligned ones: they lie on the ground.
+	Renderer::Set_Soft_Particles(Billboard && Renderer::Are_Soft_Particles_On());
+
 	current = 0;
 	while (current<vnum)
 	{
@@ -617,6 +621,7 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 
 		current+=delta;
 	}
+	Renderer::Set_Soft_Particles(false);
 
 	// restore the matrices
 	Renderer::Set_Transform(RenderTransform_View,view);
