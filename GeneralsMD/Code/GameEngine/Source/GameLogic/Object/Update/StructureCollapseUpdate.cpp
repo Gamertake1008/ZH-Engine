@@ -45,8 +45,72 @@
 #include "GameLogic/ObjectCreationList.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/ParticleSys.h"
+#include "GameLogic/TerrainLogic.h"
 
 const Int MAX_IDX = 32;
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 17/12/2026 Nicer collapse (Plan/Grafik-Gesamtplan D4), drawing only:
+// while it sinks the building leans over a little (4 to 8 degrees, the side from a hash of its ID,
+// not a logic random number), a wall of dust rolls out from its foot when it starts to fall and a
+// cloud settles when it is down. The lean goes into the Drawable's instance matrix, which the
+// collapse already uses for its shudder and sinking; the logic never reads it. The dust is client
+// particles (ParticleSystem/Gebaeudeschaden.ini). Switch CollapseFX / -collapseFX / -noCollapseFX.
+//-------------------------------------------------------------------------------------------------
+static void collapseInstanceMatrix(const Object *building, const Vector3& shudder, Real progress, Matrix3D *out)
+{
+	UnsignedInt h = (UnsignedInt)building->getID() * 2654435761U;
+	h ^= h >> 16; h *= 0x7feb352dU; h ^= h >> 15; h *= 0x846ca68bU; h ^= h >> 16;
+	const Real side = (Real)(h & 0xffffU) / 65535.0f * 2.0f * PI;
+	const Real maxLean = (4.0f + 4.0f * (Real)((h >> 16) & 0xffU) / 255.0f) * PI / 180.0f;
+	// Most of the lean comes early, as the lower floors give way.
+	const Real t = clamp(0.0f, progress * 1.5f, 1.0f);
+	const Real lean = maxLean * t * (2.0f - t);
+	out->Make_Identity();
+	if (lean > 0.0f)
+		out->Set(Vector3(Cos(side), Sin(side), 0.0f), lean);
+	out->Set_Translation(shudder);
+}
+
+static void spawnCollapseDust(const Object *building, const char *name, Real scaleBySize, UnsignedInt delay = 0)
+{
+	if (TheParticleSystemManager == nullptr || building->getDrawable() == nullptr)
+		return;
+	const ParticleSystemTemplate *tmpl = TheParticleSystemManager->findTemplate(name);
+	if (tmpl == nullptr)
+		return;
+	ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmpl);
+	if (sys == nullptr)
+		return;
+	const GeometryInfo& geom = building->getTemplate()->getTemplateGeometryInfo();
+	const Real radius = max(geom.getMajorRadius(), geom.getGeomType() == GEOMETRY_BOX ? geom.getMinorRadius() : 0.0f);
+	const Real size = clamp(0.6f, radius / 25.0f, 2.5f);
+	Coord3D pos = *building->getPosition();
+	if (TheTerrainLogic)
+		pos.z = TheTerrainLogic->getGroundHeight(pos.x, pos.y);
+	sys->setPosition(&pos);
+	sys->setEmissionVolumeCylinderRadius(max(radius * 0.8f, 6.0f));
+	sys->setBurstCountMultiplier(size);
+	sys->setSizeMultiplier(1.0f + (size - 1.0f) * scaleBySize);
+	if (delay > 0)
+		sys->setInitialDelay(delay);
+}
+
+// Most buildings do not collapse (only some civilian high rises have a StructureCollapseUpdate):
+// they explode and turn to rubble at once. For them Object::onDie calls this: the dust wall at
+// once, the settling cloud after the explosion. Not for small things (fences, small defences).
+void spawnStructureDeathDust(const Object *building)
+{
+	static const NameKeyType key = NAMEKEY("StructureCollapseUpdate");
+	if (building->findUpdateModule(key) != nullptr)
+		return;	// collapses, gets its dust there
+	const GeometryInfo& geom = building->getTemplate()->getTemplateGeometryInfo();
+	if (max(geom.getMajorRadius(), geom.getMinorRadius()) < 10.0f)
+		return;
+	spawnCollapseDust(building, "JGCollapseDustWall", 1.0f);
+	spawnCollapseDust(building, "JGCollapseDustSettle", 0.6f, 40);
+}
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -197,6 +261,8 @@ UpdateSleepTime StructureCollapseUpdate::update()
 		if (now >= m_collapseFrame)
 		{
 			m_collapseState = COLLAPSESTATE_COLLAPSING;
+			if (TheGlobalData->m_useCollapseFX)
+				spawnCollapseDust(building, "JGCollapseDustWall", 1.0f);
 			doPhaseStuff(SCPHASE_BURST, currentPosition);
 			// This has to use a game logic random value since the bursts can spawn debris, and debris is sync'd.
 			m_burstFrame = now + GameLogicRandomValue(d->m_minBurstDelay, d->m_maxBurstDelay);
@@ -216,8 +282,16 @@ UpdateSleepTime StructureCollapseUpdate::update()
 		shudder.Set(GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), m_currentHeight);
 		const Matrix3D *instMatrix = building->getDrawable()->getInstanceMatrix();
 		Matrix3D newInstMatrix;
-		newInstMatrix = *instMatrix;
-		newInstMatrix.Set_Translation(shudder);
+		if (TheGlobalData->m_useCollapseFX)
+		{
+			const Real height = max(building->getTemplate()->getTemplateGeometryInfo().getMaxHeightAbovePosition(), 1.0f);
+			collapseInstanceMatrix(building, shudder, -m_currentHeight / height, &newInstMatrix);
+		}
+		else
+		{
+			newInstMatrix = *instMatrix;
+			newInstMatrix.Set_Translation(shudder);
+		}
 
 		building->getDrawable()->setInstanceMatrix(&newInstMatrix);
 
@@ -239,6 +313,8 @@ UpdateSleepTime StructureCollapseUpdate::update()
 		if ((m_currentHeight + building->getTemplate()->getTemplateGeometryInfo().getMaxHeightAbovePosition()) <= 0)
 		{
 			m_collapseState = COLLAPSESTATE_DONE;
+			if (TheGlobalData->m_useCollapseFX)
+				spawnCollapseDust(building, "JGCollapseDustSettle", 0.6f);
 			doPhaseStuff(SCPHASE_FINAL, building->getPosition());
 			Drawable *drawable = building->getDrawable();
 
@@ -259,6 +335,8 @@ UpdateSleepTime StructureCollapseUpdate::update()
 			const Matrix3D *instMatrix = building->getDrawable()->getInstanceMatrix();
 			Matrix3D newInstMatrix;
 			newInstMatrix = *instMatrix;
+			if (TheGlobalData->m_useCollapseFX)
+				newInstMatrix.Make_Identity();	// the rubble stands straight again (D4 lean)
 			newInstMatrix.Set_Translation(shudder);
 			building->getDrawable()->setInstanceMatrix(&newInstMatrix);
 

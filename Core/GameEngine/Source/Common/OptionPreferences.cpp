@@ -1018,6 +1018,15 @@ Bool OptionPreferences::getSmolderEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getCollapseFXEnabled() const
+{
+	OptionPreferences::const_iterator it = find("CollapseFX");
+	if (it == end())
+		return TheGlobalData->m_useCollapseFX;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getTracerGlowEnabled() const
 {
 	OptionPreferences::const_iterator it = find("TracerGlow");

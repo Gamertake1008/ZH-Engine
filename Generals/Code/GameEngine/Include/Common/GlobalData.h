@@ -448,6 +448,7 @@ public:
 	Bool m_useDamageMarks;       ///< soot, cracks and chipped plaster where buildings are hit, drawing only (Options.ini DamageMarks, -damageMarks, -noDamageMarks)
 	Bool m_useDamageDebris;      ///< chips, dust and sparks where buildings are hit, drawing only (Options.ini DamageDebris, -damageDebris, -noDamageDebris)
 	Bool m_useSmolder;           ///< smoldering spots after heavy hits on buildings, drawing only (Options.ini Smolder, -smolder, -noSmolder)
+	Bool m_useCollapseFX;        ///< collapsing buildings lean over, dust wall and settling dust, drawing only (Options.ini CollapseFX, -collapseFX, -noCollapseFX)
 	Bool m_useTracerGlow;        ///< tracers drawn additively so they glow, drawing only (Options.ini TracerGlow, -tracerGlow, -noTracerGlow)
 	Bool m_useLensFlare;         ///< lens flare (long bluish light streaks) where the particle cannon's beam hits, drawing only (Options.ini LensFlare, -lensFlare, -noLensFlare)
 	Real m_lensFlareStrength;    ///< how strongly the lens flare is added, 1 = as designed (-lensFlareStrength in percent)

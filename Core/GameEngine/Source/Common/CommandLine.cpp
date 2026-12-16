@@ -288,6 +288,18 @@ Int parseNoSmolder(char *args[], int)
 	return 1;
 }
 
+Int parseCollapseFX(char *args[], int)
+{
+	TheWritableGlobalData->m_useCollapseFX = TRUE;
+	return 1;
+}
+
+Int parseNoCollapseFX(char *args[], int)
+{
+	TheWritableGlobalData->m_useCollapseFX = FALSE;
+	return 1;
+}
+
 Int parseTracerGlow(char *args[], int)
 {
 	TheWritableGlobalData->m_useTracerGlow = TRUE;
@@ -1574,6 +1586,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noDamageDebris", parseNoDamageDebris },
 	{ "-smolder", parseSmolder },
 	{ "-noSmolder", parseNoSmolder },
+	{ "-collapseFX", parseCollapseFX },
+	{ "-noCollapseFX", parseNoCollapseFX },
 	{ "-tracerGlow", parseTracerGlow },
 	{ "-noTracerGlow", parseNoTracerGlow },
 	{ "-groundGlow", parseGroundGlow },
