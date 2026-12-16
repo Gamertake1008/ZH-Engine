@@ -219,6 +219,15 @@ void EMPUpdate::doDisableAttack()
 				continue;
 			}
 
+			if( data->m_onlyAffectEnemies && curVictim->getRelationship( object ) != ENEMIES )
+			{
+				continue;
+			}
+			if( data->m_doesNotAffectAirborne && curVictim->isAirborneTarget() )
+			{
+				continue;
+			}
+
 			//Some EMP attacks don't affect our own buildings.
 			if( data->m_doesNotAffectMyOwnBuildings && curVictim->isKindOf( KINDOF_STRUCTURE ) )
 			{

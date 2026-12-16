@@ -11,7 +11,7 @@ Ende
 # Hauptkopf: 125 % Schaden und Radius, kommt nach den Nebenköpfen an (etwas langsamer).
 Kopie Object NeutronMissile JudgementMirvHauptkopf
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
-  Ersetze OCL_NukeRadiationField JudgementMirvStrahlungOCL
+  Ersetze OCL_NukeRadiationField JudgementMirvHauptTodOCL
   Mal Blast\dMaxDamage|Blast\dMinDamage 1.25
   Mal Blast\dInnerRadius|Blast\dOuterRadius|ScorchMarkSize|DeliveryDecalRadius 1.25
   Setze RelativeSpeed = 1.9
@@ -20,7 +20,7 @@ Ende
 # Nebenkopf: ein Drittel des Schadens, ein Drittel der Fläche (Radius x 0,58), etwas schneller.
 Kopie Object NeutronMissile JudgementMirvNebenkopf
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
-  Ersetze OCL_NukeRadiationField JudgementMirvStrahlungOCL
+  Ersetze OCL_NukeRadiationField JudgementMirvNebenTodOCL
   Mal Blast\dMaxDamage|Blast\dMinDamage 0.3333
   Mal Blast\dInnerRadius|Blast\dOuterRadius|ScorchMarkSize|DeliveryDecalRadius 0.58
   Setze RelativeSpeed = 2.2
@@ -48,8 +48,28 @@ Kopie Object NukeRadiationFieldWeapon JudgementMirvStrahlung
   Setze MaxLifetime = 45000
 Ende
 
-Kopie ObjectCreationList OCL_NukeRadiationField JudgementMirvStrahlungOCL
-  Setze ObjectNames = JudgementMirvStrahlung
+# Die Todes-OCLs der Köpfe (Strahlung + EMP) stehen in ObjectCreationList/Mirv.ini.
+
+# EMP-Ring beim Einschlag: 1,5x Explosionsradius, lähmt 4 s gegnerische Fahrzeuge und Gebäude,
+# keine Infanterie (EMPUpdate lässt sie aus) und keine Flugzeuge in der Luft.
+Kopie Object EMPMineEffectSpheroid JudgementMirvEMPHaupt
+  Setze DisabledDuration = 4000
+  Setze Lifetime = 1000
+  Setze EffectRadius = 393
+  Setze TargetScaleMin = 6.5
+  Setze TargetScaleMax = 7.0
+  Nach ^\s*DoesNotAffectMyOwnBuildings\s*=    OnlyAffectEnemies = Yes
+  Nach ^\s*OnlyAffectEnemies\s*=    DoesNotAffectAirborne = Yes
+Ende
+
+Kopie Object EMPMineEffectSpheroid JudgementMirvEMPNeben
+  Setze DisabledDuration = 4000
+  Setze Lifetime = 1000
+  Setze EffectRadius = 183
+  Setze TargetScaleMin = 3.0
+  Setze TargetScaleMax = 3.3
+  Nach ^\s*DoesNotAffectMyOwnBuildings\s*=    OnlyAffectEnemies = Yes
+  Nach ^\s*OnlyAffectEnemies\s*=    DoesNotAffectAirborne = Yes
 Ende
 
 # Silo: +50 % Kosten, Bauzeit und Strom, höchstens 1, feuert Hauptkopf + 3 Nebenköpfe.
