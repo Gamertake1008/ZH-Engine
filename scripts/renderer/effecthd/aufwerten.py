@@ -48,6 +48,19 @@ def fire_structure(rgba):
     out = c + (c2 - c) * smoothstep(0.06, 0.3, lum)[:, :, None]
     r = rgba.copy(); r[:, :, :3] = np.clip(out * 255 + 0.5, 0, 255).astype(np.uint8); return r
 
+DARK = float(__import__('os').environ.get('ZH_FIRE_DARK', '0.45'))  # brightness of the flame stream textures (user: 45 %)
+
+def fire_darker(rgba):
+    """Flame stream (many additive particles on top of each other, glow on): structure only, darker (DARK),
+    so the stream keeps its orange instead of blowing out white."""
+    r = fire_structure(rgba)
+    r[:, :, :3] = (r[:, :, :3].astype(float) * DARK + 0.5).astype(np.uint8); return r
+
+def fire_darker_warm(rgba):
+    """Warm flame (only tinted warm): the fire colours, darker (DARK)."""
+    r = fire(rgba)
+    r[:, :, :3] = (r[:, :, :3].astype(float) * DARK + 0.5).astype(np.uint8); return r
+
 def smoke(rgba):
     """Alpha smoke: billows in alpha, light from above (lighter tops, darker bottoms), soft edge kept."""
     c = rgba[:, :, :3].astype(float) / 255; a = rgba[:, :, 3].astype(float) / 255; n = a.shape[0]
