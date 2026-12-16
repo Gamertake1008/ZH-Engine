@@ -1975,6 +1975,8 @@ void W3DDisplay::draw()
 				postEffects.bloom_debug = TheGlobalData->m_bloomDebug;
 				postEffects.soft_particles = TheGlobalData->m_useSoftParticles;
 				postEffects.soft_particle_distance = TheGlobalData->m_softParticleDistance;
+				// TheSuperHackers @feature Kollege 16/12/2026 Sharp particles (Aufgabe 44): billboard textures one mip level sharper.
+				postEffects.particle_mip_bias = TheGlobalData->m_useSharpParticles ? TheGlobalData->m_particleMipBias : 0.0f;
 				postEffects.ground_detail = TheGlobalData->m_useGroundDetail;
 				postEffects.shockwave_count = TheTacticalView != nullptr
 					? TheTacticalView->getShockwaves(postEffects.shockwaves, RenderPostEffectsDesc::MAX_SHOCKWAVES) : 0;

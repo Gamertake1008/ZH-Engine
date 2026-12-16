@@ -604,6 +604,9 @@ struct RenderPostEffectsDesc
 	// buildings and units. Off: no draw changes.
 	bool soft_particles;
 	float soft_particle_distance;
+	// Sharp particles: billboard particle textures are sampled with this mip bias (negative = sharper,
+	// 0 = off), so the HD levels of the effect textures show even when the sprites are small.
+	float particle_mip_bias;
 	// Ground detail: a large-scale variation of the brightness on the terrain (Terrain.hlsl).
 	bool ground_detail;
 	// Shockwaves: refraction rings drawn with the glow (only while bloom is on). Each: screen

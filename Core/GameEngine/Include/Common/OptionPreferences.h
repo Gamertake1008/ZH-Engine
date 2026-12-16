@@ -142,4 +142,5 @@ public:
 	Bool getHeatShimmerEnabled() const; ///< HeatShimmer = yes/no, default the GlobalData value
 	Bool getHdTerrainEnabled() const; ///< HdTerrain = yes/no, default the GlobalData value
 	Bool getHdEffectsEnabled() const; ///< HdEffects = yes/no, default the GlobalData value
+	Bool getSharpParticlesEnabled() const; ///< SharpParticles = yes/no, default the GlobalData value
 };

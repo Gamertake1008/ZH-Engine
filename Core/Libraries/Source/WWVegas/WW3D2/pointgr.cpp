@@ -574,6 +574,8 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 	// TheSuperHackers @feature Kollege 16/12/2026 Soft particles (Etappe 3b): billboards fade where
 	// they meet the scene. Not the ground-aligned ones: they lie on the ground.
 	Renderer::Set_Soft_Particles(Billboard && Renderer::Are_Soft_Particles_On());
+	// TheSuperHackers @feature Kollege 16/12/2026 Sharp particles (Aufgabe 44): billboards are sampled one mip level sharper.
+	Renderer::Set_Particle_Billboard(Billboard);
 
 	current = 0;
 	while (current<vnum)
@@ -622,6 +624,7 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 		current+=delta;
 	}
 	Renderer::Set_Soft_Particles(false);
+	Renderer::Set_Particle_Billboard(false);
 
 	// restore the matrices
 	Renderer::Set_Transform(RenderTransform_View,view);

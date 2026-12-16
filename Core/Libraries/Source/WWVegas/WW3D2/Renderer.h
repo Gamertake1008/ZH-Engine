@@ -308,6 +308,9 @@ public:
     // where they meet the scene. Are_Soft_Particles_On: the effect is on in this frame.
     static void Set_Soft_Particles(bool soft);
     static bool Are_Soft_Particles_On();
+    // Billboard particles are drawn: while sharp particles are on, their textures are sampled with
+    // a mip bias (one level sharper), so the HD levels of the effect textures show at 1080 lines.
+    static void Set_Particle_Billboard(bool billboard);
     static void Flip_To_Primary();
     static void Clear(bool clear_color, bool clear_z_stencil,
                       const Vector3 & color,

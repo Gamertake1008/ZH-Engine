@@ -265,6 +265,8 @@ static bool GlowBound = false;
 static bool GroundDetailOn = false;
 static bool SoftOn = false;
 static float SoftDistance = 8.0f;
+// Sharp particles (Aufgabe 44): mip bias of billboard particle textures, 0 = off.
+static float ParticleMipBias = 0.0f;
 static std::unique_ptr<rhi::Texture> SoftDepth;
 static unsigned long SoftDepthFrame = ~0ul;
 static std::unique_ptr<rhi::Buffer> SoftConstants;
@@ -1596,6 +1598,11 @@ void Renderer::Set_Soft_Particles(bool soft)
     RenderState.soft_particles = soft;
 }
 
+void Renderer::Set_Particle_Billboard(bool billboard)
+{
+    RenderState.particle_billboard = billboard;
+}
+
 bool Renderer::Are_Soft_Particles_On()
 {
     return SoftOn;
@@ -1608,6 +1615,7 @@ void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
     SoftOn = effects.soft_particles && effects.soft_particle_distance > 0.0f && Device != nullptr;
     GroundDetailOn = effects.ground_detail;
     SoftDistance = effects.soft_particle_distance;
+    ParticleMipBias = effects.particle_mip_bias;
     if (!effects.bloom || !(effects.bloom_strength > 0.0f) || !Device || PostFailed)
     {
         return;
@@ -2843,7 +2851,7 @@ static rhi::Filter To_RHI_Filter(TexFilter filter)
 
 // The sampler of a stage's filter and address states. lod is the texture's SetLOD level:
 // the most detailed level it is sampled from.
-static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lod)
+static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lod, float mip_bias = 0.0f)
 {
     // MAXANISOTROPY counts only for anisotropic filters: kept out of the key otherwise.
     const bool anisotropic = stage.minFilter == TexFilter::Anisotropic || stage.magFilter == TexFilter::Anisotropic;
@@ -2851,7 +2859,10 @@ static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lo
     const uint64_t key = uint64_t(stage.minFilter) | uint64_t(stage.magFilter) << 2 | uint64_t(stage.mipFilter) << 4
         | uint64_t(stage.addressU) << 6 | uint64_t(stage.addressV) << 8 | uint64_t(anisotropy) << 10 | uint64_t(lod) << 18
         | uint64_t(stage.borderColor) << 32;
-    auto it = Samplers.find(key);
+    // The mip bias (sharp particles) in quarter levels, -8..7, in bits 22-25 (lod ends at 21, the border colour starts at 32).
+    const int bias_quarters = std::max(-8, std::min(7, int(floorf(mip_bias * 4.0f + 0.5f))));
+    const uint64_t full_key = key | (uint64_t(bias_quarters & 15) << 22);
+    auto it = Samplers.find(full_key);
     if (it != Samplers.end())
     {
         return it->second.get();
@@ -2870,6 +2881,7 @@ static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lo
     desc.borderColor[3] = (stage.borderColor >> 24) / 255.0f;
     desc.maxAnisotropy = anisotropy;
     desc.minLod = float(lod);
+    desc.mipLodBias = float(bias_quarters) * 0.25f;
     std::unique_ptr<rhi::Sampler> sampler = Device->createSampler(desc);
     if (!sampler)
     {
@@ -2877,7 +2889,7 @@ static const rhi::Sampler * Stage_Sampler(const DeviceStage & stage, unsigned lo
         return nullptr;
     }
     const rhi::Sampler * raw = sampler.get();
-    Samplers.emplace(key, std::move(sampler));
+    Samplers.emplace(full_key, std::move(sampler));
     return raw;
 }
 
@@ -3277,7 +3289,9 @@ static void Set_Stage_Texture(rhi::CommandContext & context, unsigned stage, boo
     }
     has_texture = gpu != nullptr;
     context.setTexture(rhi::ShaderStage::Pixel, stage, gpu);
-    context.setSampler(rhi::ShaderStage::Pixel, stage, Stage_Sampler(s, lod));
+    // Sharp particles: billboard particle textures one mip level sharper (ParticleMipBias), drawing only.
+    const float mip_bias = RenderState.particle_billboard ? ParticleMipBias : 0.0f;
+    context.setSampler(rhi::ShaderStage::Pixel, stage, Stage_Sampler(s, lod, mip_bias));
 }
 
 // The viewport of the draws. Direct3D 8 puts the pixel centres on whole coordinates: the

@@ -964,6 +964,15 @@ Bool OptionPreferences::getHdEffectsEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getSharpParticlesEnabled() const
+{
+	OptionPreferences::const_iterator it = find("SharpParticles");
+	if (it == end())
+		return TheGlobalData->m_useSharpParticles;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getShockwavesEnabled() const
 {
 	OptionPreferences::const_iterator it = find("Shockwaves");

@@ -206,6 +206,28 @@ Int parseNoHdEffects(char *args[], int)
 	return 1;
 }
 
+Int parseSharpParticles(char *args[], int)
+{
+	TheWritableGlobalData->m_useSharpParticles = TRUE;
+	return 1;
+}
+
+Int parseNoSharpParticles(char *args[], int)
+{
+	TheWritableGlobalData->m_useSharpParticles = FALSE;
+	return 1;
+}
+
+// -particleMipBias <hundredths of a mip level>, e.g. -100 = one level sharper (for trying values)
+Int parseParticleMipBias(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_particleMipBias = (Real)clamp(-200, atoi(args[1]), 0) / 100.0f;
+	}
+	return 2;
+}
+
 Int parseShockwaves(char *args[], int)
 {
 	TheWritableGlobalData->m_useShockwaves = TRUE;
@@ -1440,6 +1462,9 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noHdTerrain", parseNoHdTerrain },
 	{ "-hdEffects", parseHdEffects },
 	{ "-noHdEffects", parseNoHdEffects },
+	{ "-sharpParticles", parseSharpParticles },
+	{ "-noSharpParticles", parseNoSharpParticles },
+	{ "-particleMipBias", parseParticleMipBias },
 	{ "-xres", parseXRes },
 	{ "-yres", parseYRes },
 	{ "-fullVersion", parseFullVersion },

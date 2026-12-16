@@ -440,6 +440,8 @@ public:
 	Bool m_bloomDebug;          ///< -bloomDebug: show what glows instead of the picture
 	Bool m_useSoftParticles;    ///< particles fade where they meet the scene (Options.ini SoftParticles, -softParticles, -noSoftParticles)
 	Real m_softParticleDistance; ///< over how many world units they fade (-softParticleDistance)
+	Bool m_useSharpParticles;    ///< billboard particle textures one mip level sharper (Options.ini SharpParticles, -sharpParticles, -noSharpParticles)
+	Real m_particleMipBias;      ///< that mip bias, negative = sharper (-particleMipBias <hundredths>)
 	Bool m_useHdEffects;         ///< particle textures at twice the resolution from Art/EffectsHD (Options.ini HdEffects, -hdEffects, -noHdEffects)
 	Bool m_useHdTerrain;         ///< ground tiles at twice the resolution (Options.ini HdTerrain, -hdTerrain, -noHdTerrain)
 	Bool m_useShockwaves;        ///< refraction rings of big explosions (Options.ini Shockwaves, -shockwaves, -noShockwaves)
