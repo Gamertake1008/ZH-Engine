@@ -46,6 +46,12 @@ Ende
 Kopie Object NukeRadiationFieldWeapon JudgementMirvStrahlung
   Setze MinLifetime = 45000
   Setze MaxLifetime = 45000
+  Ersetze NukeRadiationFieldWeapon JudgementMirvStrahlungWaffe
+Ende
+
+# Nur die eigenen Einheiten sind abgeschirmt (NOT_OWN), Verbündete nehmen Schaden.
+Kopie Weapon NukeRadiationFieldWeapon JudgementMirvStrahlungWaffe
+  Setze RadiusDamageAffects = ALLIES ENEMIES NEUTRALS NOT_AIRBORNE NOT_OWN
 Ende
 
 # Die Todes-OCLs der Köpfe (Strahlung + EMP) stehen in ObjectCreationList/Mirv.ini.
