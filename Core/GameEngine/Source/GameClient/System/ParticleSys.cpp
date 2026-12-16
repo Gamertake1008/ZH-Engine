@@ -1930,17 +1930,19 @@ Particle *ParticleSystem::createParticle( const ParticleInfo *info,
 			return nullptr;
 
 		// ALWAYS_RENDER particles are exempt from all count limits, and are always created, regardless of LOD issues.
+		// TheSuperHackers @tweak Judgement 16/12/2026 The particle cap of the options (MaxParticleCount,
+		// the detail presets, the low detail key) no longer applies: it is fixed at one billion. A large
+		// battle has about 5000 particles; an options cap of 100 or 2500 threw away flames, muzzle flashes
+		// and missile trails (user: raise it to 1b). Particles are client only, the logic never sees them.
 		if (priority != ALWAYS_RENDER)
 		{
-			int numInExcess = TheParticleSystemManager->getParticleCount() - (UnsignedInt)TheGlobalData->m_maxParticleCount;
-			if ( numInExcess > 0)
+			const UnsignedInt maxParticleCount = 1000000000u;
+			if (TheParticleSystemManager->getParticleCount() > maxParticleCount)
 			{
-				if( TheParticleSystemManager->removeOldestParticles((UnsignedInt) numInExcess, priority) != numInExcess )
+				const UnsignedInt numInExcess = TheParticleSystemManager->getParticleCount() - maxParticleCount;
+				if( (UnsignedInt)TheParticleSystemManager->removeOldestParticles(numInExcess, priority) != numInExcess )
 					return nullptr;  // could not remove enough particles, don't create new stuff
 			}
-
-			if (TheGlobalData->m_maxParticleCount == 0)
-				return nullptr;
 		}
 
 	}
