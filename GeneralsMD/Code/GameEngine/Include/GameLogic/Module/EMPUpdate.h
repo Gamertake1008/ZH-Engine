@@ -56,6 +56,9 @@ public:
   KindOfMaskType m_victimKindOf;
   KindOfMaskType m_victimKindOfNot;
 	Bool				m_doesNotAffectMyOwnBuildings;
+	// TheSuperHackers @feature Kollege 16/12/2026 MIRV EMP ring: hit only enemies, leave aircraft in the air alone.
+	Bool				m_onlyAffectEnemies;
+	Bool				m_doesNotAffectAirborne;
 
 	EMPUpdateModuleData()
 	{
@@ -73,6 +76,8 @@ public:
 		m_effectRadius = 200;
 		m_rejectMask = 0;
 		m_doesNotAffectMyOwnBuildings = FALSE;
+		m_onlyAffectEnemies = FALSE;
+		m_doesNotAffectAirborne = FALSE;
 
     m_victimKindOf.clear();
     m_victimKindOfNot.clear();
@@ -97,6 +102,8 @@ public:
 			{ "EffectRadius",	INI::parseReal,										nullptr, offsetof( EMPUpdateModuleData, m_effectRadius ) },
 			{ "DoesNotAffect", INI::parseBitString32,	TheWeaponAffectsMaskNames, offsetof(EMPUpdateModuleData, m_rejectMask) },
 			{ "DoesNotAffectMyOwnBuildings", INI::parseBool, nullptr, offsetof( EMPUpdateModuleData, m_doesNotAffectMyOwnBuildings ) },
+			{ "OnlyAffectEnemies", INI::parseBool, nullptr, offsetof( EMPUpdateModuleData, m_onlyAffectEnemies ) },
+			{ "DoesNotAffectAirborne", INI::parseBool, nullptr, offsetof( EMPUpdateModuleData, m_doesNotAffectAirborne ) },
 
       { "VictimRequiredKindOf", KindOfMaskType::parseFromINI, nullptr, offsetof( EMPUpdateModuleData, m_victimKindOf ) },
 		  { "VictimForbiddenKindOf", KindOfMaskType::parseFromINI, nullptr, offsetof( EMPUpdateModuleData, m_victimKindOfNot ) },
