@@ -1734,6 +1734,16 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
         }
         ++settings.shockwaveCount;
     }
+    settings.lensFlareCount = 0;
+    for (int i = 0; i < effects.lens_flare_count && i < render::PostEffectSettings::MaxLensFlares; ++i)
+    {
+        for (int k = 0; k < 4; ++k)
+        {
+            settings.lensFlares[i][k] = effects.lens_flares[i][k];
+            settings.lensFlareColors[i][k] = effects.lens_flare_colors[i][k];
+        }
+        ++settings.lensFlareCount;
+    }
     if (effects.heat_shimmer > 0.0f && Device)
     {
         settings.heatShimmer = effects.heat_shimmer * float(Device->backBufferHeight()) / 1080.0f;

@@ -286,6 +286,51 @@ Int parseNoDamageMarks(char *args[], int)
 	return 1;
 }
 
+Int parseDamageDebris(char *args[], int)
+{
+	TheWritableGlobalData->m_useDamageDebris = TRUE;
+	return 1;
+}
+
+Int parseNoDamageDebris(char *args[], int)
+{
+	TheWritableGlobalData->m_useDamageDebris = FALSE;
+	return 1;
+}
+
+Int parseGroundGlow(char *args[], int)
+{
+	TheWritableGlobalData->m_useGroundGlow = TRUE;
+	return 1;
+}
+
+Int parseNoGroundGlow(char *args[], int)
+{
+	TheWritableGlobalData->m_useGroundGlow = FALSE;
+	return 1;
+}
+
+Int parseLensFlare(char *args[], int)
+{
+	TheWritableGlobalData->m_useLensFlare = TRUE;
+	return 1;
+}
+
+Int parseNoLensFlare(char *args[], int)
+{
+	TheWritableGlobalData->m_useLensFlare = FALSE;
+	return 1;
+}
+
+Int parseLensFlareStrength(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_lensFlareStrength = clamp(0, atoi(args[1]), 1000) / 100.0f;
+	}
+	return 2;
+}
+
 Int parseGroundDetail(char *args[], int)
 {
 	TheWritableGlobalData->m_useGroundDetail = TRUE;
@@ -1523,6 +1568,13 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noHeatShimmer", parseNoHeatShimmer },
 	{ "-damageMarks", parseDamageMarks },
 	{ "-noDamageMarks", parseNoDamageMarks },
+	{ "-damageDebris", parseDamageDebris },
+	{ "-noDamageDebris", parseNoDamageDebris },
+	{ "-groundGlow", parseGroundGlow },
+	{ "-noGroundGlow", parseNoGroundGlow },
+	{ "-lensFlare", parseLensFlare },
+	{ "-noLensFlare", parseNoLensFlare },
+	{ "-lensFlareStrength", parseLensFlareStrength },
 	{ "-hdTerrain", parseHdTerrain },
 	{ "-noHdTerrain", parseNoHdTerrain },
 	{ "-hdEffects", parseHdEffects },

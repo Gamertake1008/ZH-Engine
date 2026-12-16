@@ -46,6 +46,7 @@ class W3DTerrainLogic;
 class W3DAssetManager;
 class SimpleSceneClass;
 class W3DScorchInterface;
+class W3DGroundGlow;
 class W3DShroud;
 class W3DPropDrawModuleData;
 class W3DPropBuffer;
@@ -150,6 +151,7 @@ public:
 	/// Update the diffuse value from static light info for one vertex.
 	void doTheLight(VERTEX_FORMAT *vb, const Vector3*light, Vector3*normal, RefRenderObjListIterator *pLightsIterator, UnsignedByte alpha);
 	void addScorch(Vector3 location, Real radius, Scorches type);
+	void addGroundGlow(Vector3 location, Real radius, Vector3 color); ///< glowing ground of the particle cannon (W3DGroundGlow), drawing only
 	void addStaticScorch(Vector3 location, Real radius, Scorches type);
 	void addTree(DrawableID id, Coord3D location, Real scale, Real angle,
 								Real randomScaleAmount,  const W3DTreeDrawModuleData *data);
@@ -267,6 +269,7 @@ protected:
 #endif
 	W3DBridgeBuffer *m_bridgeBuffer;
 	W3DScorchInterface *m_scorches;
+	W3DGroundGlow *m_groundGlow;
 	W3DScorchInterface *m_staticScorches;
 	W3DShroud *m_shroud;	///< Class for drawing the shroud over terrain.
 	struct shoreLineTileInfo

@@ -277,6 +277,13 @@ public:
 	virtual void addShockwave( const Coord3D *epicenter, CameraShakeType shakeType ) { }
 	/// The shockwaves to draw now, at most max: screen x, y, radius and strength in pixels.
 	virtual Int getShockwaves( Real (*out)[4], Int max ) { return 0; }
+	/// Lens flare (post effect): a very bright light at pos this logic frame (the particle cannon's
+	/// beam on the ground), strength 0..1, in the light's colour (0..1). Report it every frame it
+	/// shines. Client only.
+	virtual void addLensFlare( const Coord3D *pos, Real strength, const RGBColor &color ) { }
+	/// The lens flares to draw now, at most max: screen x, y, strength and light size in pixels;
+	/// colors: their light's colour (red, green, blue, unused).
+	virtual Int getLensFlares( Real (*out)[4], Real (*colors)[4], Int max ) { return 0; }
 
 	virtual Real getFXPitch() const { return 1.0f; }					///< returns the FX pitch angle
 	virtual void forceCameraAreaConstraintRecalc() {}

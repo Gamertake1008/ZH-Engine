@@ -156,6 +156,8 @@ W3DView::W3DView()
 	for (Int i = 0; i < MAX_SHOCKWAVES; ++i)
 		m_shockwaves[i].used = FALSE;
 	m_nextShockwave = 0;
+	for (Int i = 0; i < MAX_LENS_FLARES; ++i)
+		m_lensFlares[i].used = FALSE;
 
 	m_3DCamera = nullptr;
 	m_2DCamera = nullptr;
@@ -3695,6 +3697,112 @@ Int W3DView::getShockwaves( Real (*out)[4], Int max )
 		out[count][2] = rx > ry ? rx : ry;
 		out[count][3] = ShockwaveStrength[wave.type] * pixelScale * fade;
 		if (out[count][2] >= 2.0f && out[count][3] > 0.05f)
+			++count;
+	}
+	return count;
+}
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 16/12/2026 Lens flare where the particle cannon's beam hits the
+// ground (Plan/Grafik-Gesamtplan E1). The cannon reports its light every logic frame; a light that
+// moved less than LensFlareFollow since the last frame is the same one. It fades in when it begins,
+// flickers with the logic frame (so captures repeat) and fades out when no longer reported.
+// Drawn by the post effects; changes nothing else.
+//-------------------------------------------------------------------------------------------------
+static const Real LensFlareFollow = 120.0f;       // world units a light may move between two reports
+static const UnsignedInt LensFlareFadeIn = 8;     // logic frames
+static const UnsignedInt LensFlareFadeOut = 12;   // logic frames after the last report
+
+void W3DView::addLensFlare( const Coord3D *pos, Real strength, const RGBColor &color )
+{
+	if (!TheGlobalData->m_useLensFlare || pos == nullptr || TheGameLogic == nullptr)
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	LensFlare *flare = nullptr;
+	for (Int i = 0; i < MAX_LENS_FLARES && flare == nullptr; ++i)
+	{
+		LensFlare &f = m_lensFlares[i];
+		if (f.used && now >= f.lastFrame && now - f.lastFrame <= 1)
+		{
+			const Real dx = f.pos.x - pos->x;
+			const Real dy = f.pos.y - pos->y;
+			if (dx * dx + dy * dy < LensFlareFollow * LensFlareFollow)
+				flare = &f;
+		}
+	}
+	if (flare == nullptr)
+	{
+		// A new light: a free place, else the one that shone longest ago.
+		for (Int i = 0; i < MAX_LENS_FLARES; ++i)
+		{
+			LensFlare &f = m_lensFlares[i];
+			if (!f.used || now < f.lastFrame || now - f.lastFrame > LensFlareFadeOut)
+			{
+				flare = &f;
+				break;
+			}
+			if (flare == nullptr || f.lastFrame < flare->lastFrame)
+				flare = &f;
+		}
+		flare->firstFrame = now;
+		flare->used = TRUE;
+	}
+	flare->pos = *pos;
+	flare->strength = strength < 0.0f ? 0.0f : (strength > 1.0f ? 1.0f : strength);
+	flare->color = color;
+	flare->lastFrame = now;
+}
+
+Int W3DView::getLensFlares( Real (*out)[4], Real (*colors)[4], Int max )
+{
+	if (!TheGlobalData->m_useLensFlare || TheGameLogic == nullptr)
+		return 0;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	Int count = 0;
+	for (Int i = 0; i < MAX_LENS_FLARES && count < max; ++i)
+	{
+		LensFlare &f = m_lensFlares[i];
+		if (!f.used)
+			continue;
+		// Over, or from before a restart of the logic.
+		if (now < f.firstFrame || now < f.lastFrame || now - f.lastFrame > LensFlareFadeOut)
+		{
+			f.used = FALSE;
+			continue;
+		}
+		const Real fadeIn = (now - f.firstFrame + 1) / (Real)LensFlareFadeIn;
+		const Real fadeOut = 1.0f - (now - f.lastFrame) / (Real)(LensFlareFadeOut + 1);
+		Real fade = (fadeIn < 1.0f ? fadeIn : 1.0f) * fadeOut;
+		// Flicker of the light, by the logic frame.
+		const Real flicker = 0.88f + 0.12f * (Real)sin(now * 1.7f) * (Real)sin(now * 0.63f + 1.3f);
+		ICoord2D centre, edge;
+		if (worldToScreenTriReturn(&f.pos, &centre) == WTS_INVALID)
+			continue;
+		Coord3D p = f.pos;
+		p.x += 30.0f; // about the beam's radius on the ground
+		if (worldToScreenTriReturn(&p, &edge) == WTS_INVALID)
+			continue;
+		const Real size = (Real)sqrt((Real)((edge.x - centre.x) * (edge.x - centre.x) + (edge.y - centre.y) * (edge.y - centre.y)));
+		// A light that leaves the picture takes its flare with it, as in a lens: gone a twelfth of
+		// the picture's height outside.
+		Real outside = 0.0f;
+		outside = -(Real)centre.x > outside ? -(Real)centre.x : outside;
+		outside = (Real)(centre.x - getWidth()) > outside ? (Real)(centre.x - getWidth()) : outside;
+		outside = -(Real)centre.y > outside ? -(Real)centre.y : outside;
+		outside = (Real)(centre.y - getHeight()) > outside ? (Real)(centre.y - getHeight()) : outside;
+		const Real inside = 1.0f - outside / (getHeight() / 12.0f);
+		if (inside <= 0.0f)
+			continue;
+		fade *= inside;
+		out[count][0] = (Real)centre.x;
+		out[count][1] = (Real)centre.y;
+		out[count][2] = f.strength * fade * flicker * TheGlobalData->m_lensFlareStrength;
+		out[count][3] = size;
+		colors[count][0] = f.color.red;
+		colors[count][1] = f.color.green;
+		colors[count][2] = f.color.blue;
+		colors[count][3] = 0.0f;
+		if (out[count][2] > 0.002f)
 			++count;
 	}
 	return count;

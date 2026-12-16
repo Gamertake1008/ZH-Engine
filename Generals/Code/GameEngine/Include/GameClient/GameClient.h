@@ -118,6 +118,9 @@ public:
 	virtual void createRayEffectByTemplate( const Coord3D *start, const Coord3D *end, const ThingTemplate* tmpl ) = 0;  ///< create effect needing start and end location
 
 	virtual void addScorch(const Coord3D *pos, Real radius, Scorches type) = 0;
+	// TheSuperHackers @feature Judgement 16/12/2026 Glowing ground (Plan/Grafik-Gesamtplan E1): the particle
+	// cannon's beam touches the ground here this logic frame. Drawing only, like addScorch.
+	virtual void addGroundGlow(const Coord3D *pos, Real radius, const RGBColor &color) {}
 
 	virtual Bool loadMap( AsciiString mapName );  ///< load a map into our scene
 	virtual void unloadMap( AsciiString mapName );  ///< unload the specified map from our scene

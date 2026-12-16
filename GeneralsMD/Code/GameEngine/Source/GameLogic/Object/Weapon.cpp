@@ -1385,8 +1385,69 @@ static Real damageMarkHash(UnsignedInt& h)
 	return (Real)(h & 0xffffU) / 65535.0f;
 }
 
+// TheSuperHackers @feature Judgement 16/12/2026 Debris and dust (Plan/Grafik-Gesamtplan D2): chips, a puff
+// of plaster dust and sparks fly off the wall where a building is hit; for explosions chunks and a dust
+// cloud. The particle systems live in JudgementDaten.big (ParticleSystem/Gebaeudeschaden.ini); without
+// it nothing happens. Their Z axis points out of the wall (or the roof). Client particles and client
+// random numbers only, nothing the logic reads.
+static void spawnDamageDebrisSystem(const char *name, const Matrix3D& frame, Real count, Real size)
+{
+	if (TheParticleSystemManager == nullptr)
+		return;
+	const ParticleSystemTemplate *tmpl = TheParticleSystemManager->findTemplate(name);
+	if (tmpl == nullptr)
+		return;
+	ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmpl);
+	if (sys == nullptr)
+		return;
+	sys->setLocalTransform(&frame);
+	sys->setBurstCountMultiplier(count);
+	sys->setSizeMultiplier(size);
+}
+
+static void spawnDamageDebris(const Coord3D& point, const Coord3D& normal, DamageType damageType,
+	Real damageRadius, Real strength)
+{
+	// Fire leaves no chips; its glow and smoke are D3.
+	if (damageType == DAMAGE_FLAME || damageType == DAMAGE_MOLOTOV_COCKTAIL)
+		return;
+
+	Vector3 z(normal.x, normal.y, normal.z);
+	Vector3 x = fabs(z.Z) > 0.9f ? Vector3(1.0f, 0.0f, 0.0f) : Vector3(0.0f, 0.0f, 1.0f);
+	Vector3 y;
+	Vector3::Cross_Product(z, x, &y);
+	y.Normalize();
+	Vector3::Cross_Product(y, z, &x);
+	const Matrix3D frame(x, y, z, Vector3(point.x, point.y, point.z));
+
+	const Bool beam = damageType == DAMAGE_LASER || damageType == DAMAGE_PARTICLE_BEAM;
+	if (damageRadius >= 4.0f)
+	{
+		// Explosions: bigger blasts throw more and larger chunks.
+		const Real scale = clamp(0.7f, damageRadius / 10.0f, 1.8f);
+		spawnDamageDebrisSystem("JGBlastChunks", frame, scale, scale);
+		spawnDamageDebrisSystem("JGBlastDust", frame, 1.0f, scale);
+		spawnDamageDebrisSystem("JGHitSparks", frame, 0.5f + strength, 1.0f);
+	}
+	else if (beam)
+	{
+		spawnDamageDebrisSystem("JGHitDust", frame, 1.0f, 1.0f);
+		spawnDamageDebrisSystem("JGHitSparks", frame, 1.0f, 1.0f);
+	}
+	else
+	{
+		// Bullets and shells: a few chips and a puff; hard rounds spark now and then.
+		spawnDamageDebrisSystem("JGHitChips", frame, 0.6f + strength, 1.0f);
+		spawnDamageDebrisSystem("JGHitDust", frame, 1.0f, 0.6f + strength);
+		const Bool hard = damageType == DAMAGE_ARMOR_PIERCING || damageType == DAMAGE_GATTLING
+			|| damageType == DAMAGE_COMANCHE_VULCAN;
+		if (GameClientRandomValueReal(0.0f, 1.0f) < (hard ? 0.6f : 0.25f))
+			spawnDamageDebrisSystem("JGHitSparks", frame, hard ? 1.0f : 0.5f, 1.0f);
+	}
+}
+
 static void reportDamageMark(const Object *victim, const Object *source, const Coord3D *hintPos, Bool direct,
-	Real damageRadius, Real amount)
+	Real damageRadius, Real amount, DamageType damageType)
 {
 	Drawable *draw = victim->getDrawable();
 	if (draw == nullptr)
@@ -1477,6 +1538,20 @@ static void reportDamageMark(const Object *victim, const Object *source, const C
 	point.y = center->y + lx * s + ly * c;
 	point.z = center->z + lz;
 
+	// The side of the box the point lies on: the roof, or the wall it is nearest to.
+	Real nx = 0.0f, ny = 0.0f, nz = 0.0f;
+	const Real eps = 0.05f;
+	if (lz >= height - eps)
+		nz = 1.0f;
+	else if (extentX - fabs(lx) <= extentY - fabs(ly))
+		nx = lx < 0.0f ? -1.0f : 1.0f;
+	else
+		ny = ly < 0.0f ? -1.0f : 1.0f;
+	Coord3D normal;
+	normal.x = nx * c - ny * s;
+	normal.y = nx * s + ny * c;
+	normal.z = nz;
+
 	// Bullets leave small marks, explosions larger ones. The strength goes by how much of the
 	// building's health the hit took: a tank shell on a small building marks more than on a big one.
 	const Real radius = clamp(3.0f, damageRadius * 0.75f, 14.0f);
@@ -1484,6 +1559,11 @@ static void reportDamageMark(const Object *victim, const Object *source, const C
 	const Real maxHealth = body != nullptr ? body->getMaxHealth() : 0.0f;
 	const Real share = maxHealth > 0.0f ? amount / maxHealth : 0.05f;
 	const Real strength = clamp(0.25f, 0.25f + share * 6.0f, 0.95f);
+
+	if (TheGlobalData->m_useDamageDebris)
+		spawnDamageDebris(point, normal, damageType, damageRadius, strength);
+	if (!TheGlobalData->m_useDamageMarks)
+		return;
 
 	for (DrawModule **dm = draw->getDrawModulesNonDirty(); *dm; ++dm)
 	{
@@ -1728,11 +1808,11 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			curVictim->attemptDamage(&damageInfo);
 
 			// TheSuperHackers @feature Judgement 16/12/2026 Damage marks on buildings, drawing only (see reportDamageMark).
-			if (TheGlobalData->m_useDamageMarks && damageInfo.out.m_actualDamageDealt > 0.0f
+			if ((TheGlobalData->m_useDamageMarks || TheGlobalData->m_useDamageDebris) && damageInfo.out.m_actualDamageDealt > 0.0f
 				&& curVictim->isKindOf(KINDOF_STRUCTURE) && damageTypeLeavesMarks(damageType))
 			{
 				reportDamageMark(curVictim, source, damageMarkPos, curVictim == primaryVictim,
-					max(getPrimaryDamageRadius(bonus), getSecondaryDamageRadius(bonus) * 0.5f), damageInfo.out.m_actualDamageDealt);
+					max(getPrimaryDamageRadius(bonus), getSecondaryDamageRadius(bonus) * 0.5f), damageInfo.out.m_actualDamageDealt, damageType);
 			}
 			//DEBUG_ASSERTLOG(damageInfo.out.m_noEffect, ("WeaponTemplate::dealDamageInternal: dealt to %s %08lx: attempted %f, actual %f (%f)",
 			//	curVictim->getTemplate()->getName().str(),curVictim,

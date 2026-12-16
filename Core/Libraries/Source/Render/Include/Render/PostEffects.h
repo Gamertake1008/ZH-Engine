@@ -59,6 +59,13 @@ struct PostEffectSettings
 	/// picture (0 = off), and the time in seconds that moves it.
 	float heatShimmer = 0.0f;
 	float time = 0.0f;
+	/// Lens flares, drawn in the composite: where a very bright light is (the particle cannon's
+	/// beam on the ground), long thin bluish streaks across the picture, a halo and faint ghosts.
+	/// Each: screen x, y in pixels, strength (0..1) and the size of the light in pixels.
+	static constexpr int MaxLensFlares = 4;
+	int lensFlareCount = 0;
+	float lensFlares[MaxLensFlares][4] = {};
+	float lensFlareColors[MaxLensFlares][4] = {}; ///< the light's colour: red, green, blue (0..1), unused
 
 	bool anyActive() const { return bloom && bloomStrength > 0.0f; }
 };

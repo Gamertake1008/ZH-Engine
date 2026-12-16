@@ -623,4 +623,12 @@ struct RenderPostEffectsDesc
 	// time_seconds moves the waves (any running clock of the client, never the logic).
 	float heat_shimmer;
 	float time_seconds;
+	// Lens flares: where a very bright light is reported (the particle cannon's beam on the
+	// ground), long thin bluish streaks of light across the picture, a halo and faint ghosts,
+	// as in a camera lens (only while bloom is on). Each: screen x, y in pixels of the back
+	// buffer, strength (0..1) and the size of the light in pixels.
+	enum { MAX_LENS_FLARES = 4 };
+	int lens_flare_count;
+	float lens_flares[MAX_LENS_FLARES][4];
+	float lens_flare_colors[MAX_LENS_FLARES][4]; // the light's colour: red, green, blue (0..1), unused
 };

@@ -141,6 +141,15 @@ void W3DGameClient::addScorch(const Coord3D *pos, Real radius, Scorches type)
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DGameClient::addGroundGlow(const Coord3D *pos, Real radius, const RGBColor &color)
+{
+	if (TheTerrainRenderObject)
+	{
+		TheTerrainRenderObject->addGroundGlow(Vector3(pos->x, pos->y, pos->z), radius, Vector3(color.red, color.green, color.blue));
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** create an effect that requires a start and end location */
 //-------------------------------------------------------------------------------------------------
 void W3DGameClient::createRayEffectByTemplate( const Coord3D *start,

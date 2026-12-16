@@ -45,6 +45,8 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/FXList.h"
+#include "GameClient/View.h"
+#include "Common/DrawModule.h"
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"
@@ -648,6 +650,11 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 			Real damageRadius = 0.0f;
 			Real templateLaserRadius = 13.0f;
 			Real visualLaserRadius = 0.0f;
+			// TheSuperHackers @feature Judgement 16/12/2026 The beam's colour, for the glowing ground and the lens flare.
+			RGBColor beamColor;
+			beamColor.red = 0.0f;
+			beamColor.green = 0.0f;
+			beamColor.blue = 1.0f;
 
 			//Reset the laser position
 			Drawable *beam = TheGameClient->findDrawableByID( m_orbitToTargetBeamID );
@@ -662,6 +669,15 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 					// The logical laser radius for the damage should probably be part of ParticleUplinkCannonUpdateModuleData.
 					templateLaserRadius = update->getTemplateLaserRadius();
 					visualLaserRadius = update->getCurrentLaserRadius();
+				}
+				for( DrawModule** dm = beam->getDrawModules(); dm && *dm; ++dm )
+				{
+					const LaserDrawInterface* laserDraw = (*dm)->getLaserDrawInterface();
+					if( laserDraw )
+					{
+						beamColor = laserDraw->getLaserOuterColor();
+						break;
+					}
 				}
 				Coord3D audioPos = m_currentTargetPosition;
 				audioPos.z += ORBITAL_BEAM_AUDIO_Z_OFFSET;
@@ -678,6 +694,19 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 			DEBUG_ASSERTCRASH(logicalLaserRadius == visualLaserRadius,
 				("ParticleUplinkCannonUpdate's laser radius does not match LaserUpdate's laser radius - will cause mismatch in VS6 retail compatible builds"));
 #endif
+
+			// TheSuperHackers @feature Judgement 16/12/2026 Glowing ground along the beam's path (W3DGroundGlow,
+			// Plan/Grafik-Gesamtplan E1). Drawing only, like the scorch marks below: nothing is read back.
+			if( TheGlobalData->m_useGroundGlow )
+			{
+				TheGameClient->addGroundGlow( &m_currentTargetPosition, scorchRadius, beamColor );
+			}
+			// TheSuperHackers @feature Judgement 16/12/2026 Lens flare where the beam hits (W3DView::addLensFlare,
+			// Plan/Grafik-Gesamtplan E1), as bright as the beam is wide. Drawing only: nothing is read back.
+			if( TheGlobalData->m_useLensFlare && TheTacticalView != nullptr )
+			{
+				TheTacticalView->addLensFlare( &m_currentTargetPosition, m_orbitToTargetLaserRadius.getWidthScale(), beamColor );
+			}
 
 			//Create scorch marks periodically
 			if( m_nextScorchMarkFrame <= now )

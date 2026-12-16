@@ -146,6 +146,9 @@ class LaserDrawInterface
 {
 public:
 	virtual Real getLaserTemplateWidth() const = 0;
+	/// TheSuperHackers @feature Judgement 16/12/2026 The colour of the beam's outer glow (OuterColor), 0..1:
+	/// the lens flare and the glowing ground take it (blue cannon, magenta superweapon general).
+	virtual RGBColor getLaserOuterColor() const = 0;
 };
 
 //-------------------------------------------------------------------------------------------------
