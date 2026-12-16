@@ -1021,6 +1021,10 @@ protected:
 	Bool friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmdSource );
 	void friend_moveFormationToPos( const Coord3D *pos, CommandSourceType cmdSource );
 	Bool friend_computeGroundPath( const Coord3D *pos, CommandSourceType cmdSource );
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+	void updateTactics();										///< rally point and joint attack of a group move, called by TheAI
+	Bool hasTactics() const { return m_tacticsState != 0; }
+#endif
 
 private:
 	// AIGroups must be created through TheAI->createGroup()
@@ -1050,4 +1054,17 @@ private:
 	Path *m_groundPath;											///< Group ground path.
 
 	mutable VecObjectID	m_lastRequestedIDList;			///< this is used so we can return by reference, saving a copy
+
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+	Bool computeRallyPoint( const Coord3D *dest, Coord3D *rally ) const;
+	void recordTacticsMembers();
+	Int m_tacticsState;													///< 0 none, 1 gathering at the rally point, 2 driving on to the destination
+	Bool m_tacticsNoRally;											///< the next groupMoveToPosition is the drive on from the rally point
+	Coord3D m_tacticsRally;
+	Coord3D m_tacticsFinal;
+	UnsignedInt m_tacticsStartFrame;
+	UnsignedInt m_tacticsFirstArrival;
+	CommandSourceType m_tacticsCmdSource;
+	std::vector< std::pair<ObjectID, UnsignedInt> > m_tacticsMembers;	///< the vehicles of the move and their AI command count at that time
+#endif
 };

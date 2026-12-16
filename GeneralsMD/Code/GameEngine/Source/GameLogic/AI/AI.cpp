@@ -358,6 +358,20 @@ void AI::update()
 	// Do pathfinding.
 	m_pathfinder->processPathfindQueue();
 
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+	// TheSuperHackers @tweak Kollege 16/12/2026 Rally point and joint attack of group moves, every 10 frames.
+	if (TheGameLogic->getFrame() % 10 == 0)
+	{
+		std::vector<AIGroup *> active;
+		for (std::list<AIGroup *>::iterator it = m_groupList.begin(); it != m_groupList.end(); ++it)
+			if (*it && (*it)->hasTactics())
+				active.push_back(*it);
+		for (size_t k = 0; k < active.size(); ++k)
+			if (doesGroupExist(active[k]))
+				active[k]->updateTactics();
+	}
+#endif
+
 	// run player updates
 	{
 		ThePlayerList->UPDATE();

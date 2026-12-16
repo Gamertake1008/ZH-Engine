@@ -108,6 +108,15 @@
 #define PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS (0)
 #endif
 
+// Whether to preserve the retail group move, where every vehicle of a group drives at its own top speed to the end
+// slot, so a mixed group arrives as a long snake, one vehicle after the other, and keeps driving while it is shot.
+// Set this to 0 to gather the group at a rally point before the destination (fast vehicles wait there, nobody is
+// slowed on the way) and to have the whole group attack-move at an enemy that shoots one of its vehicles from the
+// front (Judgement, user 2026-12-16).
+#ifndef PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+#define PRESERVE_RETAIL_GROUP_VEHICLE_RALLY (0)
+#endif
+
 // Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects that move via a Locomotor.
 // Set this to 0 when world objects need to move at consistent speed in all directions.
 #ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY

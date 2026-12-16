@@ -357,6 +357,12 @@ public:
 	virtual void doQuickExit( std::vector<Coord3D>* path );			///< get out of this Object
 
 	virtual void aiDoCommand(const AICommandParms* parms) override;
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+	UnsignedInt getCommandCount() const { return m_commandCount; }	///< how many AI commands this unit has received, so a group sees a new order
+private:
+	UnsignedInt m_commandCount = 0;
+public:
+#endif
 
 	virtual const Coord3D *getGuardLocation() const { return &m_locationToGuard;	}
 	virtual ObjectID getGuardObject() const { return m_objectToGuard; }

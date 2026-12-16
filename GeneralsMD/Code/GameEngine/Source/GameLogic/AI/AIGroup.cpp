@@ -77,6 +77,15 @@ AIGroup::AIGroup()
 	m_id = TheAI->getNextGroupID();
 	m_memberListSize = 0;
 	m_memberList.clear();
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+	m_tacticsState = 0;
+	m_tacticsNoRally = FALSE;
+	m_tacticsRally.zero();
+	m_tacticsFinal.zero();
+	m_tacticsStartFrame = 0;
+	m_tacticsFirstArrival = 0;
+	m_tacticsCmdSource = CMD_FROM_PLAYER;
+#endif
 	//DEBUG_LOG(( "AIGroup #%d created", m_id ));
 }
 
@@ -1659,6 +1668,168 @@ void clampWaypointPosition( Coord3D &position, Int margin )
 /**
  * Move to given position(s)
  */
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+static const Real RALLY_DISTANCE_BEFORE_DESTINATION = 30*PATHFIND_CELL_SIZE_F;	///< rally point this far before the destination, along the group path
+static const Real RALLY_MIN_PATH_LENGTH = 70*PATHFIND_CELL_SIZE_F;				///< shorter group moves need no rally point
+static const Real RALLY_ARRIVED_DISTANCE = 15*PATHFIND_CELL_SIZE_F;				///< a vehicle this close to the rally point is there
+static const UnsignedInt RALLY_WAIT_AFTER_FIRST = LOGICFRAMES_PER_SECOND*15;	///< drive on at the latest this long after the first vehicle arrived
+static const UnsignedInt TACTICS_MAX_FRAMES = LOGICFRAMES_PER_SECOND*120;		///< stop watching a group move after this long
+
+//-------------------------------------------------------------------------------------------------
+/** The rally point: on the group path, RALLY_DISTANCE_BEFORE_DESTINATION before its end. */
+Bool AIGroup::computeRallyPoint( const Coord3D *dest, Coord3D *rally ) const
+{
+	if (m_groundPath == nullptr || m_groundPath->getFirstNode() == nullptr)
+		return FALSE;
+	std::vector<Coord3D> nodes;
+	for (const PathNode *node = m_groundPath->getFirstNode(); node; node = node->getNextOptimized())
+		nodes.push_back(*node->getPosition());
+	nodes.push_back(*dest);
+	Real length = 0;
+	for (size_t k = 1; k < nodes.size(); ++k)
+	{
+		Coord3D d; d.set(&nodes[k]); d.sub(&nodes[k-1]);
+		length += d.length();
+	}
+	if (length < RALLY_MIN_PATH_LENGTH)
+		return FALSE;
+	Real remaining = RALLY_DISTANCE_BEFORE_DESTINATION;
+	for (size_t k = nodes.size()-1; k > 0; --k)
+	{
+		Coord3D d; d.set(&nodes[k-1]); d.sub(&nodes[k]);
+		Real segment = d.length();
+		if (segment >= remaining && segment > 0)
+		{
+			rally->x = nodes[k].x + d.x*remaining/segment;
+			rally->y = nodes[k].y + d.y*remaining/segment;
+			rally->z = TheTerrainLogic->getGroundHeight(rally->x, rally->y);
+			return TRUE;
+		}
+		remaining -= segment;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIGroup::recordTacticsMembers()
+{
+	m_tacticsMembers.clear();
+	for (std::list<Object *>::iterator i = m_memberList.begin(); i != m_memberList.end(); ++i)
+	{
+		Object *obj = *i;
+		if (obj == nullptr || !obj->isKindOf(KINDOF_VEHICLE) || obj->isKindOf(KINDOF_AIRCRAFT) || obj->getAI() == nullptr)
+			continue;
+		AIUpdateInterface *ai = obj->getAIUpdateInterface();
+		if (ai == nullptr || !ai->isDoingGroundMovement())
+			continue;
+		m_tacticsMembers.push_back(std::make_pair(obj->getID(), ai->getCommandCount()));
+	}
+	if (m_tacticsMembers.empty())
+		m_tacticsState = 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** TheSuperHackers @tweak Kollege 16/12/2026 Watch a group move: vehicles that got another order or left the group
+		are let go; an enemy that shoots one of the vehicles from ahead makes all of them attack-move at it; at the rally
+		point the group waits until everybody is there (or RALLY_WAIT_AFTER_FIRST passed) and then drives on together. */
+void AIGroup::updateTactics()
+{
+	if (m_tacticsState == 0)
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	Coord2D ahead;
+	ahead.x = m_tacticsFinal.x - m_tacticsRally.x;
+	ahead.y = m_tacticsFinal.y - m_tacticsRally.y;
+
+	std::vector<Object *> following;
+	Int arrived = 0;
+	Object *attacker = nullptr;
+	for (size_t k = 0; k < m_tacticsMembers.size(); ++k)
+	{
+		Object *obj = TheGameLogic->findObjectByID(m_tacticsMembers[k].first);
+		if (obj == nullptr || obj->isEffectivelyDead() || obj->getGroup() != this)
+			continue;
+		AIUpdateInterface *ai = obj->getAIUpdateInterface();
+		if (ai == nullptr || ai->getCommandCount() != m_tacticsMembers[k].second)
+			continue;
+		following.push_back(obj);
+
+		BodyModule *body = obj->getBodyModule();
+		const UnsignedInt *hitFrame = body ? body->getLastDamageTimestamp() : nullptr;
+		const DamageInfo *hit = body ? body->getLastDamageInfo() : nullptr;
+		if (attacker == nullptr && hitFrame && hit && *hitFrame >= m_tacticsStartFrame && *hitFrame + 10 >= now)
+		{
+			Object *source = TheGameLogic->findObjectByID(hit->in.m_sourceID);
+			if (source && !source->isEffectivelyDead() && obj->getRelationship(source) == ENEMIES)
+			{
+				Coord2D toSource;
+				toSource.x = source->getPosition()->x - obj->getPosition()->x;
+				toSource.y = source->getPosition()->y - obj->getPosition()->y;
+				Coord2D toGoal;
+				toGoal.x = m_tacticsFinal.x - obj->getPosition()->x;
+				toGoal.y = m_tacticsFinal.y - obj->getPosition()->y;
+				// From ahead only: a group that drives away from the enemy (a retreat) keeps its order.
+				if (toSource.x*toGoal.x + toSource.y*toGoal.y > 0 || toSource.x*ahead.x + toSource.y*ahead.y > 0)
+					attacker = source;
+			}
+		}
+		if (m_tacticsState == 1)
+		{
+			Coord3D d; d.set(obj->getPosition()); d.sub(&m_tacticsRally);
+			if (ai->isIdle() || d.x*d.x + d.y*d.y <= sqr(RALLY_ARRIVED_DISTANCE))
+				++arrived;
+		}
+	}
+
+	if (following.empty() || now > m_tacticsStartFrame + TACTICS_MAX_FRAMES)
+	{
+		m_tacticsState = 0;
+		return;
+	}
+
+	if (attacker)
+	{
+		m_tacticsState = 0;
+		Coord3D target = *attacker->getPosition();
+		for (size_t k = 0; k < following.size(); ++k)
+			following[k]->getAIUpdateInterface()->aiAttackMoveToPosition(&target, NO_MAX_SHOTS_LIMIT, m_tacticsCmdSource);
+		return;
+	}
+
+	if (m_tacticsState == 1)
+	{
+		if (arrived > 0 && m_tacticsFirstArrival == 0)
+			m_tacticsFirstArrival = now;
+		if (arrived < (Int)following.size() && (m_tacticsFirstArrival == 0 || now < m_tacticsFirstArrival + RALLY_WAIT_AFTER_FIRST))
+			return;
+		// Everybody is there: drive on together.
+		Coord3D final = m_tacticsFinal;
+		if (following.size() == m_memberList.size())
+		{
+			m_tacticsNoRally = TRUE;
+			groupMoveToPosition(&final, false, m_tacticsCmdSource);
+			m_tacticsNoRally = FALSE;
+		}
+		else
+		{
+			for (size_t k = 0; k < following.size(); ++k)
+				following[k]->getAIUpdateInterface()->aiMoveToPosition(&final, m_tacticsCmdSource);
+			m_tacticsState = 2;
+			m_tacticsRally = m_tacticsFinal;
+			m_tacticsStartFrame = now;
+			recordTacticsMembers();
+		}
+		return;
+	}
+
+	// m_tacticsState == 2: driving on; done once all are idle.
+	for (size_t k = 0; k < following.size(); ++k)
+		if (!following[k]->getAIUpdateInterface()->isIdle())
+			return;
+	m_tacticsState = 0;
+}
+#endif
+
 void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, CommandSourceType cmdSource )
 {
 
@@ -1680,11 +1851,50 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
     isFormation = false;
   }
 
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+	const Bool tacticsDriveOn = m_tacticsNoRally;
+	m_tacticsNoRally = FALSE;
+	m_tacticsState = 0;
+	m_tacticsMembers.clear();
+#endif
 
 	if (!addWaypoint && !isFormation) {
 		friend_computeGroundPath(pos, cmdSource);
 		didInfantry = friend_moveInfantryToPos(pos, cmdSource);
+#if PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
 		didVehicles = friend_moveVehicleToPos(pos, cmdSource);
+#else
+		// TheSuperHackers @tweak Kollege 16/12/2026 Long group moves first gather the vehicles at a rally point on the
+		// group path before the destination; updateTactics() sends them on together once all are there.
+		Bool rallied = FALSE;
+		Coord3D rally;
+		if (!tacticsDriveOn && computeRallyPoint(pos, &rally))
+		{
+			deleteInstance(m_groundPath);
+			m_groundPath = nullptr;
+			if (friend_computeGroundPath(&rally, cmdSource) && friend_moveVehicleToPos(&rally, cmdSource))
+			{
+				rallied = TRUE;
+			}
+			else
+			{
+				deleteInstance(m_groundPath);
+				m_groundPath = nullptr;
+				friend_computeGroundPath(pos, cmdSource);
+			}
+		}
+		didVehicles = rallied ? TRUE : friend_moveVehicleToPos(pos, cmdSource);
+		if (didVehicles)
+		{
+			m_tacticsState = rallied ? 1 : 2;
+			m_tacticsRally = rallied ? rally : *pos;
+			m_tacticsFinal = *pos;
+			m_tacticsStartFrame = TheGameLogic->getFrame();
+			m_tacticsFirstArrival = 0;
+			m_tacticsCmdSource = cmdSource;
+			recordTacticsMembers();
+		}
+#endif
 	}
 	if (m_dirty)
 		recompute();

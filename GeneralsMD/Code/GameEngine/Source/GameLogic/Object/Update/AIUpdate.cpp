@@ -2630,6 +2630,9 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 
 	if (!isAllowedToRespondToAiCommands(parms))
 		return;
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_RALLY
+	++m_commandCount;
+#endif
 
 #ifdef ALLOW_SURRENDER
 	// surrendered items have very limited options, and only via AI cmds
