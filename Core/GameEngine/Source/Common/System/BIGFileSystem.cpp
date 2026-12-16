@@ -100,6 +100,27 @@ void BIGFileSystem::init() {
     if (!installPath.isEmpty())
       loadArchiveFilesFromDirectory(installPath, "*.big");
 #endif
+
+	// TheSuperHackers @feature Kollege 17/12/2026 The graphics archives of this engine (*HDZH.big, e.g. the
+	// HD terrain) ship with the exe: the Judgement-Launcher keeps the exe in its own version folder and
+	// starts it with -setCwd on the game data. Only that name pattern, and only when the exe's folder is
+	// not the game folder anyway. They hold new paths only (Art/TerrainHD), nothing the logic reads.
+	char exePath[_MAX_PATH];
+	char currentDir[_MAX_PATH];
+	const DWORD exeLen = GetModuleFileNameA(nullptr, exePath, ARRAY_SIZE(exePath));
+	const DWORD curLen = GetCurrentDirectoryA(ARRAY_SIZE(currentDir), currentDir);
+	if (exeLen > 0 && exeLen < ARRAY_SIZE(exePath) && curLen > 0 && curLen < ARRAY_SIZE(currentDir)) {
+		char *slash = strrchr(exePath, '\\');
+		if (slash != nullptr) {
+			slash[1] = 0;
+			AsciiString exeDir = exePath;
+			AsciiString cur = currentDir;
+			if (!cur.endsWith("\\"))
+				cur.concat('\\');
+			if (exeDir.compareNoCase(cur) != 0)
+				loadArchiveFilesFromDirectory(exeDir, "*HDZH.big");
+		}
+	}
 }
 
 void BIGFileSystem::reset() {
