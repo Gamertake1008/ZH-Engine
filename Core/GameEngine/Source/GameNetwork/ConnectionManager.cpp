@@ -255,6 +255,7 @@ ConnectionManager::ConnectionManager()
 	}
 	m_transport = nullptr;
 	m_disconnectManager = nullptr;
+	m_gameSpeedFps = LOGICFRAMES_PER_SECOND;
 	m_pendingCommands = nullptr;
 	m_relayedCommands = nullptr;
 	m_localAddr = 0;
@@ -1381,7 +1382,9 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			// TheSuperHackers @info this clamps the logic time scale fps in network games
 			// TheSuperHackers @bugfix Kollege 15/12/2026 Clamp to the logic frame rate, not to the render frame
 			// rate limit: a limit above 30 (-fps, -noFPSLimit) made network games run faster than normal.
-			minFps = clamp<Int>(MIN_LOGIC_FRAMES, minFps, min<Int>(TheGlobalData->m_framesPerSecondLimit, LOGICFRAMES_PER_SECOND));
+			// TheSuperHackers @feature Judgement 16/12/2026 The logic frame rate is the game speed the host chose
+			// (30 = normal). The render frame rate limit still caps it, the logic runs at most once per drawn frame.
+			minFps = clamp<Int>(MIN_LOGIC_FRAMES, minFps, min<Int>(TheGlobalData->m_framesPerSecondLimit, m_gameSpeedFps));
 			DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::updateRunAhead - minFps after adjustment is %d", minFps));
 
 			// TheSuperHackers @bugfix Mauller 21/08/2025 calculate the runahead so it always follows the latency
@@ -1454,8 +1457,8 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			if (newMinFps == minFps) {
 				newMinFps = minFps + 1;
 			}
-			if (newMinFps > 30) {
-				newMinFps = 30; // Cap FPS to 30.
+			if (newMinFps > m_gameSpeedFps) {
+				newMinFps = m_gameSpeedFps; // Cap FPS to the game speed (Judgement 16/12/2026, was 30).
 			}
 			msg2->setRunAhead(newRunAhead);
 			msg2->setFrameRate(newMinFps);
@@ -2018,6 +2021,8 @@ void ConnectionManager::parseUserList(const GameInfo *game)
 	Int i;
 	Int numUsers = 0;
 	m_localSlot = -1;
+	m_gameSpeedFps = game->getGameSpeedFps();
+	m_frameMetrics.setStartFps(m_gameSpeedFps);
 	DEBUG_LOG(("Local slot is %d", game->getLocalSlotNum()));
 	for (i=0; i<MAX_SLOTS; ++i)
 	{

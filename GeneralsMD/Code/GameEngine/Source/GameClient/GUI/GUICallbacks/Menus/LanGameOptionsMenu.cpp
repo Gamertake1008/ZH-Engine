@@ -46,6 +46,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetCheckBox.h"
+#include "GameClient/GadgetSlider.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/GameWindowTransitions.h"
@@ -115,6 +116,10 @@ static NameKeyType buttonSelectMapID = NAMEKEY_INVALID;
 static NameKeyType checkboxLimitSuperweaponsID = NAMEKEY_INVALID;
 static NameKeyType comboBoxStartingCashID = NAMEKEY_INVALID;
 static NameKeyType windowMapID = NAMEKEY_INVALID;
+// TheSuperHackers @feature Judgement 16/12/2026 Game speed slider. The controls come from our own
+// LanGameOptionsMenu.wnd (JudgementDaten.big); without it they are missing and the game runs at normal speed.
+static NameKeyType sliderGameSpeedID = NAMEKEY_INVALID;
+static NameKeyType staticTextGameSpeedID = NAMEKEY_INVALID;
 // Window Pointers ------------------------------------------------------------------------
 static GameWindow *parentLanGameOptions = nullptr;
 static GameWindow *buttonBack = nullptr;
@@ -126,6 +131,8 @@ static GameWindow *textEntryMapDisplay = nullptr;
 static GameWindow *checkboxLimitSuperweapons = nullptr;
 static GameWindow *comboBoxStartingCash = nullptr;
 static GameWindow *windowMap = nullptr;
+static GameWindow *sliderGameSpeed = nullptr;
+static GameWindow *staticTextGameSpeed = nullptr;
 
 static GameWindow *comboBoxPlayer[MAX_SLOTS] = {0};
 static GameWindow *buttonAccept[MAX_SLOTS] = {0};
@@ -630,6 +637,38 @@ static void handleStartingCashSelection()
   }
 }
 
+static void showGameSpeed( Int fps )
+{
+	if (staticTextGameSpeed)
+	{
+		UnicodeString text;
+		text.format(L"%d", fps);
+		GadgetStaticTextSetText(staticTextGameSpeed, text);
+	}
+}
+
+// TheSuperHackers @feature Judgement 16/12/2026 The host moved the game speed slider: keep the new speed
+// and send it to the other players, who have to accept again.
+static void handleGameSpeedSlider( Int sliderPos )
+{
+	LANGameInfo *myGame = TheLAN->GetMyGame();
+	if (!myGame)
+		return;
+
+	const Int oldFps = myGame->getGameSpeedFps();
+	myGame->setGameSpeedFps(sliderPos);
+	showGameSpeed(myGame->getGameSpeedFps());
+	if (myGame->getGameSpeedFps() == oldFps)
+		return;
+
+	myGame->resetAccepted();
+	if (myGame->amIHost() && !s_isIniting)
+	{
+		TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+		lanUpdateSlotList(); // Update the accepted button UI
+	}
+}
+
 static void handleLimitSuperweaponsClick()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
@@ -687,6 +726,8 @@ void InitLanGameGadgets()
   checkboxLimitSuperweaponsID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:CheckboxLimitSuperweapons" );
   comboBoxStartingCashID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:ComboBoxStartingCash" );
 	windowMapID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:MapWindow" );
+	sliderGameSpeedID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:SliderGameSpeed" );
+	staticTextGameSpeedID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:StaticTextGameSpeed" );
 
 	// Initialize the pointers to our gadgets
 	parentLanGameOptions = TheWindowManager->winGetWindowFromId( nullptr, parentLanGameOptionsID );
@@ -710,6 +751,8 @@ void InitLanGameGadgets()
   comboBoxStartingCash = TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxStartingCashID );
   DEBUG_ASSERTCRASH(comboBoxStartingCash, ("Could not find the comboBoxStartingCash"));
 	PopulateStartingCashComboBox(comboBoxStartingCash, TheLAN->GetMyGame());
+	sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentLanGameOptions, sliderGameSpeedID );
+	staticTextGameSpeed = TheWindowManager->winGetWindowFromId( parentLanGameOptions, staticTextGameSpeedID );
 
 	windowMap = TheWindowManager->winGetWindowFromId( parentLanGameOptions,windowMapID  );
 	DEBUG_ASSERTCRASH(windowMap, ("Could not find the LanGameOptionsMenu.wnd:MapWindow" ));
@@ -805,6 +848,8 @@ void DeinitLanGameGadgets()
 	textEntryMapDisplay = nullptr;
   checkboxLimitSuperweapons = nullptr;
   comboBoxStartingCash = nullptr;
+	sliderGameSpeed = nullptr;
+	staticTextGameSpeed = nullptr;
 	if (windowMap)
 	{
 		windowMap->winSetUserData(nullptr);
@@ -870,6 +915,8 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		game->setMap(mapName);
     game->setStartingCash( pref.getStartingCash() );
     game->setSuperweaponRestriction( pref.getSuperweaponRestricted() ? 1 : 0 );
+		// Without the slider (no JudgementDaten.big) the host cannot see the speed, so it stays normal.
+		game->setGameSpeedFps( sliderGameSpeed ? pref.getInt("GameSpeed", LOGICFRAMES_PER_SECOND) : LOGICFRAMES_PER_SECOND );
 		if (mapData != nullptr)
 		{
 			TheLAN->GetMyGame()->getSlot(0)->setMapAvailability(true);
@@ -895,6 +942,8 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		buttonSelectMap->winEnable( FALSE );
     checkboxLimitSuperweapons->winEnable( FALSE ); // Can look but only host can touch
     comboBoxStartingCash->winEnable( FALSE );      // Ditto
+		if (sliderGameSpeed)
+			sliderGameSpeed->winEnable( FALSE );       // Ditto
 		TheLAN->GetMyGame()->setMapCRC( TheLAN->GetMyGame()->getMapCRC() );		// force a recheck
 		TheLAN->GetMyGame()->setMapSize( TheLAN->GetMyGame()->getMapSize() ); // of if we have the map
 		TheLAN->RequestHasMap();
@@ -979,6 +1028,10 @@ void updateGameOptions()
     }
 
     DEBUG_ASSERTCRASH( index < itemCount, ("Could not find new starting cash amount %d in list", theGame->getStartingCash().countMoney() ) );
+
+		if (sliderGameSpeed)
+			GadgetSliderSetPosition(sliderGameSpeed, theGame->getGameSpeedFps());
+		showGameSpeed(theGame->getGameSpeedFps());
 	}
 }
 
@@ -1149,6 +1202,14 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 					*(Bool *)mData2 = TRUE;
 
 				return MSG_HANDLED;
+			}
+		//-------------------------------------------------------------------------------------------------
+		case GSM_SLIDER_TRACK:
+			{
+				GameWindow *control = (GameWindow *)mData1;
+				if (control && control->winGetWindowId() == sliderGameSpeedID && TheLAN->AmIHost())
+					handleGameSpeedSlider((Int)mData2);
+				break;
 			}
 		//-------------------------------------------------------------------------------------------------
 		case GCM_SELECTED:

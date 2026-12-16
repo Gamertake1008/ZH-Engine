@@ -326,6 +326,7 @@ void GameInfo::reset()
 	m_mapSize = 0;
   m_superweaponRestriction = 0;
   m_startingCash = TheGlobalData->m_defaultStartingCash;
+	m_gameSpeedFps = LOGICFRAMES_PER_SECOND;
 
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
@@ -706,6 +707,11 @@ void GameInfo::setStartingCash( const Money & startingCash )
   m_startingCash = startingCash;
 }
 
+void GameInfo::setGameSpeedFps( Int fps )
+{
+	m_gameSpeedFps = clamp<Int>(GAME_SPEED_MIN, fps, GAME_SPEED_MAX);
+}
+
 Bool GameInfo::isColorTaken(Int colorIdx, Int slotToIgnore ) const
 {
 	for (Int i=0; i<MAX_SLOTS; ++i)
@@ -994,6 +1000,15 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 	optionsString.format("US=%d;M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SR=%u;SC=%u;O=%c;", game.getUseStats(), game.getMapContentsMask(), newMapName.str(),
 		game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval(), game.getSuperweaponRestriction(),
 		game.getStartingCash().countMoney(), game.oldFactionsOnly() ? 'Y' : 'N' );
+
+	// TheSuperHackers @feature Judgement 16/12/2026 The game speed, only when it is not the normal speed,
+	// so a game at normal speed sends the same options as before.
+	if (game.getGameSpeedFps() != LOGICFRAMES_PER_SECOND)
+	{
+		AsciiString speed;
+		speed.format("GS=%d;", game.getGameSpeedFps());
+		optionsString.concat(speed);
+	}
 #endif
 
 	//add player info for each slot
@@ -1120,6 +1135,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 	Int useStats = TRUE;
   Money startingCash = TheGlobalData->m_defaultStartingCash;
   UnsignedShort restriction = 0; // Always the default
+	Int gameSpeedFps = LOGICFRAMES_PER_SECOND; // Normal speed unless the host sent another
 
 	Bool sawMap = FALSE;
 	Bool sawMapCRC = FALSE;
@@ -1234,6 +1250,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
       startingCash.deposit( startingCashAmount, FALSE, FALSE );
       sawStartingCash = TRUE;
     }
+		else if (key.compare("GS") == 0)
+		{
+			gameSpeedFps = atoi(val.str());
+		}
     else if (key.compare("O") == 0 )
     {
       oldFactionsOnly = ( val.compareNoCase( "Y" ) == 0 );
@@ -1607,6 +1627,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 		game->setSuperweaponRestriction(restriction);
 		game->setStartingCash(startingCash);
 		game->setOldFactionsOnly(oldFactionsOnly);
+		game->setGameSpeedFps(gameSpeedFps);
 
 		return true;
 	}

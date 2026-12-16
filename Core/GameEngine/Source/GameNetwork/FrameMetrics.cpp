@@ -79,6 +79,17 @@ void FrameMetrics::reset() {
 	init();
 }
 
+// TheSuperHackers @feature Judgement 16/12/2026 The frame rate history starts with an assumed value and the
+// network game speed follows its average. init() assumes 30, so a game set to a higher speed ran at normal
+// speed and only reached its speed after a whole history length (30 seconds). Start with the game speed
+// instead; a computer that cannot keep up lowers the average as before.
+void FrameMetrics::setStartFps(Int fps) {
+	m_averageFps = (Real)fps;
+	for (UnsignedInt i = 0; i < TheGlobalData->m_networkFPSHistoryLength; ++i) {
+		m_fpsList[i] = (Real)fps;
+	}
+}
+
 void FrameMetrics::doPerFrameMetrics(UnsignedInt frame) {
 	// Do the measurement of the fps.
 	time_t curTime = timeGetTime();

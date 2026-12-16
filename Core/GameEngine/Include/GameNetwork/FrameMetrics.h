@@ -35,6 +35,7 @@ public:
 
 	void init();
 	void reset();
+	void setStartFps(Int fps); ///< TheSuperHackers @feature Judgement 16/12/2026 Assumed frame rate before the first measurements
 
 	void doPerFrameMetrics(UnsignedInt frame);
 	void processLatencyResponse(UnsignedInt frame);

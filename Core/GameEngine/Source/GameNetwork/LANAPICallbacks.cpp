@@ -212,6 +212,9 @@ void LANAPI::OnGameStart()
     	pref["Map"] = AsciiStringToQuotedPrintable(m_currentGame->getMap());
       pref.setSuperweaponRestricted( m_currentGame->getSuperweaponRestriction() > 0 );
       pref.setStartingCash( m_currentGame->getStartingCash() );
+			// TheSuperHackers @feature Judgement 16/12/2026 The host keeps the game speed for the next game.
+			option.format("%d", m_currentGame->getGameSpeedFps());
+			pref["GameSpeed"] = option;
     }
 		pref.write();
 
@@ -266,6 +269,12 @@ void LANAPI::OnGameStart()
 		// send a message to the logic for a new game
 		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
 		msg->appendIntegerArgument(GAME_LAN);
+		// TheSuperHackers @feature Judgement 16/12/2026 The game speed the host chose, as the fourth argument like
+		// in a skirmish, so the replay of this game plays at the same speed. Difficulty and rank points keep
+		// the values the game took when they were left out.
+		msg->appendIntegerArgument(DIFFICULTY_NORMAL);
+		msg->appendIntegerArgument(0);
+		msg->appendIntegerArgument(m_currentGame->getGameSpeedFps());
 
 		// TheSuperHackers @feature Kollege 15/12/2026 The user's render frame rate limit also applies in network
 		// games: the logic runs at the network frame rate anyway.

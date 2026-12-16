@@ -408,6 +408,10 @@ void Network::parseUserList( const GameInfo *game )
 
 	m_conMgr->parseUserList(game);
 
+	// TheSuperHackers @feature Judgement 16/12/2026 Start at the game speed the host chose; the run ahead
+	// metrics lower it later if a computer cannot keep up.
+	m_frameRate = game->getGameSpeedFps();
+
 	// Now that we have the players in this game, we need to reset the FrameData stuff.
 	m_conMgr->destroyGameMessages();
 	m_conMgr->zeroFrames(1, m_runAhead-1); ///< we zero out m_runAhead frames +1 because the game actually starts at frame 1.

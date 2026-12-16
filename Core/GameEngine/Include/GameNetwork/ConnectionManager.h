@@ -183,6 +183,7 @@ private:
 	Transport *m_transport;
 	UnsignedInt m_localSlot;
 	UnsignedInt m_packetRouterSlot;
+	Int m_gameSpeedFps; ///< TheSuperHackers @feature Judgement 16/12/2026 Highest logic frame rate of this game, from the game options
 	UnsignedInt m_packetRouterFallback[MAX_SLOTS];
 	UnsignedInt m_localAddr;
 	UnsignedInt m_localPort;

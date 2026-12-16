@@ -233,6 +233,12 @@ public:
   inline Bool oldFactionsOnly() const;
   inline void setOldFactionsOnly( Bool oldFactionsOnly );
 
+	// TheSuperHackers @feature Judgement 16/12/2026 Game speed of a network game, chosen by the host,
+	// in logic frames per second. The network frame rate is clamped to it instead of to 30.
+	enum { GAME_SPEED_MIN = 15, GAME_SPEED_MAX = 60 };
+	inline Int getGameSpeedFps() const;
+	void setGameSpeedFps( Int fps ); ///< Clamped to [GAME_SPEED_MIN, GAME_SPEED_MAX]
+
 protected:
 	Int m_preorderMask;
 	Int m_crcInterval;
@@ -254,6 +260,7 @@ protected:
   Money         m_startingCash;
   UnsignedShort m_superweaponRestriction;
   Bool m_oldFactionsOnly; // Only USA, China, GLA -- not USA Air Force General, GLA Toxic General, et al
+	Int m_gameSpeedFps; ///< Logic frames per second of the game, see setGameSpeedFps
 };
 
 extern GameInfo *TheGameInfo;
@@ -275,6 +282,7 @@ const Money&GameInfo::getStartingCash() const         { return m_startingCash; }
 UnsignedShort GameInfo::getSuperweaponRestriction() const { return m_superweaponRestriction; }
 Bool        GameInfo::oldFactionsOnly() const           { return m_oldFactionsOnly; }
 void        GameInfo::setOldFactionsOnly( Bool oldFactionsOnly ) { m_oldFactionsOnly = oldFactionsOnly; }
+Int         GameInfo::getGameSpeedFps() const          { return m_gameSpeedFps; }
 
 AsciiString GameInfoToAsciiString( const GameInfo *game );
 Bool ParseAsciiStringToGameInfo( GameInfo *game, AsciiString options );
