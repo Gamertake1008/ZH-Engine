@@ -442,6 +442,8 @@ void GameClient::init()
 /** Reset the game client for a new game */
 void GameClient::reset()
 {
+	extern void resetCollapseGhosts();
+	resetCollapseGhosts();	// Judgement D4: client only collapse copies (StructureCollapseUpdate.cpp)
 	m_drawableHash.clear();
 #if USING_STLPORT
 	m_drawableHash.resize(DRAWABLE_HASH_SIZE);
@@ -629,6 +631,10 @@ void GameClient::update()
 			}
 		}
 
+
+		// Judgement D4: move the client only collapse copies (StructureCollapseUpdate.cpp)
+		extern void updateCollapseGhosts();
+		updateCollapseGhosts();
 
 		// call the update for all client drawables
 		const Real timeScale = TheFramePacer->getActualLogicTimeScaleOverFpsRatio();

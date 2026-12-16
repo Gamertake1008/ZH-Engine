@@ -45,6 +45,8 @@
 #include "GameLogic/ObjectCreationList.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/GameClient.h"
+#include "Common/ThingFactory.h"
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/TerrainLogic.h"
 
@@ -97,9 +99,117 @@ static void spawnCollapseDust(const Object *building, const char *name, Real sca
 		sys->setInitialDelay(delay);
 }
 
+//-------------------------------------------------------------------------------------------------
+// Civilian buildings without a collapse of their own (user 2026-12-17: only civilian ones, not the
+// factions') switch to their rubble model at once when they die. A client only copy of the building
+// (a Drawable without an Object, not saved, never seen by the logic) stays in its place, shudders,
+// leans and sinks into the dust, uncovering the rubble.
+//-------------------------------------------------------------------------------------------------
+namespace
+{
+	enum { CollapseGhostFrames = 75, CollapseGhostHoldFrames = 8 };
+	struct CollapseGhost
+	{
+		DrawableID drawable;
+		ObjectID building;
+		UnsignedInt startFrame;
+		Real height;
+	};
+	std::vector<CollapseGhost> s_collapseGhosts;
+
+	Bool isCivilianTemplate(const ThingTemplate *tmpl)
+	{
+		const AsciiString& side = tmpl->getDefaultOwningSide();
+		return side.isEmpty() || side.compareNoCase("Civilian") == 0;
+	}
+}
+
+static Bool spawnCollapseGhost(const Object *building)
+{
+	Drawable *draw = building->getDrawable();
+	if (TheThingFactory == nullptr || TheGameClient == nullptr || draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud())
+		return FALSE;
+	static const NameKeyType topple = NAMEKEY("StructureToppleUpdate");
+	if (building->isKindOf(KINDOF_BRIDGE) || building->isKindOf(KINDOF_BRIDGE_TOWER) || building->findUpdateModule(topple) != nullptr)
+		return FALSE;
+	Drawable *ghost = TheThingFactory->newDrawable(building->getTemplate(), (DrawableStatusBits)(DRAWABLE_STATUS_NO_SAVE | DRAWABLE_STATUS_NO_STATE_PARTICLES));
+	if (ghost == nullptr)
+		return FALSE;
+	ModelConditionFlags clr, set;
+	clr.set(MODELCONDITION_RUBBLE); clr.set(MODELCONDITION_DAMAGED); clr.set(MODELCONDITION_POST_COLLAPSE);
+	set.set(MODELCONDITION_REALLY_DAMAGED);
+	ModelConditionFlags flags = draw->getModelConditionFlags();
+	flags.clearAndSet(clr, set);
+	ghost->replaceModelConditionFlags(flags, TRUE);
+	ghost->setTransformMatrix(building->getTransformMatrix());
+	CollapseGhost g;
+	g.drawable = ghost->getID();
+	g.building = building->getID();
+	g.startFrame = TheGameLogic->getFrame();
+	g.height = max(building->getTemplate()->getTemplateGeometryInfo().getMaxHeightAbovePosition(), 10.0f) * 1.1f;
+	s_collapseGhosts.push_back(g);
+	return TRUE;
+}
+
+// Called by GameClient::update every frame.
+void updateCollapseGhosts()
+{
+	// Once per logic frame like the real collapse, not per drawn frame (or it shakes at 999 FPS).
+	static UnsignedInt lastFrame = 0xffffffffU;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (s_collapseGhosts.empty() || now == lastFrame)
+		return;
+	lastFrame = now;
+	for (size_t i = 0; i < s_collapseGhosts.size(); )
+	{
+		const CollapseGhost& g = s_collapseGhosts[i];
+		Drawable *ghost = TheGameClient->findDrawableByID(g.drawable);
+		if (g.startFrame > now)	// an earlier game; GameClient::reset destroyed its drawables already
+			ghost = nullptr;
+		else if (ghost != nullptr && now - g.startFrame >= CollapseGhostFrames)
+		{
+			TheGameClient->destroyDrawable(ghost);
+			ghost = nullptr;
+		}
+		if (ghost == nullptr)
+		{
+			s_collapseGhosts[i] = s_collapseGhosts.back();
+			s_collapseGhosts.pop_back();
+			continue;
+		}
+		const UnsignedInt age = now - g.startFrame;
+		Real progress = 0.0f;
+		if (age > CollapseGhostHoldFrames)
+		{
+			const Real u = (Real)(age - CollapseGhostHoldFrames) / (Real)(CollapseGhostFrames - CollapseGhostHoldFrames);
+			progress = u * u;	// gives way slowly, then falls
+		}
+		const Real shake = 1.2f * (1.0f - progress * 0.5f);
+		Vector3 shudder(GameClientRandomValueReal(-shake, shake), GameClientRandomValueReal(-shake, shake), -g.height * progress);
+		const Object *building = TheGameLogic->findObjectByID(g.building);
+		Matrix3D inst;
+		if (building != nullptr)
+			collapseInstanceMatrix(building, shudder, progress, &inst);
+		else
+		{
+			inst.Make_Identity();
+			inst.Set_Translation(shudder);
+		}
+		ghost->setInstanceMatrix(&inst);
+		++i;
+	}
+}
+
+// Called by GameClient::reset: the drawables are gone with the old game.
+void resetCollapseGhosts()
+{
+	s_collapseGhosts.clear();	// lastFrame may stay: an equal frame only skips one update
+}
+
 // Most buildings do not collapse (only some civilian high rises have a StructureCollapseUpdate):
 // they explode and turn to rubble at once. For them Object::onDie calls this: the dust wall at
-// once, the settling cloud after the explosion. Not for small things (fences, small defences).
+// once, the settling cloud after the explosion; civilian ones also get the sinking copy above.
+// Not for small things (fences, small defences).
 void spawnStructureDeathDust(const Object *building)
 {
 	static const NameKeyType key = NAMEKEY("StructureCollapseUpdate");
@@ -108,8 +218,9 @@ void spawnStructureDeathDust(const Object *building)
 	const GeometryInfo& geom = building->getTemplate()->getTemplateGeometryInfo();
 	if (max(geom.getMajorRadius(), geom.getMinorRadius()) < 10.0f)
 		return;
+	const Bool ghost = isCivilianTemplate(building->getTemplate()) && spawnCollapseGhost(building);
 	spawnCollapseDust(building, "JGCollapseDustWall", 1.0f);
-	spawnCollapseDust(building, "JGCollapseDustSettle", 0.6f, 40);
+	spawnCollapseDust(building, "JGCollapseDustSettle", 0.6f, ghost ? CollapseGhostFrames - 15 : 40);
 }
 
 //-------------------------------------------------------------------------------------------------
