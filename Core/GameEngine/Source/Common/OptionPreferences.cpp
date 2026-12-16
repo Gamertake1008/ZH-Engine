@@ -1000,6 +1000,15 @@ Bool OptionPreferences::getDamageMarksEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getDamageDebrisEnabled() const
+{
+	OptionPreferences::const_iterator it = find("DamageDebris");
+	if (it == end())
+		return TheGlobalData->m_useDamageDebris;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getGroundGlowEnabled() const
 {
 	OptionPreferences::const_iterator it = find("GroundGlow");

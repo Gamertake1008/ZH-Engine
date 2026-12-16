@@ -141,6 +141,7 @@ public:
 	Bool getShockwavesEnabled() const; ///< Shockwaves = yes/no, default the GlobalData value
 	Bool getHeatShimmerEnabled() const; ///< HeatShimmer = yes/no, default the GlobalData value
 	Bool getDamageMarksEnabled() const; ///< DamageMarks = yes/no, default the GlobalData value
+	Bool getDamageDebrisEnabled() const; ///< DamageDebris = yes/no, default the GlobalData value
 	Bool getGroundGlowEnabled() const; ///< GroundGlow = yes/no, default the GlobalData value
 	Bool getLensFlareEnabled() const; ///< LensFlare = yes/no, default the GlobalData value
 	Bool getHdTerrainEnabled() const; ///< HdTerrain = yes/no, default the GlobalData value
