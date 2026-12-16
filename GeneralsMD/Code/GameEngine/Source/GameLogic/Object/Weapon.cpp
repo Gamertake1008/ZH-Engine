@@ -1803,6 +1803,11 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 							continue;
 						}
 
+						if ((affects & WEAPON_DOESNT_AFFECT_OWN) != 0 && curVictim->getControllingPlayer() == source->getControllingPlayer())
+						{
+							continue;
+						}
+
 						/*
 							The idea here is: if its our ally(/enemies), AND it's not the direct target, AND the weapon doesn't
 							do radius-damage to allies(/enemies)... skip it.

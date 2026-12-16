@@ -117,6 +117,7 @@ enum WeaponAffectsMaskType CPP_11(: Int)
 	WEAPON_KILLS_SELF							= 0x10,	// ensures that it's not possible to survive self damage
 	WEAPON_DOESNT_AFFECT_SIMILAR	= 0x20, // Doesn't affect others that are the same as us (like other terrorists for a terrorist bomb to prevent chain reaction)
 	WEAPON_DOESNT_AFFECT_AIRBORNE	= 0x40, // Radius damage doesn't affect airborne units, unless they are the primary target. (used for poison fields.)
+	WEAPON_DOESNT_AFFECT_OWN			= 0x80, // TheSuperHackers @feature Kollege 16/12/2026 Radius damage spares the source's own player (allies are hit). MIRV radiation.
 
 	WEAPON_AFFECTS_MASK_TYPE_END // keep after the last named flag
 };
@@ -131,6 +132,7 @@ static const char *const TheWeaponAffectsMaskNames[] =
 	"SUICIDE",
 	"NOT_SIMILAR",
 	"NOT_AIRBORNE",
+	"NOT_OWN",
 	nullptr
 };
 static_assert(equalsEnumBitFlagsCount(ARRAY_SIZE(TheWeaponAffectsMaskNames) - 1, WEAPON_AFFECTS_MASK_TYPE_END), "Incorrect array size");
