@@ -1343,6 +1343,9 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 		}
 
 		ai->setTmpValue( (threeColumnDelta<<16)|(columnDelta&0x00ffff));
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
+		ai->setTmpValue( curIndex ); // wide front: the rank from one side of the group to the other
+#endif
 		// Sort next pass by the dot product of start vector.
 		Real dx, dy;
 		dx = theUnit->getPosition()->x - center.x;
@@ -1437,6 +1440,14 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 
 	curIndex = 0;
 	Int columnFactor[5] = {0,0,0,0,0};
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
+	// TheSuperHackers @tweak Kollege 16/12/2026 Wide front: retail marches in 2 columns and arrives in rows of 3, one
+	// behind the other, so the group arrives one by one. Now about sqrt(1.5 n) columns side by side (10 vehicles: 4),
+	// each vehicle in the column of its side of the group, on the way and at the end; narrow ground (bridges) pulls the
+	// lanes onto the group path (see the waypoint check below).
+	const Int wideColumns = MAX(1, MIN(6, (Int)(sqrtf(1.5f*unitsToPath) + 0.5f)));
+	Int wideFactor[6] = {0,0,0,0,0,0};
+#endif
 	PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(pos);
 	for (theUnit = iter2->first(); theUnit; theUnit = iter2->next())
 	{
@@ -1446,6 +1457,13 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 		Int columnDelta = (Short)(tmp & 0xFFFF);
  		Int factor = columnFactor[threeColumnDelta+2];
 		columnFactor[threeColumnDelta+2] = factor+1;
+#if !PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
+		Int wideColumn = (tmp * wideColumns) / MAX(1, unitsToPath);
+		if (wideColumn < 0) wideColumn = 0;
+		if (wideColumn > wideColumns-1) wideColumn = wideColumns-1;
+		factor = wideFactor[wideColumn]++;
+		const Real wideLateral = 0.5f*(wideColumns-1) - wideColumn;
+#endif
 
 		std::vector<Coord3D> path;
 		PathNode *node = startNode;
@@ -1473,6 +1491,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 			cornerVector.x = nextNode->getPosition()->x - previousNode->getPosition()->x;
 			cornerVector.y = nextNode->getPosition()->y - previousNode->getPosition()->y;
 
+#if PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
 			Real offset = PATHFIND_CELL_SIZE_F*1.5f;
 			dest.x += offset * columnDelta * cornerVectorNormal.x;
 			dest.y += offset * columnDelta * cornerVectorNormal.y;
@@ -1483,6 +1502,11 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 				dest.x -= 0.5f*PATHFIND_CELL_SIZE_F * cornerVectorNormal.x;
 				dest.y -= 0.5f*PATHFIND_CELL_SIZE_F * cornerVectorNormal.y;
 			}
+#else
+			const Real laneSpacing = PATHFIND_CELL_SIZE_F*3.0f;
+			dest.x += laneSpacing * wideLateral * cornerVectorNormal.x;
+			dest.y += laneSpacing * wideLateral * cornerVectorNormal.y;
+#endif
 
 			clampToMap(&dest, controllingPlayerType);
 #if !PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
@@ -1534,12 +1558,19 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 		if (unitsToPath<5) {
 			offset = PATHFIND_CELL_SIZE_F*1.5f;
 		}
+#if PRESERVE_RETAIL_GROUP_VEHICLE_WAYPOINTS
 		dest.x += offset * threeColumnDelta * endVectorNormal.x;
 		dest.y += offset * threeColumnDelta * endVectorNormal.y;
 		if (factor&1) {
 			dest.x += PATHFIND_CELL_SIZE_F * endVectorNormal.x;
 			dest.y += PATHFIND_CELL_SIZE_F * endVectorNormal.y;
 		}
+#else
+		// Wide front: one line across the direction of travel, further rows behind it.
+		offset = PATHFIND_CELL_SIZE_F*3.2f;
+		dest.x += offset * wideLateral * endVectorNormal.x;
+		dest.y += offset * wideLateral * endVectorNormal.y;
+#endif
 #if 0
 		LocomotorPriority movePriority = LOCO_MOVES_MIDDLE;
 		if (ai->getCurLocomotor()) {
