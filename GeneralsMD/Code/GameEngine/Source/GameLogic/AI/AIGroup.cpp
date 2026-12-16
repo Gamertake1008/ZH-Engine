@@ -1462,6 +1462,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 		if (wideColumn < 0) wideColumn = 0;
 		if (wideColumn > wideColumns-1) wideColumn = wideColumns-1;
 		factor = wideFactor[wideColumn]++;
+		(void)columnDelta; // retail lanes only
 		const Real wideLateral = 0.5f*(wideColumns-1) - wideColumn;
 #endif
 
