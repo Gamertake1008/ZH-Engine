@@ -50,8 +50,9 @@ struct PostConstants
 	float waves[PostEffectSettings::MaxShockwaves][4];
 	float glowInfo[4];   // most a pixel of what glows counts, 0 = no limit; lens flare count; unused
 	float flares[PostEffectSettings::MaxLensFlares][4];
+	float flareColors[PostEffectSettings::MaxLensFlares][4];
 };
-static_assert(sizeof(PostConstants) == 64 + 16 * PostEffectSettings::MaxShockwaves + 16 * PostEffectSettings::MaxLensFlares,
+static_assert(sizeof(PostConstants) == 64 + 16 * PostEffectSettings::MaxShockwaves + 32 * PostEffectSettings::MaxLensFlares,
 	"PostConstants must match the cbuffer");
 
 // The smallest glow level is at least this many texels on its shorter side.
@@ -190,6 +191,7 @@ void PostEffects::setConstants(rhi::CommandContext& context, uint32_t sourceWidt
 		for (int i = 0; i < settings.lensFlareCount && i < PostEffectSettings::MaxLensFlares; ++i)
 		{
 			std::memcpy(c.flares[i], settings.lensFlares[i], sizeof(c.flares[i]));
+			std::memcpy(c.flareColors[i], settings.lensFlareColors[i], sizeof(c.flareColors[i]));
 			c.glowInfo[1] = float(i + 1);
 		}
 	}

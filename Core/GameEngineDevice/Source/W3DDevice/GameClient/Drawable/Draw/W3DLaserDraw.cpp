@@ -247,6 +247,16 @@ Real W3DLaserDraw::getLaserTemplateWidth() const
 }
 
 //-------------------------------------------------------------------------------------------------
+RGBColor W3DLaserDraw::getLaserOuterColor() const
+{
+	const W3DLaserDrawModuleData *data = getW3DLaserDrawModuleData();
+	Real alpha;
+	RGBColor color;
+	GameGetColorComponentsReal( data->m_outerColor, &color.red, &color.green, &color.blue, &alpha );
+	return color;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 {

@@ -84,6 +84,7 @@ public:
 	virtual void reactToGeometryChange() override { }
 	virtual Bool isLaser() const override { return true; }
 	virtual Real getLaserTemplateWidth() const override;
+	virtual RGBColor getLaserOuterColor() const override;
 
 	virtual LaserDrawInterface* getLaserDrawInterface() override { return this; }
 	virtual const LaserDrawInterface* getLaserDrawInterface() const override { return this; }

@@ -236,8 +236,8 @@ public:
 	virtual void shake( const Coord3D *epicenter, CameraShakeType shakeType ) override;
 	virtual void addShockwave( const Coord3D *epicenter, CameraShakeType shakeType ) override;
 	virtual Int getShockwaves( Real (*out)[4], Int max ) override;
-	virtual void addLensFlare( const Coord3D *pos, Real strength ) override;
-	virtual Int getLensFlares( Real (*out)[4], Int max ) override;
+	virtual void addLensFlare( const Coord3D *pos, Real strength, const RGBColor &color ) override;
+	virtual Int getLensFlares( Real (*out)[4], Real (*colors)[4], Int max ) override;
 
 	virtual Real getFXPitch() const override { return m_FXPitch; }					///< returns the FX pitch angle
 
@@ -274,7 +274,7 @@ private:
 	Int m_nextShockwave;
 	// Lens flares (addLensFlare): one per light that shines, followed from frame to frame.
 	enum { MAX_LENS_FLARES = 4 };
-	struct LensFlare { Coord3D pos; Real strength; UnsignedInt firstFrame; UnsignedInt lastFrame; Bool used; };
+	struct LensFlare { Coord3D pos; Real strength; RGBColor color; UnsignedInt firstFrame; UnsignedInt lastFrame; Bool used; };
 	LensFlare m_lensFlares[MAX_LENS_FLARES];
 	Real m_shakeIntensity;													///< the intensity of the oscillation
 	Vector3 m_shakerAngles;													//WST 11/12/2002 new multiple instance camera shaker system

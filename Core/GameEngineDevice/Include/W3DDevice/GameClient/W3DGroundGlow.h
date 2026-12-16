@@ -42,7 +42,7 @@ public:
 	void allocateBuffers(); ///< makes the buffers and the texture while the map loads, so the first beam does not stutter
 	void freeBuffers();     ///< releases the buffers and the texture (draw makes them again if needed)
 	void clearAll();        ///< forgets every glowing point (new map)
-	void add(const Vector3 &location, Real radius);
+	void add(const Vector3 &location, Real radius, const Vector3 &color); ///< color: the beam's, 0..1, tints the fresh plasma
 	void draw(WorldHeightMap &map);
 
 private:
@@ -52,6 +52,7 @@ private:
 		Real radius;
 		UnsignedInt birthFrame;
 		Real seed;          ///< 0..1, from the position: flicker phase
+		Vector3 plasma;     ///< colour of the fresh plasma (from the beam's colour)
 	};
 
 	enum

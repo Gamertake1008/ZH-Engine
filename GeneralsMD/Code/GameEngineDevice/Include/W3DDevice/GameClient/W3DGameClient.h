@@ -82,7 +82,7 @@ public:
 	virtual void reset() override;   ///< reset system
 
 	virtual void addScorch(const Coord3D *pos, Real radius, Scorches type) override;
-	virtual void addGroundGlow(const Coord3D *pos, Real radius) override;
+	virtual void addGroundGlow(const Coord3D *pos, Real radius, const RGBColor &color) override;
 	virtual void createRayEffectByTemplate( const Coord3D *start, const Coord3D *end, const ThingTemplate* tmpl ) override;  ///< create effect needing start and end location
 	//virtual Bool getBonePos(Drawable *draw, AsciiString boneName, Coord3D* pos, Matrix3D* transform) const;
 

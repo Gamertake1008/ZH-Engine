@@ -65,6 +65,7 @@ struct PostEffectSettings
 	static constexpr int MaxLensFlares = 4;
 	int lensFlareCount = 0;
 	float lensFlares[MaxLensFlares][4] = {};
+	float lensFlareColors[MaxLensFlares][4] = {}; ///< the light's colour: red, green, blue (0..1), unused
 
 	bool anyActive() const { return bloom && bloomStrength > 0.0f; }
 };

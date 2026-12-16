@@ -23,6 +23,7 @@ cbuffer PostConstants : register(b0)
 	float4 g_glowInfo;        // x: most a pixel of what glows counts (picture encoding), 0 = no limit;
 	                          // y: composite: lens flare count
 	float4 g_flares[4];       // composite: lens flares: screen x, y (pixels), strength, light size (pixels)
+	float4 g_flareColors[4];  // composite: their light's colour (rgb, 0..1)
 };
 
 Texture2D<float4> g_source : register(t0); // the texture this pass reads
@@ -268,20 +269,25 @@ float3 lensFlares(float2 p)
 	{
 		const float4 f = g_flares[k];
 		const float s = f.z;
+		// The light's colour (the beam's outer glow): the streaks take it mostly, the halo partly,
+		// so a blue beam flares blue white and a magenta one pink.
+		const float3 light = g_flareColors[k].rgb;
+		const float3 streakTint = lerp(light, 1.0f, 0.35f);
+		const float3 haloTint = lerp(light, 1.0f, 0.6f);
 		const float2 d = (p - f.xy) / h;
 		const float ax = abs(d.x);
 		const float thin = exp(-ax / 0.6f) * exp(-(d.y * d.y) / (0.0022f * 0.0022f));
 		const float band = exp(-ax / 0.22f) * exp(-(d.y * d.y) / (0.012f * 0.012f));
-		c += float3(0.45f, 0.65f, 1.0f) * (thin * 1.6f + band * 0.35f) * s;
+		c += streakTint * (thin * 1.6f + band * 0.35f) * s;
 		const float r = length(d);
-		const float light = max(f.w / h, 0.01f);
-		c += float3(0.7f, 0.85f, 1.0f) * (exp(-r / (light * 0.6f)) * 1.2f + exp(-r / (light * 3.0f)) * 0.25f) * s;
+		const float size = max(f.w / h, 0.01f);
+		c += haloTint * (exp(-r / (size * 0.6f)) * 1.2f + exp(-r / (size * 3.0f)) * 0.25f) * s;
 		const float2 axis = (middle - f.xy) / h;
 		[unroll] for (int g = 0; g < 3; ++g)
 		{
 			const float t = g == 0 ? 0.55f : (g == 1 ? 1.25f : 1.7f);
 			const float radius = g == 0 ? 0.035f : (g == 1 ? 0.07f : 0.025f);
-			const float3 tint = g == 0 ? float3(0.3f, 0.5f, 1.0f) : (g == 1 ? float3(0.5f, 0.35f, 1.0f) : float3(0.3f, 0.9f, 1.0f));
+			const float3 tint = streakTint * (g == 0 ? float3(0.8f, 1.0f, 1.0f) : (g == 1 ? float3(1.0f, 0.8f, 1.0f) : float3(0.8f, 1.0f, 0.9f)));
 			const float gd = length(p / h - (f.xy / h + axis * t));
 			c += tint * ((1.0f - smoothstep(radius * 0.6f, radius, gd)) * 0.04f * s);
 		}

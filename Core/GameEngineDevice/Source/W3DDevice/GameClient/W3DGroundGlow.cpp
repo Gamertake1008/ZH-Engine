@@ -152,7 +152,7 @@ void W3DGroundGlow::clearAll()
 	m_points.clear();
 }
 
-void W3DGroundGlow::add(const Vector3 &location, Real radius)
+void W3DGroundGlow::add(const Vector3 &location, Real radius, const Vector3 &color)
 {
 	if (radius <= 0.0f || TheGameLogic == nullptr)
 	{
@@ -176,6 +176,8 @@ void W3DGroundGlow::add(const Vector3 &location, Real radius)
 	p.radius = radius;
 	p.birthFrame = now;
 	p.seed = glowHash((UnsignedInt)(Int)location.X, (UnsignedInt)(Int)location.Y, now);
+	// The plasma in the beam's colour, a quarter white (blue cannon: blue white, superweapon general: pink).
+	p.plasma = color * 0.75f + Vector3(0.25f, 0.25f, 0.25f);
 	if ((Int)m_points.size() >= MAX_POINTS)
 	{
 		m_points.pop_front();
@@ -276,9 +278,9 @@ void W3DGroundGlow::draw(WorldHeightMap &map)
 			const Real flicker = 0.82f + 0.18f * sinf(seconds * 7.0f + p.seed * 6.2832f) * sinf(seconds * 2.3f + p.seed * 17.0f);
 			const Real fadeOut = 1.0f - smoothStep(20.0f, 30.0f, age);
 			const Real weight = 0.4f * fadeOut;
-			const Real r = (0.6f * flash + 0.35f * plasma + 1.0f * heat * flicker) * weight;
-			const Real g = (0.6f * flash + 0.6f * plasma + 0.36f * heat * flicker) * weight;
-			const Real b = (0.6f * flash + 1.0f * plasma + 0.07f * heat * flicker) * weight;
+			const Real r = (0.6f * flash + p.plasma.X * plasma + 1.0f * heat * flicker) * weight;
+			const Real g = (0.6f * flash + p.plasma.Y * plasma + 0.36f * heat * flicker) * weight;
+			const Real b = (0.6f * flash + p.plasma.Z * plasma + 0.07f * heat * flicker) * weight;
 			if (r + g + b < 0.004f)
 			{
 				continue;

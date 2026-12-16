@@ -1733,6 +1733,7 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
         for (int k = 0; k < 4; ++k)
         {
             settings.lensFlares[i][k] = effects.lens_flares[i][k];
+            settings.lensFlareColors[i][k] = effects.lens_flare_colors[i][k];
         }
         ++settings.lensFlareCount;
     }

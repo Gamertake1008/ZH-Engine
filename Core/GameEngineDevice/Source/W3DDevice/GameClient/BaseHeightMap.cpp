@@ -1904,9 +1904,9 @@ void BaseHeightMapRenderObjClass::clearAllScorches()
 //=============================================================================
 /** TheSuperHackers @feature Judgement 16/12/2026 The particle cannon's beam touches the ground here. */
 //=============================================================================
-void BaseHeightMapRenderObjClass::addGroundGlow(Vector3 location, Real radius)
+void BaseHeightMapRenderObjClass::addGroundGlow(Vector3 location, Real radius, Vector3 color)
 {
-	m_groundGlow->add(location, radius);
+	m_groundGlow->add(location, radius, color);
 }
 
 //=============================================================================

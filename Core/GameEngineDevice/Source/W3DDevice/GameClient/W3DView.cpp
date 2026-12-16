@@ -3713,7 +3713,7 @@ static const Real LensFlareFollow = 120.0f;       // world units a light may mov
 static const UnsignedInt LensFlareFadeIn = 8;     // logic frames
 static const UnsignedInt LensFlareFadeOut = 12;   // logic frames after the last report
 
-void W3DView::addLensFlare( const Coord3D *pos, Real strength )
+void W3DView::addLensFlare( const Coord3D *pos, Real strength, const RGBColor &color )
 {
 	if (!TheGlobalData->m_useLensFlare || pos == nullptr || TheGameLogic == nullptr)
 		return;
@@ -3749,10 +3749,11 @@ void W3DView::addLensFlare( const Coord3D *pos, Real strength )
 	}
 	flare->pos = *pos;
 	flare->strength = strength < 0.0f ? 0.0f : (strength > 1.0f ? 1.0f : strength);
+	flare->color = color;
 	flare->lastFrame = now;
 }
 
-Int W3DView::getLensFlares( Real (*out)[4], Int max )
+Int W3DView::getLensFlares( Real (*out)[4], Real (*colors)[4], Int max )
 {
 	if (!TheGlobalData->m_useLensFlare || TheGameLogic == nullptr)
 		return 0;
@@ -3797,6 +3798,10 @@ Int W3DView::getLensFlares( Real (*out)[4], Int max )
 		out[count][1] = (Real)centre.y;
 		out[count][2] = f.strength * fade * flicker * TheGlobalData->m_lensFlareStrength;
 		out[count][3] = size;
+		colors[count][0] = f.color.red;
+		colors[count][1] = f.color.green;
+		colors[count][2] = f.color.blue;
+		colors[count][3] = 0.0f;
 		if (out[count][2] > 0.002f)
 			++count;
 	}

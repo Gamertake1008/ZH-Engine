@@ -141,11 +141,11 @@ void W3DGameClient::addScorch(const Coord3D *pos, Real radius, Scorches type)
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DGameClient::addGroundGlow(const Coord3D *pos, Real radius)
+void W3DGameClient::addGroundGlow(const Coord3D *pos, Real radius, const RGBColor &color)
 {
 	if (TheTerrainRenderObject)
 	{
-		TheTerrainRenderObject->addGroundGlow(Vector3(pos->x, pos->y, pos->z), radius);
+		TheTerrainRenderObject->addGroundGlow(Vector3(pos->x, pos->y, pos->z), radius, Vector3(color.red, color.green, color.blue));
 	}
 }
 
