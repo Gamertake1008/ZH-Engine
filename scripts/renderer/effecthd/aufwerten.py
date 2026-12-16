@@ -24,7 +24,7 @@ def fire(rgba):
     ramp = np.stack([np.clip(l2 * 1.6, 0, 1), np.clip(l2 * 1.5 - 0.25, 0, 1) ** 1.2, np.clip(l2 * 2 - 1.15, 0, 1)], 2)
     hue_keep = np.clip(c2 / np.maximum(l2[:, :, None], 1e-4), 0, 1) * l2[:, :, None]
     out = 0.55 * ramp + 0.45 * hue_keep
-    out *= smoothstep(0.0, 0.06, lum)[:, :, None]                      # black stays black
+    out = c + (out - c) * smoothstep(0.06, 0.3, lum)[:, :, None]       # dark parts (near-black ground) untouched
     r = rgba.copy(); r[:, :, :3] = np.clip(out * 255 + 0.5, 0, 255).astype(np.uint8); return r
 
 def fire_neutral(rgba):
@@ -38,6 +38,14 @@ def fire_neutral(rgba):
     out = c2 + core * (l2 - c2)                     # the brightest parts towards neutral white-ish, hue kept elsewhere
     out = np.clip(out * (1 + 0.35 * smoothstep(0.3, 0.9, l2)), 0, 1)
     out *= smoothstep(0.0, 0.06, lum)[:, :, None]
+    r = rgba.copy(); r[:, :, :3] = np.clip(out * 255 + 0.5, 0, 255).astype(np.uint8); return r
+
+def fire_structure(rgba):
+    """Already bright fireballs: only the structure of the billows, no brighter core (else they blow out white)."""
+    c = rgba[:, :, :3].astype(float) / 255; n = c.shape[0]
+    lum = c.max(2)
+    c2 = np.clip(c + 0.7 * (c - blur(c, n / 24)), 0, 1)
+    out = c + (c2 - c) * smoothstep(0.06, 0.3, lum)[:, :, None]
     r = rgba.copy(); r[:, :, :3] = np.clip(out * 255 + 0.5, 0, 255).astype(np.uint8); return r
 
 def smoke(rgba):
