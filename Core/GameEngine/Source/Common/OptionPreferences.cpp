@@ -1009,6 +1009,15 @@ Bool OptionPreferences::getDamageDebrisEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getTracerGlowEnabled() const
+{
+	OptionPreferences::const_iterator it = find("TracerGlow");
+	if (it == end())
+		return TheGlobalData->m_useTracerGlow;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getGroundGlowEnabled() const
 {
 	OptionPreferences::const_iterator it = find("GroundGlow");

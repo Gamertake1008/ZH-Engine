@@ -68,5 +68,6 @@ protected:
 	RGBColor m_color;							///< color of tracer
 	Real m_speedInDistPerFrame;		///< speed of tracer (in dist/frame)
 	Real m_opacity;								///< opacity of the tracer
+	UnsignedInt m_lastFrame;			///< logic frame the tracer last moved in (0 = not yet)
 
 };

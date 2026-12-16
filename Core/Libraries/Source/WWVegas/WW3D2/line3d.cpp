@@ -101,6 +101,7 @@ Line3DClass::Line3DClass (const Vector3 & start, const Vector3 & end,
 	Color.X=r;
 	Color.Y=g;
 	Color.Z=b;
+	Additive=false;
 	Set_Opacity(opacity);
 
 	// Set box transform so that the origin is at the start point and it
@@ -116,6 +117,7 @@ Line3DClass::Line3DClass(const Line3DClass & src) :
 	Length(src.Length),
    Width(src.Width),
 	Shader(src.Shader),
+	Additive(src.Additive),
 	Color(src.Color)
 {
 		for (int i=0; i<8; i++) vert[i]=src.vert[i];
@@ -133,6 +135,7 @@ Line3DClass & Line3DClass::operator = (const Line3DClass & that)
 		Length = that.Length;
       Width = that.Width;
 		Shader=that.Shader;
+		Additive=that.Additive;
 		Color=that.Color;
 		for (int i=0; i<8; i++)
 			vert[i]=that.vert[i];
@@ -182,7 +185,8 @@ void Line3DClass::Render(RenderInfoClass & rinfo)
 		const VertexFormatInfoClass &fi=vb.Format_Info();
 		unsigned char *vb=(unsigned char*)Lock.Get_Formatted_Vertex_Array();
 		int i;
-		unsigned int color=Pack_Color(Color);
+		// Additive: the opacity fades the colour (the blend ignores alpha).
+		unsigned int color=Additive ? Pack_Color(Vector4(Color.X*Color.W,Color.Y*Color.W,Color.Z*Color.W,Color.W)) : Pack_Color(Color);
 
 		for (i=0; i<8; i++)
 		{
@@ -202,7 +206,9 @@ void Line3DClass::Render(RenderInfoClass & rinfo)
 
 	Renderer::Set_Vertex_Buffer(vb);
 	Renderer::Set_Index_Buffer(ib,0);
+	Renderer::Set_Glow_Untextured(Additive);
 	Renderer::Draw_Triangles(0,36/3,0,8);
+	Renderer::Set_Glow_Untextured(false);
 }
 
 void Line3DClass::Scale(float scale)
@@ -313,9 +319,20 @@ void Line3DClass::Re_Color(float r, float g, float b)
 }
 
 
+void Line3DClass::Set_Additive(bool additive)
+{
+	Additive=additive;
+	Set_Opacity(Color.W);
+}
+
+
 void Line3DClass::Set_Opacity(float opacity)
 {
-	if (opacity < 1.0f)
+	if (Additive)
+	{	Shader=ShaderClass::_PresetAdditiveShader;
+		Set_Sort_Level(1);
+	}
+	else if (opacity < 1.0f)
 	{	Shader=ShaderClass::_PresetAlphaSolidShader;
 		Set_Sort_Level(1);
 	}

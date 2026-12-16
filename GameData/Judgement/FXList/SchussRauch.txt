@@ -1,6 +1,7 @@
 # Schuss-Rauch: an welche Original-Effekte (FXList aus INIZH.big) welches eigene Partikelsystem
 # angehängt wird. judgement_big.py schreibt die Original-Effekte mit diesem Zusatz neu
-# (Data\INI\FXList\JudgementSchussRauch.ini); eine spätere FXList-Definition ersetzt die frühere.
+# (Data\INI\FXList\JudgementFXList.ini, zusammen mit den anderen FXList/*.txt); eine spätere
+# FXList-Definition ersetzt die frühere.
 # Die Original-Daten von EA stehen deshalb nicht im Repo.
 #
 # <FXList-Name>  <Partikelsystem aus ParticleSystem/SchussRauch.ini>

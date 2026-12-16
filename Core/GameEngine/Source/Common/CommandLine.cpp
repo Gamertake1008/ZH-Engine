@@ -276,6 +276,18 @@ Int parseNoDamageDebris(char *args[], int)
 	return 1;
 }
 
+Int parseTracerGlow(char *args[], int)
+{
+	TheWritableGlobalData->m_useTracerGlow = TRUE;
+	return 1;
+}
+
+Int parseNoTracerGlow(char *args[], int)
+{
+	TheWritableGlobalData->m_useTracerGlow = FALSE;
+	return 1;
+}
+
 Int parseGroundGlow(char *args[], int)
 {
 	TheWritableGlobalData->m_useGroundGlow = TRUE;
@@ -1548,6 +1560,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noDamageMarks", parseNoDamageMarks },
 	{ "-damageDebris", parseDamageDebris },
 	{ "-noDamageDebris", parseNoDamageDebris },
+	{ "-tracerGlow", parseTracerGlow },
+	{ "-noTracerGlow", parseNoTracerGlow },
 	{ "-groundGlow", parseGroundGlow },
 	{ "-noGroundGlow", parseNoGroundGlow },
 	{ "-lensFlare", parseLensFlare },
