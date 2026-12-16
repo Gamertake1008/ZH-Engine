@@ -1979,9 +1979,16 @@ void W3DDisplay::draw()
 				postEffects.shockwave_count = TheTacticalView != nullptr
 					? TheTacticalView->getShockwaves(postEffects.shockwaves, RenderPostEffectsDesc::MAX_SHOCKWAVES) : 0;
 				// TheSuperHackers @feature Judgement 16/12/2026 Heat shimmer above what glows; its waves move with the
-				// client's clock (wrapped, so the float keeps its precision), never with the logic.
+				// frame pacer's update time (smooth at any frame rate, fixed while capturing, so captures stay the
+				// same on every run; wrapped, so the float keeps its precision), never with the logic.
+				// TheSuperHackers @fix Judgement 16/12/2026 Not the wall clock (timeGetTime): with it two captures
+				// of the same replay differed wherever something glowed.
+				static Real heatShimmerClock = 0.0f;
+				heatShimmerClock += TheFramePacer->getUpdateTime();
+				if (heatShimmerClock >= 600.0f)
+					heatShimmerClock -= 600.0f;
 				postEffects.heat_shimmer = TheGlobalData->m_useHeatShimmer ? 2.5f : 0.0f;
-				postEffects.time_seconds = (Real)(timeGetTime() % 600000u) / 1000.0f;
+				postEffects.time_seconds = heatShimmerClock;
 				Renderer::Begin_Post_Effects(postEffects);
 
 				// draw all views of the world
