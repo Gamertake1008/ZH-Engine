@@ -440,6 +440,9 @@ public:
 	Bool m_bloomDebug;          ///< -bloomDebug: show what glows instead of the picture
 	Bool m_useSoftParticles;    ///< particles fade where they meet the scene (Options.ini SoftParticles, -softParticles, -noSoftParticles)
 	Real m_softParticleDistance; ///< over how many world units they fade (-softParticleDistance)
+	Bool m_useGroundDetail;      ///< fine grain and variation on the ground (Options.ini GroundDetail, -groundDetail, -noGroundDetail)
+	Int m_textureFilterOverride; ///< -textureFilter <None|Point|Bilinear|Trilinear|Anisotropic>, over Options.ini; -1 none
+	Int m_anisotropyOverride;    ///< -anisotropy <2|4|8|16>, over Options.ini; -1 none
 
 	// TheSuperHackers @feature bobtista 28/06/2026 user-configurable speed multiplier for game window transitions
 	Real m_gameWindowTransitionSpeedMultiplier;

@@ -10,6 +10,7 @@ cbuffer LayerConstants : register(b2)
 {
 	float4x4 layerMatrix[2];
 	int4 layerTrilinear; // layer 0, layer 1: mip levels mixed in sampleStage
+	float4 groundDetail; // Terrain.hlsl: y the strength of the large-scale variation, w its frequency; 0 = off
 };
 
 struct VSOut
@@ -19,6 +20,7 @@ struct VSOut
 	float3 uv0      : TEXCOORD0; // u, v, q
 	float3 uv1      : TEXCOORD1;
 	float4 layerUV  : TEXCOORD2; // layer 0 in xy, layer 1 in zw
+	float3 worldPos : TEXCOORD3; // the vertex position (the terrain's are in world space)
 	float  fog      : FOG;
 };
 
@@ -37,5 +39,6 @@ VSOut vsMain(VSIn vin)
 	o.uv1 = v.uv1;
 	o.fog = v.fog;
 	o.layerUV = float4(layerUV(v.viewPos, 0), layerUV(v.viewPos, 1));
+	o.worldPos = vin.position.xyz;
 	return o;
 }

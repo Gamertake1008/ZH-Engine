@@ -604,4 +604,6 @@ struct RenderPostEffectsDesc
 	// buildings and units. Off: no draw changes.
 	bool soft_particles;
 	float soft_particle_distance;
+	// Ground detail: a large-scale variation of the brightness on the terrain (Terrain.hlsl).
+	bool ground_detail;
 };

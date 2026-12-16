@@ -37,6 +37,7 @@
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "Common/FrameRateLimit.h"
+#include "WW3D2/texturefilter.h"
 
 #include <algorithm>
 
@@ -161,6 +162,36 @@ Int parseSoftParticleDistance(char *args[], int num)
 		TheWritableGlobalData->m_softParticleDistance = (Real)clamp(1, atoi(args[1]), 100);
 	}
 	return 2;
+}
+
+Int parseTextureFilter(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_textureFilterOverride = TextureFilterClass::getTextureFilterMode(args[1]);
+	}
+	return 2;
+}
+
+Int parseAnisotropy(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_anisotropyOverride = clamp(2, atoi(args[1]), 16);
+	}
+	return 2;
+}
+
+Int parseGroundDetail(char *args[], int)
+{
+	TheWritableGlobalData->m_useGroundDetail = TRUE;
+	return 1;
+}
+
+Int parseNoGroundDetail(char *args[], int)
+{
+	TheWritableGlobalData->m_useGroundDetail = FALSE;
+	return 1;
 }
 
 Int parseBloomDebug(char *args[], int)
@@ -1349,6 +1380,10 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-softParticles", parseSoftParticles },
 	{ "-noSoftParticles", parseNoSoftParticles },
 	{ "-softParticleDistance", parseSoftParticleDistance },
+	{ "-textureFilter", parseTextureFilter },
+	{ "-anisotropy", parseAnisotropy },
+	{ "-groundDetail", parseGroundDetail },
+	{ "-noGroundDetail", parseNoGroundDetail },
 	{ "-xres", parseXRes },
 	{ "-yres", parseYRes },
 	{ "-fullVersion", parseFullVersion },

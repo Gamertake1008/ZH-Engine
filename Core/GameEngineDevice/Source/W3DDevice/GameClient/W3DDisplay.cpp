@@ -916,6 +916,12 @@ void W3DDisplay::init()
 			// Texture filtering must also be updated after render device initialization
 			if (renderDeviceError == WW3D_ERROR_OK) {
 				TheWritableGlobalData->m_antiAliasLevel = (UnsignedInt)WW3D::Get_MSAA_Mode();
+				// TheSuperHackers @feature Kollege 16/12/2026 -textureFilter and -anisotropy win over Options.ini,
+				// which is read after the command line.
+				if (TheGlobalData->m_textureFilterOverride >= 0)
+					TheWritableGlobalData->m_textureFilteringMode = TheGlobalData->m_textureFilterOverride;
+				if (TheGlobalData->m_anisotropyOverride >= 0)
+					TheWritableGlobalData->m_textureAnisotropyLevel = TheGlobalData->m_anisotropyOverride;
 				WW3D::Set_Texture_Filter(TheWritableGlobalData->m_textureFilteringMode);
 				TheWritableGlobalData->m_textureFilteringMode = WW3D::Get_Texture_Filter();
 				WW3D::Set_Anisotropy_Level(TheWritableGlobalData->m_textureAnisotropyLevel);
@@ -1969,6 +1975,7 @@ void W3DDisplay::draw()
 				postEffects.bloom_debug = TheGlobalData->m_bloomDebug;
 				postEffects.soft_particles = TheGlobalData->m_useSoftParticles;
 				postEffects.soft_particle_distance = TheGlobalData->m_softParticleDistance;
+				postEffects.ground_detail = TheGlobalData->m_useGroundDetail;
 				Renderer::Begin_Post_Effects(postEffects);
 
 				// draw all views of the world

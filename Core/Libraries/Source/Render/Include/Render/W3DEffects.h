@@ -53,6 +53,9 @@ struct ProjectedLayerConstants
 {
 	float layer[2][4][4];       // layer matrices
 	int32_t layerTrilinear[4];  // layer 0, layer 1: MIPFILTER LINEAR on their stage (sampleStage)
+	// Ground detail (Terrain.hlsl, Etappe 3b): y the strength of the large-scale variation,
+	// w its frequency (1 / world units); x and z unused. y zero = off.
+	float groundDetail[4];
 };
 static_assert(sizeof(ProjectedLayerConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 

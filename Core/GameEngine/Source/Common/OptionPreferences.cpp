@@ -82,24 +82,39 @@ WW3D::MultiSampleModeEnum OptionPreferences::getAntiAliasing() const
 
 TextureFilterClass::TextureFilterMode OptionPreferences::getTextureFilterMode() const
 {
+	// TheSuperHackers @feature Kollege 16/12/2026 Anisotropic filtering by default (Etappe 3b): the
+	// ground stays sharp into the distance. The options menu has no choice for it and wrote the old
+	// default (Bilinear) back: that counts as not chosen unless TextureFilterChosen = yes.
 	OptionPreferences::const_iterator it = find("TextureFilter");
 	if (it == end())
-		return TextureFilterClass::TEXTURE_FILTER_BILINEAR;
+		return TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC;
 
-	return TextureFilterClass::getTextureFilterMode(it->second.str());
+	const TextureFilterClass::TextureFilterMode mode = TextureFilterClass::getTextureFilterMode(it->second.str());
+	if (mode == TextureFilterClass::TEXTURE_FILTER_BILINEAR && !isTextureFilterChosen())
+		return TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC;
+	return mode;
 }
 
 TextureFilterClass::AnisotropicFilterMode OptionPreferences::getTextureAnisotropyLevel() const
 {
+	// The old default 2 counts as not chosen, as TextureFilter Bilinear (getTextureFilterMode).
 	OptionPreferences::const_iterator it = find("AnisotropyLevel");
 	if (it == end())
-		return TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_2X;
+		return TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_16X;
 
 	TextureFilterClass::AnisotropicFilterMode level = (TextureFilterClass::AnisotropicFilterMode)atoi(it->second.str());
 	level = clamp(TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_2X, level, TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_16X);
 	level = highestBit(level);
+	if (level == TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_2X && !isTextureFilterChosen())
+		return TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_16X;
 
 	return level;
+}
+
+Bool OptionPreferences::isTextureFilterChosen() const
+{
+	OptionPreferences::const_iterator it = find("TextureFilterChosen");
+	return it != end() && stricmp(it->second.str(), "yes") == 0;
 }
 
 Int OptionPreferences::getCampaignDifficulty()
@@ -929,6 +944,15 @@ Real OptionPreferences::getBloomStrength() const
 
 	const Int percent = clamp(0, atoi(it->second.str()), 300);
 	return percent / 100.0f;
+}
+
+Bool OptionPreferences::getGroundDetailEnabled() const
+{
+	OptionPreferences::const_iterator it = find("GroundDetail");
+	if (it == end())
+		return TheGlobalData->m_useGroundDetail;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
 Bool OptionPreferences::getSoftParticlesEnabled() const

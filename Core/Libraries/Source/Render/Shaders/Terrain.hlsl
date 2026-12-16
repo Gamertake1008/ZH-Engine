@@ -28,6 +28,35 @@ SamplerState tileSampler1 : register(s1);
 SamplerState layerSampler0 : register(s2);
 SamplerState layerSampler1 : register(s3);
 
+// Ground detail (Etappe 3b): a large-scale variation of the brightness breaks up the repeating
+// tiles. Value noise in world space, the same on every map and every frame. A fine grain finer
+// than a texel was tried (2026-12-16) and dropped: the tiles have enough fine structure of
+// their own, it could not be seen.
+float hashNoise(float2 cell)
+{
+	// A hash without sin: stays exact for the large coordinates of a map.
+	float3 p = frac(cell.xyx * 0.1031f);
+	p += dot(p, p.yzx + 33.33f);
+	return frac((p.x + p.y) * p.z);
+}
+
+float valueNoise(float2 p)
+{
+	const float2 i = floor(p);
+	const float2 f = p - i;
+	const float2 u = f * f * (3.0f - 2.0f * f);
+	return lerp(lerp(hashNoise(i), hashNoise(i + float2(1, 0)), u.x),
+	            lerp(hashNoise(i + float2(0, 1)), hashNoise(i + float2(1, 1)), u.x), u.y);
+}
+
+float groundDetailFactor(float2 p)
+{
+	// Two octaves around 1.
+	const float2 wide = p * groundDetail.w;
+	const float variation = valueNoise(wide + 41.0f) * 0.7f + valueNoise(wide * 2.31f + 73.0f) * 0.3f - 0.5f;
+	return 1.0f + 2.0f * groundDetail.y * variation;
+}
+
 float4 psMain(VSOut pin) : SV_Target
 {
 	const float4 D = pin.diffuse;
@@ -45,6 +74,8 @@ float4 psMain(VSOut pin) : SV_Target
 #if LAYERS >= 2
 	c *= sampleStage(layer1, layerSampler1, pin.layerUV.zw, layerTrilinear.y);
 #endif
+	[branch] if (groundDetail.y != 0.0f)
+		c.rgb *= groundDetailFactor(pin.worldPos.xy);
 	c = saturate(c);
 
 #ifdef ALPHA_TEST

@@ -61,6 +61,7 @@ public:
 	WW3D::MultiSampleModeEnum getAntiAliasing() const;
 	TextureFilterClass::TextureFilterMode getTextureFilterMode() const;
 	TextureFilterClass::AnisotropicFilterMode getTextureAnisotropyLevel() const;
+	Bool isTextureFilterChosen() const; ///< TextureFilterChosen = yes: TextureFilter and AnisotropyLevel as written, even the old defaults
 	UnsignedInt getLANIPAddress();
 	UnsignedInt getOnlineIPAddress();
 	void setLANIPAddress(AsciiString IP);
@@ -136,4 +137,5 @@ public:
 	Bool getBloomEnabled() const; ///< Bloom = yes/no, default the GlobalData value
 	Real getBloomStrength() const; ///< BloomStrength in percent (0..300), returned as a factor
 	Bool getSoftParticlesEnabled() const; ///< SoftParticles = yes/no, default the GlobalData value
+	Bool getGroundDetailEnabled() const; ///< GroundDetail = yes/no, default the GlobalData value
 };

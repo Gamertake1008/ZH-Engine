@@ -261,6 +261,8 @@ static bool GlowBound = false;
 // billboard particles read SoftDepth, a copy of the back buffer's depth buffer made before the
 // first of them in a frame (SoftDepthFrame). SoftConstants: their constants (b3), SoftNone: the
 // same with the effect off for the other draws. SoftBound: what b3 holds now.
+// Ground detail (Begin_Terrain, Terrain.hlsl): on between Begin_Post_Effects and Apply_Post_Effects.
+static bool GroundDetailOn = false;
 static bool SoftOn = false;
 static float SoftDistance = 8.0f;
 static std::unique_ptr<rhi::Texture> SoftDepth;
@@ -1604,6 +1606,7 @@ void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
     WWASSERT(Is_Main_Thread());
     GlowCapture = false;
     SoftOn = effects.soft_particles && effects.soft_particle_distance > 0.0f && Device != nullptr;
+    GroundDetailOn = effects.ground_detail;
     SoftDistance = effects.soft_particle_distance;
     if (!effects.bloom || !(effects.bloom_strength > 0.0f) || !Device || PostFailed)
     {
@@ -1662,6 +1665,7 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     const bool captured = GlowCapture;
     GlowCapture = false;
     SoftOn = false;
+    GroundDetailOn = false;
     if (GlowBound)
     {
         Bind_Glow_Target(false);
@@ -3230,7 +3234,10 @@ static void Make_Material_Draw(render::W3DMaterialDraw & d, uint32_t bits, const
     for (int i = 0; i < 2; ++i)
     {
         d.mapping[i] = DrawDevice.stages[i].mapping;
-        d.trilinear[i] = MixLevelsInShader && DrawDevice.stages[i].mipFilter == TexFilter::Linear;
+        // Anisotropic stages leave the mip levels to the sampler: SampleLevel would filter
+        // isotropically (Etappe 3b, anisotropic filtering as default).
+        d.trilinear[i] = MixLevelsInShader && DrawDevice.stages[i].mipFilter == TexFilter::Linear
+            && DrawDevice.stages[i].minFilter != TexFilter::Anisotropic;
     }
     d.sceneFog = DrawDevice.fogOn;
     d.fogColor = DrawDevice.fogColor;
@@ -4173,7 +4180,19 @@ void Renderer::Begin_Terrain(const RenderTerrainDesc & terrain)
     const TexFilter filter = terrain.filter != RenderTerrainFilter_Point ? TexFilter::Linear : TexFilter::Point;
     Set_Stage_Filter(0, filter, filter);
     Set_Stage_Filter(1, filter, filter);
-    if (terrain.filter == RenderTerrainFilter_Trilinear)
+    // TheSuperHackers @feature Kollege 16/12/2026 With the anisotropic texture filter (the
+    // option) the ground's tiles too: it stays sharp into the distance (Etappe 3b).
+    if (terrain.filter != RenderTerrainFilter_Point
+        && WW3D::Get_Texture_Filter() == TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC)
+    {
+        for (unsigned stage = 0; stage < 2; ++stage)
+        {
+            DrawDevice.stages[stage].minFilter = TexFilter::Anisotropic;
+            DrawDevice.stages[stage].magFilter = TexFilter::Anisotropic;
+            DrawDevice.stages[stage].mipFilter = TexFilter::Linear;
+        }
+    }
+    else if (terrain.filter == RenderTerrainFilter_Trilinear)
     {
         DrawDevice.stages[0].mipFilter = TexFilter::Linear;
         DrawDevice.stages[1].mipFilter = TexFilter::Linear;
@@ -4186,6 +4205,12 @@ void Renderer::Begin_Terrain(const RenderTerrainDesc & terrain)
 
     ActiveEffect = DrawEffect::Terrain;
     LayerEffect = render::ProjectedLayerConstants();
+    if (GroundDetailOn)
+    {
+        // Brightness varies by up to 8 % over about 80 world units (8 map cells).
+        LayerEffect.groundDetail[1] = 0.08f;
+        LayerEffect.groundDetail[3] = 1.0f / 80.0f;
+    }
     if (!terrain.use_clouds && !terrain.use_light_map)
     {
         EffectLayers = 0;
