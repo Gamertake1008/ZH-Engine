@@ -10,6 +10,7 @@
        SHA256 abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d)
   <work>/x4/*.png -> <work>/x4bmp/*.bmp, 24 bit (e.g. System.Drawing)
   terrainhd.py finish <work> <out>           -> <out>/Art/TerrainHD/<name>.tga
+  bigpack.py <out> TerrainHDZH.big           -> the archive to ship next to the game's .big files
 
 The TGA rows stay in the file's own order (the engine reads them raw).
 """
