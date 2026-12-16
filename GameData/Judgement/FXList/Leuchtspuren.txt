@@ -2,23 +2,24 @@
 # Humvees, Gattling-Panzer jedem fünften Schuss oder so Leuchtspuren", dazu "Glow-Effekt, dass sie hell
 # erscheinen"). Diese Effekte haben im Original schon einen Tracer-Block, aber nur 0,3 breit (kaum zu
 # sehen) und je nach Waffe zu 25 bis 70 Prozent. Hier: jeder fünfte Schuss (Probability), breiter,
-# länger, warmes Orange-Gelb (Heldenstufe bleibt rot); additiv mit Glow wird es heller, deshalb
+# länger, rot wie die Leuchtspuren einer Phalanx (Nutzer: "Leuchtspuren sind ROT!"), Heldenstufe
+# ein tieferes Rot; additiv mit Glow wird es heller, deshalb
 # schlank und nicht zu weiß. Das Leuchten macht der Code (W3DTracerDraw zeichnet
 # additiv, Schalter TracerGlow). Speed ist je Sekunde.
 #
-# <FXList-Name>  Tracer  <Feld>=<Wert> ...  (Werte ohne Leerzeichen, "_" wird zum Leerzeichen: Farbe R:255_G:190_B:110)
+# <FXList-Name>  Tracer  <Feld>=<Wert> ...  (Werte ohne Leerzeichen, "_" wird zum Leerzeichen: Farbe R:255_G:40_B:0)
 
 # Gewehre (Ranger, Rotgardist, Rebell, Offiziere, Burton, Wachturm, Minigunner, ...)
-WeaponFX_GenericMachineGunFire                     Tracer Probability=0.2 Width=0.45 Length=22 Color=R:255_G:190_B:110
-WeaponFX_GenericMachineGunFireWithRedTracers       Tracer Probability=0.2 Width=0.45 Length=22 Color=R:255_G:70_B:40
+WeaponFX_GenericMachineGunFire                     Tracer Probability=0.2 Width=0.45 Length=22 Color=R:255_G:40_B:0
+WeaponFX_GenericMachineGunFireWithRedTracers       Tracer Probability=0.2 Width=0.45 Length=22 Color=R:255_G:12_B:0
 # Humvee (und GLA-Technical)
-WeaponFX_TechnicalGunFire                          Tracer Probability=0.2 Width=0.5 Length=24 Speed=600 Color=R:255_G:190_B:110
+WeaponFX_TechnicalGunFire                          Tracer Probability=0.2 Width=0.5 Length=24 Speed=600 Color=R:255_G:40_B:0
 # Quad-Kanone
-WeaponFX_QuadCannonGunFire                         Tracer Probability=0.2 Width=0.55 Length=28 Speed=600 Color=R:255_G:190_B:110
-WeaponFX_HeroicQuadCannonGunFire                   Tracer Probability=0.2 Width=0.55 Length=28 Speed=600
+WeaponFX_QuadCannonGunFire                         Tracer Probability=0.2 Width=0.55 Length=28 Speed=600 Color=R:255_G:40_B:0
+WeaponFX_HeroicQuadCannonGunFire                   Tracer Probability=0.2 Width=0.55 Length=28 Speed=600 Color=R:255_G:12_B:0
 # Gattling-Panzer
-WeaponFX_GattlingTankMachineGunFire                Tracer Probability=0.2 Width=0.55 Length=30 Color=R:255_G:190_B:110
-WeaponFX_GattlingTankMachineGunFireWithRedTracers  Tracer Probability=0.2 Width=0.55 Length=30 Color=R:255_G:70_B:40
+WeaponFX_GattlingTankMachineGunFire                Tracer Probability=0.2 Width=0.55 Length=30 Color=R:255_G:40_B:0
+WeaponFX_GattlingTankMachineGunFireWithRedTracers  Tracer Probability=0.2 Width=0.55 Length=30 Color=R:255_G:12_B:0
 # Gattling-Stellung (auch Overlord- und Helix-Gattling)
-WeaponFX_GattlingCannonMachineGunFire              Tracer Probability=0.2 Width=0.55 Length=30 Color=R:255_G:190_B:110
-WeaponFX_GattlingCannonMachineGunFireWithRedTracers Tracer Probability=0.2 Width=0.55 Length=30 Color=R:255_G:70_B:40
+WeaponFX_GattlingCannonMachineGunFire              Tracer Probability=0.2 Width=0.55 Length=30 Color=R:255_G:40_B:0
+WeaponFX_GattlingCannonMachineGunFireWithRedTracers Tracer Probability=0.2 Width=0.55 Length=30 Color=R:255_G:12_B:0
