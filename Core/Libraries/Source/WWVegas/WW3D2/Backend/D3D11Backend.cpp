@@ -1593,9 +1593,28 @@ static void Bind_Glow_Target(bool glow)
     GlowBound = glow;
 }
 
-void Renderer::Set_Soft_Particles(bool soft)
+// TheSuperHackers @fix Judgement 16/12/2026 How far in front of the scene particles of this width
+// fade: a quarter of their width (half their radius), at most the set distance. With one distance
+// for all, a small impact (a rocket hitting a wall or the ground, hardly wider than the distance)
+// lay wholly inside it and vanished (user 16/12/2026: "the rockets have no explosion on the ground
+// or at the building"); big explosions keep the full distance. Rounded to 0.5, 1, 2, 4, 8 ...,
+// so that sorted particles of different systems mostly still share one draw.
+float Renderer::Soft_Particle_Distance(float particle_size)
 {
-    RenderState.soft_particles = soft;
+    const float wanted = particle_size * 0.25f;
+    float step = 0.5f;
+    while (step * 1.5f < wanted && step < SoftDistance)
+    {
+        step *= 2.0f;
+    }
+    return step < SoftDistance ? step : SoftDistance;
+}
+
+// The render state keeps the fade distance: the sorting renderer sets it again as it was, and
+// draws with the same distance stay one draw.
+void Renderer::Set_Soft_Particles(float fade_distance)
+{
+    RenderState.soft_particles = fade_distance;
 }
 
 void Renderer::Set_Particle_Billboard(bool billboard)
@@ -3054,7 +3073,7 @@ static void Bind_Soft_Particles(rhi::CommandContext & context)
         return;
     }
     float mode = 0.0f;
-    if (SoftOn && RenderState.soft_particles && Bound.texture == nullptr && Bound.proxied == nullptr
+    if (SoftOn && RenderState.soft_particles > 0.0f && Bound.texture == nullptr && Bound.proxied == nullptr
         && Bound.depth != nullptr && Bound.depth == DepthBuffer.get() && DrawDevice.blendEnable
         && DrawDevice.blendOp == rhi::BlendOp::Add)
     {
@@ -3116,7 +3135,7 @@ static void Bind_Soft_Particles(rhi::CommandContext & context)
     Transpose(projection, Projection);
     render::SoftParticleConstants c = {};
     c.mode = mode;
-    c.inverseDistance = 1.0f / SoftDistance;
+    c.inverseDistance = 1.0f / RenderState.soft_particles;
     c.multisampled = DepthBuffer->desc().sampleCount > 1 ? 1.0f : 0.0f;
     c.projection[0] = projection[2][2];
     c.projection[1] = projection[3][2];

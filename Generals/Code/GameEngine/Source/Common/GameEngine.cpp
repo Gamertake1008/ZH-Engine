@@ -32,6 +32,7 @@
 #include "Common/AudioAffect.h"
 #include "Common/BuildAssistant.h"
 #include "Common/CRCDebug.h"
+#include "Common/FrameCapture.h"
 #include "Common/FramePacer.h"
 #include "Common/Radar.h"
 #include "Common/PlayerTemplate.h"
@@ -672,6 +673,14 @@ Bool GameEngine::canUpdateNetworkGameLogic()
 /// -----------------------------------------------------------------------------------------------
 Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 {
+	// TheSuperHackers @feature Judgement 16/12/2026 -captureFastForward: the replay fast forward
+	// (TiVO mode) until shortly before the first capture. Only in replays, only the client side:
+	// the logic runs the same frames as without it.
+	if (TheFrameCapture.fastForward && TheGameLogic->isInReplayGame())
+	{
+		TheWritableGlobalData->m_TiVOFastMode = TheFrameCapture.wantsFastForward(TheGameLogic->getFrame());
+	}
+
 	const Int logicTimeScaleFps = TheFramePacer->getActualLogicTimeScaleFps(logicTimeQueryFlags);
 
 	if (logicTimeScaleFps <= 0)

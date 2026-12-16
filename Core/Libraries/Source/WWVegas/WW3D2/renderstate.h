@@ -55,8 +55,9 @@ struct RenderStateStruct
 	VertexBufferClass* vertex_buffers[MAX_VERTEX_STREAMS];
 	IndexBufferClass* index_buffer;
 	unsigned short index_base_offset;
-	// Billboard particles (PointGroupClass) while soft particles are on (Renderer::Set_Soft_Particles).
-	bool soft_particles;
+	// Billboard particles (PointGroupClass) while soft particles are on (Renderer::Set_Soft_Particles):
+	// how far in front of the scene they fade, in world units; 0 = not soft.
+	float soft_particles;
 	// Billboard particles (PointGroupClass), whatever the effects: sampled one mip level sharper
 	// while sharp particles are on (Renderer::Set_Particle_Billboard).
 	bool particle_billboard;
@@ -75,7 +76,7 @@ WWINLINE RenderStateStruct::RenderStateStruct()
 	unsigned i;
 	for (i=0;i<MAX_VERTEX_STREAMS;++i) vertex_buffers[i]=0;
 	for (i=0;i<MAX_TEXTURE_STAGES;++i) Textures[i]=0;
-	soft_particles=false;
+	soft_particles=0.0f;
 	particle_billboard=false;
 }
 

@@ -651,6 +651,14 @@ Int parseCaptureFrames(char *args[], int num)
 	return 1;
 }
 
+// -captureFastForward : with -captureFrames and -replay, play the replay with its fast forward (the
+// F key) until 10 seconds before the first capture, so captures late in a replay take less time.
+Int parseCaptureFastForward(char *args[], int num)
+{
+	TheFrameCapture.fastForward = TRUE;
+	return 1;
+}
+
 // -captureDir C:\shots : folder for the pictures of -captureFrames
 Int parseCaptureDir(char *args[], int num)
 {
@@ -1438,6 +1446,7 @@ static CommandLineParam paramsForStartup[] =
 static CommandLineParam paramsForEngineInit[] =
 {
 	{ "-captureFrames", parseCaptureFrames },
+	{ "-captureFastForward", parseCaptureFastForward },
 	{ "-captureDir", parseCaptureDir },
 	{ "-nologo", parseNoLogo }, // TheSuperHackers @tweak Is now available in Release builds.
 	{ "-noshellmap", parseNoShellMap },
