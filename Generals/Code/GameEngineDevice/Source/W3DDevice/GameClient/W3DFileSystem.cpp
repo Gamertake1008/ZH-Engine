@@ -153,6 +153,22 @@ char const * GameFileClass::Set_Name( char const *filename )
 
 	GameFileType fileType = getFileType(filename);
 
+	// TheSuperHackers @feature Kollege 16/12/2026 HD effect textures: Art/EffectsHD/<name>.dds replaces the
+	// .dds of that name. Such a file holds a level at twice the resolution on top of the original's levels,
+	// in the original's format. Drawing only; without the folder or with the switch off nothing changes.
+	if( fileType == FILE_TYPE_DDS && TheGlobalData != nullptr && TheGlobalData->m_useHdEffects )
+	{
+		char hdPath[_MAX_PATH];
+		strlcpy(hdPath, EFFECTS_HD_DIR_PATH, ARRAY_SIZE(hdPath));
+		strlcat(hdPath, filename, ARRAY_SIZE(hdPath));
+		if( TheFileSystem->doesFileExist(hdPath) )
+		{
+			strlcpy(m_filePath, hdPath, ARRAY_SIZE(m_filePath));
+			m_fileExists = TRUE;
+			return m_filename;
+		}
+	}
+
 	// all .w3d files are in W3D_DIR_PATH, all .tga files are in TGA_DIR_PATH
 	if( fileType == FILE_TYPE_W3D )
 	{

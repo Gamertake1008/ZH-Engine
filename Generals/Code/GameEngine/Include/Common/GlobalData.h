@@ -439,6 +439,7 @@ public:
 	Bool m_bloomDebug;          ///< -bloomDebug: show what glows instead of the picture
 	Bool m_useSoftParticles;    ///< particles fade where they meet the scene (Options.ini SoftParticles, -softParticles, -noSoftParticles)
 	Real m_softParticleDistance; ///< over how many world units they fade (-softParticleDistance)
+	Bool m_useHdEffects;         ///< particle textures at twice the resolution from Art/EffectsHD (Options.ini HdEffects, -hdEffects, -noHdEffects)
 	Bool m_useHdTerrain;         ///< ground tiles at twice the resolution (Options.ini HdTerrain, -hdTerrain, -noHdTerrain)
 	Bool m_useShockwaves;        ///< refraction rings of big explosions (Options.ini Shockwaves, -shockwaves, -noShockwaves)
 	Bool m_useHeatShimmer;       ///< hot air shimmers above what glows (Options.ini HeatShimmer, -heatShimmer, -noHeatShimmer)

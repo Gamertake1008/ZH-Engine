@@ -194,6 +194,18 @@ Int parseNoHdTerrain(char *args[], int)
 	return 1;
 }
 
+Int parseHdEffects(char *args[], int)
+{
+	TheWritableGlobalData->m_useHdEffects = TRUE;
+	return 1;
+}
+
+Int parseNoHdEffects(char *args[], int)
+{
+	TheWritableGlobalData->m_useHdEffects = FALSE;
+	return 1;
+}
+
 Int parseShockwaves(char *args[], int)
 {
 	TheWritableGlobalData->m_useShockwaves = TRUE;
@@ -1426,6 +1438,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noHeatShimmer", parseNoHeatShimmer },
 	{ "-hdTerrain", parseHdTerrain },
 	{ "-noHdTerrain", parseNoHdTerrain },
+	{ "-hdEffects", parseHdEffects },
+	{ "-noHdEffects", parseNoHdEffects },
 	{ "-xres", parseXRes },
 	{ "-yres", parseYRes },
 	{ "-fullVersion", parseFullVersion },
