@@ -968,6 +968,7 @@ GlobalData::GlobalData()
 	m_bloomStrength = 1.0f;
 	m_bloomThreshold = 0.05f;
 	m_bloomLimit = 1.0f;
+	m_bloomSourceLimit = 2.0f;
 	m_bloomDebug = FALSE;
 	m_useSoftParticles = TRUE;
 	m_softParticleDistance = 8.0f;

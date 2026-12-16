@@ -1973,6 +1973,7 @@ void W3DDisplay::draw()
 				postEffects.bloom_strength = TheGlobalData->m_bloomStrength;
 				postEffects.bloom_threshold = TheGlobalData->m_bloomThreshold;
 				postEffects.bloom_limit = TheGlobalData->m_bloomLimit;
+				postEffects.bloom_source_limit = TheGlobalData->m_bloomSourceLimit;
 				postEffects.bloom_debug = TheGlobalData->m_bloomDebug;
 				postEffects.soft_particles = TheGlobalData->m_useSoftParticles;
 				postEffects.soft_particle_distance = TheGlobalData->m_softParticleDistance;

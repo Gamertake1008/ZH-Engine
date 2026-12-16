@@ -20,6 +20,7 @@ cbuffer PostConstants : register(b0)
 	float  g_heatShimmer;     // composite: heat shimmer strength in pixels, 0 = off
 	float4 g_waveInfo;        // composite: shockwave count, 1 / picture size (yz), glow limit (w)
 	float4 g_waves[8];        // composite: screen x, y, radius, strength (pixels)
+	float4 g_glowInfo;        // x: most a pixel of what glows counts (picture encoding), 0 = no limit
 };
 
 Texture2D<float4> g_source : register(t0); // the texture this pass reads
@@ -95,9 +96,18 @@ float karisWeight(float3 c)
 }
 
 // What glows is in the picture's encoding (sRGB-like), but may sum up above 1 where several
-// additive draws overlap: decoded without clamping.
+// additive draws overlap. With a source limit a pixel counts at most that much (hue kept), so that
+// a stack of overlapping particles (superweapons) glows like the light the picture shows there,
+// not like the sum of every particle; without one, decoded without clamping.
 float3 glowToLinear(float3 c)
 {
+	c = max(c, 0.0f);
+	const float limit = g_glowInfo.x;
+	if (limit > 0.0f)
+	{
+		const float b = max(c.r, max(c.g, c.b));
+		c *= min(1.0f, limit / max(b, 1e-5f));
+	}
 	return pow(max(c, 0.0f), 2.2f);
 }
 

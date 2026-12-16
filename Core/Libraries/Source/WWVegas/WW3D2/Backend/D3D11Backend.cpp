@@ -1689,6 +1689,7 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     settings.bloomThreshold = effects.bloom_threshold;
     settings.bloomKnee = effects.bloom_threshold * 0.5f;
     settings.bloomLimit = effects.bloom_limit;
+    settings.bloomSourceLimit = effects.bloom_source_limit;
     settings.debugGlow = effects.bloom_debug;
     settings.shockwaveCount = 0;
     for (int i = 0; i < effects.shockwave_count && i < render::PostEffectSettings::MaxShockwaves; ++i)

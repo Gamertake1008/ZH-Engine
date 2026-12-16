@@ -71,6 +71,16 @@ def smoke(rgba):
     c2 = np.clip((c + 0.6 * (c - blur(c, n / 20))) * shade, 0, 1)
     r = rgba.copy(); r[:, :, :3] = (c2 * 255 + 0.5).astype(np.uint8); r[:, :, 3] = (a2 * 255 + 0.5).astype(np.uint8); return r
 
+
+def beam(rgba):
+    """Laser beam noise (particle cannon, EXNoise02, grey, coloured by the beam): sharper energy strands,
+    darker gaps, so the overlapping beam cylinders show threads instead of adding up to a flat glow."""
+    c = rgba[:, :, :3].astype(float) / 255; n = c.shape[0]
+    lum = c.mean(2)
+    detail = lum - blur(lum, n / 40)
+    v = np.clip(smoothstep(0.12, 0.9, lum) + 1.2 * detail, 0, 1) ** 1.25
+    r = rgba.copy(); r[:, :, :3] = (np.repeat(v[:, :, None], 3, 2) * 255 + 0.5).astype(np.uint8); return r
+
 TEX = [('EXexplo03', fire_neutral, 'add'), ('EXFire01', fire, 'add'), ('EXSmokNew1', smoke, 'alpha'), ('EXCloud01', smoke, 'alpha')]
 
 def show(rgba, mode, size):
