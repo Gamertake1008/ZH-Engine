@@ -267,6 +267,7 @@ static bool SoftOn = false;
 static float SoftDistance = 8.0f;
 // Sharp particles (Aufgabe 44): mip bias of billboard particle textures, 0 = off.
 static float ParticleMipBias = 0.0f;
+static float ModelMipBias = 0.0f;
 static std::unique_ptr<rhi::Texture> SoftDepth;
 static unsigned long SoftDepthFrame = ~0ul;
 static std::unique_ptr<rhi::Buffer> SoftConstants;
@@ -1622,6 +1623,11 @@ void Renderer::Set_Particle_Billboard(bool billboard)
     RenderState.particle_billboard = billboard;
 }
 
+void Renderer::Set_Model_Mesh(bool model)
+{
+    RenderState.model_mesh = model;
+}
+
 bool Renderer::Are_Soft_Particles_On()
 {
     return SoftOn;
@@ -1635,6 +1641,7 @@ void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
     GroundDetailOn = effects.ground_detail;
     SoftDistance = effects.soft_particle_distance;
     ParticleMipBias = effects.particle_mip_bias;
+    ModelMipBias = effects.model_mip_bias;
     if (!effects.bloom || !(effects.bloom_strength > 0.0f) || !Device || PostFailed)
     {
         return;
@@ -3310,8 +3317,10 @@ static void Set_Stage_Texture(rhi::CommandContext & context, unsigned stage, boo
     }
     has_texture = gpu != nullptr;
     context.setTexture(rhi::ShaderStage::Pixel, stage, gpu);
-    // Sharp particles: billboard particle textures one mip level sharper (ParticleMipBias), drawing only.
-    const float mip_bias = RenderState.particle_billboard ? ParticleMipBias : 0.0f;
+    // Sharp particles and models: billboard particle textures (ParticleMipBias) and opaque model
+    // textures (ModelMipBias) sharper, drawing only.
+    const float mip_bias = RenderState.particle_billboard ? ParticleMipBias
+        : RenderState.model_mesh ? ModelMipBias : 0.0f;
     context.setSampler(rhi::ShaderStage::Pixel, stage, Stage_Sampler(s, lod, mip_bias));
 }
 

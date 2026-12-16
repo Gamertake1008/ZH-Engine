@@ -2145,11 +2145,14 @@ void DX8MeshRendererClass::Flush()
 	** bulk of the meshes have already been drawn (there would be extra overhead involved
 	** in solving this for skins)
 	*/
+	// TheSuperHackers @feature Kollege 16/12/2026 Sharp models: the opaque models sampled sharper (drawing only).
+	Renderer::Set_Model_Mesh(true);
 	for (i=0;i<texture_category_container_lists_rigid.Count();++i) {
 		Render_FVF_Category_Container_List(*texture_category_container_lists_rigid[i]);
 	}
 
 	Render_FVF_Category_Container_List(*texture_category_container_list_skin);
+	Renderer::Set_Model_Mesh(false);
 
 	Render_Decal_Meshes();
 

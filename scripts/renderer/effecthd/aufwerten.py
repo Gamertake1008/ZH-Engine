@@ -81,6 +81,32 @@ def beam(rgba):
     v = np.clip(smoothstep(0.12, 0.9, lum) + 1.2 * detail, 0, 1) ** 1.25
     r = rgba.copy(); r[:, :, :3] = (np.repeat(v[:, :, None], 3, 2) * 255 + 0.5).astype(np.uint8); return r
 
+
+def building(rgba):
+    """Building texture (superweapon buildings, HD level): crisper fine detail, more local contrast for metal
+    and concrete (clarity), a little more colour (warning stripes, rust); alpha (house colour) unchanged."""
+    c = rgba[:, :, :3].astype(float) / 255; n = c.shape[0]
+    fine = c - blur(c, max(1.0, n / 256))
+    mid = c - blur(c, n / 48)
+    c2 = c + 0.5 * fine + 0.35 * mid
+    l = c2.mean(2, keepdims=True); c2 = l + 1.15 * (c2 - l)
+    r = rgba.copy(); r[:, :, :3] = (np.clip(c2, 0, 1) * 255 + 0.5).astype(np.uint8); return r
+
+
+def building_strong(rgba):
+    """Building texture, stronger: like building(), with more structure on metal and concrete and the
+    warning colours (yellow, orange, red: stripes, markings, rust) clearly stronger; greys stay grey."""
+    c = rgba[:, :, :3].astype(float) / 255; n = c.shape[0]
+    fine = c - blur(c, max(1.0, n / 256))
+    mid = c - blur(c, n / 48)
+    c2 = c + 0.7 * fine + 0.6 * mid
+    l = c2.mean(2, keepdims=True)
+    sat = (c.max(2) - c.min(2))[:, :, None]                       # how coloured the original is
+    warm = np.clip((c[:, :, :1] - c[:, :, 2:3]) * 3, 0, 1)        # red/yellow over blue
+    gain = 1.1 + 0.5 * smoothstep(0.08, 0.3, sat) * warm
+    c2 = l + gain * (c2 - l)
+    r = rgba.copy(); r[:, :, :3] = (np.clip(c2, 0, 1) * 255 + 0.5).astype(np.uint8); return r
+
 TEX = [('EXexplo03', fire_neutral, 'add'), ('EXFire01', fire, 'add'), ('EXSmokNew1', smoke, 'alpha'), ('EXCloud01', smoke, 'alpha')]
 
 def show(rgba, mode, size):

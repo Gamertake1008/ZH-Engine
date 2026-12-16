@@ -143,4 +143,5 @@ public:
 	Bool getHdTerrainEnabled() const; ///< HdTerrain = yes/no, default the GlobalData value
 	Bool getHdEffectsEnabled() const; ///< HdEffects = yes/no, default the GlobalData value
 	Bool getSharpParticlesEnabled() const; ///< SharpParticles = yes/no, default the GlobalData value
+	Bool getSharpModelsEnabled() const; ///< SharpModels = yes/no, default the GlobalData value
 };
