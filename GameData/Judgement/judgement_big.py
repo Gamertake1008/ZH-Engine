@@ -25,6 +25,8 @@ lädt sie zusätzlich. Inhalt:
   (erste Zahl nach dem =, mindestens ein Treffer), "Ersetze <Wort> <Neu>" (mindestens einmal),
   "Nach <Zeilen-Muster> <neue Zeile>" (neue Zeile mit gleicher Einrückung nach der einen Treffer-Zeile).
 
+- Audio/**.wav         -> Data\\Audio\\Sounds\\... (gleicher Unterordner, z. B. German\\ für die deutsche Fassung;
+  das Spiel nimmt zuerst Sounds\\<Sprache>\\<Datei>, sonst Sounds\\<Datei>).
 - Texte/*.txt          -> Data\\German\\generals.csf und Data\\English\\generals.csf: die Original-Texte aus
   GermanZH.big/EnglishZH.big mit zusätzlichen oder geänderten Labels ("<Label> = <Deutsch> | <Englisch>").
   Ersetzt per -mod die Text-Datei der jeweiligen Sprache.
@@ -306,6 +308,12 @@ def main(spielordner, ausgabe):
     dateien['Window\\Menus\\LanGameOptionsMenu.wnd'] = lan_menue_mit_geschwindigkeit(spielordner)
     ableitungen(spielordner, dateien)
     texte(spielordner, dateien)
+    audio = os.path.join(HIER, 'Audio')
+    for wurzel, _, namen in os.walk(audio):
+        for n in namen:
+            if n.lower().endswith('.wav'):
+                rel = os.path.relpath(os.path.join(wurzel, n), audio).replace('/', '\\')
+                dateien['Data\\Audio\\Sounds\\' + rel] = open(os.path.join(wurzel, n), 'rb').read()
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]
