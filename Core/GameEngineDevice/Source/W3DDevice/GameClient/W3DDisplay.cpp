@@ -1993,6 +1993,9 @@ void W3DDisplay::draw()
 					heatShimmerClock -= 600.0f;
 				postEffects.heat_shimmer = TheGlobalData->m_useHeatShimmer ? 2.5f : 0.0f;
 				postEffects.time_seconds = heatShimmerClock;
+				// TheSuperHackers @feature Judgement 16/12/2026 Lens flares where the particle cannon's beam hits (Grafik E1).
+				postEffects.lens_flare_count = TheTacticalView != nullptr
+					? TheTacticalView->getLensFlares(postEffects.lens_flares, RenderPostEffectsDesc::MAX_LENS_FLARES) : 0;
 				Renderer::Begin_Post_Effects(postEffects);
 
 				// draw all views of the world

@@ -48,9 +48,11 @@ struct PostConstants
 	float heatShimmer;   // composite: heat shimmer strength in pixels, 0 = off
 	float waveInfo[4];   // count, 1 / picture width, 1 / picture height, glow limit
 	float waves[PostEffectSettings::MaxShockwaves][4];
-	float glowInfo[4];   // most a pixel of what glows counts, 0 = no limit; unused
+	float glowInfo[4];   // most a pixel of what glows counts, 0 = no limit; lens flare count; unused
+	float flares[PostEffectSettings::MaxLensFlares][4];
 };
-static_assert(sizeof(PostConstants) == 64 + 16 * PostEffectSettings::MaxShockwaves, "PostConstants must match the cbuffer");
+static_assert(sizeof(PostConstants) == 64 + 16 * PostEffectSettings::MaxShockwaves + 16 * PostEffectSettings::MaxLensFlares,
+	"PostConstants must match the cbuffer");
 
 // The smallest glow level is at least this many texels on its shorter side.
 constexpr uint32_t MinGlowSize = 4;
@@ -184,6 +186,11 @@ void PostEffects::setConstants(rhi::CommandContext& context, uint32_t sourceWidt
 		for (int i = 0; i < settings.shockwaveCount && i < PostEffectSettings::MaxShockwaves; ++i)
 		{
 			std::memcpy(c.waves[i], settings.shockwaves[i], sizeof(c.waves[i]));
+		}
+		for (int i = 0; i < settings.lensFlareCount && i < PostEffectSettings::MaxLensFlares; ++i)
+		{
+			std::memcpy(c.flares[i], settings.lensFlares[i], sizeof(c.flares[i]));
+			c.glowInfo[1] = float(i + 1);
 		}
 	}
 	std::memcpy(context.map(m_constants.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));

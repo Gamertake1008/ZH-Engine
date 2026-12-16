@@ -978,6 +978,8 @@ GlobalData::GlobalData()
 	m_useHeatShimmer = TRUE;
 	m_useDamageMarks = TRUE;
 	m_useGroundGlow = TRUE;
+	m_useLensFlare = TRUE;
+	m_lensFlareStrength = 1.0f;
 	m_useHdTerrain = TRUE;
 	m_useHdEffects = TRUE;
 	m_useSharpParticles = TRUE;
@@ -1259,6 +1261,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useHeatShimmer = optionPref.getHeatShimmerEnabled();
 	TheWritableGlobalData->m_useDamageMarks = optionPref.getDamageMarksEnabled();
 	TheWritableGlobalData->m_useGroundGlow = optionPref.getGroundGlowEnabled();
+	TheWritableGlobalData->m_useLensFlare = optionPref.getLensFlareEnabled();
 	TheWritableGlobalData->m_useHdTerrain = optionPref.getHdTerrainEnabled();
 	TheWritableGlobalData->m_useHdEffects = optionPref.getHdEffectsEnabled();
 	TheWritableGlobalData->m_useSharpParticles = optionPref.getSharpParticlesEnabled();

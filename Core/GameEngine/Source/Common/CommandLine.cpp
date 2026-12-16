@@ -276,6 +276,27 @@ Int parseNoGroundGlow(char *args[], int)
 	return 1;
 }
 
+Int parseLensFlare(char *args[], int)
+{
+	TheWritableGlobalData->m_useLensFlare = TRUE;
+	return 1;
+}
+
+Int parseNoLensFlare(char *args[], int)
+{
+	TheWritableGlobalData->m_useLensFlare = FALSE;
+	return 1;
+}
+
+Int parseLensFlareStrength(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_lensFlareStrength = clamp(0, atoi(args[1]), 1000) / 100.0f;
+	}
+	return 2;
+}
+
 Int parseGroundDetail(char *args[], int)
 {
 	TheWritableGlobalData->m_useGroundDetail = TRUE;
@@ -1515,6 +1536,9 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noDamageMarks", parseNoDamageMarks },
 	{ "-groundGlow", parseGroundGlow },
 	{ "-noGroundGlow", parseNoGroundGlow },
+	{ "-lensFlare", parseLensFlare },
+	{ "-noLensFlare", parseNoLensFlare },
+	{ "-lensFlareStrength", parseLensFlareStrength },
 	{ "-hdTerrain", parseHdTerrain },
 	{ "-noHdTerrain", parseNoHdTerrain },
 	{ "-hdEffects", parseHdEffects },

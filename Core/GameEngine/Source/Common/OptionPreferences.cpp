@@ -1009,6 +1009,15 @@ Bool OptionPreferences::getGroundGlowEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getLensFlareEnabled() const
+{
+	OptionPreferences::const_iterator it = find("LensFlare");
+	if (it == end())
+		return TheGlobalData->m_useLensFlare;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getGroundDetailEnabled() const
 {
 	OptionPreferences::const_iterator it = find("GroundDetail");

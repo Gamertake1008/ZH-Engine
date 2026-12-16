@@ -45,6 +45,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/FXList.h"
+#include "GameClient/View.h"
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"
@@ -684,6 +685,12 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 			if( TheGlobalData->m_useGroundGlow )
 			{
 				TheGameClient->addGroundGlow( &m_currentTargetPosition, scorchRadius );
+			}
+			// TheSuperHackers @feature Judgement 16/12/2026 Lens flare where the beam hits (W3DView::addLensFlare,
+			// Plan/Grafik-Gesamtplan E1), as bright as the beam is wide. Drawing only: nothing is read back.
+			if( TheGlobalData->m_useLensFlare && TheTacticalView != nullptr )
+			{
+				TheTacticalView->addLensFlare( &m_currentTargetPosition, m_orbitToTargetLaserRadius.getWidthScale() );
 			}
 
 			//Create scorch marks periodically
