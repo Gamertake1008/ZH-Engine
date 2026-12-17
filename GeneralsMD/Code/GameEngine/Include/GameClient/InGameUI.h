@@ -949,6 +949,7 @@ protected:
 	RadiusDecal									m_multiTargetDecals[MAX_MULTI_TARGET_DECALS];
 	Int													m_multiTargetDecalCount;
 	Real												m_curRadiusCursorRadius;
+	Real												m_curRadiusCursorShownRadius;	///< size the cursor circle has now (smaller while aiming extra targets)
 
 	//Floating Text Data
 	FloatingTextList						m_floatingTextList;				///< Our list of floating text

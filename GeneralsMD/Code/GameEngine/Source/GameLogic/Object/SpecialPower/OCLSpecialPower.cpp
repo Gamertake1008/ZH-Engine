@@ -75,6 +75,7 @@ OCLSpecialPowerModuleData::OCLSpecialPowerModuleData()
 	m_mirvTargets = 0;
 	m_mirvRadius = 0.0f;
 	m_mirvOCL = nullptr;
+	m_mirvMarkRadius = 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -106,6 +107,7 @@ static void parseOCLUpgradePair( INI* ini, void * /*instance*/, void *store, con
 		{ "MirvTargets", INI::parseInt, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvTargets ) },
 		{ "MirvRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvRadius ) },
 		{ "MirvOCL", INI::parseObjectCreationList, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvOCL ) },
+		{ "MirvMarkRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvMarkRadius ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	p.add(dataFieldParse);
@@ -193,8 +195,8 @@ void OCLSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, 
 
 	const ObjectCreationList* ocl = findOCL();
 
-	// TheSuperHackers @feature Kollege 16/12/2026 MIRV: the extra warheads first (they strike before the main one;
-	// the timing itself comes from the data), then the main warhead.
+	// TheSuperHackers @feature Kollege 16/12/2026 MIRV: the extra warheads first, then the main warhead
+	// (it strikes later because its missile has a LaunchDelay in the data).
 	if (modData->m_mirvTargets > 0 && modData->m_mirvOCL != nullptr)
 	{
 		std::vector<Coord3D> extra;
@@ -222,6 +224,11 @@ Int OCLSpecialPower::getExtraTargetCount() const
 Real OCLSpecialPower::getExtraTargetRadius() const
 {
 	return getOCLSpecialPowerModuleData()->m_mirvRadius;
+}
+
+Real OCLSpecialPower::getExtraTargetMarkRadius() const
+{
+	return getOCLSpecialPowerModuleData()->m_mirvMarkRadius;
 }
 
 //-------------------------------------------------------------------------------------------------

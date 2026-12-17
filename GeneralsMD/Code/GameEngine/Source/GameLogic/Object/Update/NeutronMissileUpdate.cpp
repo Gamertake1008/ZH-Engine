@@ -68,6 +68,7 @@ NeutronMissileUpdateModuleData::NeutronMissileUpdateModuleData()
 	m_specialSpeedTime = 0;
 	m_specialSpeedHeight = 0.0f;
 	m_specialJitterDistance = 0.0f;
+	m_launchDelay = 0;
 	m_deliveryDecalRadius = 0;
 }
 
@@ -91,6 +92,8 @@ void NeutronMissileUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "IgnitionFX",				INI::parseFXList,		nullptr, offsetof( NeutronMissileUpdateModuleData, m_ignitionFX ) },
 		{ "DeliveryDecal",						RadiusDecalTemplate::parseRadiusDecalTemplate,	nullptr, offsetof( NeutronMissileUpdateModuleData, m_deliveryDecalTemplate ) },
 		{ "DeliveryDecalRadius",			INI::parseReal,									nullptr,	offsetof( NeutronMissileUpdateModuleData, m_deliveryDecalRadius ) },
+		// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV: the main warhead waits in the silo so it strikes after the extra ones.
+		{ "LaunchDelay",					INI::parseDurationUnsignedInt,	nullptr,	offsetof( NeutronMissileUpdateModuleData, m_launchDelay ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 
@@ -491,6 +494,11 @@ UpdateSleepTime NeutronMissileUpdate::update()
 
 	Coord3D oldPos = *getObject()->getPosition();
 	Bool oldPosValid = (m_state == ATTACK);	// not valid till *after* we've launched
+	// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV: with a LaunchDelay the missile stays hidden in the silo until
+	// its time has come (m_stateTimestamp is the frame it was fired, already saved). Without one nothing changes.
+	const UnsignedInt launchDelay = getNeutronMissileUpdateModuleData()->m_launchDelay;
+	const Bool waitingToLaunch = m_state == LAUNCH && !m_isLaunched && launchDelay > 0
+		&& TheGameLogic->getFrame() < m_stateTimestamp + launchDelay;
 	switch( m_state )
 	{
 		case PRELAUNCH:
@@ -498,7 +506,8 @@ UpdateSleepTime NeutronMissileUpdate::update()
 			break;
 
 		case LAUNCH:
-			doLaunch();
+			if (!waitingToLaunch)
+				doLaunch();
 			break;
 
 		case ATTACK:
@@ -517,7 +526,7 @@ UpdateSleepTime NeutronMissileUpdate::update()
 		m_noTurnDistLeft -= distThisTurn;
 	}
 
-	if (m_state != PRELAUNCH && m_state != DEAD && !getObject()->isAboveTerrain())
+	if (m_state != PRELAUNCH && m_state != DEAD && !waitingToLaunch && !getObject()->isAboveTerrain())
 	{
 		// the normal always points straight down, though we could
 		// get the alignWithTerrain() normal if it proves interesting

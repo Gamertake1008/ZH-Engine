@@ -79,6 +79,7 @@ public:
 	Int												m_mirvTargets;
 	Real											m_mirvRadius;
 	const ObjectCreationList*	m_mirvOCL;
+	Real											m_mirvMarkRadius;	///< size of the aiming circle of an extra target (its blast), 0 = 0.47 x RadiusCursorRadius
 
 	OCLSpecialPowerModuleData();
 	static void buildFieldParse(MultiIniFieldParse& p);
@@ -107,6 +108,7 @@ public:
 
 	virtual Int getExtraTargetCount() const override;
 	virtual Real getExtraTargetRadius() const override;
+	virtual Real getExtraTargetMarkRadius() const override;
 
 	/// The extra targets of the special power message being executed (set by GameLogic around the call).
 	static void setPendingExtraTargets( const Coord3D *targets, Int count );

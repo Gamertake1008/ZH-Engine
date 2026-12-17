@@ -1251,6 +1251,7 @@ InGameUI::InGameUI()
 	m_curRcType = RADIUSCURSOR_NONE;
 	m_multiTargetDecalCount = 0;
 	m_curRadiusCursorRadius = 0.0f;
+	m_curRadiusCursorShownRadius = 0.0f;
 
 	m_soloNexusSelectedDrawableID = INVALID_DRAWABLE_ID;
 
@@ -1497,6 +1498,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 	m_radiusCursors[cursorType].createRadiusDecal(pos, radius, controller, m_curRadiusCursor);
 	m_curRcType = cursorType;
 	m_curRadiusCursorRadius = radius;
+	m_curRadiusCursorShownRadius = radius;
 
 	handleRadiusCursor();
 }
@@ -1510,6 +1512,8 @@ void InGameUI::handleRadiusCursor()
 	// only for the player aiming. Leaving the aiming mode clears them.
 	{
 		const std::vector<Coord3D> &ziele = CommandTranslator::getMultiTargets();
+		const Real markRadius = CommandTranslator::getMultiTargetMarkRadius() > 0.0f
+			? CommandTranslator::getMultiTargetMarkRadius() : m_curRadiusCursorRadius * 0.47f;
 		Int soll = m_curRadiusCursor.isEmpty() ? 0 : MIN( (Int)ziele.size(), (Int)MAX_MULTI_TARGET_DECALS );
 		if (soll < m_multiTargetDecalCount)
 		{
@@ -1519,11 +1523,24 @@ void InGameUI::handleRadiusCursor()
 		}
 		for (Int k = m_multiTargetDecalCount; k < soll; ++k)
 		{
-			Real r = k == 0 ? m_curRadiusCursorRadius : m_curRadiusCursorRadius * 0.47f;
+			Real r = k == 0 ? m_curRadiusCursorRadius : markRadius;
 			m_radiusCursors[m_curRcType].createRadiusDecal( ziele[k], r, ThePlayerList->getLocalPlayer(), m_multiTargetDecals[k] );
 			m_multiTargetDecals[k].update();
 		}
 		m_multiTargetDecalCount = soll;
+
+		// Haupt-PC 17/12/2026: after the main target the cursor shows the size of an extra warhead, not the main one.
+		if (!m_curRadiusCursor.isEmpty())
+		{
+			const Real want = ziele.empty() ? m_curRadiusCursorRadius : markRadius;
+			if (want != m_curRadiusCursorShownRadius && want > 0.0f)
+			{
+				Coord3D at = { 0, 0, 0 };	// will be updated right below
+				m_curRadiusCursor.clear();
+				m_radiusCursors[m_curRcType].createRadiusDecal( at, want, ThePlayerList->getLocalPlayer(), m_curRadiusCursor );
+				m_curRadiusCursorShownRadius = want;
+			}
+		}
 	}
 
 	if (!m_curRadiusCursor.isEmpty())

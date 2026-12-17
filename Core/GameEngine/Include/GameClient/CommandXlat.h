@@ -36,7 +36,8 @@ class CommandTranslator : public GameMessageTranslator
 {
 public:
 	static void resetMultiTarget();
-	static const std::vector<Coord3D>& getMultiTargets();	///< targets of a multi-target power clicked so far	///< forget the targets of a multi-target power (MIRV) being aimed
+	static const std::vector<Coord3D>& getMultiTargets();
+	static Real getMultiTargetMarkRadius();	///< aiming circle of an extra target, 0 = 0.47 x the main circle	///< targets of a multi-target power clicked so far	///< forget the targets of a multi-target power (MIRV) being aimed
 
 
 	CommandTranslator();

@@ -1184,6 +1184,7 @@ GameMessage::Type CommandTranslator::issueAttackCommand( Drawable *target,
 // (right click, Esc, other command) forgets the clicks.
 static std::vector<Coord3D> s_multiTargets;
 static const CommandButton *s_multiTargetCommand = nullptr;
+static Real s_multiTargetMarkRadius = 0.0f;
 static Bool s_keepGuiCommand = FALSE;
 
 const std::vector<Coord3D>& CommandTranslator::getMultiTargets()
@@ -1191,10 +1192,16 @@ const std::vector<Coord3D>& CommandTranslator::getMultiTargets()
 	return s_multiTargets;
 }
 
+Real CommandTranslator::getMultiTargetMarkRadius()
+{
+	return s_multiTargetMarkRadius;
+}
+
 void CommandTranslator::resetMultiTarget()
 {
 	s_multiTargets.clear();
 	s_multiTargetCommand = nullptr;
+	s_multiTargetMarkRadius = 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1241,6 +1248,7 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 #if !RTS_GENERALS
 		Int extraTargets = 0;
 		Real extraRadius = 0.0f;
+		Real extraMarkRadius = 0.0f;
 		{
 			const Object *sourceObj = sourceDraw ? sourceDraw->getObject() : nullptr;
 			const SpecialPowerModuleInterface *sp = sourceObj ? sourceObj->getSpecialPowerModule( command->getSpecialPowerTemplate() ) : nullptr;
@@ -1248,6 +1256,7 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 			{
 				extraTargets = sp->getExtraTargetCount();
 				extraRadius = sp->getExtraTargetRadius();
+				extraMarkRadius = sp->getExtraTargetMarkRadius();
 			}
 		}
 		if( commandType == DO_COMMAND && extraTargets > 0 )
@@ -1257,6 +1266,7 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 				s_multiTargets.clear();
 				s_multiTargetCommand = command;
 			}
+			s_multiTargetMarkRadius = extraMarkRadius;
 			if (!s_multiTargets.empty() && extraRadius > 0.0f)
 			{
 				const Coord3D &m = s_multiTargets.front();

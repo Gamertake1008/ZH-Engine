@@ -12,16 +12,20 @@ Kopie SpecialPower SuperweaponNeutronMissile JudgementSkyfireProtocol
   Nach ^\s*RadiusCursorRadius\s*=    ScriptAlias = SuperweaponNeutronMissile
 Ende
 
-# Hauptkopf: 125 % Schaden und Radius, kommt nach den Nebenköpfen an (etwas langsamer).
+# Hauptkopf: 125 % Schaden und Radius. Startet 3,3 s nach den Nebenköpfen und schlägt so im Mittel 3 s nach
+# ihnen ein (Nutzer 2026-12-17: "die secondären zuerst einschlagen lassen und 3sekunden später erst die große").
+# Gemessen (Ziel 900 vom Silo): Nebenköpfe fliegen je nach Entfernung 132 bis 151 Bilder, der Hauptkopf 134;
+# mit 3000 ms lag er 2,4 bis 3,0 s nach dem Mittel der Nebenköpfe, mit 3300 ms 2,7 bis 3,3 s.
 Kopie Object NeutronMissile JudgementMirvHauptkopf
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
   Ersetze OCL_NukeRadiationField JudgementMirvHauptTodOCL
   Mal Blast\dMaxDamage|Blast\dMinDamage 1.25
   Mal Blast\dInnerRadius|Blast\dOuterRadius|ScorchMarkSize|DeliveryDecalRadius 1.25
-  Setze RelativeSpeed = 1.9
+  Setze RelativeSpeed = 2.2
+  Nach ^\s*RelativeSpeed\s*=    LaunchDelay = 3300
 Ende
 
-# Nebenkopf: ein Drittel des Schadens, ein Drittel der Fläche (Radius x 0,58), etwas schneller.
+# Nebenkopf: ein Drittel des Schadens, ein Drittel der Fläche (Radius x 0,58 = 122), gleich schnell wie der Hauptkopf.
 Kopie Object NeutronMissile JudgementMirvNebenkopf
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
   Ersetze OCL_NukeRadiationField JudgementMirvNebenTodOCL
@@ -88,12 +92,17 @@ Aendere Object Nuke_ChinaNuclearMissileLauncher
   Setze BuildTime = 90.0
   Setze EnergyProduction = -15
   Setze MaxSimultaneousOfType = 1
+  # Luke bleibt nach dem Abschuss 5 s statt 2 s offen: der Hauptkopf startet 3,3 s nach den Nebenköpfen und braucht
+  # den offenen Schacht (beim Schließen hat das Modell keinen Startpunkt, er läge sonst quer am Silo-Rand).
+  Setze DoorWaitOpenTime = 5000
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
   Setze DisplayName = OBJECT:JudgementMirvSilo
   Setze OCL = JudgementMirvHauptkopfOCL
   Nach ^\s*OCL\s*=\s*JudgementMirvHauptkopfOCL    MirvTargets = 3
   Nach ^\s*MirvTargets\s*=    MirvRadius = 210
   Nach ^\s*MirvRadius\s*=    MirvOCL = JudgementMirvNebenkopfOCL
+  # Zielkreis eines Nebenziels = Wirkradius des Nebenkopfs (DeliveryDecalRadius 122), auch am Mauszeiger
+  Nach ^\s*MirvOCL\s*=    MirvMarkRadius = 122
 Ende
 
 Aendere CommandButton Nuke_Command_NeutronMissile

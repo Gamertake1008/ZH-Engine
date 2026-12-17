@@ -56,6 +56,7 @@ public:
 	const FXList*	m_ignitionFX;			///< FXList to do when missile 'ignites'
 	RadiusDecalTemplate	m_deliveryDecalTemplate;
 	Real					m_deliveryDecalRadius;
+	UnsignedInt		m_launchDelay;			///< TheSuperHackers @feature MIRV: frames to wait in the silo before launching (0 = at once, as before)
 
 	NeutronMissileUpdateModuleData();
 
