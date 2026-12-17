@@ -5,7 +5,7 @@
 Kopie SpecialPower SuperweaponNeutronMissile JudgementSkyfireProtocol
   Setze Enum = NUKE_SPECIAL_NEUTRON_MISSILE
   Setze ReloadTime = 420000
-  Nach ^\s*ReloadTime\s*=    InitiateSound = JudgementSkyfireAnsage
+  # Beim Abschuss nur der Standard (Sirene am Ziel, EVA-Meldung): die eigene Computer-Ansage ist raus (Nutzer 2026-12-17).
   Setze RadiusCursorRadius = 262
   # Die KI-Skripte (SkirmishScripts.scb) kennen nur SuperweaponNeutronMissile: so findet und feuert die KI
   # des Nuklear-Generals das Silo weiter (Object::getSpecialPowerModuleForScript).
