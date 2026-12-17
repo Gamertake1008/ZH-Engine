@@ -31,6 +31,9 @@
 #include "Common/GameState.h"
 #include "Common/Thing.h"
 #include "Common/ThingTemplate.h"
+#include "Common/ThingFactory.h"
+#include "Common/NameKeyGenerator.h"
+#include "Common/Player.h"
 #include "Common/RandomValue.h"
 #include "Common/Xfer.h"
 
@@ -42,6 +45,7 @@
 #include "GameLogic/Module/NeutronMissileUpdate.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
+#include "GameLogic/Module/SpecialPowerCompletionDie.h"
 
 #include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
@@ -68,8 +72,13 @@ NeutronMissileUpdateModuleData::NeutronMissileUpdateModuleData()
 	m_specialSpeedTime = 0;
 	m_specialSpeedHeight = 0.0f;
 	m_specialJitterDistance = 0.0f;
-	m_launchDelay = 0;
 	m_deliveryDecalRadius = 0;
+	m_splitHeight = 0.0f;
+	m_splitFX = nullptr;
+	m_splitWarheadTime = 0;
+	m_splitMainTime = 0;
+	m_splitEndHeight = 0.0f;
+	m_splitDecalRadius = 0.0f;
 }
 
 //-----------------------------------------------------------------------------
@@ -92,8 +101,14 @@ void NeutronMissileUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "IgnitionFX",				INI::parseFXList,		nullptr, offsetof( NeutronMissileUpdateModuleData, m_ignitionFX ) },
 		{ "DeliveryDecal",						RadiusDecalTemplate::parseRadiusDecalTemplate,	nullptr, offsetof( NeutronMissileUpdateModuleData, m_deliveryDecalTemplate ) },
 		{ "DeliveryDecalRadius",			INI::parseReal,									nullptr,	offsetof( NeutronMissileUpdateModuleData, m_deliveryDecalRadius ) },
-		// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV: the main warhead waits in the silo so it strikes after the extra ones.
-		{ "LaunchDelay",					INI::parseDurationUnsignedInt,	nullptr,	offsetof( NeutronMissileUpdateModuleData, m_launchDelay ) },
+		// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV: visible split of the carrier above its target.
+		{ "SplitWarhead",					INI::parseAsciiString,					nullptr,	offsetof( NeutronMissileUpdateModuleData, m_splitWarhead ) },
+		{ "SplitHeight",					INI::parseReal,									nullptr,	offsetof( NeutronMissileUpdateModuleData, m_splitHeight ) },
+		{ "SplitFX",							INI::parseFXList,								nullptr,	offsetof( NeutronMissileUpdateModuleData, m_splitFX ) },
+		{ "SplitWarheadTime",			INI::parseDurationUnsignedInt,	nullptr,	offsetof( NeutronMissileUpdateModuleData, m_splitWarheadTime ) },
+		{ "SplitMainTime",				INI::parseDurationUnsignedInt,	nullptr,	offsetof( NeutronMissileUpdateModuleData, m_splitMainTime ) },
+		{ "SplitEndHeight",				INI::parseReal,									nullptr,	offsetof( NeutronMissileUpdateModuleData, m_splitEndHeight ) },
+		{ "SplitDecalRadius",			INI::parseReal,									nullptr,	offsetof( NeutronMissileUpdateModuleData, m_splitDecalRadius ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 
@@ -129,12 +144,41 @@ NeutronMissileUpdate::NeutronMissileUpdate( Thing *thing, const ModuleData* modu
 
 	m_exhaustSysTmpl = nullptr;
 
+	m_splitCount = 0;
+	for (Int i = 0; i < MAX_SPLIT_WARHEADS; ++i)
+		m_splitTargets[i].zero();
+	m_falling = false;
+	m_fallStart.zero();
+	m_fallEnd.zero();
+	m_fallStartFrame = 0;
+	m_fallFrames = 0;
+	m_fallSteady = 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
 NeutronMissileUpdate::~NeutronMissileUpdate()
 {
 	m_deliveryDecal.clear();
+	for (Int i = 0; i < MAX_SPLIT_WARHEADS; ++i)
+		m_splitDecals[i].clear();
+}
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV: extra targets handed from the special power to the carrier it
+// fires next. Set and taken within the same call (the power fires the carrier synchronously), so it is the same on
+// every client.
+static Coord3D s_pendingSplitTargets[NeutronMissileUpdate::MAX_SPLIT_WARHEADS];
+static Int s_pendingSplitCount = 0;
+
+void NeutronMissileUpdate::setPendingSplitTargets( const Coord3D *targets, Int count )
+{
+	if (count < 0 || targets == nullptr)
+		count = 0;
+	if (count > MAX_SPLIT_WARHEADS)
+		count = MAX_SPLIT_WARHEADS;
+	for (Int i = 0; i < count; ++i)
+		s_pendingSplitTargets[i] = targets[i];
+	s_pendingSplitCount = count;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -194,6 +238,20 @@ void NeutronMissileUpdate::projectileFireAtObjectOrPosition( const Object *victi
 	getNeutronMissileUpdateModuleData()->m_deliveryDecalTemplate.createRadiusDecal(m_targetPos,
 		getNeutronMissileUpdateModuleData()->m_deliveryDecalRadius, getObject()->getControllingPlayer(), m_deliveryDecal);
 
+	// MIRV: a carrier takes the extra targets the special power left for it and marks them for its owner.
+	const NeutronMissileUpdateModuleData* d = getNeutronMissileUpdateModuleData();
+	if (d->m_splitWarhead.isNotEmpty() && s_pendingSplitCount > 0)
+	{
+		m_splitCount = s_pendingSplitCount;
+		for (Int i = 0; i < m_splitCount; ++i)
+		{
+			m_splitTargets[i] = s_pendingSplitTargets[i];
+			m_splitDecals[i].clear();
+			d->m_deliveryDecalTemplate.createRadiusDecal(m_splitTargets[i], d->m_splitDecalRadius,
+				getObject()->getControllingPlayer(), m_splitDecals[i]);
+		}
+		s_pendingSplitCount = 0;
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -454,6 +512,155 @@ Bool NeutronMissileUpdate::projectileHandleCollision( Object *other )
 void NeutronMissileUpdate::onDie( const DamageInfo *damageInfo )
 {
 	m_deliveryDecal.clear();
+	for (Int i = 0; i < MAX_SPLIT_WARHEADS; ++i)
+		m_splitDecals[i].clear();
+}
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV
+//-------------------------------------------------------------------------------------------------
+/** The carrier is above its target: flash, one warhead per extra target, then its own slow fall. */
+void NeutronMissileUpdate::doSplit()
+{
+	const NeutronMissileUpdateModuleData* d = getNeutronMissileUpdateModuleData();
+	Object* obj = getObject();
+
+	FXList::doFXObj( d->m_splitFX, obj );
+
+	const ThingTemplate* tmpl = TheThingFactory->findTemplate( d->m_splitWarhead );
+	DEBUG_ASSERTCRASH( tmpl != nullptr, ("NeutronMissileUpdate: SplitWarhead %s not found", d->m_splitWarhead.str()) );
+	static const NameKeyType key_NeutronMissileUpdate = TheNameKeyGenerator->nameToKey( "NeutronMissileUpdate" );
+	Object* producer = TheGameLogic->findObjectByID( obj->getProducerID() );
+	const Real downSpeed = m_vel.z < 0.0f ? -m_vel.z : 0.0f;	// the warheads go on as fast as the carrier dives
+	Player* owner = obj->getControllingPlayer();
+
+	for (Int i = 0; i < m_splitCount; ++i)
+	{
+		m_splitDecals[i].clear();
+		if (tmpl == nullptr)
+			continue;
+
+		// as Weapon::fireWeaponTemplate makes a projectile: same team, same producer, same battle plan bonuses
+		Object* warhead = TheThingFactory->newObject( tmpl, obj->getTeam() );
+		warhead->setProducer( producer );
+		if (owner && owner->getNumBattlePlansActive() > 0)
+			owner->applyBattlePlanBonusesForObject( warhead );
+		// the carrier reports the finished special power; the warheads do not report it again
+		SpecialPowerCompletionDie* die = warhead->findSpecialPowerCompletionDie();
+		if (die)
+			die->setCreator( INVALID_ID );
+
+		NeutronMissileUpdate* nmu = (NeutronMissileUpdate*)warhead->findUpdateModule( key_NeutronMissileUpdate );
+		DEBUG_ASSERTCRASH( nmu != nullptr, ("NeutronMissileUpdate: SplitWarhead %s has no NeutronMissileUpdate", d->m_splitWarhead.str()) );
+		if (nmu)
+			nmu->startAsSplitWarhead( *this, m_splitTargets[i], d->m_splitWarheadTime, downSpeed );
+		else
+			TheGameLogic->destroyObject( warhead );
+	}
+	m_splitCount = 0;
+
+	Coord3D end = m_targetPos;
+	end.z = TheTerrainLogic->getGroundHeight( end.x, end.y ) + d->m_splitEndHeight;
+	startFall( end, d->m_splitMainTime, downSpeed );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A warhead dropped by a carrier: armed at once, no climb, it starts its fall where the carrier is. */
+void NeutronMissileUpdate::startAsSplitWarhead( const NeutronMissileUpdate &carrier, const Coord3D &target, UnsignedInt frames, Real downSpeed )
+{
+	const NeutronMissileUpdateModuleData* d = getNeutronMissileUpdateModuleData();
+	Object* obj = getObject();
+	const UnsignedInt now = TheGameLogic->getFrame();
+
+	m_launcherID = carrier.m_launcherID;
+	m_exhaustSysTmpl = carrier.m_exhaustSysTmpl;
+	m_targetPos = target;
+	m_intermedPos = target;
+	m_reachedIntermediatePos = true;
+	m_noTurnDistLeft = 0.0f;
+	m_state = ATTACK;
+	m_stateTimestamp = now;
+	m_isLaunched = true;
+	m_isArmed = true;
+	m_frameAtLaunch = now;
+
+	obj->setTransformMatrix( carrier.getObject()->getTransformMatrix() );
+	obj->setPosition( carrier.getObject()->getPosition() );
+	m_heightAtLaunch = obj->getPosition()->z;
+	if (obj->getDrawable())
+		obj->getDrawable()->setDrawableHidden( false );
+	obj->getExperienceTracker()->setExperienceSink( m_launcherID );
+
+	m_deliveryDecal.clear();
+	d->m_deliveryDecalTemplate.createRadiusDecal( m_targetPos, d->m_deliveryDecalRadius, obj->getControllingPlayer(), m_deliveryDecal );
+
+	FXList::doFXObj( d->m_ignitionFX, obj );
+	if (m_exhaustSysTmpl != nullptr)
+		TheParticleSystemManager->createAttachedParticleSystemID( m_exhaustSysTmpl, obj );
+
+	// the carrier's data says how the fall ends (the warhead's own NeutronMissileUpdate data is only for its looks)
+	Coord3D end = target;
+	end.z = TheTerrainLogic->getGroundHeight( end.x, end.y ) + carrier.getNeutronMissileUpdateModuleData()->m_splitEndHeight;
+	startFall( end, frames, downSpeed );
+}
+
+//-------------------------------------------------------------------------------------------------
+void NeutronMissileUpdate::startFall( const Coord3D &end, UnsignedInt frames, Real downSpeed )
+{
+	m_falling = true;
+	m_fallStart = *getObject()->getPosition();
+	m_fallEnd = end;
+	m_fallStartFrame = TheGameLogic->getFrame();
+	m_fallFrames = frames > 0 ? frames : 1;
+	// keep the speed it dived with as far as the time allows (a steady share), so there is no jolt; whatever is
+	// too slow for that is braked at the split (the carrier, which waits for its warheads to strike first)
+	const Real height = m_fallStart.z - m_fallEnd.z;
+	m_fallSteady = height > 0.0f ? downSpeed * (Real)m_fallFrames / height : 0.0f;
+	if (m_fallSteady > 1.0f)
+		m_fallSteady = 1.0f;
+	m_vel.zero();
+	m_accel.zero();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The fixed fall: sideways fast at first and slowing (1-(1-s)^2), downwards a steady share (m_fallSteady) plus
+		a share speeding up (s^2), so a warhead is thrown out to the side and ends in a steep dive; the carrier (no
+		sideways part) just drops.
+		The position depends only on the frame, so it is the same on every client and after loading. */
+void NeutronMissileUpdate::doFall()
+{
+	Object* obj = getObject();
+	const UnsignedInt elapsed = TheGameLogic->getFrame() - m_fallStartFrame;
+	Real s = (Real)elapsed / (Real)m_fallFrames;
+	if (s > 1.0f)
+		s = 1.0f;
+
+	const Real dx = m_fallEnd.x - m_fallStart.x;
+	const Real dy = m_fallEnd.y - m_fallStart.y;
+	const Real dz = m_fallEnd.z - m_fallStart.z;
+	const Real side = 1.0f - sqr(1.0f - s);
+
+	Coord3D pos;
+	pos.x = m_fallStart.x + dx * side;
+	pos.y = m_fallStart.y + dy * side;
+	const Real a = m_fallSteady;
+	pos.z = m_fallStart.z + dz * (a * s + (1.0f - a) * s * s);
+
+	// point along the path (its slope); straight down where it has none yet
+	Vector3 dir( dx * 2.0f * (1.0f - s), dy * 2.0f * (1.0f - s), dz * (a + 2.0f * (1.0f - a) * s) );
+	if (dir.Length2() < 0.0001f)
+		dir = Vector3( 0.0f, 0.0f, -1.0f );
+	dir.Normalize();
+
+	const Coord3D* oldPos = obj->getPosition();
+	m_vel.x = pos.x - oldPos->x;
+	m_vel.y = pos.y - oldPos->y;
+	m_vel.z = pos.z - oldPos->z;
+
+	Matrix3D mx;
+	mx.buildTransformMatrix( Vector3( pos.x, pos.y, pos.z ), dir );
+	obj->setTransformMatrix( &mx );
+	obj->setPosition( &pos );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -488,17 +695,24 @@ UpdateSleepTime NeutronMissileUpdate::update()
 			m_vel.x = 0;
 			m_vel.y = 0;
 			m_vel.z = -vel * STRAIGHT_DOWN_SLOW_FACTOR;
-
 		}
 	}
 
+	// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV: a carrier splits on its dive, low enough to be seen.
+	if (m_splitCount > 0 && m_state == ATTACK && m_reachedIntermediatePos && !m_falling)
+	{
+		const Real splitHeight = getNeutronMissileUpdateModuleData()->m_splitHeight;
+		if (splitHeight <= 0.0f
+			|| getObject()->getPosition()->z <= TheTerrainLogic->getGroundHeight( m_targetPos.x, m_targetPos.y ) + splitHeight)
+			doSplit();
+	}
+
+	for (Int i = 0; i < m_splitCount; ++i)
+		m_splitDecals[i].update();
+
 	Coord3D oldPos = *getObject()->getPosition();
 	Bool oldPosValid = (m_state == ATTACK);	// not valid till *after* we've launched
-	// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV: with a LaunchDelay the missile stays hidden in the silo until
-	// its time has come (m_stateTimestamp is the frame it was fired, already saved). Without one nothing changes.
-	const UnsignedInt launchDelay = getNeutronMissileUpdateModuleData()->m_launchDelay;
-	const Bool waitingToLaunch = m_state == LAUNCH && !m_isLaunched && launchDelay > 0
-		&& TheGameLogic->getFrame() < m_stateTimestamp + launchDelay;
+	Bool fallEnded = false;
 	switch( m_state )
 	{
 		case PRELAUNCH:
@@ -506,12 +720,26 @@ UpdateSleepTime NeutronMissileUpdate::update()
 			break;
 
 		case LAUNCH:
-			if (!waitingToLaunch)
-				doLaunch();
+			doLaunch();
 			break;
 
 		case ATTACK:
-			doAttack();
+			if (!m_falling)
+				doAttack();
+			else if (!getObject()->isEffectivelyDead())
+			{
+				doFall();
+				fallEnded = TheGameLogic->getFrame() >= m_fallStartFrame + m_fallFrames;
+			}
+			else
+			{
+				// once dead (HeightDie) it keeps its last speed into the ground, as a diving missile does
+				Coord3D pos = *getObject()->getPosition();
+				pos.x += m_vel.x;
+				pos.y += m_vel.y;
+				pos.z += m_vel.z;
+				getObject()->setPosition( &pos );
+			}
 			break;
 
 		case DEAD:
@@ -526,7 +754,12 @@ UpdateSleepTime NeutronMissileUpdate::update()
 		m_noTurnDistLeft -= distThisTurn;
 	}
 
-	if (m_state != PRELAUNCH && m_state != DEAD && !waitingToLaunch && !getObject()->isAboveTerrain())
+	// MIRV: the end of a fixed fall is its strike, even if no HeightDie has taken it before (detonate, because
+	// onCollide with the ground does nothing for a missile without a collide module)
+	if (fallEnded && m_state != DEAD && !getObject()->isEffectivelyDead())
+		detonate();
+
+	if (m_state != PRELAUNCH && m_state != DEAD && !getObject()->isAboveTerrain())
 	{
 		// the normal always points straight down, though we could
 		// get the alignWithTerrain() normal if it proves interesting
@@ -552,13 +785,14 @@ void NeutronMissileUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV split and fixed fall */
 // ------------------------------------------------------------------------------------------------
 void NeutronMissileUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -635,6 +869,28 @@ void NeutronMissileUpdate::xfer( Xfer *xfer )
 
 		}
 
+	}
+
+	// MIRV split and fixed fall
+	if( version >= 2 )
+	{
+		xfer->xferInt( &m_splitCount );
+		if( m_splitCount < 0 || m_splitCount > MAX_SPLIT_WARHEADS )
+		{
+			DEBUG_CRASH(( "NeutronMissileUpdate::xfer - bad split count %d", m_splitCount ));
+			throw SC_INVALID_DATA;
+		}
+		for( Int i = 0; i < m_splitCount; ++i )
+		{
+			xfer->xferCoord3D( &m_splitTargets[ i ] );
+			m_splitDecals[ i ].xferRadiusDecal( xfer );
+		}
+		xfer->xferBool( &m_falling );
+		xfer->xferCoord3D( &m_fallStart );
+		xfer->xferCoord3D( &m_fallEnd );
+		xfer->xferUnsignedInt( &m_fallStartFrame );
+		xfer->xferUnsignedInt( &m_fallFrames );
+		xfer->xferReal( &m_fallSteady );
 	}
 
 }

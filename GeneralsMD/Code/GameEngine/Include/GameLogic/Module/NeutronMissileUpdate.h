@@ -56,7 +56,17 @@ public:
 	const FXList*	m_ignitionFX;			///< FXList to do when missile 'ignites'
 	RadiusDecalTemplate	m_deliveryDecalTemplate;
 	Real					m_deliveryDecalRadius;
-	UnsignedInt		m_launchDelay;			///< TheSuperHackers @feature MIRV: frames to wait in the silo before launching (0 = at once, as before)
+	// TheSuperHackers @feature Haupt-PC 17/12/2026 MIRV: the missile is a carrier. On its dive above the target
+	// (TargetFromDirectlyAbove), at SplitHeight above the ground, it splits: SplitFX, one SplitWarhead per extra target,
+	// each on a fixed arc that strikes SplitWarheadTime later; the carrier itself goes on straight down, braked, and
+	// strikes SplitMainTime later.
+	AsciiString		m_splitWarhead;				///< object to drop on each extra target (empty = no split, as before)
+	Real					m_splitHeight;				///< height above the target's ground where it splits (0 = right where the dive starts)
+	const FXList*	m_splitFX;						///< FXList at the moment of the split
+	UnsignedInt		m_splitWarheadTime;		///< frames from the split until an extra warhead reaches its end point
+	UnsignedInt		m_splitMainTime;			///< frames from the split until the carrier reaches its end point
+	Real					m_splitEndHeight;			///< end point of both falls above the ground (just below HeightDie's height)
+	Real					m_splitDecalRadius;		///< owner's circle on each extra target during the flight
 
 	NeutronMissileUpdateModuleData();
 
@@ -108,6 +118,12 @@ public:
 	virtual UpdateSleepTime update() override;
 	virtual void onDelete() override;
 
+	enum { MAX_SPLIT_WARHEADS = 8 };
+
+	/// MIRV: the extra targets for the next missile fired (set by the special power right before it fires the
+	/// carrier, taken by a carrier with a SplitWarhead in projectileFireAtObjectOrPosition, cleared after the shot).
+	static void setPendingSplitTargets( const Coord3D *targets, Int count );
+
 private:
 
 	MissileStateType m_state;						///< the behavior state of the missile
@@ -132,8 +148,23 @@ private:
 
 	const ParticleSystemTemplate* m_exhaustSysTmpl;
 
+	// MIRV (saved from version 2 on)
+	Int m_splitCount;														///< extra targets this carrier still has to drop warheads on
+	Coord3D m_splitTargets[MAX_SPLIT_WARHEADS];
+	RadiusDecal m_splitDecals[MAX_SPLIT_WARHEADS];	///< owner's circles on the extra targets until the split
+	Bool m_falling;															///< on the fixed fall after the split (carrier or warhead)
+	Coord3D m_fallStart;
+	Coord3D m_fallEnd;
+	UnsignedInt m_fallStartFrame;
+	UnsignedInt m_fallFrames;
+	Real m_fallSteady;													///< share of the fall at steady speed (keeps the speed it had), the rest speeds up
+
 	void doLaunch();							///< implement LAUNCH state
 	void doAttack();							///< implement ATTACK state
+	void doSplit();								///< carrier: drop the extra warheads and start its own fall
+	void doFall();								///< move along the fixed fall after the split
+	void startFall( const Coord3D &end, UnsignedInt frames, Real downSpeed );
+	void startAsSplitWarhead( const NeutronMissileUpdate &carrier, const Coord3D &target, UnsignedInt frames, Real downSpeed );
 	void detonate();												///< blow it up. (usually only called by MissileCollide)
 
 

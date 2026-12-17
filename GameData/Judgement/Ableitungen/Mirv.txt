@@ -12,42 +12,47 @@ Kopie SpecialPower SuperweaponNeutronMissile JudgementSkyfireProtocol
   Nach ^\s*RadiusCursorRadius\s*=    ScriptAlias = SuperweaponNeutronMissile
 Ende
 
-# Hauptkopf: 125 % Schaden und Radius. Startet 3,3 s nach den Nebenköpfen und schlägt so im Mittel 3 s nach
-# ihnen ein (Nutzer 2026-12-17: "die secondären zuerst einschlagen lassen und 3sekunden später erst die große").
-# Gemessen (Ziel 900 vom Silo): Nebenköpfe fliegen je nach Entfernung 132 bis 151 Bilder, der Hauptkopf 134;
-# mit 3000 ms lag er 2,4 bis 3,0 s nach dem Mittel der Nebenköpfe, mit 3300 ms 2,7 bis 3,3 s.
+# Hauptkopf = Träger: 125 % Schaden und Radius. Nur er startet aus dem Silo, stürzt wie die alte Atomrakete aus 500
+# senkrecht aufs Hauptziel und teilt sich 180 über dem Boden: Blitz, je Nebenziel ein Nebenkopf, der seitlich
+# herausgeworfen wird und nach 0,8 s einschlägt; der Hauptkopf sinkt gebremst weiter und schlägt 3 s nach ihnen ein
+# (Nutzer 2026-12-17: "die secondären zuerst einschlagen lassen und 3sekunden später erst die große").
+# Bei normaler Kamera mit dem Ziel in der Bildmitte sieht man nur etwa die untersten 150 über dem Boden, darum so tief;
+# aus demselben Grund lösen die Köpfe ihre Explosion erst 30 über dem Boden aus (HeightDieUpdate, Original 100), die
+# Explosion selbst sitzt wie immer am Boden (SnapToGroundOnDeath). Endpunkt der Bahn 20, knapp darunter.
 Kopie Object NeutronMissile JudgementMirvHauptkopf
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
   Ersetze OCL_NukeRadiationField JudgementMirvHauptTodOCL
   Mal Blast\dMaxDamage|Blast\dMinDamage 1.25
   Mal Blast\dInnerRadius|Blast\dOuterRadius|ScorchMarkSize|DeliveryDecalRadius 1.25
-  Setze RelativeSpeed = 2.2
-  Nach ^\s*RelativeSpeed\s*=    LaunchDelay = 3300
+  Setze TargetHeight = 30.0
+  Nach ^\s*DeliveryDecalRadius\s*=    SplitWarhead = JudgementMirvNebenkopf
+  Nach ^\s*SplitWarhead\s*=    SplitHeight = 180
+  Nach ^\s*SplitWarhead\s*=    SplitFX = JudgementMirvTeilung
+  Nach ^\s*SplitFX\s*=    SplitWarheadTime = 800
+  Nach ^\s*SplitWarheadTime\s*=    SplitMainTime = 4000
+  Nach ^\s*SplitMainTime\s*=    SplitEndHeight = 20
+  # Zielkreis der Nebenziele während des Flugs = Wirkradius eines Nebenkopfs
+  Nach ^\s*SplitEndHeight\s*=    SplitDecalRadius = 122
 Ende
 
-# Nebenkopf: ein Drittel des Schadens, ein Drittel der Fläche (Radius x 0,58 = 122), gleich schnell wie der Hauptkopf.
+# Nebenkopf: ein Drittel des Schadens, ein Drittel der Fläche (Radius x 0,58 = 122). Startet nie selbst, der Träger
+# setzt ihn bei der Teilung aus; darum keine Sperrzeit gegen das Explodieren auf der Startrampe (sonst 1 s, der
+# Nebenkopf ist nach 0,8 s unten).
 Kopie Object NeutronMissile JudgementMirvNebenkopf
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
   Ersetze OCL_NukeRadiationField JudgementMirvNebenTodOCL
   Mal Blast\dMaxDamage|Blast\dMinDamage 0.3333
   Mal Blast\dInnerRadius|Blast\dOuterRadius|ScorchMarkSize|DeliveryDecalRadius 0.58
-  Setze RelativeSpeed = 2.2
+  Setze InitialDelay = 0
+  Setze TargetHeight = 30.0
 Ende
 
 Kopie Weapon NeutronMissileWeapon JudgementMirvHauptkopfWaffe
   Setze ProjectileObject = JudgementMirvHauptkopf
 Ende
 
-Kopie Weapon NeutronMissileWeapon JudgementMirvNebenkopfWaffe
-  Setze ProjectileObject = JudgementMirvNebenkopf
-Ende
-
 Kopie ObjectCreationList SUPERWEAPON_NeutronMissile JudgementMirvHauptkopfOCL
   Setze Weapon = JudgementMirvHauptkopfWaffe
-Ende
-
-Kopie ObjectCreationList SUPERWEAPON_NeutronMissile JudgementMirvNebenkopfOCL
-  Setze Weapon = JudgementMirvNebenkopfWaffe
 Ende
 
 # Strahlung 1,5x so lange (45 s statt 30 s); die vier Felder überlappen zu einer Zone.
@@ -86,23 +91,21 @@ Kopie Object EMPMineEffectSpheroid JudgementMirvEMPNeben
   Nach ^\s*OnlyAffectEnemies\s*=    DoesNotAffectAirborne = Yes
 Ende
 
-# Silo: +50 % Kosten, Bauzeit und Strom, höchstens 1, feuert Hauptkopf + 3 Nebenköpfe.
+# Silo: +50 % Kosten, Bauzeit und Strom, höchstens 1, feuert den Träger mit 3 Nebenzielen.
 Aendere Object Nuke_ChinaNuclearMissileLauncher
   Setze BuildCost = 6750
   Setze BuildTime = 90.0
   Setze EnergyProduction = -15
   Setze MaxSimultaneousOfType = 1
-  # Luke bleibt nach dem Abschuss 5 s statt 2 s offen: der Hauptkopf startet 3,3 s nach den Nebenköpfen und braucht
-  # den offenen Schacht (beim Schließen hat das Modell keinen Startpunkt, er läge sonst quer am Silo-Rand).
-  Setze DoorWaitOpenTime = 5000
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
   Setze DisplayName = OBJECT:JudgementMirvSilo
   Setze OCL = JudgementMirvHauptkopfOCL
   Nach ^\s*OCL\s*=\s*JudgementMirvHauptkopfOCL    MirvTargets = 3
   Nach ^\s*MirvTargets\s*=    MirvRadius = 210
-  Nach ^\s*MirvRadius\s*=    MirvOCL = JudgementMirvNebenkopfOCL
+  # nur der Träger startet, er nimmt die Nebenziele mit (SplitWarhead im Hauptkopf)
+  Nach ^\s*MirvRadius\s*=    MirvSplit = Yes
   # Zielkreis eines Nebenziels = Wirkradius des Nebenkopfs (DeliveryDecalRadius 122), auch am Mauszeiger
-  Nach ^\s*MirvOCL\s*=    MirvMarkRadius = 122
+  Nach ^\s*MirvSplit\s*=    MirvMarkRadius = 122
 Ende
 
 Aendere CommandButton Nuke_Command_NeutronMissile

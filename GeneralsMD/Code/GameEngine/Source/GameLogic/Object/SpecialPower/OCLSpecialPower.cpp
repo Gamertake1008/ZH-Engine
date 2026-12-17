@@ -40,6 +40,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Module/OCLSpecialPower.h"
+#include "GameLogic/Module/NeutronMissileUpdate.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // MODULE DATA ////////////////////////////////////////////////////////////////////////////////////
@@ -76,6 +77,7 @@ OCLSpecialPowerModuleData::OCLSpecialPowerModuleData()
 	m_mirvRadius = 0.0f;
 	m_mirvOCL = nullptr;
 	m_mirvMarkRadius = 0.0f;
+	m_mirvSplit = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -108,6 +110,7 @@ static void parseOCLUpgradePair( INI* ini, void * /*instance*/, void *store, con
 		{ "MirvRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvRadius ) },
 		{ "MirvOCL", INI::parseObjectCreationList, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvOCL ) },
 		{ "MirvMarkRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvMarkRadius ) },
+		{ "MirvSplit", INI::parseBool, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvSplit ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	p.add(dataFieldParse);
@@ -195,8 +198,18 @@ void OCLSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, 
 
 	const ObjectCreationList* ocl = findOCL();
 
-	// TheSuperHackers @feature Kollege 16/12/2026 MIRV: the extra warheads first, then the main warhead
-	// (it strikes later because its missile has a LaunchDelay in the data).
+	// TheSuperHackers @feature Kollege 16/12/2026 MIRV: the extra warheads first, then the main warhead.
+	// Haupt-PC 17/12/2026: with MirvSplit only the main missile is fired; it takes the extra targets along and
+	// drops a warhead on each when it splits above its own target (NeutronMissileUpdate).
+	if (modData->m_mirvTargets > 0 && modData->m_mirvSplit)
+	{
+		std::vector<Coord3D> extra;
+		pickExtraTargets( targetCoord, extra );
+		NeutronMissileUpdate::setPendingSplitTargets( extra.empty() ? nullptr : &extra[0], (Int)extra.size() );
+		createOCLAt( ocl, targetCoord, angle );
+		NeutronMissileUpdate::setPendingSplitTargets( nullptr, 0 );
+		return;
+	}
 	if (modData->m_mirvTargets > 0 && modData->m_mirvOCL != nullptr)
 	{
 		std::vector<Coord3D> extra;
@@ -218,7 +231,7 @@ void OCLSpecialPower::setPendingExtraTargets( const Coord3D *targets, Int count 
 Int OCLSpecialPower::getExtraTargetCount() const
 {
 	const OCLSpecialPowerModuleData *d = getOCLSpecialPowerModuleData();
-	return d->m_mirvOCL ? d->m_mirvTargets : 0;
+	return (d->m_mirvOCL || d->m_mirvSplit) ? d->m_mirvTargets : 0;
 }
 
 Real OCLSpecialPower::getExtraTargetRadius() const

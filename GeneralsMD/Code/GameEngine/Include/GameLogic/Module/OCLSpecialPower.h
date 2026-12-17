@@ -80,6 +80,7 @@ public:
 	Real											m_mirvRadius;
 	const ObjectCreationList*	m_mirvOCL;
 	Real											m_mirvMarkRadius;	///< size of the aiming circle of an extra target (its blast), 0 = 0.47 x RadiusCursorRadius
+	Bool											m_mirvSplit;			///< TheSuperHackers @feature Haupt-PC 17/12/2026: no MirvOCL; the main missile carries the extra targets and splits above its target (NeutronMissileUpdate SplitWarhead)
 
 	OCLSpecialPowerModuleData();
 	static void buildFieldParse(MultiIniFieldParse& p);
