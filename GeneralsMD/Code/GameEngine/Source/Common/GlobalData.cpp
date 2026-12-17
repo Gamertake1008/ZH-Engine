@@ -988,6 +988,8 @@ GlobalData::GlobalData()
 	m_useHdEffects = TRUE;
 	m_useSharpParticles = TRUE;
 	m_particleMipBias = -1.0f;
+	m_useSharpModels = TRUE;
+	m_modelMipBias = -1.0f;
 	m_anisotropyOverride = -1;
 	m_allowMoneyPerMinuteForPlayer = FALSE;
 
@@ -1273,6 +1275,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useHdTerrain = optionPref.getHdTerrainEnabled();
 	TheWritableGlobalData->m_useHdEffects = optionPref.getHdEffectsEnabled();
 	TheWritableGlobalData->m_useSharpParticles = optionPref.getSharpParticlesEnabled();
+	TheWritableGlobalData->m_useSharpModels = optionPref.getSharpModelsEnabled();
 	TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = optionPref.getGameWindowTransitionSpeedMultiplier();
 
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();

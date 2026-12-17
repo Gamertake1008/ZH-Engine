@@ -321,6 +321,9 @@ public:
     // Billboard particles are drawn: while sharp particles are on, their textures are sampled with
     // a mip bias (one level sharper), so the HD levels of the effect textures show at 1080 lines.
     static void Set_Particle_Billboard(bool billboard);
+    // Opaque models are drawn (DX8MeshRendererClass::Flush): while sharp models are on, their textures
+    // are sampled with a mip bias, so the HD levels of the building textures show at 1080 lines.
+    static void Set_Model_Mesh(bool model);
     static void Flip_To_Primary();
     static void Clear(bool clear_color, bool clear_z_stencil,
                       const Vector3 & color,

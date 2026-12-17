@@ -61,6 +61,9 @@ struct RenderStateStruct
 	// Billboard particles (PointGroupClass), whatever the effects: sampled one mip level sharper
 	// while sharp particles are on (Renderer::Set_Particle_Billboard).
 	bool particle_billboard;
+	// Opaque models (DX8MeshRendererClass::Flush: buildings, units), whatever the effects: sampled
+	// one mip level sharper while sharp models are on (Renderer::Set_Model_Mesh).
+	bool model_mesh;
 
 	RenderStateStruct();
 	~RenderStateStruct();
@@ -78,6 +81,7 @@ WWINLINE RenderStateStruct::RenderStateStruct()
 	for (i=0;i<MAX_TEXTURE_STAGES;++i) Textures[i]=0;
 	soft_particles=0.0f;
 	particle_billboard=false;
+	model_mesh=false;
 }
 
 WWINLINE RenderStateStruct::~RenderStateStruct()
@@ -130,6 +134,7 @@ WWINLINE RenderStateStruct& RenderStateStruct::operator= (const RenderStateStruc
 	shader=src.shader;
 	soft_particles=src.soft_particles;
 	particle_billboard=src.particle_billboard;
+	model_mesh=src.model_mesh;
 	world=src.world;
 	view=src.view;
 	for (i=0;i<MAX_VERTEX_STREAMS;++i) {

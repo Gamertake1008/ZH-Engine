@@ -444,6 +444,8 @@ public:
 	Real m_softParticleDistance; ///< over how many world units they fade (-softParticleDistance)
 	Bool m_useSharpParticles;    ///< billboard particle textures one mip level sharper (Options.ini SharpParticles, -sharpParticles, -noSharpParticles)
 	Real m_particleMipBias;      ///< that mip bias, negative = sharper (-particleMipBias <hundredths>)
+	Bool m_useSharpModels;       ///< opaque model textures (buildings, units) sharper (Options.ini SharpModels, -sharpModels, -noSharpModels)
+	Real m_modelMipBias;         ///< that mip bias, negative = sharper (-modelMipBias <hundredths>)
 	Bool m_useHdEffects;         ///< particle textures at twice the resolution from Art/EffectsHD (Options.ini HdEffects, -hdEffects, -noHdEffects)
 	Bool m_useHdTerrain;         ///< ground tiles at twice the resolution (Options.ini HdTerrain, -hdTerrain, -noHdTerrain)
 	Bool m_useShockwaves;        ///< refraction rings of big explosions (Options.ini Shockwaves, -shockwaves, -noShockwaves)

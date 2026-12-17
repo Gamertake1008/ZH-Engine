@@ -228,6 +228,28 @@ Int parseParticleMipBias(char *args[], int num)
 	return 2;
 }
 
+Int parseSharpModels(char *args[], int)
+{
+	TheWritableGlobalData->m_useSharpModels = TRUE;
+	return 1;
+}
+
+Int parseNoSharpModels(char *args[], int)
+{
+	TheWritableGlobalData->m_useSharpModels = FALSE;
+	return 1;
+}
+
+// -modelMipBias <hundredths of a mip level>, e.g. -100 = one level sharper (for trying values)
+Int parseModelMipBias(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_modelMipBias = (Real)clamp(-200, atoi(args[1]), 0) / 100.0f;
+	}
+	return 2;
+}
+
 Int parseShockwaves(char *args[], int)
 {
 	TheWritableGlobalData->m_useShockwaves = TRUE;
@@ -1602,6 +1624,9 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-sharpParticles", parseSharpParticles },
 	{ "-noSharpParticles", parseNoSharpParticles },
 	{ "-particleMipBias", parseParticleMipBias },
+	{ "-sharpModels", parseSharpModels },
+	{ "-noSharpModels", parseNoSharpModels },
+	{ "-modelMipBias", parseModelMipBias },
 	{ "-xres", parseXRes },
 	{ "-yres", parseYRes },
 	{ "-fullVersion", parseFullVersion },
