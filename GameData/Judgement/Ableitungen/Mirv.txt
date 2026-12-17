@@ -14,8 +14,9 @@ Ende
 
 # Hauptkopf = Träger: 125 % Schaden und Radius. Nur er startet aus dem Silo, stürzt wie die alte Atomrakete aus 500
 # senkrecht aufs Hauptziel und teilt sich 180 über dem Boden: Blitz, je Nebenziel ein Nebenkopf, der seitlich
-# herausgeworfen wird und nach 0,8 s einschlägt; der Hauptkopf sinkt gebremst weiter und schlägt 3 s nach ihnen ein
-# (Nutzer 2026-12-17: "die secondären zuerst einschlagen lassen und 3sekunden später erst die große").
+# herausgeworfen wird und nach 0,8 s einschlägt; der Hauptkopf sinkt gebremst weiter und schlägt 5 s nach ihnen ein
+# (Nutzer 2026-12-17: erst "3sekunden später erst die große", dann "2 sekunden länger delay bis zum dicken").
+# Gemessen: SplitMainTime 4000 ms = 3,0 s Abstand; 6100 ms = 4,9 s, 6200 ms (186 Bilder, Explosion bei 0,9375 der Bahn) = 5,0 s.
 # Bei normaler Kamera mit dem Ziel in der Bildmitte sieht man nur etwa die untersten 150 über dem Boden, darum so tief;
 # aus demselben Grund lösen die Köpfe ihre Explosion erst 30 über dem Boden aus (HeightDieUpdate, Original 100), die
 # Explosion selbst sitzt wie immer am Boden (SnapToGroundOnDeath). Endpunkt der Bahn 20, knapp darunter.
@@ -29,19 +30,20 @@ Kopie Object NeutronMissile JudgementMirvHauptkopf
   Nach ^\s*SplitWarhead\s*=    SplitHeight = 180
   Nach ^\s*SplitWarhead\s*=    SplitFX = JudgementMirvTeilung
   Nach ^\s*SplitFX\s*=    SplitWarheadTime = 800
-  Nach ^\s*SplitWarheadTime\s*=    SplitMainTime = 4000
+  Nach ^\s*SplitWarheadTime\s*=    SplitMainTime = 6200
   Nach ^\s*SplitMainTime\s*=    SplitEndHeight = 20
   # Zielkreis der Nebenziele während des Flugs = Wirkradius eines Nebenkopfs
   Nach ^\s*SplitEndHeight\s*=    SplitDecalRadius = 122
 Ende
 
-# Nebenkopf: ein Drittel des Schadens, ein Drittel der Fläche (Radius x 0,58 = 122). Startet nie selbst, der Träger
+# Nebenkopf: halber Schaden (Nutzer 2026-12-17 "die nebenköpfe stärker machen", vorher ein Drittel), ein Drittel der
+# Fläche (Radius x 0,58 = 122, Kreise sollten klein bleiben). Startet nie selbst, der Träger
 # setzt ihn bei der Teilung aus; darum keine Sperrzeit gegen das Explodieren auf der Startrampe (sonst 1 s, der
 # Nebenkopf ist nach 0,8 s unten).
 Kopie Object NeutronMissile JudgementMirvNebenkopf
   Ersetze SuperweaponNeutronMissile JudgementSkyfireProtocol
   Ersetze OCL_NukeRadiationField JudgementMirvNebenTodOCL
-  Mal Blast\dMaxDamage|Blast\dMinDamage 0.3333
+  Mal Blast\dMaxDamage|Blast\dMinDamage 0.5
   Mal Blast\dInnerRadius|Blast\dOuterRadius|ScorchMarkSize|DeliveryDecalRadius 0.58
   Setze InitialDelay = 0
   Setze TargetHeight = 30.0
