@@ -1,0 +1,6 @@
+# HD-Modelltexturen (ModelleHDZH.big, Art/EffectsHD): Real-ESRGAN x4 (realesrgan-x4plus) -> effecthd.py prep/finish,
+# danach aufwerten_dds.py <hd> <aus> name=building_strong (alle Stufen aus der ueberarbeiteten obersten neu).
+# Geteilte, kachelnde Texturen (Ketten wie NVTreads) bleiben draussen.
+# Packen: terrainhd/bigpack.py <ordner mit Art\EffectsHD\...> ModelleHDZH.big
+nvconstdoz=building_strong
+nvconstdoz_d=building_strong
