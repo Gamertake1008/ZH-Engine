@@ -1,6 +1,6 @@
 r"""Builds the new nuclear missile silo of the Nuke General (Plan/Atomsilo-Modell.md in the vault).
 
-  python -I mirv_silo.py <MIRV_Silo_Complex.glb> <NBNMissle_A2.W3D> <output folder>
+  python -I mirv_silo.py <MIRV_Silo_Complex.glb> <NBNMissle_A2.W3D> <output folder>   (to look at the files)
 
 build_files() returns {archive path: bytes}: the W3D models JGMIRV (closed), JGMIRV_A2 (opening,
 the old missile rises), JGMIRV_A3 (closing) and their damaged (D) and really damaged (E)
@@ -14,7 +14,8 @@ Model facts (from the glb, glTF units, Y up):
   - the shaft (nodes 60..77, radius 6.6) reaches down to y = -26.4.
 
 Game facts:
-  - scale 1.8: same floor area as the old silo (129 x 77 game units instead of 90 x 110);
+  - scale 1.8: same floor area as the old silo; turned by 90 degrees so that the long side runs
+    along y like the old one: 77 x 129 game units instead of 90 x 110;
   - the terrain hides everything below the ground, so the shaft is drawn from the static sort
     lists after the terrain: shaft wall and floor at sort level 3 with depth test ALWAYS, its
     decorations at level 2, the rest of the silo at level 1 (rendered after, depth tested, covers
@@ -22,6 +23,8 @@ Game facts:
     (static_sort_list.cpp). Only inward facing triangles of the shaft are kept.
   - the shaft is shortened to 16 game units so that its far wall never shows beyond the
     building at the game's camera angles;
+  - the closed model has no shaft at all (the hatches cover it); the depth test ALWAYS paints over
+    whatever stands in front of the opening, so it is only there while the hatches move or are open;
   - team colour: meshes named HOUSECOLOR* get the player colour (W3DAssetManager::Recolor_Mesh),
     used for the red bars on the hatches with a grey version of their texture.
 """
@@ -50,12 +53,13 @@ SHAFT_COMPRESS = SHAFT_DEPTH / (26.4 * SCALE)
 
 
 def to_game(p):
-    """glTF (x, y up, z) to game (x, y, z up), right handed both: +90 degrees about x."""
-    return (p[0] * SCALE, -p[2] * SCALE, p[1] * SCALE)
+    """glTF (x, y up, z) to game (x, y, z up), both right handed: +90 degrees about x (y up becomes
+    z up), then +90 degrees about z (long side along y)."""
+    return (p[2] * SCALE, p[0] * SCALE, p[1] * SCALE)
 
 
 def to_game_dir(n):
-    return (n[0], -n[2], n[1])
+    return (n[2], n[0], n[1])
 
 
 class Group:
@@ -157,7 +161,7 @@ def collect(g):
 def soot_colors(grp, origin, strength, seed):
     """Per-vertex darkening (DCG) for the damage states: smooth blotches of soot."""
     rnd = random.Random(seed)
-    blobs = [((rnd.uniform(-64, 64), rnd.uniform(-38, 38)), rnd.uniform(10, 26), rnd.uniform(0.5, 1.0)) for _ in range(9)]
+    blobs = [((rnd.uniform(-38, 38), rnd.uniform(-64, 64)), rnd.uniform(10, 26), rnd.uniform(0.5, 1.0)) for _ in range(9)]
     out = []
     for p in grp.pos:
         x, y = p[0] + origin[0], p[1] + origin[1]
@@ -177,10 +181,17 @@ def texture_name(info, team):
     return f"JGMirv{info['image']}{'g' if team else ''}.tga"
 
 
-def mesh_chunk(container, grp, g, origin, damage):
+def mesh_chunk(container, grp, g, origin, damage, sorted_draw):
     info = material_info(g, grp.material)
     col = info["color"]
-    diffuse = tuple(c * 255 for c in col[:3])
+    # With a texture the glb colour is only a tint: EA's own models keep diffuse at 255 and take the
+    # brightness from the texture, the game's light is dimmer than a glTF viewer's. So keep the hue
+    # but scale the brightest channel to 255 (first test 2026-12-17: the concrete looked far too dark).
+    if info["image"] is not None:
+        top = max(col[:3]) or 1.0
+        diffuse = tuple(c / top * 255 for c in col[:3])
+    else:
+        diffuse = tuple(c * 255 for c in col[:3])
     emissive = tuple(min(1.0, e) * 255 for e in info["emissive"])
     shader = w.SHADER_OPAQUE
     if info["blend"]:
@@ -199,7 +210,7 @@ def mesh_chunk(container, grp, g, origin, damage):
     if damage and not info["emissive"][1] > 0.5:
         colors = soot_colors(grp, origin, 0.55 if damage == "D" else 0.85, 7 if damage == "D" else 11)
     return w.mesh(container, grp.name, grp.pos, grp.nor, grp.uv, grp.tris, vm, shader,
-                  texture_name(info, grp.team), attrs, colors, grp.sort)
+                  texture_name(info, grp.team), attrs, colors, grp.sort if sorted_draw else 0)
 
 
 def old_rocket_meshes(old_a2, container):
@@ -239,6 +250,12 @@ def build_files(glb, old_a2):
     beacons = [to_game(gltf.mat_point(g.world[n], (0, 0, 0))) for n in BEACON_NODES]
     files = {}
     textures = set()
+    # each hatch slides along game x (glTF z) the way the glb animates it (North to -9, South to +9)
+    tracks = g.animation_tracks()
+    side = {}
+    for node, name in HATCH_NODES.items():
+        values = tracks[node]["translation"][1]
+        side[name] = math.copysign(1.0, values[-1][2] - values[0][2])
 
     for variant, damage in (("", None), ("D", "D"), ("E", "E")):
         for stage in ("", "_A2", "_A3"):
@@ -253,9 +270,10 @@ def build_files(glb, old_a2):
             pivots.append(("HC05", bone_index["ROCKET"], (0.03, -0.03, 31.0), (0, 0, 0, 1)))
             # launch bone: local x axis up, like ROCKPOS01 of the old silo
             pivots.append(("ROCKPOS01", 0, (0.0, 0.0, DECK + 2.0), (0.0, -0.7071068, 0.0, 0.7071068)))
-            pivots.append(("STEAM01", 0, (0.0, 13.5, DECK + 1.0), (0, 0, 0, 1)))
-            pivots.append(("STEAM02", 0, (0.0, -13.5, DECK + 1.0), (0, 0, 0, 1)))
-            smoke = [(-50, 18, 10), (-48, -15, 12), (-12, 30, 9), (14, -30, 9), (48, 10, 14), (52, -18, 9)]
+            pivots.append(("GLOW01", 0, (0.0, 0.0, DECK - 2.0), (0, 0, 0, 1)))     # green shaft glow
+            pivots.append(("STEAM01", 0, (13.5, 0.0, DECK + 1.0), (0, 0, 0, 1)))
+            pivots.append(("STEAM02", 0, (-13.5, 0.0, DECK + 1.0), (0, 0, 0, 1)))
+            smoke = [(-18, -50, 10), (15, -48, 12), (-30, -12, 9), (30, 14, 9), (-10, 48, 14), (18, 52, 9)]
             for i, p in enumerate(smoke):
                 pivots.append((f"SMOKE{i + 1:02d}", 0, p, (0, 0, 0, 1)))
             for i, p in enumerate(beacons):
@@ -265,11 +283,12 @@ def build_files(glb, old_a2):
             subs = []
             for key in sorted(groups, key=lambda k: (groups[k].sort * -1, groups[k].name)):
                 grp = groups[key]
-                if not grp.tris:
+                if not grp.tris or (grp.shaft and stage == ""):
                     continue
                 info = material_info(g, grp.material)
                 textures.add((texture_name(info, grp.team), info["image"], grp.team))
-                chunks.append(mesh_chunk(container, grp, g, origins.get(grp.bone, (0, 0, 0)), damage))
+                # without the shaft (closed model) nothing needs the sort lists: normal drawing
+                chunks.append(mesh_chunk(container, grp, g, origins.get(grp.bone, (0, 0, 0)), damage, stage != ""))
                 subs.append((bone_index[grp.bone], f"{container}.{grp.name}"))
             if stage == "_A2":
                 for name, c in old_rocket_meshes(old_a2, container):
@@ -282,15 +301,15 @@ def build_files(glb, old_a2):
                 slide = [9.0 * SCALE * ease(f / 50.0) for f in range(frames)]
                 rise = [(ROCKET_HIGH - ROCKET_LOW) * ease((f - 40) / 80.0) for f in range(frames)]
                 chunks.append(w.animation(container, container, frames, 30, [
-                    (bone_index["HATCH_N"], w.ANIM_CHANNEL_Y, slide),
-                    (bone_index["HATCH_S"], w.ANIM_CHANNEL_Y, [-v for v in slide]),
+                    (bone_index["HATCH_N"], w.ANIM_CHANNEL_X, [v * side["HATCH_N"] for v in slide]),
+                    (bone_index["HATCH_S"], w.ANIM_CHANNEL_X, [v * side["HATCH_S"] for v in slide]),
                     (bone_index["ROCKET"], w.ANIM_CHANNEL_Z, rise)]))
             elif stage == "_A3":
                 frames = 60
                 slide = [9.0 * SCALE * (1 - ease(f / 59.0)) for f in range(frames)]
                 chunks.append(w.animation(container, container, frames, 30, [
-                    (bone_index["HATCH_N"], w.ANIM_CHANNEL_Y, slide),
-                    (bone_index["HATCH_S"], w.ANIM_CHANNEL_Y, [-v for v in slide])]))
+                    (bone_index["HATCH_N"], w.ANIM_CHANNEL_X, [v * side["HATCH_N"] for v in slide]),
+                    (bone_index["HATCH_S"], w.ANIM_CHANNEL_X, [v * side["HATCH_S"] for v in slide])]))
             files["Art\\W3D\\" + container + ".w3d"] = w.write(chunks)
     for name, image, team in sorted(textures, key=lambda t: t[0]):
         files["Art\\Textures\\" + name] = texture_bytes(g, image, team)
