@@ -195,6 +195,7 @@ void LightEnvironmentClass::OutputLightStruct::Init
 
 LightEnvironmentClass::LightEnvironmentClass() :
 	LightCount(0),
+	PixelLights(false),
 	ObjectCenter(0,0,0),
 	OutputAmbient(0,0,0)
 {
@@ -209,6 +210,7 @@ LightEnvironmentClass::~LightEnvironmentClass()
 void LightEnvironmentClass::Reset(const Vector3 & object_center,const Vector3 & ambient)
 {
 	LightCount = 0;
+	PixelLights = false;
 	ObjectCenter = object_center;
 	OutputAmbient = ambient;
 }

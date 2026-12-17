@@ -90,6 +90,12 @@ public:
 	const Vector3 &	Get_Equivalent_Ambient() const			{ return OutputAmbient; }
 	void Set_Output_Ambient(Vector3& oa) { OutputAmbient = oa; }
 	int					Get_Light_Count() const					{ return LightCount; }
+
+	// TheSuperHackers @feature Judgement 17/12/2026 Dynamic lights per pixel (vault Plan/Licht-pro-Pixel.md):
+	// the frame's dynamic point lights are left out of this environment and light the meshes per pixel
+	// (Direct3D 11 backend, PixelLights.hlsli). Reset turns it off.
+	void					Set_Pixel_Lights(bool on)				{ PixelLights = on; }
+	bool					Get_Pixel_Lights() const				{ return PixelLights; }
 	const Vector3 &	Get_Light_Direction(int i)	const				{ return InputLights[i].Direction; }
 	const Vector3 &	Get_Light_Diffuse(int i) const				{ return InputLights[i].Diffuse; }
 
@@ -145,6 +151,7 @@ protected:
 	** Member variables
 	*/
 	int					LightCount;
+	bool					PixelLights;
 	Vector3				ObjectCenter;					// center of the object to be lit
 	InputLightStruct	InputLights[MAX_LIGHTS];	// input lights
 

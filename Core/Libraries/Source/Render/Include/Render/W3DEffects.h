@@ -74,14 +74,24 @@ struct PixelLightConstants
 	float normalSize[4];                  ///< the normal map's width and height in texels
 	float position[MaxPixelLights][4];    ///< world xyz, w the outer radius
 	float diffuse[MaxPixelLights][4];     ///< rgb diffuse, w the inner radius
-	float ambient[MaxPixelLights][4];     ///< rgb ambient
+	float ambient[MaxPixelLights][4];     ///< rgb ambient, w 1 with far attenuation (LightClass::FAR_ATTENUATION)
 };
 static_assert(sizeof(PixelLightConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
+
+/// register b6 of the lit material draws (W3DMaterial.hlsl PIXEL_LIGHTS): camera space to world
+/// space with the view of the draw, as three rows (world = row . (camera xyz, 1)).
+struct PixelLightViewConstants
+{
+	float viewToWorld[3][4];
+	float pad[4];
+};
+static_assert(sizeof(PixelLightViewConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
 
 namespace lightslot
 {
 constexpr uint32_t Constants = 5; ///< b5, pixel shader
 constexpr uint32_t Normals = 6;   ///< t6: the terrain's normals, one texel per height sample
+constexpr uint32_t View = 6;      ///< b6: PixelLightViewConstants (the lit material draws)
 } // namespace lightslot
 
 //-----------------------------------------------------------------------------

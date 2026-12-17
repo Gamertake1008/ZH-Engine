@@ -65,6 +65,15 @@ rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_
 rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowEmissiveMap DEFINES GLOW_EMISSIVE_MAP INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowEmissiveMap_AlphaTest DEFINES GLOW_EMISSIVE_MAP ALPHA_TEST INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowPremultiplied_AlphaTest DEFINES GLOW_PREMULTIPLIED ALPHA_TEST INCLUDES ${_w3d_includes})
+# Dynamic lights per pixel (PixelLights.hlsli): the lit vertex part and the lit pixel variants.
+set(_lit_includes ${_w3d_includes} Shaders/PixelLights.hlsli)
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl vsMain vs_5_0 g_W3DMaterial_VS_Lit DEFINES PIXEL_LIGHTS INCLUDES ${_lit_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_Lit DEFINES PIXEL_LIGHTS INCLUDES ${_lit_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_AlphaTest_Lit DEFINES ALPHA_TEST PIXEL_LIGHTS INCLUDES ${_lit_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowBlock_Lit DEFINES GLOW_BLOCK PIXEL_LIGHTS INCLUDES ${_lit_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowBlock_AlphaTest_Lit DEFINES GLOW_BLOCK ALPHA_TEST PIXEL_LIGHTS INCLUDES ${_lit_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowEmissiveMap_Lit DEFINES GLOW_EMISSIVE_MAP PIXEL_LIGHTS INCLUDES ${_lit_includes})
+rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_PS_GlowEmissiveMap_AlphaTest_Lit DEFINES GLOW_EMISSIVE_MAP ALPHA_TEST PIXEL_LIGHTS INCLUDES ${_lit_includes})
 
 # Effects (Render/W3DEffects.h): the vertex shaders and the pixel shader variants of each.
 # Terrain and roads share the vertex part with the projected layers (Layers.hlsli).

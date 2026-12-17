@@ -626,12 +626,22 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 
     if( draw && draw->getReceivesDynamicLights() )
     {
+		  // TheSuperHackers @feature Judgement 17/12/2026 Dynamic lights per pixel (vault Plan/Licht-pro-Pixel.md):
+		  // the point lights collected in Render (Renderer::Set_Pixel_Lights) light this drawable's meshes
+		  // per pixel, so they stay out of its light environment (which took only the strongest of them).
+		  const Bool pixelLights = TheGlobalData->m_usePixelLights;
+		  if (pixelLights) {
+			  lightEnv.Set_Pixel_Lights(true);
+		  }
 		  // dynamic lights
 		  RefRenderObjListIterator dynaLightIt(&m_dynamicLightList);
 		  for (dynaLightIt.First(); !dynaLightIt.Is_Done(); dynaLightIt.Next())
 		  {
 			  W3DDynamicLight* pDyna = (W3DDynamicLight*)dynaLightIt.Peek_Obj();
 			  if (!pDyna->isEnabled()) {
+				  continue;
+			  }
+			  if (pixelLights && pDyna->Get_Type() == LightClass::POINT) {
 				  continue;
 			  }
 			  SphereClass lSph = pDyna->Get_Bounding_Sphere();
@@ -826,6 +836,7 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 				l.ambient[0] = ambient.X;
 				l.ambient[1] = ambient.Y;
 				l.ambient[2] = ambient.Z;
+				l.farAttenuation = light->Get_Flag(LightClass::FAR_ATTENUATION) != 0;
 			}
 		}
 		Renderer::Set_Pixel_Lights(pixelLights, pixelLightCount);

@@ -366,6 +366,14 @@ struct W3DMaterialShaders
 	std::unique_ptr<rhi::Shader> pixelShaderGlowPremultiplied[2]; ///< ONE / INV_SRC_ALPHA (particle atlas)
 	std::unique_ptr<rhi::Shader> pixelShaderGlowEmissiveMap[2];   ///< SRC_ALPHA / ONE with lighting (building night pass)
 
+	// Dynamic lights per pixel (PixelLights.hlsli, vault Plan/Licht-pro-Pixel.md): the lit vertex
+	// part, which hands the pixel its normal and material colours, and the lit pixel variants
+	// [alpha test] of the draws with lighting: plain, and the two glow variants lit draws take.
+	std::unique_ptr<rhi::Shader> vertexShaderLit;
+	std::unique_ptr<rhi::Shader> pixelShaderLit[2];
+	std::unique_ptr<rhi::Shader> pixelShaderGlowBlockLit[2];
+	std::unique_ptr<rhi::Shader> pixelShaderGlowEmissiveMapLit[2];
+
 	const rhi::Shader* pixelShaderFor(uint32_t shaderBits) const
 	{
 		return (shaderBits & w3d::MASK_ALPHATEST) ? pixelShaderAlphaTest.get() : pixelShader.get();

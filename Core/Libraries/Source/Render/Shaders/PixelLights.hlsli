@@ -10,6 +10,11 @@
 //
 // N is the terrain's normal, made as the game makes it for a vertex (central differences of the
 // height map) and interpolated between the vertices: the same smooth shading as the vertex colours.
+//
+// Units and buildings (stage 2) take their own formula, the LightEnvironmentClass's, per pixel on
+// their normals and for every light of the frame: before, each light gave the whole mesh its
+// ambient part at the mesh's centre, and only the strongest one or two lights (MAX_LIGHTS 4, most
+// taken by the map's three global lights) lit its vertices as a Direct3D point light.
 
 #define MAX_PIXEL_LIGHTS 64
 
@@ -21,7 +26,7 @@ cbuffer PixelLightConstants : register(b5)
 	float4 pixelLightNormalSize;            // the normal map's width, height (texels = height samples)
 	float4 pixelLightPosition[MAX_PIXEL_LIGHTS]; // world xyz, w the outer radius
 	float4 pixelLightDiffuse[MAX_PIXEL_LIGHTS];  // rgb diffuse, w the inner radius
-	float4 pixelLightAmbient[MAX_PIXEL_LIGHTS];  // rgb ambient
+	float4 pixelLightAmbient[MAX_PIXEL_LIGHTS];  // rgb ambient, w 1 with far attenuation (meshes only)
 };
 
 // One texel per height sample: the vertex normal (xyz), as the game computes it.
@@ -44,10 +49,12 @@ float3 terrainNormal(float2 worldXY)
 	return len > 1e-6f ? n / len : float3(0.0f, 0.0f, 1.0f);
 }
 
-/// What the frame's lights add to the vertex colour at world position P with normal N.
-float3 pixelLightTerrain(float3 P, float3 N)
+/// The ambient and diffuse parts of the frame's lights at world position P with normal N
+/// (doTheDynamicLight's formula).
+void pixelLightParts(float3 P, float3 N, out float3 ambient, out float3 diffuse)
 {
-	float3 sum = 0.0f;
+	ambient = 0.0f;
+	diffuse = 0.0f;
 	const int count = (int)pixelLightInfo.x;
 	[loop] for (int i = 0; i < count; ++i)
 	{
@@ -60,7 +67,60 @@ float3 pixelLightTerrain(float3 P, float3 N)
 		const float factor = saturate(1.0f - (d - inner) / (outer - inner));
 		const float3 L = d > 1e-6f ? toLight / d : float3(0.0f, 0.0f, 1.0f);
 		const float shade = saturate(dot(L, N) * factor);
-		sum += shade * pixelLightDiffuse[i].rgb + factor * pixelLightAmbient[i].rgb;
+		diffuse += shade * pixelLightDiffuse[i].rgb;
+		ambient += factor * pixelLightAmbient[i].rgb;
 	}
-	return sum;
+}
+
+/// What the frame's lights add to the terrain's vertex colour at world position P with normal N.
+float3 pixelLightTerrain(float3 P, float3 N)
+{
+	float3 ambient, diffuse;
+	pixelLightParts(P, N, ambient, diffuse);
+	return diffuse + ambient;
+}
+
+// Units and buildings (W3DMaterial.hlsl with PIXEL_LIGHTS): their positions and normals come in
+// camera space; these rows take them to world space with the view of the draw.
+cbuffer PixelLightView : register(b6)
+{
+	float4 pixelLightViewToWorld[3]; // rows: world = row . (camera xyz, 1)
+};
+
+/// What the frame's lights add to a lit material's colour at camera position V with camera
+/// normal N; Ca and Cd are the material's ambient and diffuse colours (as lightVertex takes them).
+float3 pixelLightObject(float3 V, float3 N, float3 Ca, float3 Cd)
+{
+	const float4 v = float4(V, 1.0f);
+	const float3 P = float3(dot(pixelLightViewToWorld[0], v), dot(pixelLightViewToWorld[1], v), dot(pixelLightViewToWorld[2], v));
+	float3 Nw = float3(dot(pixelLightViewToWorld[0].xyz, N), dot(pixelLightViewToWorld[1].xyz, N), dot(pixelLightViewToWorld[2].xyz, N));
+	const float len = length(Nw);
+	Nw = len > 1e-6f ? Nw / len : float3(0.0f, 0.0f, 1.0f);
+	float3 ambient = 0.0f;
+	float3 diffuse = 0.0f;
+	const int count = (int)pixelLightInfo.x;
+	[loop] for (int i = 0; i < count; ++i)
+	{
+		const float3 toLight = pixelLightPosition[i].xyz - P;
+		const float outer = pixelLightPosition[i].w;
+		const float inner = pixelLightDiffuse[i].w;
+		const float d = length(toLight);
+		// Add_Light leaves almost black lights out (the police car's search light, fading pulses).
+		[branch] if (d > outer || all(pixelLightDiffuse[i].rgb < 0.05f))
+			continue;
+		// The part the light gave the whole mesh at its centre (Init_From_Point_Or_Spot_Light, into
+		// the environment's ambient), here at the pixel; without far attenuation in full.
+		const float range = outer - inner;
+		float centre = 1.0f;
+		if (pixelLightAmbient[i].w != 0.0f)
+			centre = abs(range) < 1e-5f ? (d > inner ? 0.0f : 1.0f) : saturate(1.0f - (d - inner) / range);
+		// The vertex light (Get_Render_Light): attenuation 1 / (1 + a1 d + a2 d^2), a1 = 0.1 / inner
+		// (0 if inner and outer are equal), a2 = 8 / outer^2; nothing beyond outer.
+		const float a1 = abs(range) < 1e-5f ? 0.0f : 0.1f / max(inner, 1e-6f);
+		const float atten = 1.0f / (1.0f + a1 * d + 8.0f / (outer * outer) * d * d);
+		const float3 L = d > 1e-6f ? toLight / d : float3(0.0f, 0.0f, 1.0f);
+		ambient += pixelLightAmbient[i].rgb * (centre + atten);
+		diffuse += pixelLightDiffuse[i].rgb * (max(dot(Nw, L), 0.0f) * atten);
+	}
+	return Ca * ambient + Cd * diffuse;
 }

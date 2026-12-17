@@ -602,6 +602,8 @@ struct RenderPixelLight
 	float outer;         // none from outer on
 	float diffuse[3];    // the light's colours as the terrain takes them: without the intensity
 	float ambient[3];    // (doTheDynamicLight reads Get_Diffuse and Get_Ambient alone)
+	bool farAttenuation; // LightClass::FAR_ATTENUATION: the meshes take the far attenuation range
+	                     // for the light's ambient part only with it (the terrain always)
 };
 
 struct RenderPostEffectsDesc

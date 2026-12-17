@@ -8,6 +8,8 @@
 // Only the alpha test is a compiled variant (ALPHA_TEST): a shader containing
 // `discard` loses early depth writes even if it never discards.
 // DEPTH_OUT (the trees, W3DEffects.h): the shader writes the depth the rasterizer gave it.
+// PIXEL_LIGHTS (vertex and pixel shader together, PixelLights.hlsli): the frame's dynamic point
+// lights (explosions, fires) light the pixel; the vertex part hands over what that needs.
 
 // ShaderClass::PriGradientType
 #define GRADIENT_DISABLE             0
@@ -40,6 +42,9 @@
 
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
+#ifdef PIXEL_LIGHTS
+#include "PixelLights.hlsli"
+#endif
 
 Texture2D texture0 : register(t0);
 Texture2D texture1 : register(t1);
@@ -55,6 +60,12 @@ struct VSOut
 	float3 uv1      : TEXCOORD1;
 	float  fog      : FOG;      // 1 = no fog, 0 = fog colour
 	float3 viewPos  : TEXCOORD2; // camera space (damage marks)
+#ifdef PIXEL_LIGHTS
+	// Last, so the other members sit where they sit without them.
+	float3 litNormal  : TEXCOORD3; // camera space, not normalised
+	float3 litAmbient : TEXCOORD4; // the material's ambient colour (lightVertex's Ca)
+	float3 litDiffuse : TEXCOORD5; // the material's diffuse colour (Cd)
+#endif
 };
 
 //-----------------------------------------------------------------------------
@@ -72,6 +83,11 @@ VSOut vsMain(VSIn vin)
 	o.uv1 = v.uv1;
 	o.fog = v.fog;
 	o.viewPos = v.viewPos;
+#ifdef PIXEL_LIGHTS
+	o.litNormal = mul(vin.normal, (float3x3)normalMatrix);
+	o.litAmbient = materialColor(colorSources.x, materialAmbient, vin.color1, vin.color2).rgb;
+	o.litDiffuse = materialColor(colorSources.y, materialDiffuse, vin.color1, vin.color2).rgb;
+#endif
 	return o;
 }
 
@@ -291,7 +307,12 @@ float3 applyDamage(float3 color, float3 viewPos)
 
 float4 shade(VSOut pin)
 {
+#ifdef PIXEL_LIGHTS
+	// Added after the vertex lighting's saturate: the same as before it, as the parts are not negative.
+	const float4 D = float4(saturate(pin.diffuse.rgb + pixelLightObject(pin.viewPos, pin.litNormal, pin.litAmbient, pin.litDiffuse)), pin.diffuse.a);
+#else
 	const float4 D = pin.diffuse;
+#endif
 	const int gradient = shading.x;
 	const bool bump = gradient == GRADIENT_BUMPENVMAP || gradient == GRADIENT_BUMPENVMAPLUMINANCE;
 

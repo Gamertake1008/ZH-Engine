@@ -294,6 +294,12 @@ static std::vector<float> TerrainNormalData;
 static int TerrainNormalWidth = 0;
 static int TerrainNormalHeight = 0;
 static std::unique_ptr<rhi::Texture> TerrainNormalMap;
+// Units and buildings (stage 2): the light environment of the mesh being drawn asks for the lights
+// per pixel (LightEnvironmentClass::Get_Pixel_Lights); camera to world of the lit draws (b6).
+static bool ObjectPixelLights = false;
+static std::unique_ptr<rhi::Buffer> PixelLightViewBuffer;
+static render::PixelLightViewConstants PixelLightViewNow = {};
+static bool PixelLightViewSet = false;
 static bool GammaSet = false;
 static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
@@ -641,6 +647,8 @@ static void Release_Draw_Resources()
     DamageMarksNow = nullptr;
     PixelLightBuffer.reset();
     TerrainNormalMap.reset();
+    PixelLightViewBuffer.reset();
+    PixelLightViewSet = false;
     PixelLightsChanged = true;
     GlowUntextured = false;
     SoftDepth.reset();
@@ -1706,7 +1714,7 @@ void Renderer::Set_Pixel_Lights(const RenderPixelLight * lights, int count)
         PixelLightFrame.ambient[i][0] = l.ambient[0];
         PixelLightFrame.ambient[i][1] = l.ambient[1];
         PixelLightFrame.ambient[i][2] = l.ambient[2];
-        PixelLightFrame.ambient[i][3] = 0.0f;
+        PixelLightFrame.ambient[i][3] = l.farAttenuation ? 1.0f : 0.0f;
     }
     PixelLightsChanged = true;
 }
@@ -1736,9 +1744,9 @@ static bool Pixel_Lights_Active()
     return PixelLightFrame.info[0] > 0.0f && TerrainNormalWidth > 0 && Device != nullptr;
 }
 
-// The lights (b5) and the normals (t6) for a lit draw; false if they could not be made (the draw
-// then takes the unlit variant).
-static bool Bind_Pixel_Lights(rhi::CommandContext & context)
+// The lights (b5) of a lit draw; false if the buffer could not be made (the shader then finds
+// no lights: unbound constants read zero).
+static bool Bind_Pixel_Light_Constants(rhi::CommandContext & context)
 {
     if (!PixelLightBuffer)
     {
@@ -1750,6 +1758,23 @@ static bool Bind_Pixel_Lights(rhi::CommandContext & context)
             Backend_Log("pixel light buffer failed: %s", Device->lastError().c_str());
             return false;
         }
+    }
+    if (PixelLightsChanged)
+    {
+        std::memcpy(context.map(PixelLightBuffer.get(), rhi::MapMode::WriteDiscard), &PixelLightFrame, sizeof(PixelLightFrame));
+        context.unmap(PixelLightBuffer.get());
+        PixelLightsChanged = false;
+    }
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::lightslot::Constants, PixelLightBuffer.get());
+    return true;
+}
+
+// The lights (b5) and the normals (t6) of a lit terrain or road draw.
+static bool Bind_Pixel_Lights(rhi::CommandContext & context)
+{
+    if (!Bind_Pixel_Light_Constants(context))
+    {
+        return false;
     }
     if (!TerrainNormalMap)
     {
@@ -1771,15 +1796,54 @@ static bool Bind_Pixel_Lights(rhi::CommandContext & context)
             return false;
         }
     }
-    if (PixelLightsChanged)
-    {
-        std::memcpy(context.map(PixelLightBuffer.get(), rhi::MapMode::WriteDiscard), &PixelLightFrame, sizeof(PixelLightFrame));
-        context.unmap(PixelLightBuffer.get());
-        PixelLightsChanged = false;
-    }
-    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::lightslot::Constants, PixelLightBuffer.get());
     context.setTexture(rhi::ShaderStage::Pixel, render::lightslot::Normals, TerrainNormalMap.get());
     return true;
+}
+
+// A material draw takes the lit variant: its light environment asks for the lights per pixel,
+// there are lights this frame and the draw is lit (the lights add to the lit colour only).
+static bool Object_Pixel_Lights_Active()
+{
+    return ObjectPixelLights && PixelLightFrame.info[0] > 0.0f && Device != nullptr && DrawDevice.material.lighting;
+}
+
+// The lights (b5) and camera to world (b6) of a lit material draw, with the view of the draw.
+static void Bind_Object_Pixel_Lights(rhi::CommandContext & context)
+{
+    Bind_Pixel_Light_Constants(context);
+    if (!PixelLightViewBuffer)
+    {
+        PixelLightViewBuffer = Device->createBuffer(
+            { sizeof(render::PixelLightViewConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "PixelLightView" });
+        PixelLightViewSet = false;
+        if (!PixelLightViewBuffer)
+        {
+            Backend_Log("pixel light view buffer failed: %s", Device->lastError().c_str());
+            return;
+        }
+    }
+    // The view is rigid (a rotation, mirrored for the water's reflection, and a move): its
+    // rotation transposed and the move taken back give camera space to world space.
+    const Matrix4x4 & view = DrawDevice.view;
+    render::PixelLightViewConstants c = {};
+    for (int row = 0; row < 3; ++row)
+    {
+        float move = 0.0f;
+        for (int col = 0; col < 3; ++col)
+        {
+            c.viewToWorld[row][col] = view[col][row];
+            move -= view[col][row] * view[col][3];
+        }
+        c.viewToWorld[row][3] = move;
+    }
+    if (!PixelLightViewSet || std::memcmp(&c, &PixelLightViewNow, sizeof(c)) != 0)
+    {
+        PixelLightViewNow = c;
+        PixelLightViewSet = true;
+        std::memcpy(context.map(PixelLightViewBuffer.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
+        context.unmap(PixelLightViewBuffer.get());
+    }
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::lightslot::View, PixelLightViewBuffer.get());
 }
 
 bool Renderer::Are_Soft_Particles_On()
@@ -3166,6 +3230,15 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.name = "Grayscale";
         break;
     default:
+        if (Object_Pixel_Lights_Active())
+        {
+            // Dynamic lights per pixel: the lit vertex part with the lit pixel variant.
+            shaders.vertexShader = MaterialShaders.vertexShaderLit.get();
+            shaders.pixelShader = MaterialShaders.pixelShaderLit[alpha_test].get();
+            shaders.id = 0x10 | alpha_test;
+            shaders.name = "W3DMaterialLit";
+            break;
+        }
         shaders.vertexShader = MaterialShaders.vertexShader.get();
         shaders.pixelShader = MaterialShaders.pixelShaderFor(bits);
         shaders.id = alpha_test;
@@ -3178,7 +3251,7 @@ static DrawShaders Draw_Shaders(uint32_t bits)
 // Which glow shader a material draw takes while the glow is collected: emit for additive
 // draws, block for the usual alpha blend; nullptr for every other draw (not into the back
 // buffer, other blends), which then leaves the glow target alone.
-static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag)
+static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, bool lit)
 {
     id_flag = 0;
     if (!GlowCapture || Bound.texture != nullptr || Bound.proxied != nullptr || !DrawDevice.blendEnable
@@ -3207,7 +3280,8 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag)
         if (DrawDevice.material.lighting)
         {
             id_flag = 0x4000;
-            return MaterialShaders.pixelShaderGlowEmissiveMap[alpha_test].get();
+            return lit ? MaterialShaders.pixelShaderGlowEmissiveMapLit[alpha_test].get()
+                       : MaterialShaders.pixelShaderGlowEmissiveMap[alpha_test].get();
         }
         id_flag = 0x1000;
         return MaterialShaders.pixelShaderGlowEmit[alpha_test].get();
@@ -3215,10 +3289,13 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag)
     if (DrawDevice.srcBlend == rhi::BlendFactor::SrcAlpha && DrawDevice.dstBlend == rhi::BlendFactor::InvSrcAlpha)
     {
         id_flag = 0x2000;
-        return MaterialShaders.pixelShaderGlowBlock[alpha_test].get();
+        return lit ? MaterialShaders.pixelShaderGlowBlockLit[alpha_test].get()
+                   : MaterialShaders.pixelShaderGlowBlock[alpha_test].get();
     }
     if (DrawDevice.srcBlend == rhi::BlendFactor::One && DrawDevice.dstBlend == rhi::BlendFactor::InvSrcAlpha)
     {
+        // No lit variant: the particle atlas is not lit. A lit draw of this blend (none known)
+        // keeps its vertex lighting without the lights per pixel.
         id_flag = 0x3000;
         return MaterialShaders.pixelShaderGlowPremultiplied[alpha_test].get();
     }
@@ -3229,12 +3306,14 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag)
 // glow target must then be bound for the draw).
 static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
 {
-    if (shaders.pixelShader != MaterialShaders.pixelShaderFor(bits))
+    const unsigned alpha_test = (bits & render::w3d::MASK_ALPHATEST) ? 1 : 0;
+    const bool lit = shaders.pixelShader == MaterialShaders.pixelShaderLit[alpha_test].get();
+    if (shaders.pixelShader != MaterialShaders.pixelShaderFor(bits) && !lit)
     {
         return false;
     }
     uint32_t flag = 0;
-    const rhi::Shader * glow = Glow_Pixel_Shader(bits, flag);
+    const rhi::Shader * glow = Glow_Pixel_Shader(bits, flag, lit);
     if (glow == nullptr)
     {
         return false;
@@ -3600,6 +3679,10 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     {
         // The lit variant was chosen (Draw_Shaders): its lights and normals.
         Bind_Pixel_Lights(context);
+    }
+    else if (shaders.vertexShader == MaterialShaders.vertexShaderLit.get())
+    {
+        Bind_Object_Pixel_Lights(context);
     }
 
     if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::FlatTerrain || ActiveEffect == DrawEffect::Road
@@ -5895,6 +5978,7 @@ void Renderer::Set_Light_Environment(LightEnvironmentClass * light_env)
     LightEnvironment = light_env;
     if (light_env)
     {
+        ObjectPixelLights = light_env->Get_Pixel_Lights();
         const int light_count = light_env->Get_Light_Count();
         const uint32_t color = Pack_Color(light_env->Get_Equivalent_Ambient(), 0.0f);
         if (Ambient != color)
