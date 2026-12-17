@@ -283,6 +283,17 @@ static bool GlowUntextured = false;
 static std::unique_ptr<rhi::Buffer> DamageConstants;
 static std::unique_ptr<rhi::Buffer> DamageNone;
 static const rhi::Buffer * DamageBound = nullptr;
+// Dynamic lights per pixel (Plan/Licht-pro-Pixel.md, Grafik C1): the lights of the frame and the
+// terrain's normals (Set_Pixel_Lights, Set_Terrain_Normals). The terrain and the roads take the
+// lit shader variant while there are lights and normals (Pixel_Lights_Active); else they are
+// drawn as before. The normals are kept on the CPU too: the texture is made again after a reset.
+static render::PixelLightConstants PixelLightFrame = {};
+static bool PixelLightsChanged = false;
+static std::unique_ptr<rhi::Buffer> PixelLightBuffer;
+static std::vector<float> TerrainNormalData;
+static int TerrainNormalWidth = 0;
+static int TerrainNormalHeight = 0;
+static std::unique_ptr<rhi::Texture> TerrainNormalMap;
 static bool GammaSet = false;
 static uint16_t GammaValues[256];
 static render::TextureFormatSupport FormatSupport;
@@ -628,6 +639,9 @@ static void Release_Draw_Resources()
     DamageNone.reset();
     DamageBound = nullptr;
     DamageMarksNow = nullptr;
+    PixelLightBuffer.reset();
+    TerrainNormalMap.reset();
+    PixelLightsChanged = true;
     GlowUntextured = false;
     SoftDepth.reset();
     SoftDepthFrame = ~0ul;
@@ -1661,6 +1675,111 @@ void Renderer::Set_Damage_Marks(const RenderDamageMarks * marks)
 void Renderer::Set_Glow_Untextured(bool glow)
 {
     GlowUntextured = glow;
+}
+
+void Renderer::Set_Pixel_Lights(const RenderPixelLight * lights, int count)
+{
+    if (count < 0 || lights == nullptr)
+    {
+        count = 0;
+    }
+    if (count > int(render::MaxPixelLights))
+    {
+        count = int(render::MaxPixelLights);
+    }
+    if (count == 0 && PixelLightFrame.info[0] == 0.0f)
+    {
+        return;
+    }
+    PixelLightFrame.info[0] = float(count);
+    for (int i = 0; i < count; ++i)
+    {
+        const RenderPixelLight & l = lights[i];
+        PixelLightFrame.position[i][0] = l.position[0];
+        PixelLightFrame.position[i][1] = l.position[1];
+        PixelLightFrame.position[i][2] = l.position[2];
+        PixelLightFrame.position[i][3] = l.outer;
+        PixelLightFrame.diffuse[i][0] = l.diffuse[0];
+        PixelLightFrame.diffuse[i][1] = l.diffuse[1];
+        PixelLightFrame.diffuse[i][2] = l.diffuse[2];
+        PixelLightFrame.diffuse[i][3] = l.inner;
+        PixelLightFrame.ambient[i][0] = l.ambient[0];
+        PixelLightFrame.ambient[i][1] = l.ambient[1];
+        PixelLightFrame.ambient[i][2] = l.ambient[2];
+        PixelLightFrame.ambient[i][3] = 0.0f;
+    }
+    PixelLightsChanged = true;
+}
+
+void Renderer::Set_Terrain_Normals(const float * normals, int width, int height, float scale, float offset)
+{
+    TerrainNormalMap.reset();
+    if (normals == nullptr || width < 2 || height < 2)
+    {
+        TerrainNormalData.clear();
+        TerrainNormalWidth = TerrainNormalHeight = 0;
+        return;
+    }
+    TerrainNormalData.assign(normals, normals + size_t(width) * size_t(height) * 4);
+    TerrainNormalWidth = width;
+    TerrainNormalHeight = height;
+    PixelLightFrame.info[1] = scale;
+    PixelLightFrame.info[2] = offset;
+    PixelLightFrame.normalSize[0] = float(width);
+    PixelLightFrame.normalSize[1] = float(height);
+    PixelLightsChanged = true;
+}
+
+// The terrain and the roads take their lit variant: there are lights this frame and normals.
+static bool Pixel_Lights_Active()
+{
+    return PixelLightFrame.info[0] > 0.0f && TerrainNormalWidth > 0 && Device != nullptr;
+}
+
+// The lights (b5) and the normals (t6) for a lit draw; false if they could not be made (the draw
+// then takes the unlit variant).
+static bool Bind_Pixel_Lights(rhi::CommandContext & context)
+{
+    if (!PixelLightBuffer)
+    {
+        PixelLightBuffer = Device->createBuffer(
+            { sizeof(render::PixelLightConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "PixelLights" });
+        PixelLightsChanged = true;
+        if (!PixelLightBuffer)
+        {
+            Backend_Log("pixel light buffer failed: %s", Device->lastError().c_str());
+            return false;
+        }
+    }
+    if (!TerrainNormalMap)
+    {
+        rhi::TextureDesc desc;
+        desc.width = uint32_t(TerrainNormalWidth);
+        desc.height = uint32_t(TerrainNormalHeight);
+        desc.format = rhi::Format::R32G32B32A32_Float;
+        desc.usage = rhi::ResourceUsage::Immutable;
+        desc.debugName = "TerrainNormals";
+        rhi::SubresourceData data;
+        data.data = TerrainNormalData.data();
+        data.rowPitch = uint32_t(TerrainNormalWidth) * 4 * sizeof(float);
+        TerrainNormalMap = Device->createTexture(desc, std::span<const rhi::SubresourceData>(&data, 1));
+        if (!TerrainNormalMap)
+        {
+            Backend_Log("terrain normals %dx%d failed: %s", TerrainNormalWidth, TerrainNormalHeight, Device->lastError().c_str());
+            TerrainNormalData.clear();
+            TerrainNormalWidth = TerrainNormalHeight = 0;
+            return false;
+        }
+    }
+    if (PixelLightsChanged)
+    {
+        std::memcpy(context.map(PixelLightBuffer.get(), rhi::MapMode::WriteDiscard), &PixelLightFrame, sizeof(PixelLightFrame));
+        context.unmap(PixelLightBuffer.get());
+        PixelLightsChanged = false;
+    }
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::lightslot::Constants, PixelLightBuffer.get());
+    context.setTexture(rhi::ShaderStage::Pixel, render::lightslot::Normals, TerrainNormalMap.get());
+    return true;
 }
 
 bool Renderer::Are_Soft_Particles_On()
@@ -2992,11 +3111,14 @@ static DrawShaders Draw_Shaders(uint32_t bits)
     switch (ActiveEffect)
     {
     case DrawEffect::Terrain:
+    {
+        const unsigned lit = Pixel_Lights_Active() ? 1 : 0;
         shaders.vertexShader = EffectShaders.layerVertexShader.get();
-        shaders.pixelShader = EffectShaders.terrainPixelShader[EffectLayers][alpha_test].get();
-        shaders.id = 0x100 | EffectLayers << 1 | alpha_test;
+        shaders.pixelShader = EffectShaders.terrainPixelShader[EffectLayers][alpha_test][lit].get();
+        shaders.id = 0x100 | lit << 4 | EffectLayers << 1 | alpha_test;
         shaders.name = "Terrain";
         break;
+    }
     case DrawEffect::FlatTerrain:
         shaders.vertexShader = EffectShaders.layerVertexShader.get();
         shaders.pixelShader = EffectShaders.flatTerrainPixelShader[FlatLayers][alpha_test].get();
@@ -3004,11 +3126,14 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.name = "FlatTerrain";
         break;
     case DrawEffect::Road:
+    {
+        const unsigned lit = Pixel_Lights_Active() ? 1 : 0;
         shaders.vertexShader = EffectShaders.layerVertexShader.get();
-        shaders.pixelShader = EffectShaders.roadPixelShader[EffectLayers][alpha_test].get();
-        shaders.id = 0x200 | EffectLayers << 1 | alpha_test;
+        shaders.pixelShader = EffectShaders.roadPixelShader[EffectLayers][alpha_test][lit].get();
+        shaders.id = 0x200 | lit << 4 | EffectLayers << 1 | alpha_test;
         shaders.name = "Road";
         break;
+    }
     case DrawEffect::Scorches:
         shaders.vertexShader = EffectShaders.scorchVertexShader.get();
         shaders.pixelShader = EffectShaders.scorchPixelShader[alpha_test].get();
@@ -3471,6 +3596,11 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     context.unmap(PixelConstants.get());
     Bind_Soft_Particles(context);
     Bind_Damage_Marks(context);
+    if ((ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::Road) && Pixel_Lights_Active())
+    {
+        // The lit variant was chosen (Draw_Shaders): its lights and normals.
+        Bind_Pixel_Lights(context);
+    }
 
     if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::FlatTerrain || ActiveEffect == DrawEffect::Road
         || ActiveEffect == DrawEffect::Water)

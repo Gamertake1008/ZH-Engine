@@ -593,6 +593,17 @@ struct RenderShadowFillDesc
 //          (1 = as designed, 0 = none).
 // ----------------------------------------------------------------------------
 
+// TheSuperHackers @feature Judgement 17/12/2026 A point light for the lights per pixel (Renderer::Set_Pixel_Lights):
+// the game's dynamic light (W3DDynamicLight) as the terrain lights it (doTheDynamicLight).
+struct RenderPixelLight
+{
+	float position[3];   // world
+	float inner;         // the far attenuation range: full light up to inner,
+	float outer;         // none from outer on
+	float diffuse[3];    // the light's colours as the terrain takes them: without the intensity
+	float ambient[3];    // (doTheDynamicLight reads Get_Diffuse and Get_Ambient alone)
+};
+
 struct RenderPostEffectsDesc
 {
 	bool bloom;

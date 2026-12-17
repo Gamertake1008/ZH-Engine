@@ -10,6 +10,8 @@
 // the light map, two are the clouds and then the light map, on stages 2 and 3. The vertex
 // part, with the layers' coordinates, is Layers.hlsli.
 // ALPHA_TEST: the alpha test of the applied shader (alpha >= reference).
+// PIXEL_LIGHTS: the frame's dynamic lights per pixel (PixelLights.hlsli); without it the shader is
+// the one before them, so with the lights off the picture is the same to the bit.
 
 #ifndef LAYERS
 #define LAYERS 0
@@ -18,6 +20,9 @@
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
 #include "Layers.hlsli"
+#ifdef PIXEL_LIGHTS
+#include "PixelLights.hlsli"
+#endif
 
 Texture2D tile0 : register(t0);
 Texture2D tile1 : register(t1);
@@ -59,7 +64,13 @@ float groundDetailFactor(float2 p)
 
 float4 psMain(VSOut pin) : SV_Target
 {
+#ifdef PIXEL_LIGHTS
+	// The vertex colour is the static light; the game added the dynamic lights to it and limited
+	// the sum to 1 (doTheDynamicLight). Here they are added per pixel instead.
+	const float4 D = float4(saturate(pin.diffuse.rgb + pixelLightTerrain(pin.worldPos, terrainNormal(pin.worldPos.xy))), pin.diffuse.a);
+#else
 	const float4 D = pin.diffuse;
+#endif
 	// With MIPFILTER LINEAR on their stage the mip levels are mixed in the shader (sampleStage).
 	const float4 t0 = sampleStage(tile0, tileSampler0, pin.uv0.xy / pin.uv0.z, trilinear.x);
 	const float4 t1 = sampleStage(tile1, tileSampler1, pin.uv1.xy / pin.uv1.z, trilinear.y);

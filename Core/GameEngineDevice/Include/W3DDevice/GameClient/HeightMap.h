@@ -103,6 +103,9 @@ protected:
 	Int m_numVertexBufferTiles;	///<number of vertex buffers needed to store this heightmap
 	Int	m_numBlockColumnsInLastVB;///<a VB tile may be partially filled, this indicates how many 2x2 vertex blocks are filled.
 	Int	m_numBlockRowsInLastVB;///<a VB tile may be partially filled, this indicates how many 2x2 vertex blocks are filled.
+	Bool m_pixelLightNormalsDirty; ///< the terrain normals for the lights per pixel must be made again (Grafik C1)
+
+	void updatePixelLightNormals(); ///< the terrain normals for the lights per pixel (Renderer::Set_Terrain_Normals)
 
 	DX8VertexBufferClass *getVertexBufferTile(Int x, Int y);
 	VERTEX_FORMAT *getVertexBufferBackup(Int x, Int y);

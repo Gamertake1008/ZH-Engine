@@ -318,6 +318,14 @@ public:
     // normally do not glow (the flash of lightning over the screen); the draws that follow while this
     // is on do (line3d.cpp, additive lines). Set it back to false after the draw.
     static void Set_Glow_Untextured(bool glow);
+    // TheSuperHackers @feature Judgement 17/12/2026 Dynamic lights per pixel (Grafik C1): the point lights
+    // of the frame in world space for the terrain and the roads (count 0 = none: they are drawn as before,
+    // with the lights in their vertex colours). Set once per frame before the world is drawn.
+    static void Set_Pixel_Lights(const struct RenderPixelLight * lights, int count);
+    // The terrain's normals for the lights per pixel: width * height texels of x, y, z, 0 (one per height
+    // sample, the map's border included); the map index of a world position is world xy * scale + offset.
+    // Kept until the next call (nullptr = none).
+    static void Set_Terrain_Normals(const float * normals, int width, int height, float scale, float offset);
     // Billboard particles are drawn: while sharp particles are on, their textures are sampled with
     // a mip bias (one level sharper), so the HD levels of the effect textures show at 1080 lines.
     static void Set_Particle_Billboard(bool billboard);

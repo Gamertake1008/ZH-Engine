@@ -138,6 +138,7 @@ public:
 	Real getBloomStrength() const; ///< BloomStrength in percent (0..300), returned as a factor
 	Bool getSoftParticlesEnabled() const; ///< SoftParticles = yes/no, default the GlobalData value
 	Bool getGroundDetailEnabled() const; ///< GroundDetail = yes/no, default the GlobalData value
+	Bool getPixelLightsEnabled() const; ///< PixelLights = yes/no, default the GlobalData value
 	Bool getShockwavesEnabled() const; ///< Shockwaves = yes/no, default the GlobalData value
 	Bool getHeatShimmerEnabled() const; ///< HeatShimmer = yes/no, default the GlobalData value
 	Bool getDamageMarksEnabled() const; ///< DamageMarks = yes/no, default the GlobalData value

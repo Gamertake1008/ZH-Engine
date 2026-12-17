@@ -379,6 +379,19 @@ Int parseNoGroundDetail(char *args[], int)
 	return 1;
 }
 
+// TheSuperHackers @feature Judgement 17/12/2026 Dynamic lights per pixel on the terrain (Grafik C1).
+Int parsePixelLights(char *args[], int)
+{
+	TheWritableGlobalData->m_usePixelLights = TRUE;
+	return 1;
+}
+
+Int parseNoPixelLights(char *args[], int)
+{
+	TheWritableGlobalData->m_usePixelLights = FALSE;
+	return 1;
+}
+
 Int parseBloomDebug(char *args[], int)
 {
 	TheWritableGlobalData->m_bloomDebug = TRUE;
@@ -1598,6 +1611,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-anisotropy", parseAnisotropy },
 	{ "-groundDetail", parseGroundDetail },
 	{ "-noGroundDetail", parseNoGroundDetail },
+	{ "-pixelLights", parsePixelLights },
+	{ "-noPixelLights", parseNoPixelLights },
 	{ "-shockwaves", parseShockwaves },
 	{ "-noShockwaves", parseNoShockwaves },
 	{ "-heatShimmer", parseHeatShimmer },

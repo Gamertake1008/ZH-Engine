@@ -25,6 +25,7 @@ add_library(core_render STATIC
     Include/Render/W3DEffects.h
     Source/W3DEffects.cpp
     Shaders/Layers.hlsli
+    Shaders/PixelLights.hlsli
     Shaders/Terrain.hlsl
     Shaders/FlatTerrain.hlsl
     Shaders/Road.hlsl
@@ -46,7 +47,7 @@ add_library(core_render STATIC
     Source/PostEffects.cpp
     Shaders/PostEffects.hlsl
 )
-set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli
+set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli Shaders/PixelLights.hlsli
     Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl Shaders/PostEffects.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
@@ -67,13 +68,18 @@ rhi_add_shader(core_render Shaders/W3DMaterial.hlsl psMain ps_5_0 g_W3DMaterial_
 
 # Effects (Render/W3DEffects.h): the vertex shaders and the pixel shader variants of each.
 # Terrain and roads share the vertex part with the projected layers (Layers.hlsli).
-set(_layer_includes ${_w3d_includes} Shaders/Layers.hlsli)
+set(_layer_includes ${_w3d_includes} Shaders/Layers.hlsli Shaders/PixelLights.hlsli)
 rhi_add_shader(core_render Shaders/Terrain.hlsl vsMain vs_5_0 g_Layers_VS INCLUDES ${_layer_includes})
 foreach(_layers 0 1 2)
     rhi_add_shader(core_render Shaders/Terrain.hlsl psMain ps_5_0 g_Terrain_PS_${_layers} DEFINES LAYERS=${_layers} INCLUDES ${_layer_includes})
     rhi_add_shader(core_render Shaders/Terrain.hlsl psMain ps_5_0 g_Terrain_PS_${_layers}_AlphaTest DEFINES LAYERS=${_layers} ALPHA_TEST INCLUDES ${_layer_includes})
     rhi_add_shader(core_render Shaders/Road.hlsl psMain ps_5_0 g_Road_PS_${_layers} DEFINES LAYERS=${_layers} INCLUDES ${_layer_includes})
     rhi_add_shader(core_render Shaders/Road.hlsl psMain ps_5_0 g_Road_PS_${_layers}_AlphaTest DEFINES LAYERS=${_layers} ALPHA_TEST INCLUDES ${_layer_includes})
+    # Dynamic lights per pixel (Grafik C1)
+    rhi_add_shader(core_render Shaders/Terrain.hlsl psMain ps_5_0 g_Terrain_PS_${_layers}_Lit DEFINES LAYERS=${_layers} PIXEL_LIGHTS INCLUDES ${_layer_includes})
+    rhi_add_shader(core_render Shaders/Terrain.hlsl psMain ps_5_0 g_Terrain_PS_${_layers}_AlphaTest_Lit DEFINES LAYERS=${_layers} ALPHA_TEST PIXEL_LIGHTS INCLUDES ${_layer_includes})
+    rhi_add_shader(core_render Shaders/Road.hlsl psMain ps_5_0 g_Road_PS_${_layers}_Lit DEFINES LAYERS=${_layers} PIXEL_LIGHTS INCLUDES ${_layer_includes})
+    rhi_add_shader(core_render Shaders/Road.hlsl psMain ps_5_0 g_Road_PS_${_layers}_AlphaTest_Lit DEFINES LAYERS=${_layers} ALPHA_TEST PIXEL_LIGHTS INCLUDES ${_layer_includes})
 endforeach()
 # Flat terrain: up to three projected layers (stage 0 through the material's mapping).
 foreach(_layers 0 1 2 3)

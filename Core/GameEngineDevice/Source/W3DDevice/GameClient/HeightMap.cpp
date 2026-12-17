@@ -82,6 +82,9 @@
 #include "W3DDevice/GameClient/W3DWater.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "WW3D2/Renderer.h"
+#include "WW3D2/rendereffect.h"
+
+#include <vector>
 #include "WW3D2/light.h"
 #include "WW3D2/scene.h"
 #include "W3DDevice/GameClient/W3DPoly.h"
@@ -976,6 +979,7 @@ Int HeightMapRenderObjClass::updateBlock(Int x0, Int y0, Int x1, Int y1,  WorldH
 	DEBUG_ASSERTCRASH(y0<=y1, ("HeightMapRenderObjClass::UpdateBlock parameters have inside-out rectangle (on Y)."));
 #endif
 	Invalidate_Cached_Bounding_Volumes();
+	m_pixelLightNormalsDirty = TRUE;
 	if (pMap && m_treeBuffer != nullptr) {
 		REF_PTR_SET(m_stageZeroTexture, pMap->getTerrainTexture());
 		REF_PTR_SET(m_stageOneTexture, pMap->getAlphaTerrainTexture());
@@ -1056,7 +1060,8 @@ m_numVBTilesX(0),
 m_numVBTilesY(0),
 m_numVertexBufferTiles(0),
 m_numBlockColumnsInLastVB(0),
-m_numBlockRowsInLastVB(0)
+m_numBlockRowsInLastVB(0),
+m_pixelLightNormalsDirty(TRUE)
 {
 	TheHeightMap = this;
 }
@@ -1215,6 +1220,7 @@ shaders, and materials.*/
 Int HeightMapRenderObjClass::initHeightData(Int x, Int y, WorldHeightMap *pMap, RefRenderObjListIterator *pLightsIterator, Bool updateExtraPassTiles)
 {
 	BaseHeightMapRenderObjClass::initHeightData(x, y, pMap, pLightsIterator, updateExtraPassTiles);
+	m_pixelLightNormalsDirty = TRUE;
 	Int i,j;
 //	Int	vertsPerRow=x*2-2;
 //	Int	vertsPerColumn=y*2-2;
@@ -1370,6 +1376,16 @@ void HeightMapRenderObjClass::On_Frame_Update()
 	return;
 #endif
 
+	// TheSuperHackers @feature Judgement 17/12/2026 Dynamic lights per pixel (Grafik C1): the terrain shader
+	// lights the ground with the frame's lights (RTS3DScene::Render, Renderer::Set_Pixel_Lights), so they
+	// are not written into the vertex colours here. Only its normals are needed.
+	if (TheGlobalData->m_usePixelLights) {
+		if (m_pixelLightNormalsDirty) {
+			updatePixelLightNormals();
+		}
+		return;
+	}
+
 	Int numDynaLights=0;
 	W3DDynamicLight *enabledLights[MAX_ENABLED_DYNAMIC_LIGHTS];
 
@@ -1523,6 +1539,50 @@ void HeightMapRenderObjClass::On_Frame_Update()
 			}
 		}
 	}
+}
+
+//=============================================================================
+// HeightMapRenderObjClass::updatePixelLightNormals
+//=============================================================================
+/** TheSuperHackers @feature Judgement 17/12/2026 The terrain's normals for the dynamic lights per pixel
+  * (Grafik C1): one per height sample of the whole map, border included, made as the game makes a
+  * vertex normal for its dynamic lights (updateVBForLightOptimized, getStaticDiffuse): central
+  * differences over two cells, clamped at the edges. The shader interpolates them between the
+  * vertices, so the ground is shaded as smoothly as with the vertex colours. */
+//=============================================================================
+void HeightMapRenderObjClass::updatePixelLightNormals()
+{
+	m_pixelLightNormalsDirty = FALSE;
+	if (m_map == nullptr) {
+		Renderer::Set_Terrain_Normals(nullptr, 0, 0, 0.0f, 0.0f);
+		return;
+	}
+	const Int width = m_map->getXExtent();
+	const Int height = m_map->getYExtent();
+	if (width < 2 || height < 2) {
+		Renderer::Set_Terrain_Normals(nullptr, 0, 0, 0.0f, 0.0f);
+		return;
+	}
+	std::vector<float> normals(size_t(width) * size_t(height) * 4);
+	Vector3 l2r, n2f, normal;
+	for (Int y = 0; y < height; ++y) {
+		const Int vn0 = y > 0 ? y - 1 : 0;
+		const Int vp1 = y < height - 1 ? y + 1 : height - 1;
+		for (Int x = 0; x < width; ++x) {
+			const Int un0 = x > 0 ? x - 1 : 0;
+			const Int up1 = x < width - 1 ? x + 1 : width - 1;
+			l2r.Set(2*MAP_XY_FACTOR, 0, MAP_HEIGHT_SCALE*(m_map->getHeight(up1, y) - m_map->getHeight(un0, y)));
+			n2f.Set(0, 2*MAP_XY_FACTOR, MAP_HEIGHT_SCALE*(m_map->getHeight(x, vp1) - m_map->getHeight(x, vn0)));
+			Vector3::Normalized_Cross_Product(l2r, n2f, &normal);
+			float *n = &normals[(size_t(y) * size_t(width) + size_t(x)) * 4];
+			n[0] = normal.X;
+			n[1] = normal.Y;
+			n[2] = normal.Z;
+			n[3] = 0.0f;
+		}
+	}
+	// world xy = (index - border) * MAP_XY_FACTOR, so index = world xy / MAP_XY_FACTOR + border.
+	Renderer::Set_Terrain_Normals(normals.data(), width, height, 1.0f / MAP_XY_FACTOR, (float)m_map->getBorderSizeInline());
 }
 
 //=============================================================================

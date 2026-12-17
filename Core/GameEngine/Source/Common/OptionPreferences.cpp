@@ -1072,6 +1072,15 @@ Bool OptionPreferences::getGroundDetailEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getPixelLightsEnabled() const
+{
+	OptionPreferences::const_iterator it = find("PixelLights");
+	if (it == end())
+		return TheGlobalData->m_usePixelLights;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getSoftParticlesEnabled() const
 {
 	OptionPreferences::const_iterator it = find("SoftParticles");

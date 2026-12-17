@@ -58,6 +58,7 @@
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/packedcolor.h"
 #include "WW3D2/Renderer.h"
+#include "WW3D2/rendereffect.h"
 #include "WW3D2/light.h"
 #include "WW3D2/matpass.h"
 #include "WW3D2/shader.h"
@@ -792,6 +793,43 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 {
 	//USE_PERF_TIMER(NonTerrainRender)
 	Renderer::Set_Fog(FogEnabled, FogColor, FogStart, FogEnd);
+
+	// TheSuperHackers @feature Judgement 17/12/2026 Dynamic lights per pixel (Grafik C1): the frame's point
+	// lights for the terrain and road shaders. The terrain then leaves them out of its vertex colours
+	// (HeightMapRenderObjClass::On_Frame_Update). Only looks: the lights come from FX (LightPulse).
+	{
+		RenderPixelLight pixelLights[64];
+		Int pixelLightCount = 0;
+		if (TheGlobalData->m_usePixelLights)
+		{
+			RefRenderObjListIterator it(&m_dynamicLightList);
+			for (it.First(); !it.Is_Done() && pixelLightCount < 64; it.Next())
+			{
+				W3DDynamicLight *light = (W3DDynamicLight*)it.Peek_Obj();
+				if (!light->isEnabled() || light->Get_Type() != LightClass::POINT)
+					continue;
+				double inner, outer;
+				light->Get_Far_Attenuation_Range(inner, outer);
+				const Vector3 pos = light->Get_Position();
+				Vector3 diffuse, ambient;
+				light->Get_Diffuse(&diffuse);
+				light->Get_Ambient(&ambient);
+				RenderPixelLight &l = pixelLights[pixelLightCount++];
+				l.position[0] = pos.X;
+				l.position[1] = pos.Y;
+				l.position[2] = pos.Z;
+				l.inner = (float)inner;
+				l.outer = (float)outer;
+				l.diffuse[0] = diffuse.X;
+				l.diffuse[1] = diffuse.Y;
+				l.diffuse[2] = diffuse.Z;
+				l.ambient[0] = ambient.X;
+				l.ambient[1] = ambient.Y;
+				l.ambient[2] = ambient.Z;
+			}
+		}
+		Renderer::Set_Pixel_Lights(pixelLights, pixelLightCount);
+	}
 
 	//Override the behind building selection if it's not available on current hardware (needs stencil).
 	TheWritableGlobalData->m_enableBehindBuildingMarkers = TheWritableGlobalData->m_enableBehindBuildingMarkers && Renderer::Has_Stencil();

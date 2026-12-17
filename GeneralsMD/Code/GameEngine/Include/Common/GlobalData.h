@@ -459,6 +459,7 @@ public:
 	Real m_lensFlareStrength;    ///< how strongly the lens flare is added, 1 = as designed (-lensFlareStrength in percent)
 	Bool m_useGroundGlow;        ///< glowing ground (plasma, embers) along the particle cannon's path, drawing only (Options.ini GroundGlow, -groundGlow, -noGroundGlow)
 	Bool m_useGroundDetail;      ///< fine grain and variation on the ground (Options.ini GroundDetail, -groundDetail, -noGroundDetail)
+	Bool m_usePixelLights;       ///< dynamic lights per pixel on terrain and roads (Options.ini PixelLights, -pixelLights, -noPixelLights)
 	Int m_textureFilterOverride; ///< -textureFilter <None|Point|Bilinear|Trilinear|Anisotropic>, over Options.ini; -1 none
 	Int m_anisotropyOverride;    ///< -anisotropy <2|4|8|16>, over Options.ini; -1 none
 

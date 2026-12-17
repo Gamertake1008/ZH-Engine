@@ -12,6 +12,8 @@
 // stages, (texture * vertex) * layer; with both in its pixel shader (roadnoise2.nvp),
 // ((texture * clouds) * light map) * vertex.
 // ALPHA_TEST: the alpha test of the applied shader (alpha >= reference).
+// PIXEL_LIGHTS: the frame's dynamic lights per pixel on the terrain's normal (PixelLights.hlsli).
+// The game never lit roads and the three-texture tiles with them (W3DRoadBuffer: under #if 0).
 
 #ifndef LAYERS
 #define LAYERS 0
@@ -20,6 +22,9 @@
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
 #include "Layers.hlsli"
+#ifdef PIXEL_LIGHTS
+#include "PixelLights.hlsli"
+#endif
 
 Texture2D road : register(t0);
 Texture2D layer0 : register(t1);
@@ -30,7 +35,11 @@ SamplerState layerSampler1 : register(s2);
 
 float4 psMain(VSOut pin) : SV_Target
 {
+#ifdef PIXEL_LIGHTS
+	const float4 D = float4(saturate(pin.diffuse.rgb + pixelLightTerrain(pin.worldPos, terrainNormal(pin.worldPos.xy))), pin.diffuse.a);
+#else
 	const float4 D = pin.diffuse;
+#endif
 	// With MIPFILTER LINEAR on their stage the mip levels are mixed in the shader (sampleStage).
 	const float4 t = sampleStage(road, roadSampler, pin.uv0.xy / pin.uv0.z, trilinear.x);
 

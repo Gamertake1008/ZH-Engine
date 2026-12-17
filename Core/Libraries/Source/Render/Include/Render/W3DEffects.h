@@ -62,6 +62,29 @@ static_assert(sizeof(ProjectedLayerConstants) % 16 == 0, "constant buffer size m
 constexpr uint32_t MaxProjectedLayers = 2;
 
 //-----------------------------------------------------------------------------
+// Dynamic lights per pixel (Shaders/PixelLights.hlsli, Grafik C1): terrain and roads
+//-----------------------------------------------------------------------------
+
+constexpr uint32_t MaxPixelLights = 64;
+
+/// register b5: the point lights of the frame in world space.
+struct PixelLightConstants
+{
+	float info[4];                        ///< x count; y, z: map index = world xy * y + z; w unused
+	float normalSize[4];                  ///< the normal map's width and height in texels
+	float position[MaxPixelLights][4];    ///< world xyz, w the outer radius
+	float diffuse[MaxPixelLights][4];     ///< rgb diffuse, w the inner radius
+	float ambient[MaxPixelLights][4];     ///< rgb ambient
+};
+static_assert(sizeof(PixelLightConstants) % 16 == 0, "constant buffer size must be a multiple of 16");
+
+namespace lightslot
+{
+constexpr uint32_t Constants = 5; ///< b5, pixel shader
+constexpr uint32_t Normals = 6;   ///< t6: the terrain's normals, one texel per height sample
+} // namespace lightslot
+
+//-----------------------------------------------------------------------------
 // Pretransformed vertices (Shaders/Screen.hlsl)
 //-----------------------------------------------------------------------------
 
@@ -112,11 +135,12 @@ static_assert(sizeof(TreeConstants) % 16 == 0, "constant buffer size must be a m
 //-----------------------------------------------------------------------------
 
 /// Pixel shader variants: [layers in use][1 with the alpha test of the applied shader].
+/// Terrain and roads: [..][..][1 with the dynamic lights per pixel].
 struct W3DEffectShaders
 {
 	std::unique_ptr<rhi::Shader> layerVertexShader; ///< terrain and roads
-	std::unique_ptr<rhi::Shader> terrainPixelShader[MaxProjectedLayers + 1][2];
-	std::unique_ptr<rhi::Shader> roadPixelShader[MaxProjectedLayers + 1][2];
+	std::unique_ptr<rhi::Shader> terrainPixelShader[MaxProjectedLayers + 1][2][2];
+	std::unique_ptr<rhi::Shader> roadPixelShader[MaxProjectedLayers + 1][2][2];
 	/// Flat terrain (Shaders/FlatTerrain.hlsl, with layerVertexShader): [layers 0..3][alpha test].
 	std::unique_ptr<rhi::Shader> flatTerrainPixelShader[4][2];
 	/// Scorch marks (Shaders/Scorch.hlsl): texture.rgb * vertex.rgb, texture.a.
