@@ -1,0 +1,19 @@
+# Neues Atomsilo-Modell des Nuklear-Generals (Plan/Atomsilo-Modell.md im Vault, Nutzer 2026-12-16).
+# Modelle und Texturen JGMIRV* baut scripts/models/mirv_silo.py aus Modelle/MIRV_Silo_Complex.glb,
+# den Luken-Ton scripts/models/mirv_sound.py. Wirkt vor Mirv.txt (Dateinamen-Reihenfolge).
+Aendere Object Nuke_ChinaNuclearMissileLauncher
+  # altes Modell (NBNMissle mit Tag/Nacht/Schnee) und seine roten Blinklichter (NBNMissle_AC);
+  # die Gerüst-Module 02 bis 04 für den Bau bleiben
+  Entferne ModuleTag_01
+  Entferne ModuleTag_05
+  Anhaengen Atomsilo-Zeichnen.ini
+  # Luken-Ton (SoundEffects/Atomsilo.ini, FXList/Atomsilo.ini) beim Öffnen und Schließen
+  Setze DoorOpeningFX = JGMirvDoorOpen
+  Nach ^\s*DoorOpeningFX\s*=    DoorClosingFX = JGMirvDoorClose
+  # Neue Grundfläche und Trefferkasten (Nutzer: "Neue Grundfläche", "Gleich groß", "hauptsache die
+  # hitbox wird angepasst"): Modell 77 x 129 statt 90 x 110, Dach und Turm bis etwa 28 hoch.
+  # LOGIK-ÄNDERUNG: Bauplatz, Wegfindung und Treffer ändern sich.
+  Setze GeometryMajorRadius = 38.5
+  Setze GeometryMinorRadius = 64.5
+  Setze GeometryHeight = 30.0
+Ende

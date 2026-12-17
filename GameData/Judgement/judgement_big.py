@@ -15,6 +15,7 @@ lädt sie zusätzlich. Inhalt:
   Eine spätere FXList-Definition ersetzt die frühere ganz (FXListStore::parseFXListDefinition ruft
   clear()), deshalb die volle Kopie, und alle Zusätze zu einem Effekt aus allen Dateien in einer.
   Die Original-Daten von EA stehen so nicht im Repo, sie werden beim Bauen aus INIZH.big gelesen.
+- FXList/*.ini          -> ganz neue FXLists, unverändert hinten an JudgementFXList.ini angehängt.
 
 - Ableitungen/*.txt     -> Kopien und Änderungen von Original-Definitionen aus INIZH.big:
   "Kopie <Art> <Original> <Neu>" ... "Ende" schreibt eine geänderte Kopie unter neuem Namen nach
@@ -23,13 +24,20 @@ lädt sie zusätzlich. Inhalt:
   kommt geändert in die .big und ersetzt dort das Original (-mod überschreibt gleichnamige Dateien).
   Befehle im Block: "Setze <Feld> = <Wert>" (Feld genau einmal), "Mal <Feld-Muster> <Faktor>"
   (erste Zahl nach dem =, mindestens ein Treffer), "Ersetze <Wort> <Neu>" (mindestens einmal),
-  "Nach <Zeilen-Muster> <neue Zeile>" (neue Zeile mit gleicher Einrückung nach der einen Treffer-Zeile).
+  "Nach <Zeilen-Muster> <neue Zeile>" (neue Zeile mit gleicher Einrückung nach der einen Treffer-Zeile),
+  "Entferne <ModuleTag>" (das ganze Modul bis zu seinem End gleicher Einrückung),
+  "Anhaengen <Datei>" (Text der Datei aus Ableitungen/ vor das End der Definition, z. B. ein neues Modul).
+  Mehrere Aendere-Blöcke derselben Definition (auch aus verschiedenen Dateien) wirken nacheinander, in der
+  Reihenfolge der Dateinamen; Kopie liest immer das unveränderte Original.
 
 - Audio/**.wav         -> Data\\Audio\\Sounds\\... (gleicher Unterordner, z. B. German\\ für die deutsche Fassung;
   das Spiel nimmt zuerst Sounds\\<Sprache>\\<Datei>, sonst Sounds\\<Datei>).
 - Texte/*.txt          -> Data\\German\\generals.csf und Data\\English\\generals.csf: die Original-Texte aus
   GermanZH.big/EnglishZH.big mit zusätzlichen oder geänderten Labels ("<Label> = <Deutsch> | <Englisch>").
   Ersetzt per -mod die Text-Datei der jeweiligen Sprache.
+- Modelle/MIRV_Silo_Complex.glb -> Art\\W3D\\JGMIRV*.w3d und Art\\Textures\\JGMirv*.tga (neues Atomsilo,
+  scripts/models/mirv_silo.py; die alte Rakete kommt aus NBNMissle_A2.W3D in ZH_Generals\\W3D.big) und
+  Data\\Audio\\Sounds\\jgsilo*.wav (Luken-Ton, scripts/models/mirv_sound.py).
 
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
 """
@@ -41,7 +49,32 @@ import sys
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HIER, '..', '..', 'scripts', 'renderer', 'terrainhd'))
 sys.path.insert(0, HIER)
+sys.path.insert(0, os.path.join(HIER, '..', '..', 'scripts', 'models'))
 from biglist import entries  # noqa: E402
+
+# Ordner ohne eigene INI-Dateien für Data\INI\<Ordner> (Ableitungen/*.ini sind Anhänge für "Anhaengen").
+NICHT_INI_ORDNER = ('FXList', 'Ableitungen', 'Modelle')
+
+
+def lies_bytes_aus_big(big, name):
+    for n, off, size in entries(big):
+        if n.lower() == name.lower():
+            with open(big, 'rb') as f:
+                f.seek(off)
+                return f.read(size)
+    raise SystemExit(f'{name} nicht in {big}')
+
+
+def modul_bereich(block, tag, wo):
+    """(Anfang, Ende) des Moduls mit diesem ModuleTag: von seiner Zeile bis zum End mit gleicher Einrückung."""
+    treffer = list(re.finditer(rf'^([ \t]*)\w+[ \t]*=[ \t]*\w+[ \t]+{re.escape(tag)}[ \t]*(?:;[^\n]*)?$', block, re.M))
+    if len(treffer) != 1:
+        raise SystemExit(f'{wo}: Modul {tag}: {len(treffer)} Treffer, erwartet einer')
+    m = treffer[0]
+    ende = re.compile(rf'^{m.group(1)}End[ \t]*(?:;[^\n]*)?$', re.M).search(block, m.end())
+    if ende is None or re.search(r'ModuleTag_\w+', block[m.end():ende.start()]):
+        raise SystemExit(f'{wo}: Modul {tag}: kein passendes End (Einrückung?)')
+    return m.start(), ende.end() + (1 if block[ende.end():ende.end() + 1] == '\n' else 0)
 
 
 def lies_aus_big(big, name):
@@ -166,6 +199,16 @@ def wende_an(block, befehle, wo):
             block, anzahl = re.subn(rf'(?<![A-Za-z0-9_]){re.escape(alt)}(?![A-Za-z0-9_])', neu, block)
             if anzahl == 0:
                 raise SystemExit(f'{wo}: Ersetze {alt}: kein Treffer')
+        elif op == 'Entferne':
+            a, e = modul_bereich(block, rest.strip(), wo)
+            block = block[:a] + block[e:]
+        elif op == 'Anhaengen':
+            zusatz = open(os.path.join(HIER, 'Ableitungen', rest.strip()), encoding='utf-8').read().replace('\r\n', '\n')
+            zusatz = '\n'.join(z for z in zusatz.split('\n') if not z.startswith(';;')).strip('\n')
+            ende = re.search(r'^End\b[^\n]*\Z', block, re.M)
+            if ende is None:
+                raise SystemExit(f'{wo}: Anhaengen: Definition endet nicht mit End in Spalte 0')
+            block = block[:ende.start()].rstrip('\n') + '\n\n' + zusatz + '\n\n' + block[ende.start():]
         elif op == 'Nach':
             muster, zeile = rest.split(None, 1)
             m = list(re.finditer(rf'(?:{muster})[^\n]*\n', block, re.M | re.I))
@@ -189,7 +232,8 @@ def ableitungen(spielordner, dateien):
             if n.lower().endswith('.ini') and n.lower().startswith('data\\ini\\'):
                 f.seek(off)
                 ini[n] = f.read(size).decode('latin-1').replace('\r\n', '\n')
-    kopien, aenderungen = {}, {}
+    kopien = {}
+    geaendert = dict(ini)   # Aendere wirkt hier nacheinander; Kopie liest das Original (ini)
     for quelle in sorted(n for n in os.listdir(ordner) if n.lower().endswith('.txt')):
         auftrag, befehle = None, []
         for nr, zeile in enumerate(open(os.path.join(ordner, quelle), encoding='utf-8'), 1):
@@ -204,14 +248,15 @@ def ableitungen(spielordner, dateien):
             elif teile[0] == 'Ende':
                 (kopf, kwo) = auftrag
                 art = kopf[1]
-                datei, a, e = finde_definition(ini, art, kopf[2])
-                block = ini[datei][a:e]
+                quelle_ini = ini if kopf[0] == 'Kopie' else geaendert
+                datei, a, e = finde_definition(quelle_ini, art, kopf[2])
+                block = quelle_ini[datei][a:e]
                 if kopf[0] == 'Kopie':
                     block = re.sub(rf'^{art}[ \t]+{re.escape(kopf[2])}', f'{art} {kopf[3]}', block, count=1, flags=re.I)
                     block = wende_an(block, befehle, kwo)
                     kopien.setdefault(ART_ORDNER[art.lower()], []).append(block)
                 else:
-                    aenderungen.setdefault(datei, []).append((a, e, wende_an(block, befehle, kwo)))
+                    geaendert[datei] = geaendert[datei][:a] + wende_an(block, befehle, kwo) + geaendert[datei][e:]
                 auftrag = None
             else:
                 assert auftrag is not None, wo
@@ -221,11 +266,9 @@ def ableitungen(spielordner, dateien):
         dateien['Data\\INI\\' + art_ordner + '\\JudgementAbleitungen.ini'] = (
             '; Erzeugt von GameData/Judgement/judgement_big.py aus Ableitungen/*.txt und INIZH.big.\n\n'
             + '\n\n'.join(bloecke) + '\n')
-    for datei, liste in aenderungen.items():
-        text = ini[datei]
-        for a, e, neu in sorted(liste, reverse=True):
-            text = text[:a] + neu + text[e:]
-        dateien[datei] = text
+    for datei in sorted(geaendert):
+        if geaendert[datei] != ini[datei]:
+            dateien[datei] = geaendert[datei]
 
 
 def texte(spielordner, dateien):
@@ -246,6 +289,11 @@ def texte(spielordner, dateien):
     for sprache, big, i in (('German', 'GermanZH.big', 0), ('English', 'EnglishZH.big', 1)):
         pfad = f'Data\\{sprache}\\generals.csf'
         b = os.path.join(spielordner, big)
+        if not os.path.exists(b):
+            # Eine englische Installation hat kein GermanZH.big (und umgekehrt): diese Sprache bleibt dann
+            # ohne neue Texte. Achtung: die .big unterscheidet sich dann von der eines PCs mit beiden Sprachen.
+            print(f'  Hinweis: {big} fehlt im Spielordner, keine {sprache}-Texte')
+            continue
         with open(b, 'rb') as f:
             daten = [(off, size) for n, off, size in entries(b) if n.lower() == pfad.lower()]
             if len(daten) != 1:
@@ -268,7 +316,7 @@ def main(spielordner, ausgabe):
 
     for ordner in sorted(os.listdir(HIER)):
         pfad = os.path.join(HIER, ordner)
-        if not os.path.isdir(pfad) or ordner == 'FXList' or ordner.startswith('__'):
+        if not os.path.isdir(pfad) or ordner in NICHT_INI_ORDNER or ordner.startswith('__'):
             continue
         for n in sorted(os.listdir(pfad)):
             if n.lower().endswith('.ini'):
@@ -303,6 +351,10 @@ def main(spielordner, ausgabe):
         for ps in partikel.get(key, []):
             aus.append(f'  ParticleSystem\n    Name = {ps}\n    OrientToObject = Yes\n  End\n')
         aus.append('End\n')
+    for n in sorted(os.listdir(fx_ordner)):
+        if n.lower().endswith('.ini'):
+            aus.append(f'\n; ---- {n} ----\n')
+            aus.append(open(os.path.join(fx_ordner, n), encoding='utf-8').read().replace('\r\n', '\n'))
     dateien['Data\\INI\\FXList\\JudgementFXList.ini'] = ''.join(aus)
 
     dateien['Window\\Menus\\LanGameOptionsMenu.wnd'] = lan_menue_mit_geschwindigkeit(spielordner)
@@ -314,6 +366,12 @@ def main(spielordner, ausgabe):
             if n.lower().endswith('.wav'):
                 rel = os.path.relpath(os.path.join(wurzel, n), audio).replace('/', '\\')
                 dateien['Data\\Audio\\Sounds\\' + rel] = open(os.path.join(wurzel, n), 'rb').read()
+
+    import mirv_silo
+    import mirv_sound
+    alte_rakete = lies_bytes_aus_big(os.path.join(spielordner, 'ZH_Generals', 'W3D.big'), 'Art\\W3D\\NBNMissle_A2.W3D')
+    dateien.update(mirv_silo.build_files(os.path.join(HIER, 'Modelle', 'MIRV_Silo_Complex.glb'), alte_rakete))
+    dateien.update(mirv_sound.build_files())
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]
