@@ -121,6 +121,10 @@ public:
 	Real getViewObjectRange() const { return getFO()->m_viewObjectRange; }
 	Real getRadiusCursorRadius() const { return getFO()->m_radiusCursorRadius; }
 	Bool isShortcutPower() const { return getFO()->m_shortcutPower; }
+	/// Judgement 2026-12-17: the name of the power this one stands in for in scripts (the skirmish AI's
+	/// SkirmishScripts.scb only know the original names), empty if none. Set on derived powers such as the
+	/// Nuke General's Skyfire Protocol (ScriptAlias = SuperweaponNeutronMissile).
+	const AsciiString& getScriptAlias() const { return getFO()->m_scriptAlias; }
 	AcademyClassificationType getAcademyClassificationType() const { return m_academyClassificationType; }
 
 private:
@@ -143,6 +147,7 @@ private:
 	Bool							m_publicTimer;				///< display a countdown timer for this special power for all to see
 	Bool							m_sharedNSync;				///< If true, this is a special that is shared between all of a player's command centers
 	Bool							m_shortcutPower;		///< Is this shortcut power capable of being fired by the side panel?
+	AsciiString				m_scriptAlias;				///< see getScriptAlias()
 
 	static const FieldParse m_specialPowerFieldParse[];		///< the parse table
 

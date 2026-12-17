@@ -5559,6 +5559,30 @@ SpecialPowerModuleInterface *Object::getSpecialPowerModule( const SpecialPowerTe
 }
 
 //-------------------------------------------------------------------------------------------------
+// Judgement 2026-12-17: scripts (the skirmish AI) name the original powers. A derived power that replaces
+// one on a building (Skyfire Protocol for SuperweaponNeutronMissile on the Nuke General's silo) says so
+// with ScriptAlias, so the AI still finds, checks and fires it. Only the script paths use this.
+SpecialPowerModuleInterface *Object::getSpecialPowerModuleForScript( const SpecialPowerTemplate *specialPowerTemplate ) const
+{
+	SpecialPowerModuleInterface *exact = getSpecialPowerModule( specialPowerTemplate );
+	if( exact != nullptr || specialPowerTemplate == nullptr )
+		return exact;
+
+	for( BehaviorModule** m = m_behaviors; *m; ++m )
+	{
+		SpecialPowerModuleInterface* sp = (*m)->getSpecialPower();
+		if (!sp)
+			continue;
+
+		const SpecialPowerTemplate *own = sp->getSpecialPowerTemplate();
+		if( own != nullptr && own->getScriptAlias().isNotEmpty() && own->getScriptAlias() == specialPowerTemplate->getName() )
+			return sp;
+	}
+
+	return nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Execute special power */
 //-------------------------------------------------------------------------------------------------
 void Object::doSpecialPower( const SpecialPowerTemplate *specialPowerTemplate, UnsignedInt commandOptions, Bool forced )

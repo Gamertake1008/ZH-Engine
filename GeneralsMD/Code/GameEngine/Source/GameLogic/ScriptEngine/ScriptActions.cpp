@@ -4153,7 +4153,7 @@ void ScriptActions::doNamedStopSpecialPowerCountdown(const AsciiString& unit, co
 	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplate(specialPower);
 	if (theObj && power)
 	{
-		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModule(power);
+		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModuleForScript(power);
 		if (mod)
 		{
 			mod->pauseCountdown(stop);
@@ -4170,7 +4170,7 @@ void ScriptActions::doNamedSetSpecialPowerCountdown( const AsciiString& unit, co
 	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplate(specialPower);
 	if (theObj && power)
 	{
-		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModule(power);
+		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModuleForScript(power);
 		if (mod)
 		{
 			Int frames = LOGICFRAMES_PER_SECOND * seconds;
@@ -4188,7 +4188,7 @@ void ScriptActions::doNamedAddSpecialPowerCountdown( const AsciiString& unit, co
 	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplate(specialPower);
 	if (theObj && power)
 	{
-		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModule(power);
+		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModuleForScript(power);
 		if (mod)
 		{
 			Int frames = LOGICFRAMES_PER_SECOND * seconds;
@@ -4206,7 +4206,7 @@ void ScriptActions::doNamedFireSpecialPowerAtWaypoint( const AsciiString& unit, 
 	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplate(specialPower);
 	if (theObj && power)
 	{
-		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModule(power);
+		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModuleForScript(power);
 		if (mod)
 		{
 			Waypoint *way = TheTerrainLogic->getWaypointByName(waypoint);
@@ -4257,7 +4257,7 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
 				if (!pObj)
 					continue;
 
-				SpecialPowerModuleInterface *mod = pObj->getSpecialPowerModule(power);
+				SpecialPowerModuleInterface *mod = pObj->getSpecialPowerModuleForScript(power);
 				if (mod)
 				{
 					if( !mod->isReady() )
@@ -4303,7 +4303,7 @@ void ScriptActions::doNamedFireSpecialPowerAtNamed( const AsciiString& unit, con
 	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplate(specialPower);
 	if (theObj && power && theTarget)
 	{
-		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModule(power);
+		SpecialPowerModuleInterface *mod = theObj->getSpecialPowerModuleForScript(power);
 		if (mod)
 		{
 			mod->doSpecialPowerAtObject(theTarget, COMMAND_FIRED_BY_SCRIPT );

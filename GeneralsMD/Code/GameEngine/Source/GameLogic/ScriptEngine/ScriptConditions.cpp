@@ -1932,10 +1932,10 @@ Bool ScriptConditions::evaluateSkirmishSpecialPowerIsReady(Parameter *pSkirmishP
 				{
 					continue; // can't fire if under construction or disabled.
 				}
-				SpecialPowerModuleInterface *mod = pObj->getSpecialPowerModule(power);
+				SpecialPowerModuleInterface *mod = pObj->getSpecialPowerModuleForScript(power);
 				if (mod)
 				{
-					if (!TheSpecialPowerStore->canUseSpecialPower(pObj, power)) {
+					if (!TheSpecialPowerStore->canUseSpecialPower(pObj, mod->getSpecialPowerTemplate())) { // the real power, it may stand in for "power" (ScriptAlias)
 						continue;
 					}
 					found = true;

@@ -7,6 +7,9 @@ Kopie SpecialPower SuperweaponNeutronMissile JudgementSkyfireProtocol
   Setze ReloadTime = 420000
   Nach ^\s*ReloadTime\s*=    InitiateSound = JudgementSkyfireAnsage
   Setze RadiusCursorRadius = 262
+  # Die KI-Skripte (SkirmishScripts.scb) kennen nur SuperweaponNeutronMissile: so findet und feuert die KI
+  # des Nuklear-Generals das Silo weiter (Object::getSpecialPowerModuleForScript).
+  Nach ^\s*RadiusCursorRadius\s*=    ScriptAlias = SuperweaponNeutronMissile
 Ende
 
 # Hauptkopf: 125 % Schaden und Radius, kommt nach den Nebenköpfen an (etwas langsamer).
