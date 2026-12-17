@@ -1,6 +1,12 @@
 # HD-Modelltexturen (ModelleHDZH.big, Art/EffectsHD): Real-ESRGAN x4 (realesrgan-x4plus) -> effecthd.py prep/finish,
 # danach aufwerten_dds.py <hd> <aus> name=building_strong (alle Stufen aus der ueberarbeiteten obersten neu).
 # Geteilte, kachelnde Texturen (Ketten wie NVTreads) bleiben draussen.
+# Hausfarben-Texturen (zhca_*, TGA, Alpha = Hausfarben-Maske): hausfarbe_tga.py prep/finish -> Art/EffectsHD/<name>.tga,
+# unkomprimiert 32 Bit (die Hausfarbe wird auf der CPU in die Pixel gerechnet, mit DXT geht das nicht). Farbe 4x, Maske unveraendert.
 # Packen: terrainhd/bigpack.py <ordner mit Art\EffectsHD\...> ModelleHDZH.big
 nvconstdoz=building_strong
 nvconstdoz_d=building_strong
+avconstdoz=building_strong
+avconstdoz_d=building_strong
+avconstdoz_d1=building_strong
+zhca_uiworker=hausfarbe_tga

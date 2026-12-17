@@ -171,7 +171,10 @@ char const * GameFileClass::Set_Name( char const *filename )
 	// TheSuperHackers @feature Kollege 16/12/2026 HD effect textures: Art/EffectsHD/<name>.dds replaces the
 	// .dds of that name. Such a file holds a level at twice the resolution on top of the original's levels,
 	// in the original's format. Drawing only; without the folder or with the switch off nothing changes.
-	if( fileType == FILE_TYPE_DDS && TheGlobalData != nullptr && TheGlobalData->m_useHdEffects )
+	// Also .tga (Grafik A1, HD model textures): the house colour textures (zhca*) must stay
+	// uncompressed, because the team colour is put into their pixels on the CPU
+	// (W3DAssetManager::Recolor_Texture_One_Time), which the DXT formats of a .dds do not allow.
+	if( (fileType == FILE_TYPE_DDS || fileType == FILE_TYPE_TGA) && TheGlobalData != nullptr && TheGlobalData->m_useHdEffects )
 	{
 		char hdPath[_MAX_PATH];
 		strlcpy(hdPath, EFFECTS_HD_DIR_PATH, ARRAY_SIZE(hdPath));

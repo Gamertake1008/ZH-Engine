@@ -85,7 +85,7 @@ typedef UnsignedByte FileInstance;
 #define TGA_DIR_PATH "Art/Textures/"		///< .tga texture files live here
 #define TERRAIN_TGA_DIR_PATH "Art/Terrain/"		///< terrain .tga texture files live here
 #define TERRAIN_HD_TGA_DIR_PATH "Art/TerrainHD/"	///< the same at twice the resolution (HD terrain)
-#define EFFECTS_HD_DIR_PATH "Art/EffectsHD/"	///< particle textures with a level at twice the resolution, .dds (HD effects)
+#define EFFECTS_HD_DIR_PATH "Art/EffectsHD/"	///< textures at higher resolution (HD effects, HD model textures), .dds or .tga
 #define MAP_PREVIEW_DIR_PATH "%sMapPreviews/"	///< We need a common place we can copy the map previews to at runtime.
 #define USER_W3D_DIR_PATH "%sW3D/"					///< .w3d files live here
 #define USER_TGA_DIR_PATH "%sTextures/"		///< User .tga texture files live here
