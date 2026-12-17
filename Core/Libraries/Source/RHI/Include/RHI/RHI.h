@@ -283,6 +283,10 @@ struct SamplerDesc
 	float mipLodBias = 0.0f;
 	float minLod = 0.0f;                 ///< most detailed mip level sampled (Direct3D 8 SetLOD of a managed texture)
 	float borderColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	/// A comparison sampler (SampleCmp, shadow maps): the texel is compared with the given
+	/// value by compareFunc and the filter mixes the results (0 or 1).
+	bool comparison = false;
+	CompareFunc compareFunc = CompareFunc::LessEqual;
 };
 
 class Sampler
@@ -325,6 +329,8 @@ public:
 	/// the pipeline's blend state applies to both. nullptr color = back buffer; second must
 	/// not be nullptr.
 	virtual void setRenderTargets2(Texture* color, Texture* second, Texture* depth) = 0;
+	/// Binds only a depth target, no colour target (shadow maps).
+	virtual void setDepthTarget(Texture* depth) = 0;
 	virtual void clearColor(Texture* color, const float rgba[4]) = 0;
 	virtual void clearDepthStencil(Texture* depth, ClearFlags flags, float depthValue, uint8_t stencilValue) = 0;
 

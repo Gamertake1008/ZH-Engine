@@ -392,6 +392,19 @@ Int parseNoPixelLights(char *args[], int)
 	return 1;
 }
 
+// TheSuperHackers @feature Judgement 17/12/2026 Soft shadows from a shadow map of the sun (Grafik C2).
+Int parseShadowMaps(char *args[], int)
+{
+	TheWritableGlobalData->m_useShadowMaps = TRUE;
+	return 1;
+}
+
+Int parseNoShadowMaps(char *args[], int)
+{
+	TheWritableGlobalData->m_useShadowMaps = FALSE;
+	return 1;
+}
+
 Int parseBloomDebug(char *args[], int)
 {
 	TheWritableGlobalData->m_bloomDebug = TRUE;
@@ -1613,6 +1626,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noGroundDetail", parseNoGroundDetail },
 	{ "-pixelLights", parsePixelLights },
 	{ "-noPixelLights", parseNoPixelLights },
+	{ "-shadowMaps", parseShadowMaps },
+	{ "-noShadowMaps", parseNoShadowMaps },
 	{ "-shockwaves", parseShockwaves },
 	{ "-noShockwaves", parseNoShockwaves },
 	{ "-heatShimmer", parseHeatShimmer },

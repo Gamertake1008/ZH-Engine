@@ -71,6 +71,7 @@ public:
 	///Draws the volumes and the shadow rectangle. terrainShadows: texture shadows marked the
 	///stencil, the rectangle is drawn also without volumes (none, or volume shadows off).
 	void renderShadows(Bool terrainShadows);
+	void renderShadowMap(const struct RenderShadowVolumeDesc &where);	///<soft shadows from a shadow map instead of the volumes (Grafik C2)
 	void ReleaseResources();
 	Bool ReAcquireResources();
 
@@ -126,6 +127,7 @@ class W3DVolumetricShadow	: public Shadow
 
 		// rendering interface
 		void RenderVolume(Int meshIndex, Int lightIndex);	///<renders a specific volume from the model hierarchy
+		void renderShadowMapCasters();	///<draws the meshes that cast the volumes into the sun's shadow map (Grafik C2)
 		///render single mesh which could belong to a larger hierarchy (optimized for static meshes).
 		void RenderMeshVolume(Int meshIndex, Int lightIndex, const Matrix3D *meshXform);
 		///render single mesh which could belong to a larger hierarchy (optimized for animated meshes).
@@ -156,6 +158,8 @@ class W3DVolumetricShadow	: public Shadow
 		RenderObjClass	*m_robj;	///<render object belonging to model casting shadow
 
 		Real	m_shadowLengthScale;	///<scale factor used to reduce/clamp shadow length
+		Real	m_shadowMapLengthScale;	///<the clamp of the data alone (ShadowSizeX), for the shadow maps (Grafik C2)
+		Int		m_shadowMapLayer;		///<the shadow map this shadow is drawn into this frame (W3DVolumetricShadowManager::renderShadowMap)
  		Real	m_robjExtent;			///<maximum possible horizontal reach of shadow from center of object.
 		Real	m_extraExtrusionPadding;	///<amount to extrude shadow beyond where it would normally stop (ground level below object).
 

@@ -975,6 +975,7 @@ GlobalData::GlobalData()
 	m_textureFilterOverride = -1;
 	m_useGroundDetail = TRUE;
 	m_usePixelLights = TRUE;
+	m_useShadowMaps = TRUE;
 	m_useShockwaves = TRUE;
 	m_useHeatShimmer = TRUE;
 	m_useDamageMarks = TRUE;
@@ -1265,6 +1266,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useSoftParticles = optionPref.getSoftParticlesEnabled();
 	TheWritableGlobalData->m_useGroundDetail = optionPref.getGroundDetailEnabled();
 	TheWritableGlobalData->m_usePixelLights = optionPref.getPixelLightsEnabled();
+	TheWritableGlobalData->m_useShadowMaps = optionPref.getShadowMapsEnabled();
 	TheWritableGlobalData->m_useShockwaves = optionPref.getShockwavesEnabled();
 	TheWritableGlobalData->m_useHeatShimmer = optionPref.getHeatShimmerEnabled();
 	TheWritableGlobalData->m_useDamageMarks = optionPref.getDamageMarksEnabled();

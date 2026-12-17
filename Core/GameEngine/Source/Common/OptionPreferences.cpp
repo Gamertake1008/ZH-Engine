@@ -1081,6 +1081,15 @@ Bool OptionPreferences::getPixelLightsEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getShadowMapsEnabled() const
+{
+	OptionPreferences::const_iterator it = find("ShadowMaps");
+	if (it == end())
+		return TheGlobalData->m_useShadowMaps;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getSoftParticlesEnabled() const
 {
 	OptionPreferences::const_iterator it = find("SoftParticles");

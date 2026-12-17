@@ -39,6 +39,7 @@
 #include "Render/GammaRamp.h"
 #include "Render/PostEffects.h"
 #include "Render/ScaledCopy.h"
+#include "Render/ShadowMap.h"
 #include "Render/TextureResource.h"
 #include "Render/VertexFormat.h"
 #include "Render/W3DEffects.h"
@@ -84,6 +85,7 @@
 #include <bit>
 #include <cstring>
 #include <map>
+#include <unordered_map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -631,6 +633,8 @@ static bool Create_Draw_Resources()
     return true;
 }
 
+static void Release_Shadow_Maps();
+
 static void Release_Draw_Resources()
 {
     Pipelines.clear();
@@ -653,6 +657,7 @@ static void Release_Draw_Resources()
     GlowUntextured = false;
     SoftDepth.reset();
     SoftDepthFrame = ~0ul;
+    Release_Shadow_Maps();
     SoftOn = false;
     EffectConstants.reset();
     PixelConstants.reset();
@@ -5603,6 +5608,463 @@ void Renderer::Draw_Shadow_Fill(const RenderShadowFillDesc & fill)
     // SRCBLEND and DESTBLEND stay as set: Direct3D 8 turned only the blending off.
     DrawDevice.blendEnable = false;
     DrawDevice.stencilEnable = false;
+}
+
+//-----------------------------------------------------------------------------
+// Shadow maps (Grafik C2, rendereffect.h, Render/ShadowMap.h)
+//-----------------------------------------------------------------------------
+
+// Each map: ShadowMapSize texels square. Its side in world units is the receivers' box seen from
+// its sun, rounded up to ShadowMapStep, so that it does not change with every small camera move,
+// and its centre moves in whole texels (the shadow edges do not crawl when the view scrolls).
+static const uint32_t ShadowMapSize = 2048;
+static const double ShadowMapStep = 64.0;
+static const double ShadowMapMaxSide = 4096.0;
+// The soft edge: the filter radius in texels; the bias against self-shadowing: along the
+// surface normal in texels, and in depth in world units.
+static const double ShadowFilterTexels = 2.5;
+static const double ShadowNormalTexels = 1.5;
+static const double ShadowDepthBias = 0.35;
+
+static std::unique_ptr<render::ShadowMap> ShadowMaps;
+static bool ShadowMapFailed = false;
+static bool ShadowMapActive = false;
+static std::unique_ptr<rhi::Texture> ShadowReceiverDepth;
+struct ShadowCasterBuffers
+{
+    std::unique_ptr<rhi::Buffer> vertices;
+    std::unique_ptr<rhi::Buffer> indices;
+    uint32_t index_count = 0;
+};
+static std::unordered_map<const void *, ShadowCasterBuffers> ShadowCasters;
+// One map of this frame: world to the map's clip space (x, y -1..1, z 0 at the sun .. 1), the
+// light axes (x, y across, z towards the sun), the square's centre and half side, the depth range.
+struct ShadowLayer
+{
+    double world_to_clip[4][4];
+    double axis[3][3];
+    double center[2];
+    double half_side;
+    double near_z;
+    double far_z;
+    double texel;
+    bool drawn; // the map was made and cleared this frame
+};
+static ShadowLayer ShadowLayers[render::MaxShadowLayers];
+static int ShadowLayerCount = 0;
+static int ShadowLayerNow = -1; // the layer Draw_Shadow_Caster draws into
+
+static_assert(RenderShadowMapLayers == render::MaxShadowLayers, "the layers of the game and of the renderer");
+
+static void Release_Shadow_Maps()
+{
+    ShadowMaps.reset();
+    ShadowReceiverDepth.reset();
+    ShadowCasters.clear();
+    ShadowMapFailed = false;
+    ShadowMapActive = false;
+    ShadowLayerCount = 0;
+    ShadowLayerNow = -1;
+}
+
+static double Dot3(const double a[3], const double b[3])
+{
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+// out = a * b, 4x4, column vectors.
+static void Multiply4(double out[4][4], const double a[4][4], const double b[4][4])
+{
+    double r[4][4];
+    for (int i = 0; i < 4; ++i)
+    {
+        for (int j = 0; j < 4; ++j)
+        {
+            r[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j] + a[i][3] * b[3][j];
+        }
+    }
+    std::memcpy(out, r, sizeof(r));
+}
+
+// Inverse of a 4x4 matrix (Gauss-Jordan with pivoting). False if it has none.
+static bool Invert4(double out[4][4], const double in[4][4])
+{
+    double a[4][8];
+    for (int i = 0; i < 4; ++i)
+    {
+        for (int j = 0; j < 4; ++j)
+        {
+            a[i][j] = in[i][j];
+            a[i][j + 4] = i == j ? 1.0 : 0.0;
+        }
+    }
+    for (int c = 0; c < 4; ++c)
+    {
+        int pivot = c;
+        for (int r = c + 1; r < 4; ++r)
+        {
+            if (fabs(a[r][c]) > fabs(a[pivot][c]))
+            {
+                pivot = r;
+            }
+        }
+        if (fabs(a[pivot][c]) < 1e-300)
+        {
+            return false;
+        }
+        if (pivot != c)
+        {
+            for (int j = 0; j < 8; ++j)
+            {
+                std::swap(a[c][j], a[pivot][j]);
+            }
+        }
+        const double scale = 1.0 / a[c][c];
+        for (int j = 0; j < 8; ++j)
+        {
+            a[c][j] *= scale;
+        }
+        for (int r = 0; r < 4; ++r)
+        {
+            if (r != c && a[r][c] != 0.0)
+            {
+                const double f = a[r][c];
+                for (int j = 0; j < 8; ++j)
+                {
+                    a[r][j] -= f * a[c][j];
+                }
+            }
+        }
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+        for (int j = 0; j < 4; ++j)
+        {
+            out[i][j] = a[i][j + 4];
+        }
+    }
+    return true;
+}
+
+static void To_Double4(double out[4][4], const Matrix4x4 & m)
+{
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            out[r][c] = m[r][c];
+        }
+    }
+}
+
+static void To_Float4(float out[4][4], const double in[4][4])
+{
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            out[r][c] = float(in[r][c]);
+        }
+    }
+}
+
+// The map of one sun over the receivers' box. False if the sun stands in the box's centre.
+static bool Make_Shadow_Layer(ShadowLayer & layer, const float sun[3], const RenderShadowMapDesc & map)
+{
+    // The light's axes: z towards the sun, x and y across.
+    const double center[3] = { map.box_center[0], map.box_center[1], map.box_center[2] };
+    double z[3] = { sun[0] - center[0], sun[1] - center[1], sun[2] - center[2] };
+    const double z_length = sqrt(Dot3(z, z));
+    if (z_length <= 0.0)
+    {
+        return false;
+    }
+    for (double & v : z)
+    {
+        v /= z_length;
+    }
+    const double up[3] = { 0.0, 0.0, 1.0 };
+    const double side[3] = { 0.0, 1.0, 0.0 };
+    const double * ref = fabs(z[2]) > 0.99 ? side : up;
+    double x[3] = { ref[1] * z[2] - ref[2] * z[1], ref[2] * z[0] - ref[0] * z[2], ref[0] * z[1] - ref[1] * z[0] };
+    const double x_length = sqrt(Dot3(x, x));
+    for (double & v : x)
+    {
+        v /= x_length;
+    }
+    const double y[3] = { z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0] };
+    // The receivers' box in light space.
+    double low[3] = { 1e30, 1e30, 1e30 };
+    double high[3] = { -1e30, -1e30, -1e30 };
+    for (int corner = 0; corner < 8; ++corner)
+    {
+        const double p[3] =
+        {
+            center[0] + ((corner & 1) ? map.box_extent[0] : -map.box_extent[0]),
+            center[1] + ((corner & 2) ? map.box_extent[1] : -map.box_extent[1]),
+            center[2] + ((corner & 4) ? map.box_extent[2] : -map.box_extent[2]),
+        };
+        const double l[3] = { Dot3(p, x), Dot3(p, y), Dot3(p, z) };
+        for (int i = 0; i < 3; ++i)
+        {
+            low[i] = std::min(low[i], l[i]);
+            high[i] = std::max(high[i], l[i]);
+        }
+    }
+    double side_length = std::max(high[0] - low[0], high[1] - low[1]);
+    side_length = std::min(ShadowMapMaxSide, std::max(ShadowMapStep, ceil(side_length / ShadowMapStep) * ShadowMapStep));
+    layer.texel = side_length / ShadowMapSize;
+    layer.half_side = side_length * 0.5;
+    layer.center[0] = floor((low[0] + high[0]) * 0.5 / layer.texel) * layer.texel;
+    layer.center[1] = floor((low[1] + high[1]) * 0.5 / layer.texel) * layer.texel;
+    layer.far_z = low[2] - 1.0;
+    layer.near_z = high[2] + map.caster_reach;
+    std::memcpy(layer.axis[0], x, sizeof(x));
+    std::memcpy(layer.axis[1], y, sizeof(y));
+    std::memcpy(layer.axis[2], z, sizeof(z));
+    const double depth_range = layer.near_z - layer.far_z;
+    const double h = layer.half_side;
+    const double m[4][4] =
+    {
+        { x[0] / h, x[1] / h, x[2] / h, -layer.center[0] / h },
+        { y[0] / h, y[1] / h, y[2] / h, -layer.center[1] / h },
+        { -z[0] / depth_range, -z[1] / depth_range, -z[2] / depth_range, layer.near_z / depth_range },
+        { 0.0, 0.0, 0.0, 1.0 },
+    };
+    std::memcpy(layer.world_to_clip, m, sizeof(m));
+    layer.drawn = false;
+    return true;
+}
+
+bool Renderer::Shadow_Maps_Available()
+{
+    return Device != nullptr && !ShadowMapFailed;
+}
+
+bool Renderer::Begin_Shadow_Map(const RenderShadowMapDesc & map)
+{
+    WWASSERT(!ShadowMapActive);
+    if (!Device || ShadowMapFailed || map.layer_count <= 0 || map.layer_count > render::MaxShadowLayers)
+    {
+        return false;
+    }
+    if (!ShadowMaps)
+    {
+        std::string error;
+        ShadowMaps = render::ShadowMap::create(*Device, &error);
+        if (!ShadowMaps)
+        {
+            Backend_Log("shadow maps failed: %s", error.c_str());
+            ShadowMapFailed = true;
+            return false;
+        }
+    }
+    for (int i = 0; i < map.layer_count; ++i)
+    {
+        if (!Make_Shadow_Layer(ShadowLayers[i], map.sun[i], map))
+        {
+            return false;
+        }
+    }
+    ShadowLayerCount = map.layer_count;
+    ShadowLayerNow = -1;
+    ShadowMapActive = true;
+    return true;
+}
+
+bool Renderer::Begin_Shadow_Map_Layer(int layer)
+{
+    WWASSERT(ShadowMapActive);
+    ShadowLayerNow = -1;
+    if (!ShadowMapActive || layer < 0 || layer >= ShadowLayerCount)
+    {
+        return false;
+    }
+    if (!ShadowMaps->beginCasters(*Device, ShadowMapSize, layer))
+    {
+        Backend_Log("shadow map %d (%u) failed: %s", layer, ShadowMapSize, Device->lastError().c_str());
+        ShadowMapFailed = true;
+        return false;
+    }
+    ShadowLayers[layer].drawn = true;
+    ShadowLayerNow = layer;
+    return true;
+}
+
+void Renderer::Draw_Shadow_Caster(const RenderShadowCaster & caster)
+{
+    WWASSERT(ShadowMapActive);
+    if (!ShadowMapActive || ShadowLayerNow < 0 || caster.vertex_count <= 0 || caster.index_count <= 0 || caster.vertex_count > 65536)
+    {
+        return;
+    }
+    const ShadowLayer & layer = ShadowLayers[ShadowLayerNow];
+    // Outside the map's square, or behind all receivers: no shadow in view.
+    const double c[3] = { caster.center[0], caster.center[1], caster.center[2] };
+    const double r = caster.radius;
+    if (fabs(Dot3(c, layer.axis[0]) - layer.center[0]) > layer.half_side + r
+        || fabs(Dot3(c, layer.axis[1]) - layer.center[1]) > layer.half_side + r
+        || Dot3(c, layer.axis[2]) + r < layer.far_z)
+    {
+        return;
+    }
+    auto it = ShadowCasters.find(caster.key);
+    if (it == ShadowCasters.end())
+    {
+        ShadowCasterBuffers buffers;
+        buffers.vertices = Device->createBuffer({ uint32_t(caster.vertex_count * 3 * sizeof(float)), rhi::BindFlags::VertexBuffer,
+            rhi::ResourceUsage::Immutable, "ShadowCaster" }, caster.positions);
+        // Index buffers in whole 4 bytes: the count may be odd.
+        std::vector<unsigned short> indices(caster.indices, caster.indices + caster.index_count);
+        indices.resize((caster.index_count + 1) & ~1, 0);
+        buffers.indices = Device->createBuffer({ uint32_t(indices.size() * sizeof(unsigned short)), rhi::BindFlags::IndexBuffer,
+            rhi::ResourceUsage::Immutable, "ShadowCaster" }, indices.data());
+        if (!buffers.vertices || !buffers.indices)
+        {
+            Backend_Log("shadow caster buffers failed: %s", Device->lastError().c_str());
+            return;
+        }
+        buffers.index_count = uint32_t(caster.index_count);
+        it = ShadowCasters.emplace(caster.key, std::move(buffers)).first;
+    }
+    const Matrix3D & t = *caster.transform;
+    const double object[4][4] =
+    {
+        { t[0][0], t[0][1], t[0][2], t[0][3] },
+        { t[1][0], t[1][1], t[1][2], t[1][3] },
+        { t[2][0], t[2][1], t[2][2], t[2][3] },
+        { 0.0, 0.0, 0.0, 1.0 },
+    };
+    double object_to_clip[4][4];
+    Multiply4(object_to_clip, layer.world_to_clip, object);
+    float m[4][4];
+    To_Float4(m, object_to_clip);
+    ShadowMaps->drawCaster(Device->context(), *it->second.vertices, *it->second.indices, it->second.index_count, m);
+}
+
+void Renderer::End_Shadow_Map(const RenderShadowMapResolveDesc & resolve)
+{
+    WWASSERT(ShadowMapActive);
+    if (!ShadowMapActive)
+    {
+        return;
+    }
+    ShadowMapActive = false;
+    ShadowLayerNow = -1;
+    rhi::CommandContext & context = Device->context();
+    // The game's target again (the glow target is bound again by the next draw that glows).
+    context.setRenderTargets(Bound.proxied != nullptr ? Proxy.get() : Bound.color, Bound.depth);
+    GlowBound = false;
+    // The maps drawn this frame, in order (a layer that could not be made ends the list).
+    int layers = 0;
+    while (layers < ShadowLayerCount && ShadowLayers[layers].drawn)
+    {
+        ++layers;
+    }
+    if (layers == 0 || !TriangleDrawEnabled || Bound.depth != DepthBuffer.get() || Bound.proxied != nullptr)
+    {
+        return;
+    }
+    // The receivers: a copy of the depth buffer.
+    const rhi::TextureDesc & depth = DepthBuffer->desc();
+    if (!ShadowReceiverDepth || ShadowReceiverDepth->desc().width != depth.width || ShadowReceiverDepth->desc().height != depth.height
+        || ShadowReceiverDepth->desc().sampleCount != depth.sampleCount)
+    {
+        rhi::TextureDesc desc;
+        desc.width = depth.width;
+        desc.height = depth.height;
+        desc.format = rhi::Format::D24_UNorm_S8_UInt;
+        desc.sampleCount = depth.sampleCount;
+        desc.bind = rhi::BindFlags::ShaderResource;
+        desc.debugName = "ShadowReceiverDepth";
+        ShadowReceiverDepth = Device->createTexture(desc);
+        if (!ShadowReceiverDepth)
+        {
+            Backend_Log("shadow receiver depth %ux%u failed: %s", desc.width, desc.height, Device->lastError().c_str());
+            ShadowMapFailed = true;
+            return;
+        }
+    }
+    context.setTexture(rhi::ShaderStage::Pixel, 7, nullptr);
+    context.setTexture(rhi::ShaderStage::Pixel, 8, nullptr);
+    context.copyTexture(ShadowReceiverDepth.get(), DepthBuffer.get());
+
+    // A pixel (its centre as SV_Position) and its depth to world. The scene is drawn with the
+    // viewport moved by half a pixel (Set_Draw_Viewport, as Direct3D 8).
+    const double vx = double(Viewport.x) + 0.5;
+    const double vy = double(Viewport.y) + 0.5;
+    const double vw = double(Viewport.width);
+    const double vh = double(Viewport.height);
+    const double z_range = Viewport.max_z > Viewport.min_z ? double(Viewport.max_z) - Viewport.min_z : 1.0;
+    const double screen_to_ndc[4][4] =
+    {
+        { 2.0 / vw, 0.0, 0.0, -2.0 * vx / vw - 1.0 },
+        { 0.0, -2.0 / vh, 0.0, 2.0 * vy / vh + 1.0 },
+        { 0.0, 0.0, 1.0 / z_range, -double(Viewport.min_z) / z_range },
+        { 0.0, 0.0, 0.0, 1.0 },
+    };
+    double view[4][4], projection[4][4], view_projection[4][4], ndc_to_world[4][4], screen_to_world[4][4], camera[4][4];
+    To_Double4(view, DrawDevice.view);
+    To_Double4(projection, Projection);
+    Multiply4(view_projection, projection, view);
+    if (!Invert4(ndc_to_world, view_projection) || !Invert4(camera, view))
+    {
+        return;
+    }
+    Multiply4(screen_to_world, ndc_to_world, screen_to_ndc);
+    // World to a map's u, v (0..1, v down) and depth.
+    const double clip_to_uv[4][4] =
+    {
+        { 0.5, 0.0, 0.0, 0.5 },
+        { 0.0, -0.5, 0.0, 0.5 },
+        { 0.0, 0.0, 1.0, 0.0 },
+        { 0.0, 0.0, 0.0, 1.0 },
+    };
+
+    render::ShadowResolveConstants c = {};
+    To_Float4(c.screenToWorld, screen_to_world);
+    for (int i = 0; i < layers; ++i)
+    {
+        const ShadowLayer & layer = ShadowLayers[i];
+        double world_to_map[4][4];
+        Multiply4(world_to_map, clip_to_uv, layer.world_to_clip);
+        To_Float4(c.worldToMap[i], world_to_map);
+        c.layerInfo[i][0] = float(ShadowFilterTexels / ShadowMapSize);
+        c.layerInfo[i][1] = float(ShadowDepthBias / (layer.near_z - layer.far_z));
+        c.layerInfo[i][2] = float(ShadowNormalTexels * layer.texel);
+    }
+    c.shadowColour[0] = ((resolve.colour >> 16) & 0xff) / 255.0f;
+    c.shadowColour[1] = ((resolve.colour >> 8) & 0xff) / 255.0f;
+    c.shadowColour[2] = (resolve.colour & 0xff) / 255.0f;
+    c.shadowColour[3] = (resolve.colour >> 24) / 255.0f;
+    c.cameraPos[0] = float(camera[0][3]);
+    c.cameraPos[1] = float(camera[1][3]);
+    c.cameraPos[2] = float(camera[2][3]);
+    c.cameraPos[3] = float(layers);
+    c.viewInfo[0] = float(Viewport.x);
+    c.viewInfo[1] = float(Viewport.y);
+    c.viewInfo[2] = float(Viewport.width);
+    c.viewInfo[3] = float(Viewport.height);
+
+    render::ShadowResolveState state;
+    state.stencilFunc = To_RHI_Compare(resolve.where.compare);
+    state.stencilRef = Stencil_Bits(resolve.where.ref);
+    state.stencilReadMask = Stencil_Bits(resolve.where.read_mask);
+    // As the volume shadows' rectangle: the shadow colour multiplied into the picture.
+    state.blend = render::materialBlendState(true, rhi::BlendFactor::DestColor, rhi::BlendFactor::Zero);
+    state.blend.writeMask = DrawDevice.colorWrite;
+    state.multisampled = depth.sampleCount > 1;
+    rhi::Viewport viewport;
+    viewport.x = float(Viewport.x);
+    viewport.y = float(Viewport.y);
+    viewport.width = float(Viewport.width);
+    viewport.height = float(Viewport.height);
+    ShadowMaps->resolve(*Device, *ShadowReceiverDepth, layers, c, viewport, state);
+}
+
+void Renderer::Forget_Shadow_Caster(const void * key)
+{
+    ShadowCasters.erase(key);
 }
 
 // W3DProjectedShadowManager::renderProjectedTerrainShadow (rendereffect.h), repaired as in

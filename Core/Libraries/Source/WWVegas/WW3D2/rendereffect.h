@@ -26,6 +26,7 @@
 
 #pragma once
 
+class Matrix3D;
 class TextureClass;
 
 // A texture laid over the world from above. Its coordinates come from the world
@@ -592,6 +593,50 @@ struct RenderShadowFillDesc
 //          Begin_Post_Effects and Apply_Post_Effects. bloom_strength scales the glow
 //          (1 = as designed, 0 = none).
 // ----------------------------------------------------------------------------
+
+// TheSuperHackers @feature Judgement 17/12/2026 Soft shadows from a shadow map of the sun (Grafik C2,
+// vault Plan/Schattenkarten.md), in place of the volume shadows' silhouettes:
+// Begin_Shadow_Map; for each layer Begin_Shadow_Map_Layer and Draw_Shadow_Caster for each mesh of
+// that layer that would cast a volume shadow; End_Shadow_Map.
+// A layer is one sun position: the game raises the sun for some casters (ShadowSizeX), each
+// layer is a map of the casters that take that sun. Each map covers the receivers (the box of
+// the visible terrain) seen from its sun; casters may stand up to caster_reach world units
+// nearer to the sun than the box. End_Shadow_Map darkens the picture where a map shadows it, as
+// the volume shadows' rectangle darkens it: the colour multiplied into the picture once (the
+// strongest shadow of the maps), only where the stencil test of the volume shadows
+// (RenderShadowVolumeDesc) passes; over the receivers drawn so far (the depth buffer).
+static const int RenderShadowMapLayers = 4;
+
+struct RenderShadowMapDesc
+{
+	int layer_count;                          // 1 .. RenderShadowMapLayers
+	float sun[RenderShadowMapLayers][3];      // world position of each layer's sun
+	float box_center[3];                      // the receivers: world box
+	float box_extent[3];
+	float caster_reach;
+};
+
+// One mesh that casts a shadow: positions (3 floats each, the mesh's own space) and a 16-bit
+// triangle list. key: the same for the same geometry while it lives (the renderer keeps it in
+// GPU memory; Forget_Shadow_Caster when the geometry goes away). transform: the mesh to world.
+// center, radius: a world sphere around the object, to leave out casters outside the map.
+struct RenderShadowCaster
+{
+	const void * key;
+	const float * positions;
+	int vertex_count;
+	const unsigned short * indices;
+	int index_count;
+	const Matrix3D * transform;
+	float center[3];
+	float radius;
+};
+
+struct RenderShadowMapResolveDesc
+{
+	RenderShadowVolumeDesc where; // the stencil test of the volume shadows
+	unsigned colour;              // ARGB, the volume shadows' colour
+};
 
 // TheSuperHackers @feature Judgement 17/12/2026 A point light for the lights per pixel (Renderer::Set_Pixel_Lights):
 // the game's dynamic light (W3DDynamicLight) as the terrain lights it (doTheDynamicLight).

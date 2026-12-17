@@ -325,6 +325,7 @@ protected:
 	const Vector3	*m_verts;		///<array of vertices
 	Vector3	*m_polygonNormals;	///<array of face normals
 	Int m_numVerts;	 ///< number of actual vertices after duplicates are removed.
+	Int m_numSourceVerts; ///< number of vertices in m_verts (the polygons index them); the shadow map draws them (Grafik C2)
 	Int m_numPolygons; ///<number of polygons in source geometry
 	const TriIndex	*m_polygons;	///<array of 3 vertex indices per face
 	UnsignedShort *m_parentVerts;	///<array of parent vertex indices for each vertex.
@@ -410,6 +411,7 @@ Int W3DShadowGeometry::initFromHLOD(RenderObjClass *robj)
 
 			MeshModelClass *mm = geomMesh->m_mesh->Peek_Model();
 			geomMesh->m_numVerts=mm->Get_Vertex_Count();
+			geomMesh->m_numSourceVerts=geomMesh->m_numVerts;
 			geomMesh->m_verts=mm->Get_Vertex_Array();
 			geomMesh->m_numPolygons=mm->Get_Polygon_Count();
 			geomMesh->m_polygons=mm->Get_Polygon_Array();
@@ -482,6 +484,7 @@ Int W3DShadowGeometry::initFromMesh(RenderObjClass *robj)
 
 	MeshModelClass *mm = geomMesh->m_mesh->Peek_Model();
 	geomMesh->m_numVerts=mm->Get_Vertex_Count();
+	geomMesh->m_numSourceVerts=geomMesh->m_numVerts;
 	geomMesh->m_verts=mm->Get_Vertex_Array();
 	geomMesh->m_numPolygons=mm->Get_Polygon_Count();
 	geomMesh->m_polygons=mm->Get_Polygon_Array();
@@ -540,12 +543,16 @@ W3DShadowGeometryMesh::W3DShadowGeometryMesh()
 	m_numPolyNeighbors = 0;
 	m_parentVerts = nullptr;
 	m_polygonNormals = nullptr;
+	m_numSourceVerts = 0;
 }
 
 // ~W3DShadowGeometry ============================================================
 // ============================================================================
 W3DShadowGeometryMesh::~W3DShadowGeometryMesh()
 {
+	// TheSuperHackers @feature Judgement 17/12/2026 the shadow map's copy of this mesh (Grafik C2)
+	Renderer::Forget_Shadow_Caster(this);
+
 	// remove our neighbor list information allocated
 	deleteNeighbors();
 
@@ -1006,6 +1013,46 @@ void W3DVolumetricShadow::RenderVolume(Int meshIndex, Int lightIndex)
 	}
 }
 
+// TheSuperHackers @feature Judgement 17/12/2026 Shadow maps (Grafik C2, vault Plan/Schattenkarten.md): the
+// meshes that cast this object's volume shadows, as the volumes take them (the same geometry, the
+// transform of the same mesh, hidden meshes left out), into the sun's shadow map.
+void W3DVolumetricShadow::renderShadowMapCasters()
+{
+	static_assert(sizeof(TriIndex) == 3 * sizeof(unsigned short), "a triangle is three 16-bit indices");
+	if (m_geometry == nullptr)
+		return;
+	const Vector3 pos = m_robj->Get_Position();
+	if (pos == Vector3(0,0,0))
+		return;	//the transform on this object was never set (as Update)
+
+	HLodClass *hlod=(HLodClass *)m_robj;
+	for (Int j=0; j<m_geometry->getMeshCount(); j++)
+	{
+		W3DShadowGeometryMesh *geomMesh=m_geometry->getMesh(j);
+		const Int meshRobjIndex=geomMesh->m_meshRobjIndex;
+		MeshClass *mesh;
+		if (meshRobjIndex >= 0)
+			mesh = (MeshClass *)hlod->Peek_Lod_Model(0,meshRobjIndex);
+		else
+			mesh = (MeshClass *)m_robj;
+		if (mesh == nullptr || !mesh->Is_Not_Hidden_At_All())
+			continue;
+
+		RenderShadowCaster caster;
+		caster.key = geomMesh;
+		caster.positions = &geomMesh->m_verts[0].X;
+		caster.vertex_count = geomMesh->m_numSourceVerts;
+		caster.indices = &geomMesh->m_polygons[0].I;
+		caster.index_count = geomMesh->m_numPolygons*3;
+		caster.transform = &mesh->Get_Transform();
+		caster.center[0] = pos.X;
+		caster.center[1] = pos.Y;
+		caster.center[2] = pos.Z;
+		caster.radius = m_robjExtent;
+		Renderer::Draw_Shadow_Caster(caster);
+	}
+}
+
 void W3DVolumetricShadow::RenderMeshVolume(Int meshIndex, Int lightIndex, const Matrix3D *meshXform)
 {
 	Geometry *geometry;
@@ -1148,6 +1195,8 @@ W3DVolumetricShadow::W3DVolumetricShadow()
 	m_next = nullptr;
 	m_geometry = nullptr;
 	m_shadowLengthScale = 0.0f;
+	m_shadowMapLengthScale = 0.0f;
+	m_shadowMapLayer = 0;
 	m_extraExtrusionPadding = 0.0f;
 	m_robj = nullptr;
 	m_isEnabled = TRUE;
@@ -2812,6 +2861,102 @@ void W3DVolumetricShadowManager::renderStencilShadows()
 	Renderer::Draw_Shadow_Fill(fill);
 }
 
+// TheSuperHackers @feature Judgement 17/12/2026 Shadow maps (Grafik C2): every shadow that would draw its
+// volumes draws its meshes into the sun's map instead; then the picture is darkened where the map
+// shadows it, with the volumes' colour and only where they may fall (where: their stencil test).
+void W3DVolumetricShadowManager::renderShadowMap(const RenderShadowVolumeDesc &where)
+{
+	// Casters up to this many world units nearer to the sun than the visible terrain (tall
+	// buildings, aircraft).
+	const Real CASTER_REACH = 1000.0f;
+
+	// The sun of each shadow, as the volumes raise it for the shadow length the data allows
+	// (ShadowSizeX: the sun at least that many degrees high; vehicles 45, aircraft 89 so their
+	// shadow lies under them). Not the raise for objects at cliffs (updateOptimalExtrusionPadding):
+	// that made up for volumes that end at the object's base; a map shadows down a cliff as it is.
+	// One map for each sun, at most RenderShadowMapLayers; more suns share the map of the
+	// nearest sun.
+	RenderShadowMapDesc map;
+	map.layer_count = 0;
+	const Vector3 &sun = TheW3DShadowManager->getLightPosWorld(0);
+	const Real sunXYDistance = sqrt(sun.X*sun.X + sun.Y*sun.Y);
+	Vector3 layerSun[RenderShadowMapLayers];
+	for (W3DVolumetricShadow *shadow = m_shadowList; shadow; shadow = shadow->m_next)
+	{
+		if (!shadow->m_isEnabled || shadow->m_isInvisibleEnabled)
+			continue;
+		Vector3 shadowSun = sun;
+		if (shadow->m_shadowMapLengthScale)
+		{
+			const Real newZ = sunXYDistance*shadow->m_shadowMapLengthScale;
+			if (newZ > shadowSun.Z)
+				shadowSun.Z = newZ;
+		}
+		Int layer = 0;
+		while (layer < map.layer_count && layerSun[layer] != shadowSun)
+			++layer;
+		if (layer == map.layer_count)
+		{
+			if (map.layer_count < RenderShadowMapLayers)
+			{
+				layerSun[map.layer_count++] = shadowSun;
+			}
+			else
+			{
+				// the nearest sun of the maps
+				Vector3 direction = shadowSun;
+				direction.Normalize();
+				Real bestCos = -2.0f;
+				for (Int i = 0; i < map.layer_count; ++i)
+				{
+					Vector3 other = layerSun[i];
+					other.Normalize();
+					const Real cosAngle = Vector3::Dot_Product(direction, other);
+					if (cosAngle > bestCos)
+					{
+						bestCos = cosAngle;
+						layer = i;
+					}
+				}
+			}
+		}
+		shadow->m_shadowMapLayer = layer;
+	}
+	if (map.layer_count == 0)
+		return;
+	for (Int i = 0; i < map.layer_count; ++i)
+	{
+		map.sun[i][0] = layerSun[i].X;
+		map.sun[i][1] = layerSun[i].Y;
+		map.sun[i][2] = layerSun[i].Z;
+	}
+	map.box_center[0] = bcX;
+	map.box_center[1] = bcY;
+	map.box_center[2] = bcZ;
+	map.box_extent[0] = beX;
+	map.box_extent[1] = beY;
+	map.box_extent[2] = beZ;
+	map.caster_reach = CASTER_REACH;
+	if (!Renderer::Begin_Shadow_Map(map))
+		return;
+
+	for (Int layer = 0; layer < map.layer_count; ++layer)
+	{
+		if (!Renderer::Begin_Shadow_Map_Layer(layer))
+			break;
+		for (W3DVolumetricShadow *shadow = m_shadowList; shadow; shadow = shadow->m_next)
+		{
+			if (shadow->m_isEnabled && !shadow->m_isInvisibleEnabled && shadow->m_shadowMapLayer == layer)
+				shadow->renderShadowMapCasters();
+		}
+	}
+
+	RenderShadowMapResolveDesc resolve;
+	resolve.where = where;
+	resolve.colour = TheW3DShadowManager->getShadowColor();
+	Renderer::End_Shadow_Map(resolve);
+}
+
 void W3DVolumetricShadowManager::renderShadows(Bool terrainShadows)
 {
 	W3DVolumetricShadow *shadow;
@@ -2839,6 +2984,11 @@ void W3DVolumetricShadowManager::renderShadows(Bool terrainShadows)
 
 		if (!Renderer::Has_Device())
 			return;	//need device to render anything.
+
+		// TheSuperHackers @feature Judgement 17/12/2026 Soft shadows from a shadow map of the sun instead
+		// of the volumes (Grafik C2). The setup and the rectangle stay (texture shadows of mods mark the
+		// stencil, and what the rectangle leaves set stays as it was); only no volume is drawn.
+		const Bool shadowMaps = TheGlobalData->m_useShadowMaps && Renderer::Shadow_Maps_Available();
 
  		//According to Nvidia there's a D3D bug that happens if you don't start with a
  		//new dynamic VB each frame - so we force a DISCARD by overflowing the counter.
@@ -2871,6 +3021,9 @@ void W3DVolumetricShadowManager::renderShadows(Bool terrainShadows)
 
 		m_dynamicShadowVolumesToRender=nullptr;	//clear list of pending dynamic shadows
 		W3DVolumetricShadowRenderTask *shadowDynamicTasksStart,*shadowDynamicTask;
+
+		if (!shadowMaps)
+		{
 
 		// step through each of our shadows and render
 		for( shadow = m_shadowList; shadow; shadow = shadow->m_next )
@@ -2937,6 +3090,7 @@ void W3DVolumetricShadowManager::renderShadows(Bool terrainShadows)
 		{
 			nextVb->m_renderTaskList=nullptr;
 		}
+		}
 
 		Renderer::End_Shadow_Volumes();
 
@@ -2947,6 +3101,9 @@ void W3DVolumetricShadowManager::renderShadows(Bool terrainShadows)
 ///@todo: Put this check back in after water is fixed so it doesn't require shadow rendering to fix alpha.
 //		if (numRenderedShadows)
 			renderStencilShadows();
+
+		if (shadowMaps)
+			renderShadowMap(volumes);
 
 		Renderer::Invalidate_Cached_Render_States();
 	}
@@ -3161,6 +3318,7 @@ W3DVolumetricShadow* W3DVolumetricShadowManager::addShadow(RenderObjClass *robj,
 		sunElevationAngleTan=tan(shadowInfo->m_sizeX/180.0f*PI);
 	}
 	shadow->setShadowLengthScale(sunElevationAngleTan);
+	shadow->m_shadowMapLengthScale = sunElevationAngleTan;
 
 	if (!draw || !draw->isKindOf(KINDOF_IMMOBILE))
 		shadow->setOptimalExtrusionPadding(SHADOW_EXTRUSION_BUFFER);

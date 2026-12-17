@@ -46,9 +46,12 @@ add_library(core_render STATIC
     Include/Render/PostEffects.h
     Source/PostEffects.cpp
     Shaders/PostEffects.hlsl
+    Include/Render/ShadowMap.h
+    Source/ShadowMap.cpp
+    Shaders/ShadowMap.hlsl
 )
 set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli Shaders/PixelLights.hlsli
-    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl Shaders/PostEffects.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl Shaders/PostEffects.hlsl Shaders/ShadowMap.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
@@ -126,3 +129,8 @@ rhi_add_shader(core_render Shaders/PostEffects.hlsl psPrefilter ps_5_0 g_PostEff
 rhi_add_shader(core_render Shaders/PostEffects.hlsl psDownsample ps_5_0 g_PostEffects_Downsample_PS)
 rhi_add_shader(core_render Shaders/PostEffects.hlsl psUpsample ps_5_0 g_PostEffects_Upsample_PS)
 rhi_add_shader(core_render Shaders/PostEffects.hlsl psComposite ps_5_0 g_PostEffects_Composite_PS)
+# Shadow maps (Grafik C2, Render/ShadowMap.h)
+rhi_add_shader(core_render Shaders/ShadowMap.hlsl vsCaster vs_5_0 g_ShadowMap_Caster_VS)
+rhi_add_shader(core_render Shaders/ShadowMap.hlsl vsScreen vs_5_0 g_ShadowMap_Screen_VS)
+rhi_add_shader(core_render Shaders/ShadowMap.hlsl psResolve ps_5_0 g_ShadowMap_Resolve_PS)
+rhi_add_shader(core_render Shaders/ShadowMap.hlsl psResolveMS ps_5_0 g_ShadowMap_ResolveMS_PS)

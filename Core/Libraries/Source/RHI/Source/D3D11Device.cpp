@@ -367,6 +367,7 @@ public:
 	// CommandContext
 	void setRenderTargets(Texture* color, Texture* depth) override;
 	void setRenderTargets2(Texture* color, Texture* second, Texture* depth) override;
+	void setDepthTarget(Texture* depth) override;
 	void clearColor(Texture* color, const float rgba[4]) override;
 	void clearDepthStencil(Texture* depth, ClearFlags flags, float depthValue, uint8_t stencilValue) override;
 	void setViewport(const Viewport& viewport) override;
@@ -926,6 +927,12 @@ std::unique_ptr<Sampler> D3D11Device::createSampler(const SamplerDesc& desc)
 	sd.MipLODBias = desc.mipLodBias;
 	sd.MaxAnisotropy = std::clamp(desc.maxAnisotropy, 1u, 16u);
 	sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
+	if (desc.comparison)
+	{
+		// The comparison filters: the basic filter with the comparison reduction.
+		sd.Filter = static_cast<D3D11_FILTER>(sd.Filter | (D3D11_FILTER_REDUCTION_TYPE_COMPARISON << D3D11_FILTER_REDUCTION_TYPE_SHIFT));
+		sd.ComparisonFunc = toD3D(desc.compareFunc);
+	}
 	std::memcpy(sd.BorderColor, desc.borderColor, sizeof(sd.BorderColor));
 	sd.MinLOD = desc.minLod;
 	// No mip filter: the first level only (minLod, 0 unless a level was chosen). Not MaxLOD =
@@ -1052,6 +1059,12 @@ void D3D11Device::setRenderTargets2(Texture* color, Texture* second, Texture* de
 	auto* d = static_cast<D3D11Texture*>(depth);
 	ID3D11RenderTargetView* rtv[2] = { c ? c->rtv() : nullptr, s ? s->rtv() : nullptr };
 	m_context->OMSetRenderTargets(2, rtv, d ? d->dsv() : nullptr);
+}
+
+void D3D11Device::setDepthTarget(Texture* depth)
+{
+	auto* d = static_cast<D3D11Texture*>(depth);
+	m_context->OMSetRenderTargets(0, nullptr, d ? d->dsv() : nullptr);
 }
 
 void D3D11Device::clearColor(Texture* color, const float rgba[4])

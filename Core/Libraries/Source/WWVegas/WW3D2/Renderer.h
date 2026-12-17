@@ -559,6 +559,17 @@ public:
     static void End_Shadow_Volumes();
     // The shadow rectangle over the counted stencil (rendereffect.h).
     static void Draw_Shadow_Fill(const RenderShadowFillDesc & fill);
+    // Shadow maps (rendereffect.h, Grafik C2): Shadow_Maps_Available says whether this renderer
+    // draws them. Begin_Shadow_Map; for each layer Begin_Shadow_Map_Layer and Draw_Shadow_Caster
+    // for each of its casters; End_Shadow_Map. Not for nesting. Begin_Shadow_Map returns false if
+    // there are no maps (then nothing else); Begin_Shadow_Map_Layer false if that map could not be
+    // made (then no Draw for it, End_Shadow_Map still).
+    static bool Shadow_Maps_Available();
+    static bool Begin_Shadow_Map(const RenderShadowMapDesc & map);
+    static bool Begin_Shadow_Map_Layer(int layer);
+    static void Draw_Shadow_Caster(const RenderShadowCaster & caster);
+    static void End_Shadow_Map(const RenderShadowMapResolveDesc & resolve);
+    static void Forget_Shadow_Caster(const void * key);
     // Texture shadows on the terrain (rendereffect.h): for the terrain draws until
     // End_Projected_Shadow. Not for nesting.
     static void Begin_Projected_Shadow();
