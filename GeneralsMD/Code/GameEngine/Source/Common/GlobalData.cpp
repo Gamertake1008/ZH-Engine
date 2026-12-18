@@ -982,6 +982,7 @@ GlobalData::GlobalData()
 	m_useDamageDebris = TRUE;
 	m_useSmolder = TRUE;
 	m_useExplosionLights = TRUE;
+	m_useExplosionSparks = TRUE;
 	m_useMuzzleLights = TRUE;
 	m_useCollapseFX = TRUE;
 	m_useTracerGlow = TRUE;
@@ -1275,6 +1276,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useDamageDebris = optionPref.getDamageDebrisEnabled();
 	TheWritableGlobalData->m_useSmolder = optionPref.getSmolderEnabled();
 	TheWritableGlobalData->m_useExplosionLights = optionPref.getExplosionLightsEnabled();
+	TheWritableGlobalData->m_useExplosionSparks = optionPref.getExplosionSparksEnabled();
 	TheWritableGlobalData->m_useMuzzleLights = optionPref.getMuzzleLightsEnabled();
 	TheWritableGlobalData->m_useCollapseFX = optionPref.getCollapseFXEnabled();
 	TheWritableGlobalData->m_useTracerGlow = optionPref.getTracerGlowEnabled();

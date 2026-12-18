@@ -837,6 +837,8 @@ FXList::FXList() :
 	m_explosionName(FALSE),
 	m_lightReady(FALSE),
 	m_autoLight(FALSE),
+	m_sparks(FALSE),
+	m_sparkScale(1.0f),
 	m_autoLightRadius(0.0f),
 	m_autoLightFrames(0),
 	m_autoLightRed(0.0f), m_autoLightGreen(0.0f), m_autoLightBlue(0.0f)
@@ -854,6 +856,7 @@ void FXList::prepareExplosionLight() const
 {
 	m_lightReady = TRUE;
 	m_autoLight = FALSE;
+	m_sparks = FALSE;
 
 	FXLightInfo info;
 	info.hasLightPulse = FALSE;
@@ -870,13 +873,25 @@ void FXList::prepareExplosionLight() const
 	// their colour from the texture), and so is a list without fire: a strong fire orange, which also stays
 	// orange against blue night.
 	Real r = info.red, g = info.green, b = info.blue;
-	if (info.additiveSystems == 0 || info.saturation < 0.25f || (r >= g && r >= b))
+	const Bool fire = info.additiveSystems == 0 || info.saturation < 0.25f || (r >= g && r >= b);
+	if (fire)
 	{
 		r = 1.0f; g = 0.5f; b = 0.12f;
 	}
 	m_autoLightRed = r;
 	m_autoLightGreen = g;
 	m_autoLightBlue = b;
+
+	// Sparks and embers (Grafik B7): fire explosions only (no orange sparks from toxin or EMP), as below,
+	// and also those with an own light pulse when they scorch or are named so (a light pulse with only a
+	// shake is a muzzle flash: no sparks from the barrel).
+	if (fire && info.additiveSystems > 0
+		&& (info.hasScorch || m_explosionName || (info.shake >= 0 && !info.hasLightPulse)))
+	{
+		static const Real sparkScale[] = { 0.6f, 0.8f, 1.0f, 1.3f, 1.7f, 2.2f, 2.8f };
+		m_sparks = TRUE;
+		m_sparkScale = sparkScale[min(info.shake + 1, (Int)ARRAY_SIZE(sparkScale) - 1)];
+	}
 
 	if (info.hasLightPulse || info.additiveSystems == 0)
 		return;
@@ -891,6 +906,48 @@ void FXList::prepareExplosionLight() const
 	m_autoLightRadius = radius[index];
 	m_autoLightFrames = (UnsignedInt)(seconds[index] * (Real)LOGICFRAMES_PER_SECOND);
 	m_autoLight = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 18/12/2026 Sparks and embers (Grafik B7): an explosion throws a shower
+// of glowing sparks; near the ground it leaves glowing bits lying for a few seconds and embers rising
+// above. Amount and size by its strength. The systems live in JudgementDaten.big
+// (ParticleSystem/Explosionen.ini); without it nothing happens. Client particles and client random
+// numbers only, nothing the logic reads.
+static void spawnExplosionSystem(const char *name, const Coord3D *pos, Real count, Real size, Real radius)
+{
+	const ParticleSystemTemplate *tmpl = TheParticleSystemManager->findTemplate(name);
+	if (tmpl == nullptr)
+		return;
+	ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmpl);
+	if (sys == nullptr)
+		return;
+	sys->setPosition(pos);
+	sys->setBurstCountMultiplier(count);
+	sys->setSizeMultiplier(size);
+	if (radius > 0.0f)
+		sys->setEmissionVolumeCylinderRadius(radius);
+}
+
+void FXList::doExplosionSparks(const Coord3D *pos) const
+{
+	if (pos == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_useExplosionSparks || TheParticleSystemManager == nullptr)
+		return;
+	if (!m_lightReady)
+		prepareExplosionLight();
+	if (!m_sparks)
+		return;
+	const Real s = m_sparkScale;
+	spawnExplosionSystem("JGBlastSparks", pos, s, 0.8f + 0.2f * s, 0.0f);
+	// glow on the ground only where the blast is on the ground (not aircraft in the sky)
+	if (TheTerrainLogic && pos->z - TheTerrainLogic->getGroundHeight(pos->x, pos->y) < 6.0f)
+	{
+		Coord3D ground = *pos;
+		ground.z = TheTerrainLogic->getGroundHeight(pos->x, pos->y) + 0.3f;
+		spawnExplosionSystem("JGBlastGroundEmbers", &ground, s, 1.0f, 8.0f * s);
+		spawnExplosionSystem("JGBlastGroundGlow", &ground, 1.0f, s, 0.0f);
+		spawnExplosionSystem("JGBlastRisingEmbers", &ground, s, 1.0f, 5.0f * s);
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -957,6 +1014,7 @@ void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const R
 		(*it)->doFXPos(primary, primaryMtx, primarySpeed, secondary, overrideRadius);
 	}
 	doExplosionLight(primary);
+	doExplosionSparks(primary);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -974,7 +1032,10 @@ void FXList::doFXObj(const Object* primary, const Object* secondary) const
 		(*it)->doFXObj(primary, secondary);
 	}
 	if (primary)
+	{
 		doExplosionLight(primary->getPosition());
+		doExplosionSparks(primary->getPosition());
+	}
 }
 
 

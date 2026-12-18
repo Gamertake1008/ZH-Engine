@@ -200,6 +200,7 @@ private:
 
 	void prepareExplosionLight() const;
 	void doExplosionLight(const Coord3D *pos) const;
+	void doExplosionSparks(const Coord3D *pos) const;
 
 	typedef std::list< FXNugget* > FXNuggetList;
 
@@ -209,6 +210,8 @@ private:
 	Bool m_explosionName;
 	mutable Bool m_lightReady;
 	mutable Bool m_autoLight;
+	mutable Bool m_sparks;          ///< Grafik B7: throws glowing sparks and leaves embers
+	mutable Real m_sparkScale;
 	mutable Real m_autoLightRadius;
 	mutable UnsignedInt m_autoLightFrames;
 	mutable Real m_autoLightRed, m_autoLightGreen, m_autoLightBlue;
