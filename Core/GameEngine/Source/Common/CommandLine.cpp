@@ -322,6 +322,18 @@ Int parseNoExplosionLights(char *args[], int)
 	return 1;
 }
 
+Int parseVehicleDust(char *args[], int)
+{
+	TheWritableGlobalData->m_useVehicleDust = TRUE;
+	return 1;
+}
+
+Int parseNoVehicleDust(char *args[], int)
+{
+	TheWritableGlobalData->m_useVehicleDust = FALSE;
+	return 1;
+}
+
 Int parseRicochetSparks(char *args[], int)
 {
 	TheWritableGlobalData->m_useRicochetSparks = TRUE;
@@ -1688,6 +1700,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noSmolder", parseNoSmolder },
 	{ "-explosionLights", parseExplosionLights },
 	{ "-noExplosionLights", parseNoExplosionLights },
+	{ "-vehicleDust", parseVehicleDust },
+	{ "-noVehicleDust", parseNoVehicleDust },
 	{ "-ricochetSparks", parseRicochetSparks },
 	{ "-noRicochetSparks", parseNoRicochetSparks },
 	{ "-explosionSparks", parseExplosionSparks },

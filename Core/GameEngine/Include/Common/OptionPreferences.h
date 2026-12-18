@@ -146,6 +146,7 @@ public:
 	Bool getDamageDebrisEnabled() const; ///< DamageDebris = yes/no, default the GlobalData value
 	Bool getSmolderEnabled() const; ///< Smolder = yes/no, default the GlobalData value
 	Bool getExplosionLightsEnabled() const; ///< ExplosionLights = yes/no, default the GlobalData value
+	Bool getVehicleDustEnabled() const; ///< VehicleDust = yes/no, default the GlobalData value
 	Bool getRicochetSparksEnabled() const; ///< RicochetSparks = yes/no, default the GlobalData value
 	Bool getExplosionSparksEnabled() const; ///< ExplosionSparks = yes/no, default the GlobalData value
 	Bool getMuzzleLightsEnabled() const; ///< MuzzleLights = yes/no, default the GlobalData value

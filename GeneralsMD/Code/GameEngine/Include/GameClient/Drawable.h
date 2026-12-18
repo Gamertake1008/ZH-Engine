@@ -411,6 +411,7 @@ public:
 
 	void draw();													///< render the drawable to the given view
 	void updateDrawable(Real timeScale);														///< update the drawable
+	void updateVehicleDust(const Object *obj, UnsignedInt now);		///< Grafik B11: dust trail behind a moving ground vehicle
 
 	void drawIconUI();													///< draw "icon"(s) needed on drawable (health bars, veterency, etc)
 
@@ -681,6 +682,7 @@ private:
 	Real m_decalOpacityFadeTarget;
 	Real m_decalOpacityFadeRate;
 	Real m_decalOpacity;
+	UnsignedInt m_lastDustFrame;   ///< Grafik B11: logic frame of the last dust puff (client only, not saved)
 
 	Object *m_object;						///< object (if any) that this drawable represents
 

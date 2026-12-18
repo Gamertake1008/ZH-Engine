@@ -982,6 +982,7 @@ GlobalData::GlobalData()
 	m_useDamageDebris = TRUE;
 	m_useSmolder = TRUE;
 	m_useExplosionLights = TRUE;
+	m_useVehicleDust = TRUE;
 	m_useRicochetSparks = TRUE;
 	m_useExplosionSparks = TRUE;
 	m_useMuzzleLights = TRUE;
@@ -1277,6 +1278,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useDamageDebris = optionPref.getDamageDebrisEnabled();
 	TheWritableGlobalData->m_useSmolder = optionPref.getSmolderEnabled();
 	TheWritableGlobalData->m_useExplosionLights = optionPref.getExplosionLightsEnabled();
+	TheWritableGlobalData->m_useVehicleDust = optionPref.getVehicleDustEnabled();
 	TheWritableGlobalData->m_useRicochetSparks = optionPref.getRicochetSparksEnabled();
 	TheWritableGlobalData->m_useExplosionSparks = optionPref.getExplosionSparksEnabled();
 	TheWritableGlobalData->m_useMuzzleLights = optionPref.getMuzzleLightsEnabled();

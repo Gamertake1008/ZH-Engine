@@ -75,6 +75,8 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Image.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/TerrainVisual.h"
+#include "GameLogic/TerrainLogic.h"
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/GameText.h"
@@ -371,6 +373,7 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 	m_decalOpacityFadeTarget = 0;
 	m_decalOpacityFadeRate = 0;
 	m_decalOpacity = 0;
+	m_lastDustFrame = 0;
 
 	m_explicitOpacity = 1.0f;
 	m_stealthOpacity = 1.0f;
@@ -1125,6 +1128,62 @@ void Drawable::imitateStealthLook( Drawable& otherDraw )
 }
 
 //-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 18/12/2026 Vehicle dust (Grafik B11): a ground vehicle that drives
+// leaves puffs of dust behind it, more often the faster it goes, as big as the vehicle, coloured like the
+// ground under it (the terrain tile, lightened: sand dust on sand, white powder on snow), none in water.
+// The system lives in JudgementDaten.big (ParticleSystem/Explosionen.ini JGVehicleDust); without it nothing
+// happens. Drawing only: speed and place of the object are only read, client particles, not saved.
+void Drawable::updateVehicleDust(const Object *obj, UnsignedInt now)
+{
+	if (now == m_lastDustFrame || TheParticleSystemManager == nullptr || TheTerrainVisual == nullptr || TheTerrainLogic == nullptr)
+		return;
+	if (!obj->isKindOf(KINDOF_VEHICLE) || obj->isKindOf(KINDOF_AIRCRAFT) || obj->isKindOf(KINDOF_STRUCTURE))
+		return;
+	if (isDrawableEffectivelyHidden() || getFullyObscuredByShroud())
+		return;
+	const PhysicsBehavior *physics = obj->getPhysics();
+	if (physics == nullptr)
+		return;
+	const Coord3D *vel = physics->getVelocity();
+	const Real speed = sqrtf(vel->x * vel->x + vel->y * vel->y);	// world units per logic frame
+	if (speed < 0.25f)
+		return;
+	const Coord3D *pos = obj->getPosition();
+	const Real ground = TheTerrainLogic->getGroundHeight(pos->x, pos->y);
+	if (pos->z - ground > 3.0f || TheTerrainLogic->isUnderwater(pos->x, pos->y))
+		return;
+	const UnsignedInt interval = speed > 1.5f ? 2 : (speed > 0.8f ? 3 : 5);
+	if ((now + (UnsignedInt)getID()) % interval != 0)
+		return;
+	m_lastDustFrame = now;
+
+	const ParticleSystemTemplate *tmpl = TheParticleSystemManager->findTemplate("JGVehicleDust");
+	if (tmpl == nullptr)
+		return;
+	ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmpl);
+	if (sys == nullptr)
+		return;
+	sys->setSaveable(FALSE);
+
+	// behind the vehicle, against the direction it drives
+	const Real radius = max(obj->getGeometryInfo().getMajorRadius(), 3.0f);
+	Coord3D at;
+	at.x = pos->x - vel->x / speed * radius * 0.8f;
+	at.y = pos->y - vel->y / speed * radius * 0.8f;
+	at.z = TheTerrainLogic->getGroundHeight(at.x, at.y) + 1.0f;
+	sys->setPosition(&at);
+	sys->setSizeMultiplier(clamp(0.6f, radius / 12.0f, 2.0f));
+	sys->setBurstCountMultiplier(clamp(0.5f, speed, 2.0f));
+
+	RGBColor tint;
+	TheTerrainVisual->getTerrainColorAt(at.x, at.y, &tint);
+	tint.red = min(1.0f, tint.red * 0.6f + 0.4f);
+	tint.green = min(1.0f, tint.green * 0.6f + 0.4f);
+	tint.blue = min(1.0f, tint.blue * 0.6f + 0.4f);
+	sys->tintFromTemplate(tint);
+}
+
+//-------------------------------------------------------------------------------------------------
 /** update is called once per frame */
 //-------------------------------------------------------------------------------------------------
 //DECLARE_PERF_TIMER(updateDrawable)
@@ -1141,6 +1200,9 @@ void Drawable::updateDrawable(Real timeScale)
 			(*cu)->clientUpdate();
 		}
 	}
+
+	if (obj && TheGlobalData->m_useVehicleDust)
+		updateVehicleDust(obj, now);
 
 	{
 

@@ -894,6 +894,20 @@ ParticleSystemInfo::ParticleSystemInfo()
 }
 
 
+// TheSuperHackers @feature Judgement 18/12/2026 Vehicle dust (Grafik B11): the dust takes the colour of the ground.
+void ParticleSystem::tintFromTemplate( const RGBColor &tint )
+{
+	if (m_template == nullptr)
+		return;
+	for (int key = 0; key < MAX_KEYFRAMES; ++key)
+	{
+		const RGBColor &base = m_template->getColorKey(key).color;
+		m_colorKey[ key ].color.red   = base.red   * tint.red;
+		m_colorKey[ key ].color.green = base.green * tint.green;
+		m_colorKey[ key ].color.blue  = base.blue  * tint.blue;
+	}
+}
+
 void ParticleSystemInfo::tintAllColors( Color tintColor )
 {
 	RGBColor rgb;
