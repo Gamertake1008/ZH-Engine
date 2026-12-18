@@ -2543,7 +2543,7 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 	if (TheHotKeyManager)
 	{
 		// Judgement: the player's own key for this button (Hotkeys.ini), else the '&' letter of its text.
-		AsciiString hotKey = UIStyle::getHotkey(commandButton->getName());
+		AsciiString hotKey = UIStyle::getHotkey(commandButton);
 		if (hotKey.isEmpty())
 			hotKey = TheHotKeyManager->searchHotKey(commandButton->getTextLabel());
 		if(hotKey.isNotEmpty())

@@ -21,7 +21,9 @@
 //
 // Options.ini:  UIStil  = 0 (original) .. 6
 //               UIFarbe = R G B   (missing: the style's own colour, or the faction colours for style 0)
-// Hotkeys.ini:  <CommandButton name> = <key>   (missing: the '&' letter of the button text)
+// Hotkeys.ini:  <text label of the CommandButton> = <key>   (missing: the '&' letter of the button text).
+//               Keyed by the text label, so a button that does the same for several generals (their own copies of
+//               "build power plant") shares one key; older files keyed by the button name are still read.
 //
 // Only drawing and input: a hotkey sends the same window message as a click on the button,
 // so the game logic, network and replays do not depend on any of these settings.
@@ -34,6 +36,7 @@
 #include "Common/GameType.h"
 
 class Image;
+class CommandButton;
 
 enum
 {
@@ -61,8 +64,9 @@ public:
 	static const Image *getAccentImage();				///< lines of the style, drawn tinted with getAccentColor()
 	static const Image *getButtonImage( const char *name );	///< small bar button "JGStil<N>K<name>" (null for style 0)
 
-	static AsciiString getHotkey( const AsciiString& commandButtonName );	///< own key, lower case, or empty
-	static void setHotkey( const AsciiString& commandButtonName, const AsciiString& key );	///< empty key: back to the text's '&'
+	static AsciiString getHotkeyId( const CommandButton *button );	///< the name a key is stored under (text label)
+	static AsciiString getHotkey( const CommandButton *button );	///< own key, lower case, or empty
+	static void setHotkey( const AsciiString& hotkeyId, const AsciiString& key );	///< empty key: back to the text's '&'
 	static void clearHotkeys();
 
 	static void set( Int style, Bool ownColor, Color color );	///< changes the settings and writes Options.ini

@@ -27,6 +27,7 @@
 #include "Common/OptionPreferences.h"
 #include "Common/UserPreferences.h"
 #include "GameClient/Color.h"
+#include "GameClient/ControlBar.h"
 #include "GameClient/Image.h"
 
 namespace
@@ -166,24 +167,37 @@ const Image *UIStyle::getButtonImage( const char *name )
 }
 
 //-----------------------------------------------------------------------------
-AsciiString UIStyle::getHotkey( const AsciiString& commandButtonName )
+AsciiString UIStyle::getHotkeyId( const CommandButton *button )
 {
-	AsciiString key = settings().hotkeys.getAsciiString(commandButtonName, AsciiString::TheEmptyString);
+	if (!button)
+		return AsciiString::TheEmptyString;
+	return button->getTextLabel().isNotEmpty() ? button->getTextLabel() : button->getName();
+}
+
+//-----------------------------------------------------------------------------
+AsciiString UIStyle::getHotkey( const CommandButton *button )
+{
+	if (!button)
+		return AsciiString::TheEmptyString;
+	const UserPreferences& keys = settings().hotkeys;
+	AsciiString key = keys.getAsciiString(getHotkeyId(button), AsciiString::TheEmptyString);
+	if (key.isEmpty())
+		key = keys.getAsciiString(button->getName(), AsciiString::TheEmptyString);	// first files: by button name
 	key.toLower();
 	return key;
 }
 
 //-----------------------------------------------------------------------------
-void UIStyle::setHotkey( const AsciiString& commandButtonName, const AsciiString& key )
+void UIStyle::setHotkey( const AsciiString& hotkeyId, const AsciiString& key )
 {
 	Settings& s = settings();
 	if (key.isEmpty())
-		s.hotkeys.erase(commandButtonName);
+		s.hotkeys.erase(hotkeyId);
 	else
 	{
 		AsciiString k = key;
 		k.toLower();
-		s.hotkeys.setAsciiString(commandButtonName, k);
+		s.hotkeys.setAsciiString(hotkeyId, k);
 	}
 }
 
@@ -196,7 +210,15 @@ void UIStyle::clearHotkeys()
 //-----------------------------------------------------------------------------
 void UIStyle::saveHotkeys()
 {
-	settings().hotkeys.write();
+	// a fresh file object: its path is the user data folder as it is now (the cached one was made at the first
+	// use of the style, which may be before that folder is known)
+	UserPreferences out;
+	out.load("Hotkeys.ini");
+	out.clear();
+	const UserPreferences& keys = settings().hotkeys;
+	for (UserPreferences::const_iterator it = keys.begin(); it != keys.end(); ++it)
+		out[it->first] = it->second;
+	out.write();
 }
 
 //-----------------------------------------------------------------------------

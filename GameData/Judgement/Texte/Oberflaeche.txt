@@ -1,6 +1,6 @@
 # Label = Deutsch | Englisch   (Ingame-UI: Seite Oberfläche im Optionsmenü, ui_menue.py / UIStyleMenu.cpp)
 GUI:JudgementOberflaeche = Oberfläche | Interface
-TOOLTIP:JudgementOberflaeche = Stil und Farbe der Steuerleiste, eigene Tasten für Gebäude, Einheiten und Fähigkeiten | Style and colour of the command bar, your own keys for buildings, units and abilities
+TOOLTIP:JudgementOberflaeche = Stil und Farbe der Steuerleiste | Style and colour of the command bar
 GUI:JudgementUIStil = Stil der Steuerleiste | Command bar style
 GUI:JudgementUIStil0 = Original | Original
 GUI:JudgementUIStil1 = Kommandozentrale | Command Center
@@ -19,3 +19,17 @@ GUI:JudgementUIDrueckeTaste = Drücke die neue Taste (Esc bricht ab) | Press the
 GUI:JudgementUIWaehleKnopf = Wähle zuerst einen Knopf in der Liste | Select a button in the list first
 GUI:JudgementUIDoppelt = Rot: dieselbe Taste zweimal in einer Knopfleiste | Red: the same key twice in one command bar
 GUI:JudgementUIKeineTaste = Diese Taste geht nicht, nimm einen Buchstaben oder eine Ziffer | This key does not work, use a letter or a digit
+GUI:JudgementUIHinweisTasten = Tasten für Gebäude, Einheiten und Fähigkeiten: im Optionsmenü unter „Tastenbelegung“ | Keys for buildings, units and abilities: "Hotkeys" in the options menu
+# Kapitel Tastenbelegung (ui_menue.py / JudgementTastenMenu.cpp)
+GUI:JudgementTasten = Tastenbelegung | Hotkeys
+GUI:JudgementTastenSchritt1 = 1. General wählen | 1. Choose a general
+GUI:JudgementTastenSchritt2 = 2. Arbeiter, Gebäude oder Einheit | 2. Worker, building or unit
+GUI:JudgementTastenSchritt3 = 3. Knopf anklicken, neue Taste drücken | 3. Click a button, press the new key
+GUI:JudgementTastenWaehleObjekt = Wähle links Arbeiter, Gebäude oder Einheit | Choose a worker, building or unit on the left
+GUI:JudgementTastenWaehleKnopf = Klicke einen Knopf an | Click a button
+GUI:JudgementTastenKeinKnopf = Dieser Knopf hat keine Taste | This button has no key
+GUI:JudgementTastenGewaehlt = %ls – Taste %ls | %ls – key %ls
+GUI:JudgementTastenArbeiter = Arbeiter | Workers
+GUI:JudgementTastenGebaeude = Gebäude | Buildings
+GUI:JudgementTastenEinheiten = Einheiten | Units
+GUI:JudgementTastenGespeichert = Gespeichert | Saved

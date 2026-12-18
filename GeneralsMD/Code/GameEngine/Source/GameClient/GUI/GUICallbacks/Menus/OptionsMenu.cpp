@@ -1638,6 +1638,7 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 	static NameKeyType buttonAccept = NAMEKEY_INVALID;
 	static NameKeyType buttonReplayMenu = NAMEKEY_INVALID;
 	static NameKeyType buttonKeyboardOptionsMenu = NAMEKEY_INVALID;
+	static NameKeyType buttonJudgementTasten = NAMEKEY_INVALID;
 
 	switch( msg )
 	{
@@ -1651,6 +1652,7 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			buttonDefaults = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonDefaults" );
 			buttonAccept = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonAccept" );
 			buttonKeyboardOptionsMenu = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonKeyboardOptions" );
+			buttonJudgementTasten = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonJudgementTasten" );
 
 			break;
 
@@ -1771,6 +1773,11 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 				// Judgement: our OptionsMenu.wnd (JudgementDaten.big) moves this unused button onto the menu
 				// as "Oberfläche": style, colour and keys of the command bar (UIStyleMenu.cpp).
 				JudgementOberflaecheOpen( OptionsLayout );
+			}
+			else if ( controlID == buttonJudgementTasten )
+			{
+				// Judgement: the second added button, "Tastenbelegung": own keys per button (JudgementTastenMenu.cpp).
+				JudgementTastenOpen( OptionsLayout );
 			}
 			else if(controlID == checkDrawAnchorID )
       {

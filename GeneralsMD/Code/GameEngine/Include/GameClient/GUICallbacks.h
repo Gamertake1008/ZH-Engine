@@ -135,6 +135,7 @@ extern WindowMsgHandledType KeyboardOptionsMenuInput( GameWindow *window, Unsign
 // Its callbacks are set by code, not listed in the FunctionLexicon: names registered there get their name
 // keys at startup, before the game data, and shift the keys the game logic depends on.
 extern void JudgementOberflaecheOpen( WindowLayout *optionsLayout );
+extern void JudgementTastenOpen( WindowLayout *optionsLayout );
 
 // Lan Lobby Menu ----------------------------------------------------------------------------------
 extern void LanLobbyMenuInit( WindowLayout *layout, void *userData );

@@ -404,7 +404,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 
 		name = TheGameText->fetch(commandButton->getTextLabel().str());
 		// Judgement: with an own key the '&' letter of the text is not the hotkey any more; show the own key.
-		AsciiString ownKey = UIStyle::getHotkey(commandButton->getName());
+		AsciiString ownKey = UIStyle::getHotkey(commandButton);
 		if (ownKey.isNotEmpty())
 		{
 			UnicodeString plain;

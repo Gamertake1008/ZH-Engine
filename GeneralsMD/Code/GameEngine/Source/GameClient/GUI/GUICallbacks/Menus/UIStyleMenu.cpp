@@ -18,9 +18,9 @@
 
 // FILE: UIStyleMenu.cpp //////////////////////////////////////////////////////
 // Judgement: the page "Oberfläche" of the options menu (Menus/JudgementOberflaeche.wnd, built by
-// GameData/Judgement/ui_menue.py). Style and colour of the command bar, own keys for its buttons.
-// Opened from the options menu (in the shell and in a game) on top of it; Accept saves Options.ini
-// and Hotkeys.ini and applies everything at once, Back throws the changes away.
+// GameData/Judgement/ui_menue.py). Style and colour of the command bar (the keys have their own page,
+// JudgementTastenMenu.cpp). Opened from the options menu (in the shell and in a game) on top of it; Accept
+// saves Options.ini and applies everything at once, Back throws the changes away.
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
@@ -54,14 +54,6 @@
 
 namespace
 {
-	// One row of the key list: a command button of the chosen faction and where it is used.
-	struct KeyRow
-	{
-		const CommandButton *button;
-		UnicodeString where;		///< the first object of the faction that has the button
-		std::vector<const CommandSet *> sets;	///< the faction's command sets that hold it
-	};
-
 	WindowLayout *s_layout = nullptr;
 	WindowLayout *s_optionsLayout = nullptr;
 	GameWindow *s_root = nullptr;
@@ -70,23 +62,13 @@ namespace
 	GameWindow *s_wheel = nullptr;
 	GameWindow *s_preview = nullptr;
 	GameWindow *s_sliderBrightness = nullptr;
-	GameWindow *s_comboFaction = nullptr;
-	GameWindow *s_listKeys = nullptr;
-	GameWindow *s_hint = nullptr;
 
 	// The settings while the page is open; written only on Accept.
 	Int s_style = 0;
 	Bool s_ownColor = FALSE;
 	Real s_hue = 0.0f, s_saturation = 0.0f, s_value = 1.0f;
-	std::map<AsciiString, AsciiString> s_keys;		///< button name -> own key (lower case); empty = the text's '&'
-	std::vector<AsciiString> s_sides;							///< faction sides in the order of the combo box
-	std::vector<KeyRow> s_rows;
-	Bool s_waitingForKey = FALSE;
 
 	const Color COLOR_TEXT = GameMakeColor(255, 255, 255, 255);
-	const Color COLOR_OWN = GameMakeColor(255, 210, 90, 255);
-	const Color COLOR_CONFLICT = GameMakeColor(255, 80, 70, 255);
-	const Color COLOR_FADED = GameMakeColor(170, 170, 170, 255);
 
 	GameWindow *child( const char *name )
 	{
@@ -165,202 +147,17 @@ namespace
 	}
 
 	//-------------------------------------------------------------------------------------------
-	// Keys
-	AsciiString keyOf( const CommandButton *button )
-	{
-		std::map<AsciiString, AsciiString>::const_iterator it = s_keys.find(button->getName());
-		if (it != s_keys.end())
-			return it->second;
-		return TheHotKeyManager ? TheHotKeyManager->searchHotKey(button->getTextLabel()) : AsciiString::TheEmptyString;
-	}
-
-	Bool hasConflict( const KeyRow& row )
-	{
-		AsciiString key = keyOf(row.button);
-		key.toLower();
-		if (key.isEmpty())
-			return FALSE;
-		for (size_t s = 0; s < row.sets.size(); ++s)
-		{
-			for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
-			{
-				const CommandButton *other = row.sets[s]->getCommandButton(i);
-				if (!other || other == row.button)
-					continue;
-				AsciiString otherKey = keyOf(other);
-				otherKey.toLower();
-				if (otherKey == key)
-					return TRUE;
-			}
-		}
-		return FALSE;
-	}
-
-	UnicodeString buttonName( const CommandButton *button )
-	{
-		UnicodeString text = TheGameText->fetch(button->getTextLabel());
-		UnicodeString plain;
-		for (const WideChar *c = text.str(); *c; ++c)
-		{
-			if (*c == L'&')
-				continue;
-			if (*c == L'\n')
-				break;
-			plain.concat(*c);
-		}
-		plain.trim();
-		return plain;
-	}
-
-	void fillKeyList( Bool keepSelection )
-	{
-		if (!s_listKeys)
-			return;
-		Int selected = -1, top = 0;
-		if (keepSelection)
-		{
-			GadgetListBoxGetSelected(s_listKeys, &selected);
-			top = GadgetListBoxGetTopVisibleEntry(s_listKeys);
-		}
-		GadgetListBoxReset(s_listKeys);
-		Bool anyConflict = FALSE;
-		for (size_t r = 0; r < s_rows.size(); ++r)
-		{
-			const KeyRow& row = s_rows[r];
-			UnicodeString name;
-			name.format(L"%s: %s", row.where.str(), buttonName(row.button).str());
-			AsciiString key = keyOf(row.button);
-			key.toUpper();
-			UnicodeString keyText;
-			keyText.translate(key);
-			const Bool conflict = hasConflict(row);
-			anyConflict = anyConflict || conflict;
-			const Bool own = s_keys.find(row.button->getName()) != s_keys.end();
-			const Color color = conflict ? COLOR_CONFLICT : (own ? COLOR_OWN : COLOR_TEXT);
-			Int line = GadgetListBoxAddEntryText(s_listKeys, name, color, -1, 0);
-			GadgetListBoxAddEntryText(s_listKeys, keyText.isEmpty() ? UnicodeString(L"-") : keyText, key.isEmpty() ? COLOR_FADED : color, line, 1);
-			GadgetListBoxSetItemData(s_listKeys, (void *)(intptr_t)r, line, 0);
-		}
-		if (keepSelection && selected >= 0)
-		{
-			GadgetListBoxSetSelected(s_listKeys, selected);
-			GadgetListBoxSetTopVisibleEntry(s_listKeys, top);
-		}
-		if (s_hint && !s_waitingForKey)
-			GadgetStaticTextSetText(s_hint, anyConflict ? TheGameText->fetch("GUI:JudgementUIDoppelt") : UnicodeString::TheEmptyString);
-	}
-
-	// All command buttons with a text that the objects of one faction side have, sorted by object and position.
-	void collectRows( const AsciiString& side )
-	{
-		s_rows.clear();
-		if (!TheThingFactory || !TheControlBar)
-			return;
-		std::map<const CommandButton *, size_t> index;
-		std::vector<const ThingTemplate *> things;
-		for (const ThingTemplate *t = TheThingFactory->firstTemplate(); t; t = t->friend_getNextTemplate())
-		{
-			if (t->getDefaultOwningSide() == side && t->friend_getCommandSetString().isNotEmpty())
-				things.push_back(t);
-		}
-		// buildings first, then the rest, each by display name
-		struct Order
-		{
-			bool operator()( const ThingTemplate *a, const ThingTemplate *b ) const
-			{
-				const Bool sa = a->isKindOf(KINDOF_STRUCTURE), sb = b->isKindOf(KINDOF_STRUCTURE);
-				if (sa != sb)
-					return sa;
-				return a->getDisplayName().compare(b->getDisplayName()) < 0;
-			}
-		};
-		std::stable_sort(things.begin(), things.end(), Order());
-		for (size_t n = 0; n < things.size(); ++n)
-		{
-			const CommandSet *set = TheControlBar->findCommandSet(things[n]->friend_getCommandSetString());
-			if (!set)
-				continue;
-			for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
-			{
-				const CommandButton *button = set->getCommandButton(i);
-				if (!button || button->getTextLabel().isEmpty())
-					continue;
-				std::map<const CommandButton *, size_t>::iterator it = index.find(button);
-				if (it == index.end())
-				{
-					KeyRow row;
-					row.button = button;
-					row.where = things[n]->getDisplayName();
-					if (row.where.isEmpty())
-						row.where.translate(things[n]->getName());
-					index[button] = s_rows.size();
-					s_rows.push_back(row);
-					it = index.find(button);
-				}
-				std::vector<const CommandSet *>& sets = s_rows[it->second].sets;
-				if (std::find(sets.begin(), sets.end(), set) == sets.end())
-					sets.push_back(set);
-			}
-		}
-	}
-
-	void fillFactions()
-	{
-		s_sides.clear();
-		if (!s_comboFaction || !ThePlayerTemplateStore)
-			return;
-		GadgetComboBoxReset(s_comboFaction);
-		Int mine = 0;
-		AsciiString localSide;
-		if (TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && ThePlayerList && ThePlayerList->getLocalPlayer())
-			localSide = ThePlayerList->getLocalPlayer()->getSide();
-		for (Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i)
-		{
-			const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate(i);
-			if (!pt || !pt->isPlayableSide() || pt->isObserver())
-				continue;
-			if (std::find(s_sides.begin(), s_sides.end(), pt->getSide()) != s_sides.end())
-				continue;
-			if (pt->getSide() == localSide)
-				mine = (Int)s_sides.size();
-			s_sides.push_back(pt->getSide());
-			GadgetComboBoxAddEntry(s_comboFaction, pt->getDisplayName(), COLOR_TEXT);
-		}
-		GadgetComboBoxSetSelectedPos(s_comboFaction, mine);
-		if (!s_sides.empty())
-			collectRows(s_sides[mine]);
-	}
-
-	const KeyRow *selectedRow()
-	{
-		if (!s_listKeys)
-			return nullptr;
-		Int line = -1;
-		GadgetListBoxGetSelected(s_listKeys, &line);
-		if (line < 0)
-			return nullptr;
-		const size_t r = (size_t)(intptr_t)GadgetListBoxGetItemData(s_listKeys, line, 0);
-		return r < s_rows.size() ? &s_rows[r] : nullptr;
-	}
-
-	//-------------------------------------------------------------------------------------------
 	void loadSettings()
 	{
 		UIStyle::reload();
 		s_style = UIStyle::getStyle();
 		s_ownColor = UIStyle::hasOwnColor();
 		colorToHsv(UIStyle::getAccentColor(), &s_hue, &s_saturation, &s_value);
-		s_keys.clear();
-		s_waitingForKey = FALSE;
 	}
 
 	void applySettings()
 	{
 		UIStyle::set(s_style, s_ownColor, chosenColor());
-		UIStyle::clearHotkeys();
-		for (std::map<AsciiString, AsciiString>::const_iterator it = s_keys.begin(); it != s_keys.end(); ++it)
-			UIStyle::setHotkey(it->first, it->second);
-		UIStyle::saveHotkeys();
 
 		// a running game shows the new bar and keys at once
 		if (TheControlBar && TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame())
@@ -369,20 +166,6 @@ namespace
 				TheControlBar->setControlBarSchemeByPlayer(ThePlayerList->getLocalPlayer());
 			TheControlBar->setScaledViewportHeight();
 			TheControlBar->markUIDirty();
-		}
-	}
-
-	void loadKeysFromStyle()
-	{
-		// every button of every set the game knows that has an own key
-		s_keys.clear();
-		if (!TheControlBar)
-			return;
-		for (const CommandButton *b = TheControlBar->getCommandButtons(); b; b = b->getNext())
-		{
-			AsciiString key = UIStyle::getHotkey(b->getName());
-			if (key.isNotEmpty())
-				s_keys[b->getName()] = key;
 		}
 	}
 
@@ -473,12 +256,8 @@ static void JudgementOberflaecheInit( WindowLayout *layout, void *userData )
 	s_wheel = child("Farbrad");
 	s_preview = child("Farbvorschau");
 	s_sliderBrightness = child("SliderHelligkeit");
-	s_comboFaction = child("ComboBoxFraktion");
-	s_listKeys = child("ListboxTasten");
-	s_hint = child("Hinweis");
 
 	loadSettings();
-	loadKeysFromStyle();
 
 	if (s_comboStyle)
 	{
@@ -493,15 +272,10 @@ static void JudgementOberflaecheInit( WindowLayout *layout, void *userData )
 		s_wheel->winSetInputFunc(wheelInput);
 	setBrightnessSlider();
 	showColor();
-	fillFactions();
-	fillKeyList(FALSE);
-	if (s_hint)
-		GadgetStaticTextSetText(s_hint, UnicodeString::TheEmptyString);
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Keys: while waiting for a new key the next key press goes to the chosen button; Esc cancels,
-		Esc otherwise works as Back. */
+/** Esc works as Back. */
 //-------------------------------------------------------------------------------------------------
 static WindowMsgHandledType JudgementOberflaecheInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
@@ -511,31 +285,6 @@ static WindowMsgHandledType JudgementOberflaecheInput( GameWindow *window, Unsig
 	const UnsignedByte state = (UnsignedByte)mData2;
 	if (!BitIsSet(state, KEY_STATE_UP))
 		return MSG_HANDLED;
-
-	if (s_waitingForKey)
-	{
-		s_waitingForKey = FALSE;
-		if (key != KEY_ESC)
-		{
-			const KeyRow *row = selectedRow();
-			const WideChar c = TheKeyboard ? TheKeyboard->getPrintableKey((KeyDefType)key, 0) : 0;
-			// the same keys the hotkey manager can see: letters and digits, no modifiers (HotKeyTranslator)
-			if (row && ((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9')))
-			{
-				AsciiString k;
-				k.format("%c", (char)c);
-				k.toLower();
-				s_keys[row->button->getName()] = k;
-			}
-			else if (s_hint)
-			{
-				GadgetStaticTextSetText(s_hint, TheGameText->fetch("GUI:JudgementUIKeineTaste"));
-				return MSG_HANDLED;
-			}
-		}
-		fillKeyList(TRUE);
-		return MSG_HANDLED;
-	}
 
 	if (key == KEY_ESC)
 	{
@@ -572,11 +321,6 @@ static WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, Unsi
 				setBrightnessSlider();
 				showColor();
 			}
-			else if (control == s_comboFaction && pos >= 0 && pos < (Int)s_sides.size())
-			{
-				collectRows(s_sides[pos]);
-				fillKeyList(FALSE);
-			}
 			return MSG_HANDLED;
 		}
 
@@ -593,18 +337,6 @@ static WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, Unsi
 			return MSG_HANDLED;
 		}
 
-		case GLM_DOUBLE_CLICKED:
-		{
-			if ((GameWindow *)mData1 == s_listKeys && selectedRow())
-			{
-				s_waitingForKey = TRUE;
-				if (s_hint)
-					GadgetStaticTextSetText(s_hint, TheGameText->fetch("GUI:JudgementUIDrueckeTaste"));
-				TheWindowManager->winSetFocus(s_root);
-			}
-			return MSG_HANDLED;
-		}
-
 		case GBM_SELECTED:
 		{
 			GameWindow *control = (GameWindow *)mData1;
@@ -614,38 +346,17 @@ static WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, Unsi
 				s_ownColor = GadgetCheckBoxIsChecked(control);
 				showColor();
 			}
-			else if (id == TheNameKeyGenerator->nameToKey("JudgementOberflaeche.wnd:ButtonTasteAendern"))
-			{
-				const Bool any = selectedRow() != nullptr;
-				s_waitingForKey = any;
-				if (s_hint)
-					GadgetStaticTextSetText(s_hint, TheGameText->fetch(any ? "GUI:JudgementUIDrueckeTaste" : "GUI:JudgementUIWaehleKnopf"));
-				TheWindowManager->winSetFocus(s_root);
-			}
-			else if (id == TheNameKeyGenerator->nameToKey("JudgementOberflaeche.wnd:ButtonTasteZurueck"))
-			{
-				const KeyRow *row = selectedRow();
-				if (row)
-					s_keys.erase(row->button->getName());
-				else if (s_hint)
-					GadgetStaticTextSetText(s_hint, TheGameText->fetch("GUI:JudgementUIWaehleKnopf"));
-				s_waitingForKey = FALSE;
-				fillKeyList(TRUE);
-			}
 			else if (id == TheNameKeyGenerator->nameToKey("JudgementOberflaeche.wnd:ButtonStandard"))
 			{
 				s_style = UI_STYLE_ORIGINAL;
 				s_ownColor = FALSE;
 				colorToHsv(UIStyle::getDefaultColor(s_style), &s_hue, &s_saturation, &s_value);
-				s_keys.clear();
-				s_waitingForKey = FALSE;
 				if (s_comboStyle)
 					GadgetComboBoxSetSelectedPos(s_comboStyle, s_style);
 				if (s_checkOwnColor)
 					GadgetCheckBoxSetChecked(s_checkOwnColor, FALSE);
 				setBrightnessSlider();
 				showColor();
-				fillKeyList(FALSE);
 			}
 			else if (id == TheNameKeyGenerator->nameToKey("JudgementOberflaeche.wnd:ButtonAccept"))
 			{
