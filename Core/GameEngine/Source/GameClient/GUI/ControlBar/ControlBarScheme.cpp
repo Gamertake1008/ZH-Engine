@@ -467,14 +467,14 @@ static void uiStyleExpFrameDraw( GameWindow *window, WinInstanceData *instData )
 	static NameKeyType barKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:GeneralsExp" );
 	GameWindow *bar = TheWindowManager->winGetWindowFromId( nullptr, barKey );
 	Player *player = TheControlBar ? TheControlBar->getCurrentlyViewedPlayer() : nullptr;
-	if( bar && player )
+	if( bar )
 	{
 		ICoord2D p, s;
 		bar->winGetScreenPosition( &p.x, &p.y );
 		bar->winGetSize( &s.x, &s.y );
 		TheDisplay->drawFillRect( p.x, p.y, s.x, s.y, GameMakeColor( 0, 0, 0, 170 ) );
 		Int progress = 0;
-		const Int required = player->getSkillPointsLevelUp() - player->getSkillPointsLevelDown();
+		const Int required = player ? player->getSkillPointsLevelUp() - player->getSkillPointsLevelDown() : 0;
 		if( required > 0 )
 			progress = ( player->getSkillPoints() - player->getSkillPointsLevelDown() ) * 100 / required;
 		progress = min( max( progress, 0 ), 100 );
