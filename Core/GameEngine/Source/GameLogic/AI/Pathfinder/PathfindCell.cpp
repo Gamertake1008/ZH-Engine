@@ -22,6 +22,7 @@
 #include "GameLogic/Pathfinder/PathfindCellList.h"
 #include "GameLogic/Pathfinder/PathfindConstants.h"
 #include "GameLogic/Module/BodyModule.h"
+#include <map>
 
 /**
  * Constructor
@@ -171,6 +172,126 @@ void PathfindCell::clearParentCell(  )
 	inf()->m_pathParent = nullptr;
 }
 
+
+// TheSuperHackers @fix Judgement 18/12/2026 Save games. The grid keeps what earlier searches and units left in
+// it: which unit stands in or heads for a cell, which of two overlapping structures owns a cell, cells blocked
+// by allies, infos that are never given back (on structures). A loaded game built the grid again from the
+// objects, in another order and without these, and searched paths differently. So every cell is saved as it is.
+// Record: bits, obstacle; with an info: position, units, obstacle, costs, flags, parent, next and previous open.
+enum { GRID_LINK_NONE = 0xffffffff };
+
+void PathfindCell::saveGridState(std::vector<UnsignedInt> &out, const std::map<const PathfindCell *, UnsignedInt> &cellNumbers) const
+{
+	auto gridLinkOf = [](const PathfindCellInfo *info, const std::map<const PathfindCell *, UnsignedInt> &numbers) -> UnsignedInt
+	{
+		if (info == nullptr || info->m_cell == nullptr)
+			return GRID_LINK_NONE;
+		std::map<const PathfindCell *, UnsignedInt>::const_iterator it = numbers.find(info->m_cell);
+		return it == numbers.end() ? (UnsignedInt)GRID_LINK_NONE : it->second;
+	};
+	const UnsignedInt bits = (UnsignedInt)m_type | ((UnsignedInt)m_flags << 4) | ((UnsignedInt)m_aircraftGoal << 8)
+		| ((UnsignedInt)m_pinched << 9) | ((UnsignedInt)m_blockedByAlly << 10) | ((UnsignedInt)m_obstacleIsFence << 11)
+		| ((UnsignedInt)m_obstacleIsTransparent << 12) | ((UnsignedInt)m_connectsToLayer << 16) | ((UnsignedInt)m_layer << 20)
+		| ((m_info ? 1u : 0u) << 24);
+	out.push_back(bits);
+	out.push_back((UnsignedInt)m_obstacleID);
+	if (!m_info)
+		return;
+	out.push_back((UnsignedInt)m_info->m_pos.x);
+	out.push_back((UnsignedInt)m_info->m_pos.y);
+	out.push_back((UnsignedInt)m_info->m_goalUnitID);
+	out.push_back((UnsignedInt)m_info->m_posUnitID);
+	out.push_back((UnsignedInt)m_info->m_goalAircraftID);
+	out.push_back((UnsignedInt)m_info->m_obstacleID);
+	out.push_back((UnsignedInt)m_info->m_totalCost | ((UnsignedInt)m_info->m_costSoFar << 16));
+	out.push_back((UnsignedInt)m_info->m_openListCost | ((UnsignedInt)m_info->m_blockedByAlly << 16)
+		| ((UnsignedInt)m_info->m_obstacleIsFence << 17) | ((UnsignedInt)m_info->m_obstacleIsTransparent << 18)
+		| ((UnsignedInt)m_info->m_open << 19) | ((UnsignedInt)m_info->m_closed << 20));
+	out.push_back(gridLinkOf(m_info->m_pathParent, cellNumbers));
+	out.push_back(gridLinkOf(m_info->m_nextOpen, cellNumbers));
+	out.push_back(gridLinkOf(m_info->m_prevOpen, cellNumbers));
+}
+
+void PathfindCell::releaseInfoForLoad()
+{
+	if (m_info)
+	{
+		m_info->m_nextOpen = nullptr;
+		m_info->m_prevOpen = nullptr;
+		PathfindCellInfo::releaseACellInfo(m_info);
+		m_info = nullptr;
+	}
+}
+
+Bool PathfindCell::loadGridState(const std::vector<UnsignedInt> &in, size_t &pos)
+{
+	if (pos + 2 > in.size())
+		return FALSE;
+	const UnsignedInt bits = in[pos++];
+	m_type = bits & 0xf;
+	m_flags = (bits >> 4) & 0xf;
+	m_aircraftGoal = (bits >> 8) & 1;
+	m_pinched = (bits >> 9) & 1;
+	m_blockedByAlly = (bits >> 10) & 1;
+	m_obstacleIsFence = (bits >> 11) & 1;
+	m_obstacleIsTransparent = (bits >> 12) & 1;
+	m_connectsToLayer = (bits >> 16) & 0xf;
+	m_layer = (bits >> 20) & 0xf;
+	m_obstacleID = (ObjectID)in[pos++];
+	if (((bits >> 24) & 1) == 0)
+		return TRUE;
+	if (pos + 11 > in.size())
+		return FALSE;
+	ICoord2D infoPos;
+	infoPos.x = (Int)in[pos++];
+	infoPos.y = (Int)in[pos++];
+	m_info = PathfindCellInfo::getACellInfo(this, infoPos);
+	if (!m_info)
+		return FALSE;
+	m_info->m_goalUnitID = (ObjectID)in[pos++];
+	m_info->m_posUnitID = (ObjectID)in[pos++];
+	m_info->m_goalAircraftID = (ObjectID)in[pos++];
+	m_info->m_obstacleID = (ObjectID)in[pos++];
+	const UnsignedInt costs = in[pos++];
+	m_info->m_totalCost = (UnsignedShort)(costs & 0xffff);
+	m_info->m_costSoFar = (UnsignedShort)(costs >> 16);
+	const UnsignedInt more = in[pos++];
+	m_info->m_openListCost = (UnsignedShort)(more & 0xffff);
+	m_info->m_blockedByAlly = (more >> 16) & 1;
+	m_info->m_obstacleIsFence = (more >> 17) & 1;
+	m_info->m_obstacleIsTransparent = (more >> 18) & 1;
+	m_info->m_open = (more >> 19) & 1;
+	m_info->m_closed = (more >> 20) & 1;
+	pos += 3;	// links: loadGridLinks
+	return TRUE;
+}
+
+Bool PathfindCell::loadGridLinks(const std::vector<UnsignedInt> &in, size_t &pos, const std::vector<PathfindCell *> &cells)
+{
+	if (pos + 2 > in.size())
+		return FALSE;
+	const UnsignedInt bits = in[pos];
+	pos += 2;
+	if (((bits >> 24) & 1) == 0)
+		return TRUE;
+	if (pos + 11 > in.size() || !m_info)
+		return FALSE;
+	pos += 8;
+	PathfindCellInfo **links[3] = { &m_info->m_pathParent, &m_info->m_nextOpen, &m_info->m_prevOpen };
+	for (Int k = 0; k < 3; ++k)
+	{
+		const UnsignedInt number = in[pos++];
+		if (number == GRID_LINK_NONE)
+		{
+			*links[k] = nullptr;
+			continue;
+		}
+		if (number >= cells.size() || cells[number]->m_info == nullptr)
+			return FALSE;
+		*links[k] = cells[number]->m_info;
+	}
+	return TRUE;
+}
 
 /**
  * Allocates an info record for a cell.

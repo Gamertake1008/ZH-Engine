@@ -571,6 +571,25 @@ AIDockProcessDockState::AIDockProcessDockState( StateMachine *machine ) : State(
 }
 
 //----------------------------------------------------------------------------------------------
+// Version 2 (not with RETAIL_COMPATIBLE_XFER_SAVE): the frame of the next Action and the drone.
+//----------------------------------------------------------------------------------------------
+void AIDockProcessDockState::xfer( Xfer *xfer )
+{
+#if RETAIL_COMPATIBLE_XFER_SAVE
+	XferVersion cv = 1;
+#else
+	XferVersion cv = 2;
+#endif
+	XferVersion v = cv;
+	xfer->xferVersion( &v, cv );
+	if( v >= 2 )
+	{
+		xfer->xferUnsignedInt( &m_nextDockActionFrame );
+		xfer->xferObjectID( &m_droneID );
+	}
+}
+
+//----------------------------------------------------------------------------------------------
 //----------------------------------------------------------------------------------------------
 void AIDockProcessDockState::setNextDockActionFrame()
 {

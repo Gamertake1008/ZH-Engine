@@ -449,6 +449,7 @@ public:
 	void onRemovedFrom( Object *removedFrom );
 	Int getTransportSlotCount() const;
 	void friend_setContainedBy( Object *containedBy );
+	void friend_setContainedByFrame( UnsignedInt frame ) { m_containedByFrame = frame; }	///< only for loading a save
 	const Object* getEnclosingContainedBy() const; ///< Find the first enclosing container in the containment chain.
 	const Object* getOuterObject() const; ///< Get the top-level object
 

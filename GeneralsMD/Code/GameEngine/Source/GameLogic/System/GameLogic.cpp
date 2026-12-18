@@ -243,6 +243,10 @@ GameLogic::GameLogic()
 	m_frame = 0;
 	m_hasUpdated = FALSE;
 	m_frameObjectsChangedTriggerAreas = 0;
+	m_hasLoadedLogicState = FALSE;
+	memset( m_loadedLogicRandomState, 0, sizeof( m_loadedLogicRandomState ) );
+	m_loadedLogicRandomBaseSeed = 0;
+	m_loadedFrameObjectsChangedTriggerAreas = 0;
 	m_width = 0;
 	m_height = 0;
 	m_objList = nullptr;
@@ -434,6 +438,8 @@ void GameLogic::reset()
 	m_nextObjID = (ObjectID)1;
 
 	m_frameObjectsChangedTriggerAreas = 0;
+	m_hasLoadedLogicState = FALSE;
+	m_loadedSleepyOrder.clear();
 
 	TheGhostObjectManager->reset();
 	ThePartitionManager->reset();
@@ -5029,7 +5035,7 @@ void GameLogic::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	const XferVersion currentVersion = 10;
 #else
-	const XferVersion currentVersion = 11;
+	const XferVersion currentVersion = 12;
 #endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
@@ -5379,6 +5385,136 @@ void GameLogic::xfer( Xfer *xfer )
   {
     m_superweaponRestriction = 0;
   }
+
+  xferLoadedLogicState( xfer, version );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The logic random generator and the trigger area frame are not part of any object, and loading
+	* changes both (making the objects draws random numbers, every object constructor touches the
+	* frame). Version 12 saves them; they are put back once the whole load is done, so a loaded game
+	* goes on exactly like the game that was saved. */
+// ------------------------------------------------------------------------------------------------
+void GameLogic::xferLoadedLogicState( Xfer *xfer, XferVersion version )
+{
+	if( version < 12 )
+	{
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_hasLoadedLogicState = FALSE;
+		return;
+	}
+
+	UnsignedInt state[6];
+	UnsignedInt baseSeed;
+	UnsignedInt triggerAreaFrame = m_frameObjectsChangedTriggerAreas;
+	if( xfer->getXferMode() == XFER_SAVE )
+		GetGameLogicRandomState( state, baseSeed );
+	for( Int i = 0; i < 6; ++i )
+		xfer->xferUnsignedInt( &state[ i ] );
+	xfer->xferUnsignedInt( &baseSeed );
+	xfer->xferUnsignedInt( &triggerAreaFrame );
+	TheAI->xferGroupState( xfer );
+
+	// TheSuperHackers @fix Judgement 18/12/2026 The order of the sleepy update heap. Modules due in the same
+	// frame and phase run in heap order, and that order depends on the history of the heap; loading built a
+	// new heap from the object list, so modules with the same wake frame ran in another order (a supply truck
+	// asked for its path before a worker instead of after it) and the game went on differently.
+	UnsignedInt sleepyCount = (UnsignedInt)m_sleepyUpdates.size();
+	xfer->xferUnsignedInt( &sleepyCount );
+	if( xfer->getXferMode() == XFER_LOAD )
+		m_loadedSleepyOrder.clear();
+	for( UnsignedInt i = 0; i < sleepyCount; ++i )
+	{
+		ObjectID ownerID = INVALID_ID;
+		Int moduleIndex = -1;
+		if( xfer->getXferMode() != XFER_LOAD )
+		{
+			UpdateModulePtr u = m_sleepyUpdates[ i ];
+			const Object *owner = u->friend_getObject();
+			ownerID = owner->getID();
+			Int k = 0;
+			for( BehaviorModule** b = owner->getBehaviorModules(); *b; ++b, ++k )
+				if( (UpdateModulePtr)((*b)->getUpdate()) == u )
+				{
+					moduleIndex = k;
+					break;
+				}
+		}
+		xfer->xferObjectID( &ownerID );
+		xfer->xferInt( &moduleIndex );
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_loadedSleepyOrder.push_back( std::make_pair( ownerID, moduleIndex ) );
+	}
+
+	if( xfer->getXferMode() == XFER_LOAD )
+	{
+		memcpy( m_loadedLogicRandomState, state, sizeof( m_loadedLogicRandomState ) );
+		m_loadedLogicRandomBaseSeed = baseSeed;
+		m_loadedFrameObjectsChangedTriggerAreas = triggerAreaFrame;
+		m_hasLoadedLogicState = TRUE;
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+/** After loadPostProcess built a new sleepy update heap: put the modules back in the saved order. The
+	* saved order is a valid heap, as every module has its saved wake frame again. If the saved order does
+	* not fit the loaded objects (should not happen), the newly built heap stays. */
+// ------------------------------------------------------------------------------------------------
+void GameLogic::restoreLoadedSleepyOrder()
+{
+	if( m_loadedSleepyOrder.empty() )
+		return;
+
+	std::vector<UpdateModulePtr> order;
+	order.reserve( m_loadedSleepyOrder.size() );
+	Bool fits = m_loadedSleepyOrder.size() == m_sleepyUpdates.size();
+	for( size_t i = 0; fits && i < m_loadedSleepyOrder.size(); ++i )
+	{
+		Object *owner = findObjectByID( m_loadedSleepyOrder[ i ].first );
+		UpdateModulePtr u = nullptr;
+		if( owner && m_loadedSleepyOrder[ i ].second >= 0 )
+		{
+			Int k = 0;
+			for( BehaviorModule** b = owner->getBehaviorModules(); *b; ++b, ++k )
+				if( k == m_loadedSleepyOrder[ i ].second )
+				{
+					u = (UpdateModulePtr)((*b)->getUpdate());
+					break;
+				}
+		}
+		// every module exactly once (indices are all >= 0 after loadPostProcess, -2 marks one already taken)
+		if( u == nullptr || u->friend_getIndexInLogic() < 0 )
+			fits = FALSE;
+		else
+		{
+			u->friend_setIndexInLogic( -2 );
+			order.push_back( u );
+		}
+	}
+	// the saved order must be a heap for the loaded wake frames
+	for( size_t i = 1; fits && i < order.size(); ++i )
+		if( isLowerPriority( order[ ( i - 1 ) / 2 ], order[ i ] ) )
+			fits = FALSE;
+
+	DEBUG_ASSERTCRASH( fits, ("restoreLoadedSleepyOrder: saved order does not fit, keeping the new heap") );
+	if( fits )
+		m_sleepyUpdates.swap( order );
+	for( size_t i = 0; i < m_sleepyUpdates.size(); ++i )
+		m_sleepyUpdates[ i ]->friend_setIndexInLogic( (Int)i );
+	m_loadedSleepyOrder.clear();
+	validateSleepyUpdate();
+}
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void GameLogic::restoreLoadedLogicState()
+{
+	if( !m_hasLoadedLogicState )
+		return;
+	TheAI->restoreLoadedGroups();
+	SetGameLogicRandomState( m_loadedLogicRandomState, m_loadedLogicRandomBaseSeed );
+	m_frameObjectsChangedTriggerAreas = m_loadedFrameObjectsChangedTriggerAreas;
+	m_hasLoadedLogicState = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -5458,5 +5594,6 @@ void GameLogic::loadPostProcess()
 
 	// re-sort the priority queue all at once now that all modules are on it
 	remakeSleepyUpdate();
+	restoreLoadedSleepyOrder();
 
 }

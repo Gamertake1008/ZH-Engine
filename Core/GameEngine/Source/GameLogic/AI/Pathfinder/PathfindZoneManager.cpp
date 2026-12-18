@@ -129,6 +129,102 @@ void PathfindZoneManager::reset()  ///< Called when the map is reset.
 }
 
 
+// TheSuperHackers @fix Judgement 18/12/2026 Save games. Zones are calculated again only ZONE_UPDATE_FREQUENCY
+// frames after a change, until then the old zones are used (cells of changed areas are uninitialized). A
+// loaded game calculated them anew while loading and searched paths differently. So the whole zone state is
+// saved: tables, blocks, the zone of every cell of the map and of the layers.
+void PathfindZoneManager::saveZoneState( std::vector<UnsignedInt> &out, PathfindCell **map, PathfindLayer layers[], const IRegion2D &extent ) const
+{
+	out.push_back(m_maxZone);
+	out.push_back(m_zonesAllocated);
+	out.push_back(m_groundCliffZones ? 1 : 0);
+	if (m_groundCliffZones)
+	{
+		const zoneStorageType *tables[6] = { m_groundCliffZones, m_groundWaterZones, m_groundRubbleZones, m_terrainZones, m_crusherZones, m_hierarchicalZones };
+		for (Int t = 0; t < 6; ++t)
+			for (Int i = 0; i < m_zonesAllocated; ++i)
+				out.push_back(tables[t][i]);
+	}
+	out.push_back((UnsignedInt)m_zoneBlockExtent.x);
+	out.push_back((UnsignedInt)m_zoneBlockExtent.y);
+	for (Int i = 0; i < m_zoneBlockExtent.x; ++i)
+		for (Int j = 0; j < m_zoneBlockExtent.y; ++j)
+			m_zoneBlocks[i][j].saveState(out);
+	for (Int i = extent.lo.x; i <= extent.hi.x; ++i)
+		for (Int j = extent.lo.y; j <= extent.hi.y; ++j)
+			out.push_back(map[i][j].getZone());
+	for (Int l = 0; l <= LAYER_LAST; ++l)
+	{
+		Int count = 0;
+		const PathfindCell *cells = layers[l].getCellBlock(count);
+		if (cells == nullptr)
+			count = 0;
+		out.push_back((UnsignedInt)layers[l].getZone());
+		out.push_back((UnsignedInt)count);
+		for (Int c = 0; c < count; ++c)
+			out.push_back(cells[c].getZone());
+	}
+}
+
+Bool PathfindZoneManager::loadZoneState( const std::vector<UnsignedInt> &in, PathfindCell **map, PathfindLayer layers[], const IRegion2D &extent )
+{
+	size_t pos = 0;
+	if (in.size() < 3)
+		return FALSE;
+	m_maxZone = (UnsignedShort)in[pos++];
+	const UnsignedInt allocated = in[pos++];
+	const Bool hasTables = in[pos++] != 0;
+	freeZones();
+	m_zonesAllocated = (UnsignedShort)allocated;
+	if (hasTables)
+	{
+		if (pos + 6 * allocated > in.size())
+			return FALSE;
+		m_groundCliffZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		m_groundWaterZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		m_groundRubbleZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		m_terrainZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		m_crusherZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		m_hierarchicalZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		zoneStorageType *tables[6] = { m_groundCliffZones, m_groundWaterZones, m_groundRubbleZones, m_terrainZones, m_crusherZones, m_hierarchicalZones };
+		for (Int t = 0; t < 6; ++t)
+			for (UnsignedInt i = 0; i < allocated; ++i)
+				tables[t][i] = (zoneStorageType)in[pos++];
+	}
+	if (pos + 2 > in.size())
+		return FALSE;
+	const Int bx = (Int)in[pos++];
+	const Int by = (Int)in[pos++];
+	if (bx != m_zoneBlockExtent.x || by != m_zoneBlockExtent.y)
+		return FALSE;
+	for (Int i = 0; i < m_zoneBlockExtent.x; ++i)
+		for (Int j = 0; j < m_zoneBlockExtent.y; ++j)
+			if (!m_zoneBlocks[i][j].loadState(in, pos))
+				return FALSE;
+	const size_t cellCount = (size_t)(extent.hi.x - extent.lo.x + 1) * (size_t)(extent.hi.y - extent.lo.y + 1);
+	if (pos + cellCount > in.size())
+		return FALSE;
+	for (Int i = extent.lo.x; i <= extent.hi.x; ++i)
+		for (Int j = extent.lo.y; j <= extent.hi.y; ++j)
+			map[i][j].setZone((zoneStorageType)in[pos++]);
+	for (Int l = 0; l <= LAYER_LAST; ++l)
+	{
+		if (pos + 2 > in.size())
+			return FALSE;
+		Int count = 0;
+		PathfindCell *cells = const_cast<PathfindCell *>(layers[l].getCellBlock(count));
+		if (cells == nullptr)
+			count = 0;
+		layers[l].setZone((Int)in[pos++]);
+		const UnsignedInt savedCount = in[pos++];
+		if (savedCount != (UnsignedInt)count || pos + savedCount > in.size())
+			return FALSE;
+		for (Int c = 0; c < count; ++c)
+			cells[c].setZone((zoneStorageType)in[pos++]);
+	}
+	return pos == in.size();
+}
+
 void PathfindZoneManager::markZonesDirty()  ///< Called when the zones need to be recalculated.
 {
 #if RTS_GENERALS && RETAIL_COMPATIBLE_PATHFINDING

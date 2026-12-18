@@ -253,6 +253,8 @@ public:
 	virtual void update() override;					///< do one frame of AI computation
 
 	Pathfinder *pathfinder() { return m_pathfinder; }	///< public access to the pathfind system
+	void xferGroupState( Xfer *xfer );			///< groups, group and formation counters, pathfinder queue (save games)
+	void restoreLoadedGroups();							///< after a load: build the groups read by xferGroupState
 	enum
 	{
 		CAN_SEE														=	1 << 0,
@@ -306,6 +308,22 @@ protected:
 
 	UnsignedInt m_nextGroupID;
 	FormationID m_nextFormationID;
+
+	// groups read from a save, built by restoreLoadedGroups once the whole load is done
+	struct LoadedGroup
+	{
+		UnsignedInt id;
+		std::vector<ObjectID> members;
+		UnsignedInt memberListSize;
+		Real speed;
+		Bool dirty;
+		Path *groundPath;
+	};
+	std::vector<LoadedGroup> m_loadedGroups;
+	UnsignedInt m_loadedNextGroupID;
+	FormationID m_loadedNextFormationID;
+	Bool m_hasLoadedGroups;
+	void clearLoadedGroups();
 };
 
 extern AI *TheAI;												///< the Artificial Intelligence singleton

@@ -49,6 +49,11 @@ public:
 
 	Bool needToCalculateZones() const {return m_nextFrameToCalculateZones <= TheGameLogic->getFrame() ;} ///< Returns true if the zones need to be recalculated.
 	void markZonesDirty() ; ///< Called when the zones need to be recalculated.
+	UnsignedInt getNextFrameToCalculateZones() const { return m_nextFrameToCalculateZones; }	///< save games
+	void setNextFrameToCalculateZones( UnsignedInt frame ) { m_nextFrameToCalculateZones = frame; }	///< save games
+	/// save games: the zones exactly as they are, with the zone of every cell (map and layers)
+	void saveZoneState( std::vector<UnsignedInt> &out, PathfindCell **map, PathfindLayer layers[], const IRegion2D &extent ) const;
+	Bool loadZoneState( const std::vector<UnsignedInt> &in, PathfindCell **map, PathfindLayer layers[], const IRegion2D &extent );
 	void updateZonesForModify( PathfindCell **map,  PathfindLayer layers[], const IRegion2D &structureBounds, const IRegion2D &globalBounds ) ; ///< Called to recalculate an area when a structure has been removed.
 	void calculateZones(	PathfindCell **map, PathfindLayer layers[], const IRegion2D &bounds);	///< Does zone calculations.
 	zoneStorageType getEffectiveZone(LocomotorSurfaceTypeMask acceptableSurfaces, Bool crusher, zoneStorageType zone) const;

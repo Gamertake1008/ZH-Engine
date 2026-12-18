@@ -304,6 +304,9 @@ AI::AI()
 	m_aiData = NEW TAiData;
 	m_pathfinder = NEW Pathfinder;
 	m_nextFormationID = NO_FORMATION_ID;
+	m_loadedNextGroupID = 0;
+	m_loadedNextFormationID = NO_FORMATION_ID;
+	m_hasLoadedGroups = FALSE;
 }
 
 /**
@@ -319,6 +322,7 @@ void AI::init()
  */
 void AI::reset()
 {
+	clearLoadedGroups();
 	m_pathfinder->reset();
 	while (m_aiData && m_aiData->m_next) {
 		TAiData *cur = m_aiData;
@@ -370,6 +374,7 @@ void AI::update()
  */
 AI::~AI()
 {
+	clearLoadedGroups();
 	delete m_pathfinder;
 	m_pathfinder = nullptr;
 
@@ -1044,6 +1049,124 @@ void AI::xfer( Xfer *xfer )
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
+}
+
+//-----------------------------------------------------------------------------
+// TheSuperHackers @fix Judgement 18/12/2026 The AI groups (every order to several units makes one, the
+// members keep it) and the counters for group and formation IDs are logic and in the CRC, but were not
+// saved: a loaded game had no groups, gave new ones other IDs and went on differently. Saved with the logic
+// state of GameLogic (save version ZH 12), after the objects, so the members can be found by ID; together
+// with the queue of the pathfinder. Needed to join a running game.
+void AI::xferGroupState( Xfer *xfer )
+{
+	m_pathfinder->xferRequestQueue( xfer );
+
+	UnsignedInt nextGroupID = m_nextGroupID;
+	xfer->xferUnsignedInt( &nextGroupID );
+	Int nextFormationID = (Int)m_nextFormationID;
+	xfer->xferInt( &nextFormationID );
+
+	UnsignedInt count = 0;
+	for (std::list<AIGroup *>::iterator it = m_groupList.begin(); it != m_groupList.end(); ++it)
+		if (*it)
+			++count;
+	xfer->xferUnsignedInt( &count );
+
+	if (xfer->getXferMode() != XFER_LOAD)
+	{
+		for (std::list<AIGroup *>::iterator it = m_groupList.begin(); it != m_groupList.end(); ++it)
+		{
+			AIGroup *group = *it;
+			if (group == nullptr)
+				continue;
+			xfer->xferUnsignedInt( &group->m_id );
+			UnsignedInt members = (UnsignedInt)group->m_memberList.size();
+			xfer->xferUnsignedInt( &members );
+			for (std::list<Object *>::iterator m = group->m_memberList.begin(); m != group->m_memberList.end(); ++m)
+			{
+				ObjectID id = *m ? (*m)->getID() : INVALID_ID;
+				xfer->xferObjectID( &id );
+			}
+			xfer->xferUnsignedInt( &group->m_memberListSize );
+			xfer->xferReal( &group->m_speed );
+			xfer->xferBool( &group->m_dirty );
+			Bool hasPath = group->m_groundPath != nullptr;
+			xfer->xferBool( &hasPath );
+			if (hasPath)
+				xfer->xferSnapshot( group->m_groundPath );
+		}
+	}
+	else
+	{
+		// The groups are built only once the whole load is done (restoreLoadedGroups): building them here,
+		// the post load of the containers takes garrisoned members out of their groups again.
+		clearLoadedGroups();
+		m_loadedGroups.resize( count );
+		for (UnsignedInt i = 0; i < count; ++i)
+		{
+			LoadedGroup &g = m_loadedGroups[i];
+			UnsignedInt members;
+			xfer->xferUnsignedInt( &g.id );
+			xfer->xferUnsignedInt( &members );
+			g.members.resize( members );
+			for (UnsignedInt k = 0; k < members; ++k)
+				xfer->xferObjectID( &g.members[k] );
+			xfer->xferUnsignedInt( &g.memberListSize );
+			xfer->xferReal( &g.speed );
+			xfer->xferBool( &g.dirty );
+			Bool hasPath = FALSE;
+			xfer->xferBool( &hasPath );
+			g.groundPath = nullptr;
+			if (hasPath)
+			{
+				g.groundPath = newInstance(Path);
+				xfer->xferSnapshot( g.groundPath );
+			}
+		}
+		m_loadedNextGroupID = nextGroupID;
+		m_loadedNextFormationID = (FormationID)nextFormationID;
+		m_hasLoadedGroups = TRUE;
+	}
+}
+
+//-----------------------------------------------------------------------------
+void AI::clearLoadedGroups()
+{
+	for (size_t i = 0; i < m_loadedGroups.size(); ++i)
+		if (m_loadedGroups[i].groundPath)
+			deleteInstance( m_loadedGroups[i].groundPath );
+	m_loadedGroups.clear();
+	m_hasLoadedGroups = FALSE;
+}
+
+//-----------------------------------------------------------------------------
+void AI::restoreLoadedGroups()
+{
+	m_pathfinder->restoreLoadedPathfindState();
+	if (!m_hasLoadedGroups)
+		return;
+	DEBUG_ASSERTCRASH( m_groupList.empty(), ("AI::restoreLoadedGroups: groups were made during the load") );
+	for (size_t i = 0; i < m_loadedGroups.size(); ++i)
+	{
+		LoadedGroup &g = m_loadedGroups[i];
+		AIGroupPtr group = createGroup();
+		for (size_t k = 0; k < g.members.size(); ++k)
+		{
+			Object *obj = TheGameLogic->findObjectByID( g.members[k] );
+			DEBUG_ASSERTCRASH( obj != nullptr, ("AI::restoreLoadedGroups: member %d of group %d not found", g.members[k], g.id) );
+			if (obj)
+				group->add( obj );
+		}
+		group->m_memberListSize = g.memberListSize;
+		group->m_speed = g.speed;
+		group->m_dirty = g.dirty;
+		group->m_id = g.id;
+		group->m_groundPath = g.groundPath;
+		g.groundPath = nullptr;
+	}
+	m_nextGroupID = m_loadedNextGroupID;
+	m_nextFormationID = m_loadedNextFormationID;
+	clearLoadedGroups();
 }
 
 //-----------------------------------------------------------------------------

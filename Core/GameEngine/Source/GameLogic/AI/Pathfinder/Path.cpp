@@ -67,7 +67,11 @@ void Path::crc( Xfer *xfer )
 void Path::xfer( Xfer *xfer )
 {
   // version
+#if RETAIL_COMPATIBLE_XFER_SAVE
   XferVersion currentVersion = 1;
+#else
+  XferVersion currentVersion = 2;
+#endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -139,9 +143,44 @@ void Path::xfer( Xfer *xfer )
 	xfer->xferBool(&m_isOptimized);
 	Int obsolete1 = 0;
 	xfer->xferInt(&obsolete1);
-	UnsignedInt obsolete2;
+	UnsignedInt obsolete2 = 0; // TheSuperHackers @fix Judgement 18/12/2026 was saved uninitialized
 	xfer->xferUnsignedInt(&obsolete2);
 	xfer->xferBool(&m_blockedByAlly);
+
+	// TheSuperHackers @fix Judgement 18/12/2026 Version 2: the cached closest point on the path. While a unit
+	// moves less than 0.1, computePointOnPath gives back the cached point instead of computing it again (the
+	// result can differ a bit), and the flight path starts at the recent start node. A loaded game had neither
+	// and went on differently.
+	if (version >= 2)
+	{
+		xfer->xferBool(&m_cpopValid);
+		xfer->xferInt(&m_cpopCountdown);
+		xfer->xferCoord3D(&m_cpopIn);
+		xfer->xferReal(&m_cpopOut.distAlongPath);
+		xfer->xferCoord3D(&m_cpopOut.posOnPath);
+		xfer->xferUser(&m_cpopOut.layer, sizeof(m_cpopOut.layer));
+		Int recentStart = -1;
+		if (xfer->getXferMode() != XFER_LOAD && m_cpopRecentStart)
+		{
+			Int index = 0;
+			for (const PathNode *n = m_path; n; n = n->getNext(), ++index)
+				if (n == m_cpopRecentStart)
+				{
+					recentStart = index;
+					break;
+				}
+		}
+		xfer->xferInt(&recentStart);
+		if (xfer->getXferMode() == XFER_LOAD)
+		{
+			m_cpopRecentStart = nullptr;
+			const PathNode *n = m_path;
+			for (Int index = 0; n && index < recentStart; ++index)
+				n = n->getNext();
+			if (recentStart >= 0)
+				m_cpopRecentStart = n;
+		}
+	}
 
 
 #if defined(RTS_DEBUG)

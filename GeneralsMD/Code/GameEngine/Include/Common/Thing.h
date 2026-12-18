@@ -67,6 +67,7 @@ class AIObject;
 class Drawable;
 class Team;
 class ThingTemplate;
+class Xfer;
 
 //-----------------------------------------------------------------------------
 //           Type Defines
@@ -152,6 +153,8 @@ protected:
 	virtual const Drawable *asDrawableMeth() const { return nullptr; }
 
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle) = 0;
+
+	void xferCachedState( Xfer *xfer );	///< the cached values (angle, altitudes) exactly as they are, for save games
 
 private:
 

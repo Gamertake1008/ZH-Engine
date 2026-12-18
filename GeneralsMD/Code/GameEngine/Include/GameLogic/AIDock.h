@@ -171,14 +171,13 @@ public:
 	virtual StateReturnType update() override;
 
 	void setNextDockActionFrame();//This puts a delay between callings of Action to tweak the speed of docking.
-	UnsignedInt m_nextDockActionFrame;// In the unlikely event of saving a game in the middle of docking, you may
-	// complete a Action a few frames sooner than you would have: It does not need to be saved.
+	UnsignedInt m_nextDockActionFrame;// TheSuperHackers @fix Judgement 18/12/2026 saved (version 2): a loaded
+	// game must go on exactly like the saved one (joining a running game), not finish an Action sooner.
 	Object* findMyDrone();
 
 protected:
-	// snapshot interface STUBBED.
 	virtual void crc( Xfer *xfer ) override {};
-	virtual void xfer( Xfer *xfer ) override {XferVersion cv = 1;	XferVersion v = cv; xfer->xferVersion( &v, cv );}
+	virtual void xfer( Xfer *xfer ) override;
 	virtual void loadPostProcess() override {};
 
 private:

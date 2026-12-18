@@ -194,6 +194,58 @@ zoneStorageType ZoneBlock::getEffectiveZone( LocomotorSurfaceTypeMask acceptable
 
 /* Allocate zone equivalency arrays large enough to hold m_maxZone entries.  If the arrays are already
 large enough, just return. */
+// TheSuperHackers @fix Judgement 18/12/2026 Save games: the block exactly as it is (see PathfindZoneManager::saveZoneState).
+void ZoneBlock::saveState(std::vector<UnsignedInt> &out) const
+{
+	out.push_back((UnsignedInt)m_cellOrigin.x);
+	out.push_back((UnsignedInt)m_cellOrigin.y);
+	out.push_back(m_firstZone);
+	out.push_back(m_numZones);
+	out.push_back(m_zonesAllocated);
+	out.push_back(m_groundCliffZones ? 1 : 0);
+	if (m_groundCliffZones)
+	{
+		for (Int i = 0; i < m_zonesAllocated; ++i) out.push_back(m_groundCliffZones[i]);
+		for (Int i = 0; i < m_zonesAllocated; ++i) out.push_back(m_groundWaterZones[i]);
+		for (Int i = 0; i < m_zonesAllocated; ++i) out.push_back(m_groundRubbleZones[i]);
+		for (Int i = 0; i < m_zonesAllocated; ++i) out.push_back(m_crusherZones[i]);
+	}
+	out.push_back(m_interactsWithBridge ? 1 : 0);
+	out.push_back(m_markedPassable ? 1 : 0);
+}
+
+Bool ZoneBlock::loadState(const std::vector<UnsignedInt> &in, size_t &pos)
+{
+	if (pos + 6 > in.size())
+		return FALSE;
+	m_cellOrigin.x = (Int)in[pos++];
+	m_cellOrigin.y = (Int)in[pos++];
+	m_firstZone = (zoneStorageType)in[pos++];
+	m_numZones = (UnsignedShort)in[pos++];
+	const UnsignedInt allocated = in[pos++];
+	const Bool hasTables = in[pos++] != 0;
+	freeZones();
+	m_zonesAllocated = (UnsignedShort)allocated;
+	if (hasTables)
+	{
+		if (pos + 4 * allocated + 2 > in.size())
+			return FALSE;
+		m_groundCliffZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		m_groundWaterZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		m_groundRubbleZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		m_crusherZones = MSGNEW("PathfindZoneInfo") zoneStorageType[allocated];
+		for (UnsignedInt i = 0; i < allocated; ++i) m_groundCliffZones[i] = (zoneStorageType)in[pos++];
+		for (UnsignedInt i = 0; i < allocated; ++i) m_groundWaterZones[i] = (zoneStorageType)in[pos++];
+		for (UnsignedInt i = 0; i < allocated; ++i) m_groundRubbleZones[i] = (zoneStorageType)in[pos++];
+		for (UnsignedInt i = 0; i < allocated; ++i) m_crusherZones[i] = (zoneStorageType)in[pos++];
+	}
+	if (pos + 2 > in.size())
+		return FALSE;
+	m_interactsWithBridge = in[pos++] != 0;
+	m_markedPassable = in[pos++] != 0;
+	return TRUE;
+}
+
 void ZoneBlock::allocateZones()
 {
 	if (m_zonesAllocated>m_numZones && m_groundCliffZones!=nullptr) {

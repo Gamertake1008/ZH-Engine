@@ -53,6 +53,9 @@ public:
 	static void applyZone(PathfindCell& targetCell, const PathfindCell& sourceCell, zoneStorageType* zoneEquivalency, Int sizeOfZE);
 	static void applyBlockZone(PathfindCell& targetCell, const PathfindCell& sourceCell, zoneStorageType* zoneEquivalency, Int firstZone, Int sizeOfZE);
 
+	void saveState(std::vector<UnsignedInt> &out) const;				///< save games: everything as it is
+	Bool loadState(const std::vector<UnsignedInt> &in, size_t &pos);	///< save games
+
 protected:
 	void allocateZones();
 	void freeZones();

@@ -1507,7 +1507,7 @@ void WorkerAIUpdate::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	XferVersion currentVersion = 1;
 #else
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 #endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
@@ -1558,6 +1558,10 @@ void WorkerAIUpdate::xfer( Xfer *xfer )
 	xfer->xferObjectID(&m_preferredDock);
 	xfer->xferInt(&m_numberBoxes);
 	xfer->xferBool(&m_forcePending);
+	// TheSuperHackers @fix Judgement 18/12/2026 Version 3: the forced busy state was not saved, a loaded
+	// worker that had been ordered away went back to its supply run (and asked for a path) at once.
+	if (version >= 3)
+		xfer->xferBool(&m_forcedBusyPending);
 
 	//-------------------------- xfer Worker info
 	xfer->xferSnapshot(m_workerMachine);

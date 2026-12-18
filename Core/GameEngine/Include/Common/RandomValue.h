@@ -32,6 +32,8 @@ extern void InitRandom();
 extern void InitRandom( UnsignedInt seed );
 extern UnsignedInt GetGameLogicRandomSeed();   ///< Get the seed (used for replays)
 extern UnsignedInt GetGameLogicRandomSeedCRC();///< Get the seed (used for CRCs)
+extern void GetGameLogicRandomState( UnsignedInt (&state)[6], UnsignedInt &baseSeed );	///< Get the whole logic generator (used for save games)
+extern void SetGameLogicRandomState( const UnsignedInt (&state)[6], UnsignedInt baseSeed );	///< Set the whole logic generator (used for save games)
 
 struct RandomValueClass
 {

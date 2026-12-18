@@ -1983,7 +1983,11 @@ void OpenContain::loadPostProcess()
 			addOrRemoveObjFromWorld( obj, FALSE );
 
 		// record in the object who we are contained by
+		// TheSuperHackers @fix Judgement 18/12/2026 keep the loaded frame of containment, setting the
+		// container takes the current frame, and a loaded game would go on with another one
+		const UnsignedInt containedByFrame = obj->getContainedByFrame();
 		obj->friend_setContainedBy( us );
+		obj->friend_setContainedByFrame( containedByFrame );
 
 	}
 
