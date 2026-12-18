@@ -4867,6 +4867,16 @@ void Renderer::Begin_Scorches(const RenderScorchDesc & scorches)
     Renderer::Apply_Render_State_Changes();
 
     Set_Terrain_Texture_Filter(0, scorches.filter);
+    // TheSuperHackers @feature Judgement 18/12/2026 With the anisotropic texture filter (the option)
+    // the scorch marks too, as the ground's tiles (Begin_Terrain): seen at the camera's slant they
+    // otherwise fall to a smaller mip level and blur, however fine the texture (Grafik B8).
+    if (scorches.filter != RenderTerrainFilter_Point
+        && WW3D::Get_Texture_Filter() == TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC)
+    {
+        DrawDevice.stages[0].minFilter = TexFilter::Anisotropic;
+        DrawDevice.stages[0].magFilter = TexFilter::Anisotropic;
+        DrawDevice.stages[0].mipFilter = TexFilter::Linear;
+    }
     Set_Stage_Passthrough(0, 0);
     Set_Stage_Clamp(0, true);
     Set_Road_Blending();
