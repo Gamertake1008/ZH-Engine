@@ -866,6 +866,18 @@ void FXList::prepareExplosionLight() const
 	{
 		(*it)->addToLightInfo(info);
 	}
+	// Green or blue (toxin, EMP, lasers) keeps its colour; warm, white or grey is fire (white keys take
+	// their colour from the texture), and so is a list without fire: a strong fire orange, which also stays
+	// orange against blue night.
+	Real r = info.red, g = info.green, b = info.blue;
+	if (info.additiveSystems == 0 || info.saturation < 0.25f || (r >= g && r >= b))
+	{
+		r = 1.0f; g = 0.5f; b = 0.12f;
+	}
+	m_autoLightRed = r;
+	m_autoLightGreen = g;
+	m_autoLightBlue = b;
+
 	if (info.hasLightPulse || info.additiveSystems == 0)
 		return;
 	if (info.shake < 0 && !info.hasScorch && !m_explosionName)
@@ -878,19 +890,22 @@ void FXList::prepareExplosionLight() const
 	const Int index = min(info.shake + 1, (Int)ARRAY_SIZE(radius) - 1);
 	m_autoLightRadius = radius[index];
 	m_autoLightFrames = (UnsignedInt)(seconds[index] * (Real)LOGICFRAMES_PER_SECOND);
-
-	// Green or blue (toxin, EMP, lasers) keeps its colour; warm, white or grey is fire (white keys take
-	// their colour from the texture): a strong fire orange, which also stays orange against blue night.
-	Real r = info.red, g = info.green, b = info.blue;
-	if (info.saturation < 0.25f || (r >= g && r >= b))
-	{
-		r = 1.0f; g = 0.5f; b = 0.12f;
-	}
-	const Real strength = 1.0f;
-	m_autoLightRed = r * strength;
-	m_autoLightGreen = g * strength;
-	m_autoLightBlue = b * strength;
 	m_autoLight = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool FXList::getMuzzleLightColor(RGBColor *color) const
+{
+	if (!m_lightReady)
+		prepareExplosionLight();
+	// An own light pulse does not count: the muzzle FX of the guns have one of radius 15, which
+	// W3DDisplay::createLightPulse leaves out as too small (under 2 * PATHFIND_CELL_SIZE + 1).
+	if (m_autoLight && TheGlobalData->m_useExplosionLights)
+		return FALSE;
+	color->red = m_autoLightRed;
+	color->green = m_autoLightGreen;
+	color->blue = m_autoLightBlue;
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------

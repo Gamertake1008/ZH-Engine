@@ -156,6 +156,10 @@ public:
 	/// Explosion lights (Grafik B6): the list's name says detonation, explosion, death or impact.
 	void setExplosionName(Bool explosionName) { m_explosionName = explosionName; }
 
+	/// Muzzle lights (Grafik B9): FALSE when this list already lights up as an explosion (B6); else the
+	/// colour of its fire (fire orange when it has none or it is warm or white).
+	Bool getMuzzleLightColor(RGBColor *color) const;
+
 	/// inline convenience method to avoid having to check for null.
 	inline static void doFXPos(const FXList* fx, const Coord3D *primary, const Matrix3D* primaryMtx = nullptr, const Real primarySpeed = 0.0f, const Coord3D *secondary = nullptr, const Real overrideRadius = 0.0f)
 	{

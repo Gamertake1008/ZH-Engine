@@ -322,6 +322,18 @@ Int parseNoExplosionLights(char *args[], int)
 	return 1;
 }
 
+Int parseMuzzleLights(char *args[], int)
+{
+	TheWritableGlobalData->m_useMuzzleLights = TRUE;
+	return 1;
+}
+
+Int parseNoMuzzleLights(char *args[], int)
+{
+	TheWritableGlobalData->m_useMuzzleLights = FALSE;
+	return 1;
+}
+
 Int parseCollapseFX(char *args[], int)
 {
 	TheWritableGlobalData->m_useCollapseFX = TRUE;
@@ -1652,6 +1664,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noSmolder", parseNoSmolder },
 	{ "-explosionLights", parseExplosionLights },
 	{ "-noExplosionLights", parseNoExplosionLights },
+	{ "-muzzleLights", parseMuzzleLights },
+	{ "-noMuzzleLights", parseNoMuzzleLights },
 	{ "-collapseFX", parseCollapseFX },
 	{ "-noCollapseFX", parseNoCollapseFX },
 	{ "-tracerGlow", parseTracerGlow },
