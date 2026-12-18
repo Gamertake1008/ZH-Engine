@@ -23,7 +23,7 @@ GUI:JudgementUIHinweisTasten = Tasten für Gebäude, Einheiten und Fähigkeiten:
 # Kapitel Tastenbelegung (ui_menue.py / JudgementTastenMenu.cpp)
 GUI:JudgementTasten = Tastenbelegung | Hotkeys
 GUI:JudgementTastenSchritt1 = 1. General wählen | 1. Choose a general
-GUI:JudgementTastenSchritt2 = 2. Arbeiter, Gebäude oder Einheit | 2. Worker, building or unit
+GUI:JudgementTastenSchritt2 = 2. Objekt wählen | 2. Choose an object
 GUI:JudgementTastenSchritt3 = 3. Knopf anklicken, neue Taste drücken | 3. Click a button, press the new key
 GUI:JudgementTastenWaehleObjekt = Wähle links Arbeiter, Gebäude oder Einheit | Choose a worker, building or unit on the left
 GUI:JudgementTastenWaehleKnopf = Klicke einen Knopf an | Click a button
