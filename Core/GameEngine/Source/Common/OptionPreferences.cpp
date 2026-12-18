@@ -1036,6 +1036,15 @@ Bool OptionPreferences::getExplosionLightsEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getCratersEnabled() const
+{
+	OptionPreferences::const_iterator it = find("Craters");
+	if (it == end())
+		return TheGlobalData->m_useCraters;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getVehicleDustEnabled() const
 {
 	OptionPreferences::const_iterator it = find("VehicleDust");

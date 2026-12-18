@@ -463,7 +463,11 @@ public:
 	{
 	}
 
-	virtual void addToLightInfo(FXLightInfo &info) const override { info.hasScorch = TRUE; }
+	virtual void addToLightInfo(FXLightInfo &info) const override
+	{
+		info.hasScorch = TRUE;
+		info.scorchRadius = max(info.scorchRadius, m_radius);
+	}
 
 	virtual void doFXPos(const Coord3D *primary, const Matrix3D* /*primaryMtx*/, const Real /*primarySpeed*/, const Coord3D * /*secondary*/, const Real /*overrideRadius*/ ) const override
 	{
@@ -835,6 +839,8 @@ static const FieldParse TheFXListFieldParse[] =
 //-------------------------------------------------------------------------------------------------
 FXList::FXList() :
 	m_explosionName(FALSE),
+	m_noCraterName(FALSE),
+	m_craterRadius(0.0f),
 	m_lightReady(FALSE),
 	m_autoLight(FALSE),
 	m_sparks(FALSE),
@@ -857,10 +863,12 @@ void FXList::prepareExplosionLight() const
 	m_lightReady = TRUE;
 	m_autoLight = FALSE;
 	m_sparks = FALSE;
+	m_craterRadius = 0.0f;
 
 	FXLightInfo info;
 	info.hasLightPulse = FALSE;
 	info.hasScorch = FALSE;
+	info.scorchRadius = 0.0f;
 	info.shake = -1;
 	info.additiveSystems = 0;
 	info.saturation = 0.0f;
@@ -892,6 +900,11 @@ void FXList::prepareExplosionLight() const
 		m_sparks = TRUE;
 		m_sparkScale = sparkScale[min(info.shake + 1, (Int)ARRAY_SIZE(sparkScale) - 1)];
 	}
+
+	// Craters (Grafik B12): every list that scorches the ground, but fire (napalm, molotov) and the
+	// disarming of mines; as wide as the scorch, whose soot lies around the bowl.
+	if (info.hasScorch && !m_noCraterName && info.scorchRadius >= 12.0f)
+		m_craterRadius = clamp(10.0f, info.scorchRadius, 130.0f);
 
 	if (info.hasLightPulse || info.additiveSystems == 0)
 		return;
@@ -948,6 +961,25 @@ void FXList::doExplosionSparks(const Coord3D *pos) const
 		spawnExplosionSystem("JGBlastGroundGlow", &ground, 1.0f, s, 0.0f);
 		spawnExplosionSystem("JGBlastRisingEmbers", &ground, s, 1.0f, 5.0f * s);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 18/12/2026 Craters (Grafik B12): an explosion on the ground that scorches
+// it also leaves a crater, one of the marks 6..8 of the scorch atlas (EXScorch01), which only the HD file in
+// EffectsHDZH.big draws (scripts/renderer/effecthd/brandflecken.py); without HdEffects nothing is added.
+// Laid before the nuggets: the scorch marks are drawn newest first, so the crater lies on the soot.
+// A client scorch mark and a client random number only; the ground's height stays as it is.
+void FXList::doCrater(const Coord3D *pos) const
+{
+	if (pos == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_useCraters || !TheGlobalData->m_useHdEffects)
+		return;
+	if (!m_lightReady)
+		prepareExplosionLight();
+	if (m_craterRadius <= 0.0f || TheTerrainLogic == nullptr || TheGameClient == nullptr)
+		return;
+	if (pos->z - TheTerrainLogic->getGroundHeight(pos->x, pos->y) > 8.0f || TheTerrainLogic->isUnderwater(pos->x, pos->y))
+		return;
+	TheGameClient->addScorch(pos, m_craterRadius, (Scorches)GameClientRandomValue(6, 8));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1009,6 +1041,7 @@ void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const R
 	if (ThePartitionManager->getShroudStatusForPlayer(playerIndex, primary) != CELLSHROUD_CLEAR)
 		return;
 
+	doCrater(primary);
 	for (FXNuggetList::const_iterator it = m_nuggets.begin(); it != m_nuggets.end(); ++it)
 	{
 		(*it)->doFXPos(primary, primaryMtx, primarySpeed, secondary, overrideRadius);
@@ -1025,6 +1058,8 @@ void FXList::doFXObj(const Object* primary, const Object* secondary) const
 	if (primary && primary->getShroudedStatus(playerIndex) > OBJECTSHROUD_PARTIAL_CLEAR)
 		return;	//the primary object is fogged or shrouded so don't bother with the effect.
 
+	if (primary)
+		doCrater(primary->getPosition());
 	for (FXNuggetList::const_iterator it = m_nuggets.begin(); it != m_nuggets.end(); ++it)
 	{
 
@@ -1082,6 +1117,8 @@ const FXList *FXListStore::findFXList(const char* name) const
 	name.toLower();
 	fxl.setExplosionName(strstr(name.str(), "detonation") || strstr(name.str(), "explosion")
 		|| strstr(name.str(), "death") || strstr(name.str(), "impact"));
+	fxl.setNoCraterName((strstr(name.str(), "napalm") && !strstr(name.str(), "nuke")) || strstr(name.str(), "molotov")
+		|| strstr(name.str(), "disarming"));
 	ini->initFromINI(&fxl, TheFXListFieldParse);
 }
 

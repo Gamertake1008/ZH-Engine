@@ -448,6 +448,7 @@ public:
 	Bool m_useDamageMarks;       ///< soot, cracks and chipped plaster where buildings are hit, drawing only (Options.ini DamageMarks, -damageMarks, -noDamageMarks)
 	Bool m_useDamageDebris;      ///< chips, dust and sparks where buildings are hit, drawing only (Options.ini DamageDebris, -damageDebris, -noDamageDebris)
 	Bool m_useExplosionLights;   ///< explosions without a light pulse get one, coloured by their fire (Options.ini ExplosionLights, -explosionLights, -noExplosionLights)
+	Bool m_useCraters;   ///< big explosions on the ground leave a crater mark with their scorch, needs HdEffects (Grafik B12) (Options.ini Craters, -craters, -noCraters)
 	Bool m_useVehicleDust;   ///< moving ground vehicles leave a dust trail coloured like the ground (Grafik B11) (Options.ini VehicleDust, -vehicleDust, -noVehicleDust)
 	Bool m_useRicochetSparks;   ///< machine gun hits on vehicles throw sparks (Grafik B10) (Options.ini RicochetSparks, -ricochetSparks, -noRicochetSparks)
 	Bool m_useExplosionSparks;   ///< explosions throw glowing sparks and leave embers (Grafik B7) (Options.ini ExplosionSparks, -explosionSparks, -noExplosionSparks)

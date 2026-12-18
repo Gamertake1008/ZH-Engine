@@ -73,6 +73,7 @@ struct FXLightInfo
 {
 	Bool hasLightPulse;      ///< the list has its own LightPulse
 	Bool hasScorch;          ///< it leaves a scorch mark
+	Real scorchRadius;       ///< the biggest of its scorch marks
 	Int shake;               ///< strongest View::CameraShakeType of the list, -1 none
 	Int additiveSystems;     ///< additive particle systems (fire, flashes)
 	Real saturation;         ///< of the most colourful of them
@@ -155,6 +156,8 @@ public:
 
 	/// Explosion lights (Grafik B6): the list's name says detonation, explosion, death or impact.
 	void setExplosionName(Bool explosionName) { m_explosionName = explosionName; }
+	/// Craters (Grafik B12): the list's name says napalm, molotov or mine disarming: fire or a small pop, no crater.
+	void setNoCraterName(Bool noCraterName) { m_noCraterName = noCraterName; }
 
 	/// Muzzle lights (Grafik B9): FALSE when this list already lights up as an explosion (B6); else the
 	/// colour of its fire (fire orange when it has none or it is warm or white).
@@ -201,6 +204,7 @@ private:
 	void prepareExplosionLight() const;
 	void doExplosionLight(const Coord3D *pos) const;
 	void doExplosionSparks(const Coord3D *pos) const;
+	void doCrater(const Coord3D *pos) const;
 
 	typedef std::list< FXNugget* > FXNuggetList;
 
@@ -208,6 +212,8 @@ private:
 
 	// Explosion lights (Grafik B6), worked out on the first play from the nuggets (they are only read).
 	Bool m_explosionName;
+	Bool m_noCraterName;
+	mutable Real m_craterRadius;    ///< Grafik B12: radius of its crater, 0 none
 	mutable Bool m_lightReady;
 	mutable Bool m_autoLight;
 	mutable Bool m_sparks;          ///< Grafik B7: throws glowing sparks and leaves embers
