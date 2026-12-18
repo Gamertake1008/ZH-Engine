@@ -457,12 +457,37 @@ void ControlBarScheme::applyUIStyleLayout()
 		under-attack sign) take the images of the chosen style (ui_stile.py); their rim lies over them as overlay,
 		drawn in the player's colour. Without a style the scheme's own images and no overlay. */
 //-------------------------------------------------------------------------------------------------
-// Judgement: frame of the experience bar with a UI style: the style's body, then its rim in the player's colour.
+// Judgement: the experience bar with a UI style, drawn by its frame window (which lies above the bar): a trough
+// with the progress in the player's colour (in the rectangle of GeneralsExp), the style's body, its rim tinted.
 static void uiStyleExpFrameDraw( GameWindow *window, WinInstanceData *instData )
 {
 	ICoord2D pos, size;
 	window->winGetScreenPosition( &pos.x, &pos.y );
 	window->winGetSize( &size.x, &size.y );
+	static NameKeyType barKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:GeneralsExp" );
+	GameWindow *bar = TheWindowManager->winGetWindowFromId( nullptr, barKey );
+	Player *player = TheControlBar ? TheControlBar->getCurrentlyViewedPlayer() : nullptr;
+	if( bar && player )
+	{
+		ICoord2D p, s;
+		bar->winGetScreenPosition( &p.x, &p.y );
+		bar->winGetSize( &s.x, &s.y );
+		TheDisplay->drawFillRect( p.x, p.y, s.x, s.y, GameMakeColor( 0, 0, 0, 170 ) );
+		Int progress = 0;
+		const Int required = player->getSkillPointsLevelUp() - player->getSkillPointsLevelDown();
+		if( required > 0 )
+			progress = ( player->getSkillPoints() - player->getSkillPointsLevelDown() ) * 100 / required;
+		progress = min( max( progress, 0 ), 100 );
+		const Int fill = s.y * progress / 100;
+		if( fill > 0 )
+		{
+			const Color c = UIStyle::getAccentColor();
+			UnsignedByte r, g, b, a;
+			GameGetColorComponents( c, &r, &g, &b, &a );
+			TheDisplay->drawFillRect( p.x, p.y + s.y - fill, s.x, fill, c );
+			TheDisplay->drawFillRect( p.x, p.y + s.y - fill, s.x, 1, GameMakeColor( min( r + 80, 255 ), min( g + 80, 255 ), min( b + 80, 255 ), 255 ) );
+		}
+	}
 	const Image *body = window->winGetEnabledImage( 0 );
 	if( body )
 		TheDisplay->drawImage( body, pos.x, pos.y, pos.x + size.x, pos.y + size.y );

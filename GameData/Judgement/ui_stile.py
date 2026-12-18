@@ -355,6 +355,10 @@ def erfahrung(n, basis, akz, form, koerper, zeichen):
     weiss = np.ones(3, np.float32)
     x1, y1, x2, y2 = ERFAHRUNG
     ix1, iy1, ix2, iy2 = ERFAHRUNG_INNEN
+    # die Fläche liegt in der Textur neben der Leiste, wo der Hintergrund des Stils noch hinreicht: erst leeren
+    l, t, r, b = int(round(x1 * S)), int(round((y1 - OBEN) * S)), int(round(x2 * S)), int(round((y2 - OBEN) * S))
+    basis[t:b, l:r] = 0
+    akz[t:b, l:r] = 0
     d = kasten(ERFAHRUNG, **form)
     innen = kasten((x1 + ix1, y1 + iy1, x1 + ix2, y1 + iy2), rund=1.0)
     koerper_a = deck(d) * (1 - deck(innen + 0.5)) * (0.30 if n == 6 else 1.0)

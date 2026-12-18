@@ -479,33 +479,15 @@ void W3DCommandBarGenExpDraw( GameWindow *window, WinInstanceData *instData )
 	static const Image *beginBar = TheMappedImageCollection->findImageByName("GenExpBarBottom1");
 	static const Image *centerBar = TheMappedImageCollection->findImageByName("GenExpBar1");
 	Int progress = 0;
-	// Judgement: with a UI style the bar is a trough filled in the player's colour (the frame lies above it)
-	const Bool styled = UIStyle::getButtonImage( "ErfahrungRand" ) != nullptr;
+	// Judgement: with a UI style the frame window ExpBarForeground draws the bar (ControlBarScheme.cpp)
+	if( UIStyle::getButtonImage( "ErfahrungRand" ) )
+		return;
 	Int skillPointsRequired = player->getSkillPointsLevelUp() - player->getSkillPointsLevelDown();
 
 	// TheSuperHackers @bugfix Mauller 04/05/2025 Prevent possible division by zero
 	if ( skillPointsRequired > 0)
 	{
 		progress = ( ((player->getSkillPoints() - player->getSkillPointsLevelDown()) * 100) / skillPointsRequired );
-	}
-
-	if( styled )
-	{
-		ICoord2D p, s;
-		window->winGetScreenPosition( &p.x, &p.y );
-		window->winGetSize( &s.x, &s.y );
-		TheDisplay->drawFillRect( p.x, p.y, s.x, s.y, GameMakeColor( 0, 0, 0, 170 ) );
-		const Int fill = s.y * min( max( progress, 0 ), 100 ) / 100;
-		if( fill > 0 )
-		{
-			const Color c = UIStyle::getAccentColor();
-			TheDisplay->drawFillRect( p.x, p.y + s.y - fill, s.x, fill, c );
-			// lighter top edge
-			UnsignedByte r, g, b, a;
-			GameGetColorComponents( c, &r, &g, &b, &a );
-			TheDisplay->drawFillRect( p.x, p.y + s.y - fill, s.x, 1, GameMakeColor( min( r + 80, 255 ), min( g + 80, 255 ), min( b + 80, 255 ), 255 ) );
-		}
-		return;
 	}
 
 	if(progress <= 0)
