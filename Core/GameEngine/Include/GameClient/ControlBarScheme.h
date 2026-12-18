@@ -240,7 +240,7 @@ public:
 	enum { UI_STYLE_LAYOUT_FIELDS = 18 };
 	ICoord2D m_ownLayout[UI_STYLE_LAYOUT_FIELDS];	///< Judgement: the scheme's own positions, kept while a UI style moves them
 	Bool m_ownLayoutSaved;
-	enum { UI_STYLE_BUTTON_IMAGES = 28 };
+	enum { UI_STYLE_BUTTON_IMAGES = 29 };
 	Image *m_ownButtonImages[UI_STYLE_BUTTON_IMAGES];	///< Judgement: the scheme's own button images, kept while a UI style replaces them
 	Bool m_ownButtonImagesSaved;
 

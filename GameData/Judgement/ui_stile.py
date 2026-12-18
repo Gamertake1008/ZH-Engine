@@ -209,6 +209,12 @@ KNOEPFE = [
 ]
 KNOPF_Y = (602, 630)        # Oberkante der beiden Zeilen (Punkte; die Leiste endet bei 600)
 
+# Erfahrungsleiste (ControlBar.wnd ExpBarForeground 766,484-787,591): Rahmen mit Stern, rechts neben der Leiste
+# in der Textur (x ab 802 Punkten). Innen (GeneralsExp 769,503-782,590) bleibt frei: dort zeichnet
+# W3DCommandBarGenExpDraw die Füllung in der Spielerfarbe und darüber das Rand-Bild.
+ERFAHRUNG = (802, 410, 823, 517)
+ERFAHRUNG_INNEN = (3, 19, 16, 106)      # relativ zur linken oberen Ecke
+
 
 def knopf_lagen():
     """{(knopf, zustand): (x1, y1, x2, y2)} in Punkten."""
@@ -339,6 +345,34 @@ def knoepfe(n, basis, akz):
                 akz = ueber(akz, weiss, np.clip(1 - np.abs(d) / 3.0, 0, 1) ** 2 * 0.3)
             if zeichen is None and name != 'Minimieren':
                 akz = ueber(akz, weiss, deck(dz) * innen)
+    basis, akz = erfahrung(n, basis, akz, form, koerper, zeichen)
+    return basis, akz
+
+
+def erfahrung(n, basis, akz, form, koerper, zeichen):
+    """Rahmen der Erfahrungsleiste: Körper mit Stern oben, das Innere frei; Rand (und bei Stilen ohne feste
+    Symbolfarbe der Stern) im Akzent-Bild."""
+    weiss = np.ones(3, np.float32)
+    x1, y1, x2, y2 = ERFAHRUNG
+    ix1, iy1, ix2, iy2 = ERFAHRUNG_INNEN
+    d = kasten(ERFAHRUNG, **form)
+    innen = kasten((x1 + ix1, y1 + iy1, x1 + ix2, y1 + iy2), rund=1.0)
+    koerper_a = deck(d) * (1 - deck(innen + 0.5)) * (0.30 if n == 6 else 1.0)
+    basis = ueber(basis, hex3(koerper), koerper_a)
+    # Das Innere bleibt durchsichtig: der Rahmen liegt über der Füllung (W3DCommandBarGenExpDraw zeichnet
+    # mit Stil Mulde und Füllung selbst).
+    stern = symbol('stern', (x1 + 1, y1 + 1, x2 - 1, y1 + iy1 - 1))
+    if zeichen is not None:
+        basis = ueber(basis, hex3(zeichen), deck(stern))
+    else:
+        akz = ueber(akz, weiss, deck(stern))
+    if n == 4:
+        akz = ueber(akz, weiss, deck(kasten((x1 + 1, y1, x2 - 1, y1 + 2.0))) * deck(d))
+    else:
+        akz = ueber(akz, weiss * (0.6 if n == 2 else 1.0), deck(d + 0.5, 1.0))
+        akz = ueber(akz, weiss * 0.6, deck(innen + 0.3, 0.8))
+    if n == 6:
+        akz = ueber(akz, weiss, np.clip(1 - np.abs(d) / 3.0, 0, 1) ** 2 * 0.3)
     return basis, akz
 
 
@@ -386,7 +420,9 @@ def build_files():
             dateien[f'Art\\Textures\\{name}.tga'] = tga_rle(nach8(bild))
             ini.append(f'\nMappedImage {name}\n  Texture = {name}.tga\n  TextureWidth = {TW}\n'
                        f'  TextureHeight = {TH}\n  Coords = Left:0 Top:0 Right:{B * S} Bottom:{H * S}\n  Status = NONE\nEnd\n')
-        for (knopf, zustand), r in knopf_lagen().items():
+        lagen = dict(knopf_lagen())
+        lagen[('Erfahrung', 'Ein')] = ERFAHRUNG
+        for (knopf, zustand), r in lagen.items():
             teile = [('Basis', zustand)]
             if zustand in ('Ein', 'AufEin'):
                 teile.append(('Akzent', 'Rand'))

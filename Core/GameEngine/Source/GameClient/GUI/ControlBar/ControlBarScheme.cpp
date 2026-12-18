@@ -457,6 +457,20 @@ void ControlBarScheme::applyUIStyleLayout()
 		under-attack sign) take the images of the chosen style (ui_stile.py); their rim lies over them as overlay,
 		drawn in the player's colour. Without a style the scheme's own images and no overlay. */
 //-------------------------------------------------------------------------------------------------
+// Judgement: frame of the experience bar with a UI style: the style's body, then its rim in the player's colour.
+static void uiStyleExpFrameDraw( GameWindow *window, WinInstanceData *instData )
+{
+	ICoord2D pos, size;
+	window->winGetScreenPosition( &pos.x, &pos.y );
+	window->winGetSize( &size.x, &size.y );
+	const Image *body = window->winGetEnabledImage( 0 );
+	if( body )
+		TheDisplay->drawImage( body, pos.x, pos.y, pos.x + size.x, pos.y + size.y );
+	const Image *rim = UIStyle::getButtonImage( "ErfahrungRand" );
+	if( rim )
+		TheDisplay->drawImage( rim, pos.x, pos.y, pos.x + size.x, pos.y + size.y, UIStyle::getAccentColor() );
+}
+
 void ControlBarScheme::applyUIStyleButtons()
 {
 	struct Slot { Image **field; const char *name; };
@@ -478,6 +492,7 @@ void ControlBarScheme::applyUIStyleButtons()
 		{ &m_toggleButtonDownOn, "MinimierenAbEin" }, { &m_toggleButtonDownIn, "MinimierenAbHell" },
 		{ &m_toggleButtonDownPushed, "MinimierenAbGedrueckt" },
 		{ &m_uAttackButtonEnable, "AngriffEin" }, { &m_uAttackButtonHightlited, "AngriffHell" },
+		{ &m_expBarForeground, "ErfahrungEin" },
 	};
 	if (!m_ownButtonImagesSaved)
 	{
@@ -506,6 +521,15 @@ void ControlBarScheme::applyUIStyleButtons()
 		const Image *rim = UIStyle::getButtonImage(rims[i].name);
 		GadgetButtonDrawOverlayImage(win, rim);
 		GadgetButtonSetOverlayColor(win, rim ? UIStyle::getAccentColor() : 0xFFFFFFFF);
+	}
+
+	// the experience bar frame is a plain window: with a style it draws itself (body + rim), else as the .wnd says
+	if (GameWindow *exp = TheWindowManager ? TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("ControlBar.wnd:ExpBarForeground")) : nullptr)
+	{
+		static GameWinDrawFunc ownDraw = nullptr;
+		if (exp->winGetDrawFunc() != uiStyleExpFrameDraw)
+			ownDraw = exp->winGetDrawFunc();
+		exp->winSetDrawFunc(UIStyle::getButtonImage("ErfahrungRand") ? uiStyleExpFrameDraw : ownDraw);
 	}
 }
 
