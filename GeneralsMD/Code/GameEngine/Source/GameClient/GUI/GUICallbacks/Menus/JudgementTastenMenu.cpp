@@ -434,8 +434,14 @@ void JudgementTastenOpen( WindowLayout *optionsLayout )
 		s_root->winSetSystemFunc(JudgementTastenSystem);
 		s_root->winSetInputFunc(JudgementTastenInput);
 	}
+	// The frame copied from OptionsMenu.wnd keeps its input callback OptionsMenuInput, whose Esc sends a click
+	// of the options menu's Back button, which this page does not have (a null control): the frame takes the
+	// page's own keys instead.
 	if (frame)
+	{
 		frame->winSetSystemFunc(JudgementTastenSystem);
+		frame->winSetInputFunc(JudgementTastenInput);
+	}
 
 	s_comboGeneral = child("ComboBoxGeneral");
 	s_listObjects = child("ListboxObjekte");
@@ -556,6 +562,8 @@ static WindowMsgHandledType JudgementTastenSystem( GameWindow *window, UnsignedI
 		case GBM_SELECTED:
 		{
 			GameWindow *control = (GameWindow *)mData1;
+			if (!control)
+				return MSG_HANDLED;
 			for (Int i = 0; i < GRID; ++i)
 			{
 				if (control == s_grid[i])

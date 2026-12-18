@@ -233,8 +233,14 @@ void JudgementOberflaecheOpen( WindowLayout *optionsLayout )
 		root->winSetSystemFunc(JudgementOberflaecheSystem);
 		root->winSetInputFunc(JudgementOberflaecheInput);
 	}
+	// The frame copied from OptionsMenu.wnd keeps its input callback OptionsMenuInput, whose Esc sends a click
+	// of the options menu's Back button, which this page does not have (a null control): the frame takes the
+	// page's own keys instead.
 	if (frame)
+	{
 		frame->winSetSystemFunc(JudgementOberflaecheSystem);
+		frame->winSetInputFunc(JudgementOberflaecheInput);
+	}
 	JudgementOberflaecheInit(s_layout, nullptr);
 	if (s_optionsLayout)
 		s_optionsLayout->hide(TRUE);
@@ -340,6 +346,8 @@ static WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, Unsi
 		case GBM_SELECTED:
 		{
 			GameWindow *control = (GameWindow *)mData1;
+			if (!control)
+				return MSG_HANDLED;
 			const Int id = control->winGetWindowId();
 			if (control == s_checkOwnColor)
 			{
