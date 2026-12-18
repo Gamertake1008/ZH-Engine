@@ -59,6 +59,7 @@ public:
 
 	static const Image *getBaseImage();					///< bar image of the style (null for style 0)
 	static const Image *getAccentImage();				///< lines of the style, drawn tinted with getAccentColor()
+	static const Image *getButtonImage( const char *name );	///< small bar button "JGStil<N>K<name>" (null for style 0)
 
 	static AsciiString getHotkey( const AsciiString& commandButtonName );	///< own key, lower case, or empty
 	static void setHotkey( const AsciiString& commandButtonName, const AsciiString& key );	///< empty key: back to the text's '&'

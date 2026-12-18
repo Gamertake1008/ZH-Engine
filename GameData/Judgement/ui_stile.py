@@ -6,7 +6,10 @@ build_files() liefert für judgement_big.py:
 - Art\\Textures\\JGStil<N>Basis.tga  : die Leiste ohne Spielerfarbe (RLE-TGA, 2048x512, Inhalt 1600x384)
 - Art\\Textures\\JGStil<N>Akzent.tga : Linien und Flächen in Weiß/Grau, das Spiel zeichnet sie in der
   gewählten Farbe eingefärbt darüber (Display::drawImage mit Farbe = Multiplikation)
-- Data\\INI\\MappedImages\\HandCreated\\JudgementStile.ini : MappedImage JGStil<N>Basis / JGStil<N>Akzent
+- Data\\INI\\MappedImages\\HandCreated\\JudgementStile.ini : MappedImage JGStil<N>Basis / JGStil<N>Akzent und die
+  kleinen Knöpfe der Leiste (KNOEPFE) im freien Streifen darunter: JGStil<N>K<Knopf><Zustand> aus der Basis-Textur
+  (Körper und Symbol je Zustand), JGStil<N>K<Knopf>Rand aus der Akzent-Textur (das Spiel legt ihn in der gewählten
+  Farbe über den Knopf, GadgetButtonSetOverlayColor). ControlBarScheme.cpp setzt sie statt der EA-Bilder ein.
 
 Die Leiste deckt wie das Original den Bereich x 0-800, y 408-600 einer 800x600-Fläche ab
 (ControlBarScheme America8x6, ImagePart Position X:0 Y:408 Size X:800 Y:191). Die Felder liegen unter
@@ -56,7 +59,8 @@ FELDER = [
 
 
 def _gitter():
-    y, x = np.mgrid[0:H * S, 0:B * S].astype(np.float32)
+    # ganze Textur: unter der Leiste (y 600-664) liegen die kleinen Knöpfe (KNOEPFE)
+    y, x = np.mgrid[0:TH, 0:TW].astype(np.float32)
     return (x + 0.5) / S, (y + 0.5) / S + OBEN
 
 
@@ -108,7 +112,7 @@ def ueber(unten, farbe, a):
 
 
 def leer():
-    return np.zeros((H * S, B * S, 4), np.float32)
+    return np.zeros((TH, TW, 4), np.float32)
 
 
 def hex3(h):
@@ -187,14 +191,161 @@ def stil(n):
         akz = ueber(akz, weiss, deck(feld + 0.5, 1.0))
     else:
         raise ValueError(n)
+    return knoepfe(n, basis, akz)
+
+
+# Kleine Knöpfe der Leiste: Name, Größe in Punkten (wie ControlBarScheme America8x6), Zustände, Symbol.
+# Zustände: Ein, Hell (Maus darüber), Gedrueckt, Aus (gesperrt); Minimieren hat Auf*/Ab* (ToggleButtonUp/Down
+# In/On/Pushed), die Angriffsanzeige WinUAttack nur Ein und Hell (sie blinkt).
+KNOEPFE = [
+    # name, breite, höhe, zustände, symbol, zeile
+    ('Optionen', 36, 24, ('Ein', 'Hell', 'Gedrueckt', 'Aus'), 'menue', 0),
+    ('Arbeiter', 36, 24, ('Ein', 'Hell', 'Gedrueckt', 'Aus'), 'arbeiter', 0),
+    ('Chat', 36, 24, ('Ein', 'Hell', 'Gedrueckt', 'Aus'), 'chat', 0),
+    ('Signal', 36, 21, ('Ein', 'Hell', 'Gedrueckt', 'Aus'), 'signal', 0),
+    ('Angriff', 35, 18, ('Ein', 'Hell'), 'warnung', 0),
+    ('General', 80, 31, ('Ein', 'Hell', 'Gedrueckt', 'Aus'), 'stern', 1),
+    ('Minimieren', 72, 31, ('AufEin', 'AufHell', 'AufGedrueckt', 'AbEin', 'AbHell', 'AbGedrueckt'), 'pfeil', 1),
+]
+KNOPF_Y = (602, 630)        # Oberkante der beiden Zeilen (Punkte; die Leiste endet bei 600)
+
+
+def knopf_lagen():
+    """{(knopf, zustand): (x1, y1, x2, y2)} in Punkten."""
+    lagen, x = {}, [2, 2]
+    for name, w, h, zustaende, _, zeile in KNOEPFE:
+        for z in zustaende:
+            lagen[(name, z)] = (x[zeile], KNOPF_Y[zeile], x[zeile] + w, KNOPF_Y[zeile] + h)
+            x[zeile] += w + 2
+    assert max(x) * S <= TW and (KNOPF_Y[1] + 31 - OBEN) * S <= TH
+    return lagen
+
+
+def vieleck(punkte):
+    """Abstand zu einem konvexen Vieleck (Punkte im Uhrzeigersinn auf dem Bildschirm)."""
+    d = None
+    n = len(punkte)
+    for i in range(n):
+        (ax, ay), (bx, by) = punkte[i], punkte[(i + 1) % n]
+        nx, ny = by - ay, -(bx - ax)
+        l = np.hypot(nx, ny)
+        e = ((X - ax) * nx + (Y - ay) * ny) / l
+        d = e if d is None else np.maximum(d, e)
+    return d
+
+
+def kreis(cx, cy, r):
+    return np.hypot(X - cx, Y - cy) - r
+
+
+def symbol(art, r, unten=False):
+    """Abstand zum Symbol mitten im Rechteck r (Punkte)."""
+    x1, y1, x2, y2 = r
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    g = min(x2 - x1, y2 - y1) * 0.36          # halbe Symbolgröße
+    if art == 'menue':
+        return vereinigung([(cx - g * 1.2, cy + k * g * 0.62 - g * 0.13, cx + g * 1.2, cy + k * g * 0.62 + g * 0.13)
+                            for k in (-1, 0, 1)], rund=g * 0.1)
+    if art == 'arbeiter':
+        kopf = kreis(cx, cy - g * 0.45, g * 0.42)
+        helm = np.maximum(kreis(cx, cy - g * 0.55, g * 0.55), Y - (cy - g * 0.55))
+        koerper = kasten((cx - g * 0.8, cy + g * 0.15, cx + g * 0.8, cy + g * 1.0), rund=g * 0.35)
+        return np.minimum(np.minimum(kopf, helm), koerper)
+    if art == 'chat':
+        blase = kasten((cx - g * 1.25, cy - g * 0.85, cx + g * 1.25, cy + g * 0.45), rund=g * 0.4)
+        spitze = vieleck([(cx - g * 0.7, cy + g * 0.3), (cx - g * 0.1, cy + g * 0.3), (cx - g * 0.85, cy + g * 1.0)])
+        return np.minimum(blase, spitze)
+    if art == 'signal':
+        kopf = kreis(cx, cy - g * 0.35, g * 0.55)
+        spitze = vieleck([(cx - g * 0.5, cy - g * 0.15), (cx + g * 0.5, cy - g * 0.15), (cx, cy + g * 1.0)])
+        loch = kreis(cx, cy - g * 0.35, g * 0.2)
+        return np.maximum(np.minimum(kopf, spitze), -loch)
+    if art == 'warnung':
+        dreieck = vieleck([(cx, cy - g * 1.0), (cx + g * 1.15, cy + g * 0.95), (cx - g * 1.15, cy + g * 0.95)])
+        strich = kasten((cx - g * 0.12, cy - g * 0.45, cx + g * 0.12, cy + g * 0.3), rund=g * 0.1)
+        punkt = kreis(cx, cy + g * 0.6, g * 0.14)
+        return np.maximum(dreieck, -np.minimum(strich, punkt))
+    if art == 'stern':
+        # Fünfeck in der Mitte und fünf Zacken (je ein Dreieck), jede Teilform konvex
+        aussen, innen = g * 1.2, g * 0.48
+        def pkt(k, rad):
+            w = -np.pi / 2 + k * np.pi / 5
+            return (cx + rad * np.cos(w), cy + rad * np.sin(w))
+        mitte = vieleck([pkt(k, innen) for k in range(1, 10, 2)])
+        d = mitte
+        for k in range(0, 10, 2):
+            d = np.minimum(d, vieleck([pkt(k - 1, innen), pkt(k, aussen), pkt(k + 1, innen)]))
+        return d
+    if art == 'pfeil':
+        s_ = 1 if unten else -1
+        pk = [(cx, cy + s_ * g * 0.75), (cx - g * 1.1, cy - s_ * g * 0.55), (cx + g * 1.1, cy - s_ * g * 0.55)]
+        return vieleck(pk if unten else pk[::-1])
+    raise ValueError(art)
+
+
+def knoepfe(n, basis, akz):
+    """Zeichnet die kleinen Knöpfe von Stil n in den Streifen unter der Leiste."""
+    weiss = np.ones(3, np.float32)
+    # je Stil: Körperform, Körperfarbe, Symbolfarbe (fehlt = Symbol in der Spielerfarbe, im Rand-Bild)
+    form = {1: dict(ecke=4), 2: {}, 3: dict(rund=4), 4: dict(rund=2), 5: {}, 6: dict(rund=3)}[n]
+    koerper = {1: '#141c27', 2: '#030503', 3: '#e9eef2', 4: '#141414', 5: '#020402', 6: '#000000'}[n]
+    zeichen = {1: '#c9d6e3', 3: '#43566a', 4: '#d2d2d2'}.get(n)
+    # Stilfarbe wie UIStyle::getDefaultColor: für die Angriffsanzeige WinUAttack, die kein Knopf ist und darum
+    # keine eingefärbte Ebene bekommt (Rand und, ohne feste Symbolfarbe, Symbol stehen fest in ihrem Bild)
+    stilfarbe = np.array({1: (59, 143, 217), 2: (96, 224, 112), 3: (47, 127, 192), 4: (224, 48, 48),
+                          5: (80, 255, 110), 6: (64, 208, 255)}[n], np.float32) / 255
+    lagen = knopf_lagen()
+    for (name, zustand), r in lagen.items():
+        art = next(k[4] for k in KNOEPFE if k[0] == name)
+        d = kasten(r, **form)
+        innen = deck(d)
+        hell, gedrueckt, aus = 'Hell' in zustand, 'Gedrueckt' in zustand, zustand == 'Aus'
+        unten = zustand.startswith('Ab')
+        rs = r if not gedrueckt else (r[0], r[1] + 1, r[2], r[3] + 1)     # gedrückt: Symbol einen Punkt tiefer
+        dz = symbol(art, rs, unten)
+        k = hex3(koerper)
+        if n == 3:
+            k = k * (1.04 if hell else 0.92 if gedrueckt else 1.0)
+        else:
+            k = k + (0.07 if hell else 0.0) - (0.02 if gedrueckt else 0.0)
+        a = (0.55 if hell else 0.30) if n == 6 else 1.0
+        basis = ueber(basis, np.clip(k * (0.6 if aus else 1.0), 0, 1), innen * a)
+        if n == 4:      # Carbon: Köpermuster auch auf den Knöpfen
+            u = ((X + Y) * S).astype(int) % 12
+            v = ((X - Y) * S).astype(int) % 12
+            koeper = np.where(((u < 6) ^ (v < 6))[..., None], hex3('#1b1b1b'), hex3('#0c0c0c')).astype(np.float32)
+            basis = ueber(basis, koeper + (0.06 if hell else 0.0), innen * 0.9)
+        if name == 'Angriff':
+            basis = ueber(basis, np.clip(stilfarbe * (1.0 if hell else 0.55), 0, 1), deck(d + 0.5, 1.0))
+            z = hex3(zeichen) if zeichen is not None else stilfarbe
+            basis = ueber(basis, np.clip(z * (1.0 if hell else 0.6) + (0.15 if hell else 0.0), 0, 1), deck(dz) * innen)
+            continue
+        if zeichen is not None or name == 'Minimieren':
+            # Symbol fest in der Basis (Minimieren immer: der Pfeil wechselt mit dem Zustand)
+            z = hex3(zeichen) if zeichen is not None else weiss * 0.7
+            z = z * (0.45 if aus else 1.0)
+            if hell:
+                z = np.clip(z + (0.25 if n != 3 else -0.15), 0, 1)
+            basis = ueber(basis, z, deck(dz) * innen)
+        elif hell:
+            # Symbol in der Spielerfarbe liegt im Rand-Bild; beim Darüberfahren glimmt es zusätzlich
+            basis = ueber(basis, weiss * 0.25, deck(dz) * innen)
+        if zustand in ('Ein', 'AufEin'):       # Rand-Bild (Akzent) an der Stelle des ersten Zustands
+            if n == 4:
+                akz = ueber(akz, weiss, deck(kasten((r[0] + 1, r[1], r[2] - 1, r[1] + 2.0))) * innen)
+            else:
+                akz = ueber(akz, weiss * (0.6 if n == 2 else 1.0), deck(d + 0.5, 1.0))
+            if n == 6:
+                akz = ueber(akz, weiss, np.clip(1 - np.abs(d) / 3.0, 0, 1) ** 2 * 0.3)
+            if zeichen is None and name != 'Minimieren':
+                akz = ueber(akz, weiss, deck(dz) * innen)
     return basis, akz
 
 
 def tga_rle(rgba):
     """32-Bit-TGA, lauflängenkodiert (Typ 10), oben-links-Ursprung, Größe TW x TH."""
-    h, w, _ = rgba.shape
-    voll = np.zeros((TH, TW, 4), np.uint8)
-    voll[:h, :w] = rgba
+    voll = rgba
+    assert voll.shape == (TH, TW, 4)
     bgra = voll[..., [2, 1, 0, 3]]
     kopf = struct.pack('<BBBHHBHHHHBB', 0, 0, 10, 0, 0, 0, 0, 0, TW, TH, 32, 0x28)
     aus = bytearray(kopf)
@@ -235,6 +386,16 @@ def build_files():
             dateien[f'Art\\Textures\\{name}.tga'] = tga_rle(nach8(bild))
             ini.append(f'\nMappedImage {name}\n  Texture = {name}.tga\n  TextureWidth = {TW}\n'
                        f'  TextureHeight = {TH}\n  Coords = Left:0 Top:0 Right:{B * S} Bottom:{H * S}\n  Status = NONE\nEnd\n')
+        for (knopf, zustand), r in knopf_lagen().items():
+            teile = [('Basis', zustand)]
+            if zustand in ('Ein', 'AufEin'):
+                teile.append(('Akzent', 'Rand'))
+            for teil, z in teile:
+                name = f'JGStil{n}K{knopf}{z}'
+                l, t, rr, b = (int(round(r[0] * S)), int(round((r[1] - OBEN) * S)),
+                               int(round(r[2] * S)), int(round((r[3] - OBEN) * S)))
+                ini.append(f'\nMappedImage {name}\n  Texture = JGStil{n}{teil}.tga\n  TextureWidth = {TW}\n'
+                           f'  TextureHeight = {TH}\n  Coords = Left:{l} Top:{t} Right:{rr} Bottom:{b}\n  Status = NONE\nEnd\n')
     dateien['Data\\INI\\MappedImages\\HandCreated\\JudgementStile.ini'] = ''.join(ini)
     return dateien
 
@@ -258,6 +419,8 @@ def vorschau(ordner, farbe='#e0a030'):
         grund[..., :3] = hex3('#56733f')
         y = (np.arange(H * S) % 40 < 20)[:, None, None]
         grund[..., :3] = np.where(y, grund[..., :3], hex3('#4d6a37'))
+        basis, akz = basis[:, :B * S], akz[:, :B * S]
+        grund = np.concatenate([grund, np.ones(((TH - H * S), B * S, 4), np.float32) * np.array([.35, .45, .3, 1], np.float32)])
         bild = ueber(grund, basis[..., :3], basis[..., 3])
         bild = ueber(bild, akz[..., :3] * f, akz[..., 3])
         reihen.append(bild[..., :3])

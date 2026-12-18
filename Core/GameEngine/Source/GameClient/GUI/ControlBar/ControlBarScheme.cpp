@@ -302,6 +302,7 @@ ControlBarScheme::ControlBarScheme()
 
 	m_commandBarBorderColor = 0;
 	m_ownLayoutSaved = FALSE;
+	m_ownButtonImagesSaved = FALSE;
 
 	m_idleWorkerButtonEnable = nullptr;
 	m_idleWorkerButtonHightlited = nullptr;
@@ -451,9 +452,67 @@ void ControlBarScheme::applyUIStyleLayout()
 }
 
 //-----------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+/** Judgement: the small buttons of the bar (options, idle worker, chat, beacon, general, minimize and the
+		under-attack sign) take the images of the chosen style (ui_stile.py); their rim lies over them as overlay,
+		drawn in the player's colour. Without a style the scheme's own images and no overlay. */
+//-------------------------------------------------------------------------------------------------
+void ControlBarScheme::applyUIStyleButtons()
+{
+	struct Slot { Image **field; const char *name; };
+	const Slot slots[UI_STYLE_BUTTON_IMAGES] =
+	{
+		{ &m_optionsButtonEnable, "OptionenEin" }, { &m_optionsButtonHightlited, "OptionenHell" },
+		{ &m_optionsButtonPushed, "OptionenGedrueckt" }, { &m_optionsButtonDisabled, "OptionenAus" },
+		{ &m_idleWorkerButtonEnable, "ArbeiterEin" }, { &m_idleWorkerButtonHightlited, "ArbeiterHell" },
+		{ &m_idleWorkerButtonPushed, "ArbeiterGedrueckt" }, { &m_idleWorkerButtonDisabled, "ArbeiterAus" },
+		{ &m_buddyButtonEnable, "ChatEin" }, { &m_buddyButtonHightlited, "ChatHell" },
+		{ &m_buddyButtonPushed, "ChatGedrueckt" }, { &m_buddyButtonDisabled, "ChatAus" },
+		{ &m_beaconButtonEnable, "SignalEin" }, { &m_beaconButtonHightlited, "SignalHell" },
+		{ &m_beaconButtonPushed, "SignalGedrueckt" }, { &m_beaconButtonDisabled, "SignalAus" },
+		{ &m_generalButtonEnable, "GeneralEin" }, { &m_generalButtonHightlited, "GeneralHell" },
+		{ &m_generalButtonPushed, "GeneralGedrueckt" }, { &m_generalButtonDisabled, "GeneralAus" },
+		// ButtonLarge: enabled = On, hilite = In (ControlBar::updateUpDownImages)
+		{ &m_toggleButtonUpOn, "MinimierenAufEin" }, { &m_toggleButtonUpIn, "MinimierenAufHell" },
+		{ &m_toggleButtonUpPushed, "MinimierenAufGedrueckt" },
+		{ &m_toggleButtonDownOn, "MinimierenAbEin" }, { &m_toggleButtonDownIn, "MinimierenAbHell" },
+		{ &m_toggleButtonDownPushed, "MinimierenAbGedrueckt" },
+		{ &m_uAttackButtonEnable, "AngriffEin" }, { &m_uAttackButtonHightlited, "AngriffHell" },
+	};
+	if (!m_ownButtonImagesSaved)
+	{
+		for (Int i = 0; i < UI_STYLE_BUTTON_IMAGES; ++i)
+			m_ownButtonImages[i] = *slots[i].field;
+		m_ownButtonImagesSaved = TRUE;
+	}
+	for (Int i = 0; i < UI_STYLE_BUTTON_IMAGES; ++i)
+	{
+		const Image *own = UIStyle::getButtonImage(slots[i].name);
+		*slots[i].field = own ? const_cast<Image *>(own) : m_ownButtonImages[i];
+	}
+
+	struct Rim { const char *window; const char *name; };
+	const Rim rims[] =
+	{
+		{ "ControlBar.wnd:ButtonOptions", "OptionenRand" }, { "ControlBar.wnd:ButtonIdleWorker", "ArbeiterRand" },
+		{ "ControlBar.wnd:PopupCommunicator", "ChatRand" }, { "ControlBar.wnd:ButtonPlaceBeacon", "SignalRand" },
+		{ "ControlBar.wnd:ButtonGeneral", "GeneralRand" }, { "ControlBar.wnd:ButtonLarge", "MinimierenRand" },
+	};
+	for (Int i = 0; i < ARRAY_SIZE(rims); ++i)
+	{
+		GameWindow *win = TheWindowManager ? TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey(rims[i].window)) : nullptr;
+		if (!win)
+			continue;
+		const Image *rim = UIStyle::getButtonImage(rims[i].name);
+		GadgetButtonDrawOverlayImage(win, rim);
+		GadgetButtonSetOverlayColor(win, rim ? UIStyle::getAccentColor() : 0xFFFFFFFF);
+	}
+}
+
 void ControlBarScheme::init()
 {
 	applyUIStyleLayout();
+	applyUIStyleButtons();
 
 	if(TheControlBar)
 	{

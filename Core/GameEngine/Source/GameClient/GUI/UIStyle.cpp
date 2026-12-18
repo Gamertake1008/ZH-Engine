@@ -158,6 +158,13 @@ const Image *UIStyle::getAccentImage()
 	return styleImage("Akzent");
 }
 
+const Image *UIStyle::getButtonImage( const char *name )
+{
+	AsciiString part;
+	part.format("K%s", name);
+	return styleImage(part.str());
+}
+
 //-----------------------------------------------------------------------------
 AsciiString UIStyle::getHotkey( const AsciiString& commandButtonName )
 {
