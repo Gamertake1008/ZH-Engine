@@ -41,6 +41,8 @@ lädt sie zusätzlich. Inhalt:
 
 - ui_stile.py          -> Art\\Textures\\JGStil<N>Basis.tga / JGStil<N>Akzent.tga und
   Data\\INI\\MappedImages\\HandCreated\\JudgementStile.ini: die sechs Stile der Steuerleiste (Options.ini UIStil).
+- ui_menue.py          -> Window\\Menus\\JudgementOberflaeche.wnd (Seite „Oberfläche“), OptionsMenu.wnd mit dem Knopf
+  dorthin, Art\\Textures\\JGFarbrad.tga (Farbrad).
 
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
 """
@@ -377,6 +379,8 @@ def main(spielordner, ausgabe):
     dateien.update(mirv_sound.build_files())
     import ui_stile
     dateien.update(ui_stile.build_files())
+    import ui_menue
+    dateien.update(ui_menue.build_files(lies_aus_big, spielordner))
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]

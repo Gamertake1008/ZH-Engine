@@ -1768,7 +1768,9 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			else if ( controlID == buttonKeyboardOptionsMenu )
 			{
-				TheShell->push( "Menus/KeyboardOptionsMenu.wnd" );
+				// Judgement: our OptionsMenu.wnd (JudgementDaten.big) moves this unused button onto the menu
+				// as "Oberfläche": style, colour and keys of the command bar (UIStyleMenu.cpp).
+				JudgementOberflaecheOpen( OptionsLayout );
 			}
 			else if(controlID == checkDrawAnchorID )
       {

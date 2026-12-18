@@ -131,6 +131,14 @@ extern void KeyboardOptionsMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType KeyboardOptionsMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType KeyboardOptionsMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
+// Judgement: page "Oberfläche" of the options menu (UIStyleMenu.cpp) ------------------------------
+extern void JudgementOberflaecheOpen( WindowLayout *optionsLayout );
+extern void JudgementOberflaecheInit( WindowLayout *layout, void *userData );
+extern void JudgementOberflaecheUpdate( WindowLayout *layout, void *userData );
+extern void JudgementOberflaecheShutdown( WindowLayout *layout, void *userData );
+extern WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern WindowMsgHandledType JudgementOberflaecheInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+
 // Lan Lobby Menu ----------------------------------------------------------------------------------
 extern void LanLobbyMenuInit( WindowLayout *layout, void *userData );
 extern void LanLobbyMenuUpdate( WindowLayout *layout, void *userData );

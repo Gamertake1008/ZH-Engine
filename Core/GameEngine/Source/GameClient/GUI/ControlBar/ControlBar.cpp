@@ -3845,5 +3845,8 @@ void ControlBar::setFullViewportHeight()
 
 void ControlBar::setScaledViewportHeight()
 {
-	TheTacticalView->setHeight(TheDisplay->getHeight() * TheGlobalData->m_viewportHeightScale);
+	// Judgement: the hologram style is see-through, so the battlefield is drawn under the whole bar
+	// (as with the full viewport of the 'Control Bar Pro' addons, GlobalData::parseCustomDefinition).
+	const Real scale = UIStyle::getStyle() == UI_STYLE_HOLOGRAM ? 1.0f : TheGlobalData->m_viewportHeightScale;
+	TheTacticalView->setHeight(TheDisplay->getHeight() * scale);
 }
