@@ -35,6 +35,7 @@
 #include "Common/DrawModule.h"
 #include "Common/GameAudio.h"
 #include "Common/GameUtility.h"
+#include "Common/GlobalData.h"
 #include "Common/INI.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -320,6 +321,13 @@ public:
 		m_color.red = m_color.green = m_color.blue = 0;
 	}
 
+	virtual void addToLightInfo(FXLightInfo &info) const override { info.hasLightPulse = TRUE; }
+
+	// TheSuperHackers @feature Judgement 18/12/2026 Explosion lights (Grafik B6): the game's own light pulses
+	// reach a quarter further and fade half again as long. Off: as before.
+	static Real lightPulseRadiusScale() { return TheGlobalData->m_useExplosionLights ? 1.25f : 1.0f; }
+	UnsignedInt decreaseFrames() const { return TheGlobalData->m_useExplosionLights ? m_decreaseFrames * 3 / 2 : m_decreaseFrames; }
+
 	virtual void doFXObj(const Object* primary, const Object* /*secondary*/) const override
 	{
 		if (primary)
@@ -329,7 +337,7 @@ public:
 			if (m_boundingCirclePct > 0)
 				radius = (primary->getGeometryInfo().getBoundingCircleRadius() * m_boundingCirclePct);
 
-			TheDisplay->createLightPulse(primary->getPosition(), &m_color, 1, radius, m_increaseFrames, m_decreaseFrames);
+			TheDisplay->createLightPulse(primary->getPosition(), &m_color, 1, radius * lightPulseRadiusScale(), m_increaseFrames, decreaseFrames());
 		}
 		else
 		{
@@ -341,7 +349,7 @@ public:
 	{
 		if (primary)
 		{
-			TheDisplay->createLightPulse(primary, &m_color, 1, m_radius, m_increaseFrames, m_decreaseFrames);
+			TheDisplay->createLightPulse(primary, &m_color, 1, m_radius * lightPulseRadiusScale(), m_increaseFrames, decreaseFrames());
 		}
 		else
 		{
@@ -383,6 +391,12 @@ public:
 
 	ViewShakeFXNugget() : m_shake(View::SHAKE_NORMAL)
 	{
+	}
+
+	virtual void addToLightInfo(FXLightInfo &info) const override
+	{
+		if ((Int)m_shake > info.shake)
+			info.shake = (Int)m_shake;
 	}
 
 	virtual void doFXPos(const Coord3D *primary, const Matrix3D* /*primaryMtx*/, const Real /*primarySpeed*/, const Coord3D * /*secondary*/, const Real /*overrideRadius*/ ) const override
@@ -448,6 +462,8 @@ public:
 	TerrainScorchFXNugget() : m_scorch(-1), m_radius(0)
 	{
 	}
+
+	virtual void addToLightInfo(FXLightInfo &info) const override { info.hasScorch = TRUE; }
 
 	virtual void doFXPos(const Coord3D *primary, const Matrix3D* /*primaryMtx*/, const Real /*primarySpeed*/, const Coord3D * /*secondary*/, const Real /*overrideRadius*/ ) const override
 	{
@@ -591,6 +607,37 @@ public:
 		ParticleSystemFXNugget* nugget = newInstance( ParticleSystemFXNugget );
 		ini->initFromINI(nugget, myFieldParse);
 		((FXList*)instance)->addFXNugget(nugget);
+	}
+
+	// Explosion lights (Grafik B6): an additive system (fire, flash) counts; the most colourful one gives
+	// the light its colour, the mean of its non-black colour keys, normalised to the brightest channel (many
+	// are white and take their colour from the texture; FXList::prepareExplosionLight makes those fire orange).
+	virtual void addToLightInfo(FXLightInfo &info) const override
+	{
+		const ParticleSystemTemplate *tmp = TheParticleSystemManager ? TheParticleSystemManager->findTemplate(m_name) : nullptr;
+		if (tmp == nullptr || !tmp->isAdditive())
+			return;
+		Real r = 0, g = 0, b = 0;
+		Int keys = 0;
+		for (Int k = 0; k < MAX_KEYFRAMES; ++k)
+		{
+			const RGBColor &c = tmp->getColorKey(k).color;
+			if (k > 0 && tmp->getColorKey(k).frame == 0)
+				break;
+			if (c.red + c.green + c.blue < 0.05f)
+				continue;
+			r += c.red; g += c.green; b += c.blue; ++keys;
+		}
+		const Real top = max(r, max(g, b));
+		if (keys == 0 || top <= 0.0f)
+			return;
+		++info.additiveSystems;
+		const Real saturation = (top - min(r, min(g, b))) / top;
+		if (saturation > info.saturation)
+		{
+			info.saturation = saturation;
+			info.red = r / top; info.green = g / top; info.blue = b / top;
+		}
 	}
 
 protected:
@@ -786,8 +833,83 @@ static const FieldParse TheFXListFieldParse[] =
 };
 
 //-------------------------------------------------------------------------------------------------
-FXList::FXList()
+FXList::FXList() :
+	m_explosionName(FALSE),
+	m_lightReady(FALSE),
+	m_autoLight(FALSE),
+	m_autoLightRadius(0.0f),
+	m_autoLightFrames(0),
+	m_autoLightRed(0.0f), m_autoLightGreen(0.0f), m_autoLightBlue(0.0f)
 {
+}
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 18/12/2026 Explosion lights (Grafik B6): an explosion that has no light
+// pulse of its own (most of them: 148 of the original FXLists) gets one. Which: the list draws an additive
+// particle system (fire, flash) and shakes the view, leaves a scorch mark or is named a detonation,
+// explosion, death or impact. Size and length from the strongest shake; colour from its fire (white fire
+// becomes orange, toxin stays green, EMP blue). Drawing only: the light is a client object (W3DDynamicLight),
+// nothing of the logic is read or changed, no random value is drawn.
+void FXList::prepareExplosionLight() const
+{
+	m_lightReady = TRUE;
+	m_autoLight = FALSE;
+
+	FXLightInfo info;
+	info.hasLightPulse = FALSE;
+	info.hasScorch = FALSE;
+	info.shake = -1;
+	info.additiveSystems = 0;
+	info.saturation = 0.0f;
+	info.red = info.green = info.blue = 0.0f;
+	for (FXNuggetList::const_iterator it = m_nuggets.begin(); it != m_nuggets.end(); ++it)
+	{
+		(*it)->addToLightInfo(info);
+	}
+	if (info.hasLightPulse || info.additiveSystems == 0)
+		return;
+	if (info.shake < 0 && !info.hasScorch && !m_explosionName)
+		return;
+
+	// radius (world units) and fade (seconds) by the strongest shake: none, subtle, normal, strong, severe,
+	// cine extreme, cine insane
+	static const Real radius[] = { 60.0f, 70.0f, 90.0f, 130.0f, 180.0f, 250.0f, 320.0f };
+	static const Real seconds[] = { 0.5f, 0.6f, 0.7f, 0.9f, 1.2f, 1.8f, 2.4f };
+	const Int index = min(info.shake + 1, (Int)ARRAY_SIZE(radius) - 1);
+	m_autoLightRadius = radius[index];
+	m_autoLightFrames = (UnsignedInt)(seconds[index] * (Real)LOGICFRAMES_PER_SECOND);
+
+	// Green or blue (toxin, EMP, lasers) keeps its colour; warm, white or grey is fire (white keys take
+	// their colour from the texture): a strong fire orange, which also stays orange against blue night.
+	Real r = info.red, g = info.green, b = info.blue;
+	if (info.saturation < 0.25f || (r >= g && r >= b))
+	{
+		r = 1.0f; g = 0.5f; b = 0.12f;
+	}
+	const Real strength = 1.0f;
+	m_autoLightRed = r * strength;
+	m_autoLightGreen = g * strength;
+	m_autoLightBlue = b * strength;
+	m_autoLight = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void FXList::doExplosionLight(const Coord3D *pos) const
+{
+	if (pos == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_useExplosionLights || TheDisplay == nullptr)
+		return;
+	if (!m_lightReady)
+		prepareExplosionLight();
+	if (!m_autoLight)
+		return;
+	RGBColor color;
+	color.red = m_autoLightRed;
+	color.green = m_autoLightGreen;
+	color.blue = m_autoLightBlue;
+	// above the blast, so that the ground is lit from above and not only grazed (N.L)
+	Coord3D lightPos = *pos;
+	lightPos.z += 0.25f * m_autoLightRadius;
+	TheDisplay->createLightPulse(&lightPos, &color, 1, m_autoLightRadius, 0, m_autoLightFrames);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -804,6 +926,7 @@ void FXList::clear()
 		deleteInstance(*it);
 	}
 	m_nuggets.clear();
+	m_lightReady = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -818,6 +941,7 @@ void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const R
 	{
 		(*it)->doFXPos(primary, primaryMtx, primarySpeed, secondary, overrideRadius);
 	}
+	doExplosionLight(primary);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -834,6 +958,8 @@ void FXList::doFXObj(const Object* primary, const Object* secondary) const
 		// HERE THE PRIMARY IS THE GUY RECEIVING THE FX, AND SECONDARY MIGHT BE THE GUY DEALING IT
 		(*it)->doFXObj(primary, secondary);
 	}
+	if (primary)
+		doExplosionLight(primary->getPosition());
 }
 
 
@@ -875,6 +1001,11 @@ const FXList *FXListStore::findFXList(const char* name) const
 	NameKeyType key = TheNameKeyGenerator->nameToKey(c);
 	FXList& fxl = TheFXListStore->m_fxmap[key];
 	fxl.clear();
+	// Explosion lights (Grafik B6): the name counts when the list neither shakes nor scorches.
+	AsciiString name(c);
+	name.toLower();
+	fxl.setExplosionName(strstr(name.str(), "detonation") || strstr(name.str(), "explosion")
+		|| strstr(name.str(), "death") || strstr(name.str(), "impact"));
 	ini->initFromINI(&fxl, TheFXListFieldParse);
 }
 

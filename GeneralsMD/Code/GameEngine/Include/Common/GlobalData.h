@@ -452,6 +452,7 @@ public:
 	Bool m_useHeatShimmer;       ///< hot air shimmers above what glows (Options.ini HeatShimmer, -heatShimmer, -noHeatShimmer)
 	Bool m_useDamageMarks;       ///< soot, cracks and chipped plaster where buildings are hit, drawing only (Options.ini DamageMarks, -damageMarks, -noDamageMarks)
 	Bool m_useDamageDebris;      ///< chips, dust and sparks where buildings are hit, drawing only (Options.ini DamageDebris, -damageDebris, -noDamageDebris)
+	Bool m_useExplosionLights;   ///< explosions without a light pulse get one, coloured by their fire (Options.ini ExplosionLights, -explosionLights, -noExplosionLights)
 	Bool m_useSmolder;           ///< smoldering spots after heavy hits on buildings, drawing only (Options.ini Smolder, -smolder, -noSmolder)
 	Bool m_useCollapseFX;        ///< collapsing buildings lean over, dust wall and settling dust, drawing only (Options.ini CollapseFX, -collapseFX, -noCollapseFX)
 	Bool m_useTracerGlow;        ///< tracers drawn additively so they glow, drawing only (Options.ini TracerGlow, -tracerGlow, -noTracerGlow)

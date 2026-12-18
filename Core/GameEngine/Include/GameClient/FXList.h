@@ -67,6 +67,18 @@ class Matrix3D;
 	loads. This isn't really a problem, because all you really need to do to "override" one is to
 	specify a different one.
 */
+// TheSuperHackers @feature Judgement 18/12/2026 Explosion lights (Grafik B6): what the nuggets of an FXList
+// tell about light, gathered once (FXList::prepareExplosionLight).
+struct FXLightInfo
+{
+	Bool hasLightPulse;      ///< the list has its own LightPulse
+	Bool hasScorch;          ///< it leaves a scorch mark
+	Int shake;               ///< strongest View::CameraShakeType of the list, -1 none
+	Int additiveSystems;     ///< additive particle systems (fire, flashes)
+	Real saturation;         ///< of the most colourful of them
+	Real red, green, blue;   ///< its colour, normalised to the brightest channel
+};
+
 class FXNugget : public MemoryPoolObject
 {
 	MEMORY_POOL_GLUE_ABC(FXNugget)
@@ -86,6 +98,9 @@ public:
 		Note that primary and/or secondary can be null, so you must check for this.
 	*/
 	virtual void doFXObj(const Object* primary, const Object* secondary = nullptr) const;
+
+	/// Explosion lights (Grafik B6): add what this nugget means for the list's light. Drawing only.
+	virtual void addToLightInfo(FXLightInfo & /*info*/) const { }
 
 private:
 
@@ -138,6 +153,9 @@ public:
 		m_nuggets.push_back(fxn);
 	}
 
+	/// Explosion lights (Grafik B6): the list's name says detonation, explosion, death or impact.
+	void setExplosionName(Bool explosionName) { m_explosionName = explosionName; }
+
 	/// inline convenience method to avoid having to check for null.
 	inline static void doFXPos(const FXList* fx, const Coord3D *primary, const Matrix3D* primaryMtx = nullptr, const Real primarySpeed = 0.0f, const Coord3D *secondary = nullptr, const Real overrideRadius = 0.0f)
 	{
@@ -176,9 +194,20 @@ protected:
 
 private:
 
+	void prepareExplosionLight() const;
+	void doExplosionLight(const Coord3D *pos) const;
+
 	typedef std::list< FXNugget* > FXNuggetList;
 
 	FXNuggetList m_nuggets;
+
+	// Explosion lights (Grafik B6), worked out on the first play from the nuggets (they are only read).
+	Bool m_explosionName;
+	mutable Bool m_lightReady;
+	mutable Bool m_autoLight;
+	mutable Real m_autoLightRadius;
+	mutable UnsignedInt m_autoLightFrames;
+	mutable Real m_autoLightRed, m_autoLightGreen, m_autoLightBlue;
 
 };
 

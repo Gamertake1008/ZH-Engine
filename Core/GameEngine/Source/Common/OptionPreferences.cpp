@@ -1027,6 +1027,15 @@ Bool OptionPreferences::getSmolderEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getExplosionLightsEnabled() const
+{
+	OptionPreferences::const_iterator it = find("ExplosionLights");
+	if (it == end())
+		return TheGlobalData->m_useExplosionLights;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getCollapseFXEnabled() const
 {
 	OptionPreferences::const_iterator it = find("CollapseFX");

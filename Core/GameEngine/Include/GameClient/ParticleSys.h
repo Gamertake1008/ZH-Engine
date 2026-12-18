@@ -586,6 +586,11 @@ public:
 	ParticleSystem *createSlaveSystem( Bool createSlaves = TRUE ) const ;					///< if returns non-null, it is a slave system for use
 
 	const FieldParse *getFieldParse() const { return m_fieldParseTable; }	///< Parsing from INI access
+
+	// TheSuperHackers @feature Judgement 18/12/2026 Explosion lights (Grafik B6, FXList) read these.
+	Bool isAdditive() const { return m_shaderType == ADDITIVE; }
+	const RGBColorKeyframe &getColorKey(Int index) const { return m_colorKey[index]; }
+
 	static void parseRGBColorKeyframe( INI* ini, void *instance, void *store, const void* /*userData*/ );
 	static void parseRandomKeyframe( INI* ini, void *instance, void *store, const void* /*userData*/ );
 	static void parseRandomRGBColor( INI* ini, void *instance, void *store, const void* /*userData*/ );
