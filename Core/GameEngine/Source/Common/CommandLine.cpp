@@ -322,6 +322,66 @@ Int parseNoExplosionLights(char *args[], int)
 	return 1;
 }
 
+Int parseCraters(char *args[], int)
+{
+	TheWritableGlobalData->m_useCraters = TRUE;
+	return 1;
+}
+
+Int parseNoCraters(char *args[], int)
+{
+	TheWritableGlobalData->m_useCraters = FALSE;
+	return 1;
+}
+
+Int parseVehicleDust(char *args[], int)
+{
+	TheWritableGlobalData->m_useVehicleDust = TRUE;
+	return 1;
+}
+
+Int parseNoVehicleDust(char *args[], int)
+{
+	TheWritableGlobalData->m_useVehicleDust = FALSE;
+	return 1;
+}
+
+Int parseRicochetSparks(char *args[], int)
+{
+	TheWritableGlobalData->m_useRicochetSparks = TRUE;
+	return 1;
+}
+
+Int parseNoRicochetSparks(char *args[], int)
+{
+	TheWritableGlobalData->m_useRicochetSparks = FALSE;
+	return 1;
+}
+
+Int parseExplosionSparks(char *args[], int)
+{
+	TheWritableGlobalData->m_useExplosionSparks = TRUE;
+	return 1;
+}
+
+Int parseNoExplosionSparks(char *args[], int)
+{
+	TheWritableGlobalData->m_useExplosionSparks = FALSE;
+	return 1;
+}
+
+Int parseMuzzleLights(char *args[], int)
+{
+	TheWritableGlobalData->m_useMuzzleLights = TRUE;
+	return 1;
+}
+
+Int parseNoMuzzleLights(char *args[], int)
+{
+	TheWritableGlobalData->m_useMuzzleLights = FALSE;
+	return 1;
+}
+
 Int parseCollapseFX(char *args[], int)
 {
 	TheWritableGlobalData->m_useCollapseFX = TRUE;
@@ -1652,6 +1712,16 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noSmolder", parseNoSmolder },
 	{ "-explosionLights", parseExplosionLights },
 	{ "-noExplosionLights", parseNoExplosionLights },
+	{ "-craters", parseCraters },
+	{ "-noCraters", parseNoCraters },
+	{ "-vehicleDust", parseVehicleDust },
+	{ "-noVehicleDust", parseNoVehicleDust },
+	{ "-ricochetSparks", parseRicochetSparks },
+	{ "-noRicochetSparks", parseNoRicochetSparks },
+	{ "-explosionSparks", parseExplosionSparks },
+	{ "-noExplosionSparks", parseNoExplosionSparks },
+	{ "-muzzleLights", parseMuzzleLights },
+	{ "-noMuzzleLights", parseNoMuzzleLights },
 	{ "-collapseFX", parseCollapseFX },
 	{ "-noCollapseFX", parseNoCollapseFX },
 	{ "-tracerGlow", parseTracerGlow },

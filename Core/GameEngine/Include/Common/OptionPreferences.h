@@ -146,6 +146,11 @@ public:
 	Bool getDamageDebrisEnabled() const; ///< DamageDebris = yes/no, default the GlobalData value
 	Bool getSmolderEnabled() const; ///< Smolder = yes/no, default the GlobalData value
 	Bool getExplosionLightsEnabled() const; ///< ExplosionLights = yes/no, default the GlobalData value
+	Bool getCratersEnabled() const; ///< Craters = yes/no, default the GlobalData value
+	Bool getVehicleDustEnabled() const; ///< VehicleDust = yes/no, default the GlobalData value
+	Bool getRicochetSparksEnabled() const; ///< RicochetSparks = yes/no, default the GlobalData value
+	Bool getExplosionSparksEnabled() const; ///< ExplosionSparks = yes/no, default the GlobalData value
+	Bool getMuzzleLightsEnabled() const; ///< MuzzleLights = yes/no, default the GlobalData value
 	Bool getCollapseFXEnabled() const; ///< CollapseFX = yes/no, default the GlobalData value
 	Bool getTracerGlowEnabled() const; ///< TracerGlow = yes/no, default the GlobalData value
 	Bool getGroundGlowEnabled() const; ///< GroundGlow = yes/no, default the GlobalData value

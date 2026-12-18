@@ -1036,6 +1036,51 @@ Bool OptionPreferences::getExplosionLightsEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getCratersEnabled() const
+{
+	OptionPreferences::const_iterator it = find("Craters");
+	if (it == end())
+		return TheGlobalData->m_useCraters;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
+Bool OptionPreferences::getVehicleDustEnabled() const
+{
+	OptionPreferences::const_iterator it = find("VehicleDust");
+	if (it == end())
+		return TheGlobalData->m_useVehicleDust;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
+Bool OptionPreferences::getRicochetSparksEnabled() const
+{
+	OptionPreferences::const_iterator it = find("RicochetSparks");
+	if (it == end())
+		return TheGlobalData->m_useRicochetSparks;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
+Bool OptionPreferences::getExplosionSparksEnabled() const
+{
+	OptionPreferences::const_iterator it = find("ExplosionSparks");
+	if (it == end())
+		return TheGlobalData->m_useExplosionSparks;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
+Bool OptionPreferences::getMuzzleLightsEnabled() const
+{
+	OptionPreferences::const_iterator it = find("MuzzleLights");
+	if (it == end())
+		return TheGlobalData->m_useMuzzleLights;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getCollapseFXEnabled() const
 {
 	OptionPreferences::const_iterator it = find("CollapseFX");

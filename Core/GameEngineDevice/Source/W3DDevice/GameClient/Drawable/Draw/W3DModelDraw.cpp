@@ -44,6 +44,8 @@
 #include "Common/RandomValue.h"
 #include "Common/ThingTemplate.h"
 #include "Common/GameLOD.h"
+#include "Common/GameUtility.h"
+#include "Common/Player.h"
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
@@ -51,6 +53,9 @@
 #include "GameLogic/GameLogic.h"		// for real-time frame
 #include "GameLogic/Object.h"
 #include "GameLogic/WeaponSet.h"
+#include "GameLogic/Weapon.h"
+#include "GameLogic/PartitionManager.h"
+#include "GameClient/Display.h"
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
@@ -3698,6 +3703,54 @@ Int W3DModelDraw::getBarrelCount(WeaponSlotType wslot) const
 }
 
 //-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature Judgement 18/12/2026 Muzzle lights (Grafik B9): a heavy shot (tank guns,
+// artillery, turrets, rocket launches) lights up its surroundings for a moment, from the muzzle. Heavy:
+// at least 40 damage, or at least 20 damage and at least half a second between shots, which leaves out
+// machine guns, gattlings and flame throwers. Size and length by the damage, colour from the fire FX
+// (FXList::getMuzzleLightColor; nothing when that FX lights up by itself). Drawing only: the weapon
+// template is only read, the light is a client object (W3DDynamicLight), no random value is drawn.
+void W3DModelDraw::doMuzzleLight(WeaponSlotType wslot, const ModelConditionInfo::WeaponBarrelInfo& info, const FXList* fxl) const
+{
+	if (!TheGlobalData->m_useMuzzleLights || TheDisplay == nullptr || m_renderObject == nullptr || m_renderObject->Is_Hidden())
+		return;
+	const Int bone = info.m_fxBone ? info.m_fxBone : info.m_muzzleFlashBone;
+	if (bone == 0)
+		return;
+	const Object *obj = getDrawable()->getObject();
+	const Weapon *weapon = obj ? obj->getWeaponInWeaponSlot(wslot) : nullptr;
+	if (weapon == nullptr || weapon->getTemplate() == nullptr)
+		return;
+	const WeaponBonus bonus;
+	const Real damage = weapon->getTemplate()->getPrimaryDamage(bonus);
+	// not getDelayBetweenShots: that draws a logic random value when the delay has a range
+	const Int delay = weapon->getTemplate()->getMinDelayBetweenShots();
+	if (damage < 20.0f || (damage < 40.0f && delay < LOGICFRAMES_PER_SECOND / 2))
+		return;
+
+	RGBColor color;
+	color.red = 1.0f; color.green = 0.5f; color.blue = 0.12f;
+	if (fxl && !fxl->getMuzzleLightColor(&color))
+		return;
+
+	const Matrix3D& mtx = m_renderObject->Get_Bone_Transform(bone);
+	Coord3D pos;
+	pos.x = mtx.Get_X_Translation();
+	pos.y = mtx.Get_Y_Translation();
+	pos.z = mtx.Get_Z_Translation();
+	const Int playerIndex = rts::getObservedOrLocalPlayer()->getPlayerIndex();
+	if (ThePartitionManager->getShroudStatusForPlayer(playerIndex, &pos) != CELLSHROUD_CLEAR)
+		return;
+
+	// radius (world units) and fade (seconds) by the damage of one shot
+	Real radius, seconds;
+	if (damage < 40.0f)       { radius = 45.0f;  seconds = 0.2f; }
+	else if (damage < 80.0f)  { radius = 60.0f;  seconds = 0.25f; }
+	else if (damage < 150.0f) { radius = 75.0f;  seconds = 0.3f; }
+	else                      { radius = 110.0f; seconds = 0.5f; }
+	TheDisplay->createLightPulse(&pos, &color, 1, radius, 0, (UnsignedInt)(seconds * (Real)LOGICFRAMES_PER_SECOND));
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool W3DModelDraw::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse, const FXList* fxl, Real weaponSpeed, const Coord3D* victimPos, Real damageRadius)
 {
 	DEBUG_ASSERTCRASH(specificBarrelToUse >= 0, ("specificBarrelToUse should now always be explicit"));
@@ -3769,6 +3822,8 @@ Bool W3DModelDraw::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelTo
 		if (info.m_muzzleFlashBone != 0)
 			info.setMuzzleFlashHidden(m_renderObject, false);
 	}
+
+	doMuzzleLight(wslot, info, fxl);
 
 	return handled;
 }

@@ -404,6 +404,7 @@ public:
 	Real getUnmodifiedAttackRange() const;
 	Real getMinimumAttackRange() const;
 	Int getDelayBetweenShots(const WeaponBonus& bonus) const;
+	Int getMinDelayBetweenShots() const { return m_minDelayBetweenShots; } ///< frames, no bonus, no random value (for drawing, Grafik B9)
 	Int getClipReloadTime(const WeaponBonus& bonus) const;
 	Real getPrimaryDamage(const WeaponBonus& bonus) const;
 	Real getPrimaryDamageRadius(const WeaponBonus& bonus) const;

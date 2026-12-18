@@ -44,6 +44,7 @@
 #include "Common/GameState.h"
 #include "Common/INI.h"
 #include "Common/PerfTimer.h"
+#include "Common/GameUtility.h"
 #include "Common/Player.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
@@ -1556,13 +1557,12 @@ static void placeSmolder(const Drawable *draw, const Coord3D& point, const Coord
 	spawnSmolderSystem("JGSmolderSmoke", draw, local, size);
 }
 
-static void reportDamageMark(const Object *victim, const Object *source, const Coord3D *hintPos, Bool direct,
-	Real damageRadius, Real amount, DamageType damageType)
+// Where a hit meets the victim's box, and which side of the box that is (drawing only: the logic is only
+// read, the spread comes from a hash, no random value). Used by the damage marks (D1, D2, D3) and the
+// ricochet sparks (B10).
+static void damageHitPoint(const Object *victim, const Object *source, const Coord3D *hintPos, Bool direct,
+	Real amount, Coord3D& point, Coord3D& normal, Real& seed)
 {
-	Drawable *draw = victim->getDrawable();
-	if (draw == nullptr)
-		return;
-
 	const GeometryInfo& geom = victim->getGeometryInfo();
 	const Coord3D *center = victim->getPosition();
 	const Real height = max(geom.getMaxHeightAbovePosition(), 1.0f);
@@ -1577,7 +1577,7 @@ static void reportDamageMark(const Object *victim, const Object *source, const C
 	const Real jx = damageMarkHash(h) * 2.0f - 1.0f;
 	const Real jy = damageMarkHash(h) * 2.0f - 1.0f;
 	const Real jz = damageMarkHash(h);
-	const Real seed = damageMarkHash(h);
+	seed = damageMarkHash(h);
 
 	// The building's box in its own frame: x, y in [-extent, extent], z in [0, height].
 	Real lx, ly, lz;
@@ -1643,7 +1643,6 @@ static void reportDamageMark(const Object *victim, const Object *source, const C
 		lz = oz + d[2] * enter;
 	}
 
-	Coord3D point;
 	point.x = center->x + lx * c - ly * s;
 	point.y = center->y + lx * s + ly * c;
 	point.z = center->z + lz;
@@ -1657,10 +1656,49 @@ static void reportDamageMark(const Object *victim, const Object *source, const C
 		nx = lx < 0.0f ? -1.0f : 1.0f;
 	else
 		ny = ly < 0.0f ? -1.0f : 1.0f;
-	Coord3D normal;
 	normal.x = nx * c - ny * s;
 	normal.y = nx * s + ny * c;
 	normal.z = nz;
+}
+
+// TheSuperHackers @feature Judgement 18/12/2026 Ricochet sparks (Grafik B10): bullets (small arms, gattling,
+// vulcan) hitting a vehicle throw a short spray of bright sparks off its armour, at the point where they
+// meet its box. Only when the local player sees the vehicle. Client particles and client random numbers
+// only (ParticleSystem/Explosionen.ini JGRicochetSparks, JGRicochetFlash), nothing the logic reads.
+static void reportRicochet(const Object *victim, const Object *source, Real amount, DamageType damageType)
+{
+	if (damageType != DAMAGE_SMALL_ARMS && damageType != DAMAGE_GATTLING && damageType != DAMAGE_COMANCHE_VULCAN)
+		return;
+	if (victim->getDrawable() == nullptr)
+		return;
+	if (victim->getShroudedStatus(rts::getObservedOrLocalPlayer()->getPlayerIndex()) > OBJECTSHROUD_PARTIAL_CLEAR)
+		return;
+	if (GameClientRandomValueReal(0.0f, 1.0f) > 0.55f)
+		return;
+	Coord3D point, normal;
+	Real seed;
+	damageHitPoint(victim, source, nullptr, TRUE, amount, point, normal, seed);
+	Vector3 z(normal.x, normal.y, normal.z);
+	Vector3 x = fabs(z.Z) > 0.9f ? Vector3(1.0f, 0.0f, 0.0f) : Vector3(0.0f, 0.0f, 1.0f);
+	Vector3 y;
+	Vector3::Cross_Product(z, x, &y);
+	y.Normalize();
+	Vector3::Cross_Product(y, z, &x);
+	const Matrix3D frame(x, y, z, Vector3(point.x, point.y, point.z));
+	spawnDamageDebrisSystem("JGRicochetSparks", frame, 1.0f, 1.0f);
+	spawnDamageDebrisSystem("JGRicochetFlash", frame, 1.0f, 1.0f);
+}
+
+static void reportDamageMark(const Object *victim, const Object *source, const Coord3D *hintPos, Bool direct,
+	Real damageRadius, Real amount, DamageType damageType)
+{
+	Drawable *draw = victim->getDrawable();
+	if (draw == nullptr)
+		return;
+
+	Coord3D point, normal;
+	Real seed;
+	damageHitPoint(victim, source, hintPos, direct, amount, point, normal, seed);
 
 	// Bullets leave small marks, explosions larger ones. The strength goes by how much of the
 	// building's health the hit took: a tank shell on a small building marks more than on a big one.
@@ -1930,6 +1968,12 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			{
 				reportDamageMark(curVictim, source, damageMarkPos, curVictim == primaryVictim,
 					max(getPrimaryDamageRadius(bonus), getSecondaryDamageRadius(bonus) * 0.5f), damageInfo.out.m_actualDamageDealt, damageType);
+			}
+			// TheSuperHackers @feature Judgement 18/12/2026 Ricochet sparks on vehicles, drawing only (see reportRicochet).
+			if (TheGlobalData->m_useRicochetSparks && damageInfo.out.m_actualDamageDealt > 0.0f
+				&& curVictim->isKindOf(KINDOF_VEHICLE) && !curVictim->isKindOf(KINDOF_STRUCTURE))
+			{
+				reportRicochet(curVictim, source, damageInfo.out.m_actualDamageDealt, damageType);
 			}
 			//DEBUG_ASSERTLOG(damageInfo.out.m_noEffect, ("WeaponTemplate::dealDamageInternal: dealt to %s %08lx: attempted %f, actual %f (%f)",
 			//	curVictim->getTemplate()->getName().str(),curVictim,

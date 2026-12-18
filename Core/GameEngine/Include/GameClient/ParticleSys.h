@@ -716,6 +716,7 @@ public:
 
 	/// @todo Const this (MSB)
 	const ParticleSystemTemplate *getTemplate() { return m_template; }	///< get the template used to create this system
+	void tintFromTemplate( const RGBColor &tint );				///< colour keys = the template's times tint (Grafik B11), for particles made after this
 
 	// @todo Const this jkmcd
 	Particle *getFirstParticle() { return m_systemParticlesHead; }

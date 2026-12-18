@@ -10,6 +10,9 @@ HdEffects the file system takes Art/EffectsHD/exscorch01.dds first): mark k (0..
 starting at (k % 3, k / 3) * 1.5 of a quarter of the texture, one quarter wide, clamped. Used are marks
 0..3 (TerrainScorch RANDOM, SCORCH_1..4, the particle cannon); mark 4 (SHADOW_SCORCH) only by name,
 mark 5 (cracks) by no one. The layout stays, every cell four times the size.
+Marks 6..8 were empty; they are now three craters (Grafik B12, FXList::doCrater lays them with the scorch
+of an explosion): a dark bowl, lit on one side and in shadow on the other, a raised rim of thrown-up earth
+and rays of ejecta with clods fading outwards. Drawn here, no original; without the HD file they stay empty.
 
 The original's colour is near black everywhere; its shape is all in the alpha. So: the alpha enlarged
 by Real-ESRGAN (crisp splatter, specks, grainy edge instead of a blur), then colour and coverage from it:
@@ -88,6 +91,53 @@ def voronoi(seed, cell, warp=0.0):
     return d2 - d1, sh
 
 
+def crater(seed, g):
+    """One crater cell (N x N): colour and alpha. Light from the upper left of the cell."""
+    rng = np.random.default_rng(seed)
+    y, x = (np.mgrid[0:N, 0:N] + 0.5) / N * 2 - 1
+    r = np.hypot(x, y); ang = np.arctan2(y, x)
+    # an uneven outline: a few low harmonics of the angle
+    wob = sum(rng.uniform(0.02, 0.05) / k * np.cos(k * ang + rng.uniform(0, 6.3)) for k in range(2, 7))
+    re = r * (1 + wob)
+    bowl = rng.uniform(0.34, 0.40); rim = bowl + 0.07
+    # height: a bowl, a raised rim, a little lumpy earth around
+    h = np.where(re < bowl, -0.20 * (1 - (re / bowl) ** 2), 0.0)
+    h = h + 0.10 * np.exp(-((re - rim) / 0.06) ** 2)
+    lumps = blur(rng.random((N, N)) - 0.5, 3.0); lumps /= np.abs(lumps).max()
+    h = h + 0.012 * lumps * sstep(0.9, 0.2, re)
+    gy, gx = np.gradient(h, 2.0 / N)
+    nz = 1 / np.sqrt(gx * gx + gy * gy + 1)
+    L = np.array([-0.6, -0.5, 0.62]); L /= np.linalg.norm(L)
+    lit = (-gx * L[0] - gy * L[1] + L[2]) * nz
+    shade = np.clip(1.0 + 1.3 * (lit - L[2]), 0.4, 1.5)
+    # rays of ejecta: noise along the angle, wider and narrower
+    nray = 40
+    rv = rng.random(nray + 1); rv[-1] = rv[0]
+    rays = sstep(0.4, 1.0, np.interp((ang + np.pi) / (2 * np.pi) * nray, np.arange(nray + 1), rv))
+    # clods: few, of different size, mostly near the rim
+    clods = np.zeros((N, N))
+    for _ in range(70):
+        a0 = rng.uniform(-np.pi, np.pi); d0 = rim + abs(rng.normal(0, 0.14)); s0 = rng.uniform(0.008, 0.022)
+        cx0, cy0 = d0 * np.cos(a0), d0 * np.sin(a0)
+        clods = np.maximum(clods, sstep(s0, s0 * 0.4, np.hypot(x - cx0, y - cy0)))
+    soil = np.array([0.34, 0.27, 0.19]); dark = np.array([0.22, 0.175, 0.13]); dust = np.array([0.56, 0.47, 0.34])
+    inside = sstep(bowl * 0.95, bowl * 0.35, re)[..., None]
+    col = soil * (1 - inside) + dark * inside
+    # the crest of the rim thrown-up light earth, outside it darker soil (the scorch's soot shows through)
+    crest = np.exp(-((re - rim) / 0.05) ** 2)[..., None]
+    out = sstep(rim - 0.02, rim + 0.08, re)[..., None]
+    col = col * (1 - out) + soil * out
+    col = col * (1 - crest * 0.8) + dust * crest * 0.8
+    col = col * shade[..., None] * (0.82 + 0.36 * g[..., None])
+    clodcol = np.array([0.20, 0.16, 0.12]) * (0.8 + 0.5 * np.clip(shade, 0, 1.2))[..., None]
+    col = col * (1 - clods[..., None]) + clodcol * clods[..., None]
+    a_body = sstep(rim + 0.09, rim - 0.01, re) * 0.96
+    a_ej = sstep(0.8, rim, re) * (0.05 + 0.35 * rays) * (0.75 + 0.25 * g)
+    alpha = np.maximum(np.maximum(a_body, a_ej), clods * 0.95)
+    window = sstep(0.97, 0.88, np.maximum(np.abs(x), np.abs(y)))
+    return np.clip(col, 0, 1), alpha * window
+
+
 def prep(work):
     o, _ = original()
     os.makedirs(work + '/in', exist_ok=True)
@@ -134,6 +184,12 @@ def finish(work, out, preview=None):
     cr = np.maximum(crack, fine)[..., None] * 0.55
     col = col * (1 - cr)
     alpha = np.maximum(alpha, np.where(marks, np.maximum(crack, fine) * 0.9 * cellmask, 0) * (alpha > 0.3))
+    # craters (marks 6..8, Grafik B12)
+    for k in (6, 7, 8):
+        c, r = k % 3, k // 3
+        cc, ca = crater(20 + k, g[384 * r:384 * r + N, 384 * c:384 * c + N])
+        col[384 * r:384 * r + N, 384 * c:384 * c + N] = cc
+        alpha[384 * r:384 * r + N, 384 * c:384 * c + N] = ca
     # cracks (mark 5) and the soft blob (mark 4) keep the original's black
     for k in (4, 5):
         c, r = k % 3, k // 3
@@ -171,7 +227,7 @@ def finish(work, out, preview=None):
         new = top.astype(np.float64) / 255
         rows = []
         for bg in ([0.62, 0.52, 0.36], [0.55, 0.55, 0.52]):
-            ov = lambda im: im[:640, :, :3] * im[:640, :, 3:] + np.array(bg) * (1 - im[:640, :, 3:])
+            ov = lambda im: im[:, :, :3] * im[:, :, 3:] + np.array(bg) * (1 - im[:, :, 3:])
             rows.append(np.concatenate([ov(o4), ov(new)], 1))
         write_png(preview, np.ascontiguousarray(np.clip(np.concatenate(rows, 0) * 255, 0, 255).astype(np.uint8)))
 
