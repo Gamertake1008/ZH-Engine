@@ -886,6 +886,7 @@ void HeightMapRenderObjClass::doPartialUpdate(const IRegion2D &partialRange, Wor
 	if (maxY > m_y-1) maxY = m_y-1;
 	if (maxX < minX) return;
 	if (maxY < minY) return;
+	m_pixelLightNormalsDirty = TRUE;
 	if (m_originX == 0 && m_originY == 0) {
 		// simple case.
 		updateBlock(minX, minY, maxX, maxY,
@@ -979,7 +980,10 @@ Int HeightMapRenderObjClass::updateBlock(Int x0, Int y0, Int x1, Int y1,  WorldH
 	DEBUG_ASSERTCRASH(y0<=y1, ("HeightMapRenderObjClass::UpdateBlock parameters have inside-out rectangle (on Y)."));
 #endif
 	Invalidate_Cached_Bounding_Volumes();
-	m_pixelLightNormalsDirty = TRUE;
+	// TheSuperHackers @performance Judgement 18/12/2026 The terrain normals for the lights per pixel depend
+	// on the heights only, not on the drawn window: scrolling the camera (updateCenter) must not make them
+	// again for the whole map. They are made again where the heights may have changed: initHeightData,
+	// doPartialUpdate and a full update (scheduleFullUpdate, e.g. a changed raw height).
 	if (pMap && m_treeBuffer != nullptr) {
 		REF_PTR_SET(m_stageZeroTexture, pMap->getTerrainTexture());
 		REF_PTR_SET(m_stageOneTexture, pMap->getAlphaTerrainTexture());
@@ -1707,6 +1711,7 @@ void HeightMapRenderObjClass::updateCenter(CameraClass *camera, const Vector3 *c
 		if (m_needFullUpdate)
 		{
 			m_needFullUpdate = false;
+			m_pixelLightNormalsDirty = TRUE;
 			updateBlock(0, 0, m_x-1, m_y-1, m_map, pLightsIterator);
 		}
 
@@ -1834,6 +1839,7 @@ void HeightMapRenderObjClass::updateCenter(CameraClass *camera, const Vector3 *c
 	if (m_needFullUpdate)
 	{
 		m_needFullUpdate = false;
+		m_pixelLightNormalsDirty = TRUE;
 		m_map->setDrawArea(newDrawArea);
 		updateBlock(0, 0, m_x-1, m_y-1, m_map, pLightsIterator);
 		m_updating = false;
