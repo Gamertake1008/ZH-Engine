@@ -429,6 +429,10 @@ namespace
 //-------------------------------------------------------------------------------------------------
 /** Open the page on top of the options menu, which is hidden until the page closes. */
 //-------------------------------------------------------------------------------------------------
+static void JudgementOberflaecheInit( WindowLayout *layout, void *userData );
+static WindowMsgHandledType JudgementOberflaecheInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+static WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+
 void JudgementOberflaecheOpen( WindowLayout *optionsLayout )
 {
 	if (s_layout)
@@ -437,7 +441,18 @@ void JudgementOberflaecheOpen( WindowLayout *optionsLayout )
 	if (!s_layout)
 		return;	// without JudgementDaten.big the page is missing; the options menu stays
 	s_optionsLayout = optionsLayout;
-	s_layout->runInit();
+	// The .wnd names no callbacks (see GUICallbacks.h): the root takes keys, the frame the messages of all
+	// gadgets (its inner panel passes them on).
+	GameWindow *root = child("");
+	GameWindow *frame = child("Rahmen");
+	if (root)
+	{
+		root->winSetSystemFunc(JudgementOberflaecheSystem);
+		root->winSetInputFunc(JudgementOberflaecheInput);
+	}
+	if (frame)
+		frame->winSetSystemFunc(JudgementOberflaecheSystem);
+	JudgementOberflaecheInit(s_layout, nullptr);
 	if (s_optionsLayout)
 		s_optionsLayout->hide(TRUE);
 	s_layout->hide(FALSE);
@@ -450,7 +465,7 @@ void JudgementOberflaecheOpen( WindowLayout *optionsLayout )
 }
 
 //-------------------------------------------------------------------------------------------------
-void JudgementOberflaecheInit( WindowLayout *layout, void *userData )
+static void JudgementOberflaecheInit( WindowLayout *layout, void *userData )
 {
 	s_root = child("");
 	s_comboStyle = child("ComboBoxStil");
@@ -484,19 +499,11 @@ void JudgementOberflaecheInit( WindowLayout *layout, void *userData )
 		GadgetStaticTextSetText(s_hint, UnicodeString::TheEmptyString);
 }
 
-void JudgementOberflaecheUpdate( WindowLayout *layout, void *userData )
-{
-}
-
-void JudgementOberflaecheShutdown( WindowLayout *layout, void *userData )
-{
-}
-
 //-------------------------------------------------------------------------------------------------
 /** Keys: while waiting for a new key the next key press goes to the chosen button; Esc cancels,
 		Esc otherwise works as Back. */
 //-------------------------------------------------------------------------------------------------
-WindowMsgHandledType JudgementOberflaecheInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+static WindowMsgHandledType JudgementOberflaecheInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	if (msg != GWM_CHAR)
 		return MSG_IGNORED;
@@ -539,7 +546,7 @@ WindowMsgHandledType JudgementOberflaecheInput( GameWindow *window, UnsignedInt 
 }
 
 //-------------------------------------------------------------------------------------------------
-WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+static WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	switch (msg)
 	{

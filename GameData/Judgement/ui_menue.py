@@ -192,7 +192,10 @@ def build_files(lies_aus_big, spielordner):
     # Rahmen wie OptionsMenuParent (bekommt die Meldungen aller Knöpfe), darin das dunkle Feld wie
     # OptionsMenuParentOld (reicht seine Meldungen an den Rahmen weiter).
     rahmen = opt.suche('OptionsMenu.wnd:OptionsMenuParent').kopie(NAME + ':Rahmen', mit_kindern=False)
-    rahmen.setze('SYSTEMCALLBACK', '"JudgementOberflaecheSystem"')
+    # Keine Funktionsnamen in der .wnd: UIStyleMenu.cpp setzt die Funktionen beim Öffnen selbst. Namen im
+    # FunctionLexicon bekämen beim Start Namensnummern vor den Spieldaten und verschöben deren Nummern, und
+    # davon hängt die Spiellogik ab (Prüf-Replays blitze/messung1 liefen auseinander, 2026-12-18).
+    rahmen.setze('SYSTEMCALLBACK', '"[None]"')
     innen = opt.suche('OptionsMenu.wnd:OptionsMenuParentOld').kopie(NAME + ':Innen', mit_kindern=False)
     assert innen.hole('SYSTEMCALLBACK') == '"PassMessagesToParentSystem"'
     # Im Optionsmenü decken schwarze Unterfelder das Hauptmenü ab; hier gibt es keine, also das Feld selbst deckend.
@@ -202,13 +205,13 @@ def build_files(lies_aus_big, spielordner):
     innen.kinder = kinder
     rahmen.kinder = [innen]
     wurzel = opt.kopie(NAME + ':', mit_kindern=False)
-    wurzel.setze('SYSTEMCALLBACK', '"JudgementOberflaecheSystem"')
-    wurzel.setze('INPUTCALLBACK', '"JudgementOberflaecheInput"')
+    wurzel.setze('SYSTEMCALLBACK', '"[None]"')
+    wurzel.setze('INPUTCALLBACK', '"[None]"')
     wurzel.kinder = [rahmen]
-    kopf = (opt_kopf.replace('OptionsMenuInit', 'JudgementOberflaecheInit')
-            .replace('OptionsMenuUpdate', 'JudgementOberflaecheUpdate')
-            .replace('OptionsMenuShutdown', 'JudgementOberflaecheShutdown'))
-    assert 'JudgementOberflaecheInit' in kopf
+    kopf = (opt_kopf.replace('OptionsMenuInit', '[None]')
+            .replace('OptionsMenuUpdate', '[None]')
+            .replace('OptionsMenuShutdown', '[None]'))
+    assert kopf.count('[None]') == 3 and 'Judgement' not in kopf
 
     # Optionsmenü: der ungenutzte Tastatur-Knopf (versteckt, außerhalb des Bildes) wird „Oberfläche“ oben rechts
     # neben dem Titel: an seiner Stelle eine Kopie von ButtonDefaults (gleiches Aussehen) mit seinem Namen.
