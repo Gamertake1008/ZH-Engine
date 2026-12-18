@@ -248,7 +248,7 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 		if( pData->overlayImage )
 		{
 			//Render the overlay image now.
-			TheDisplay->drawImage( pData->overlayImage, origin.x, origin.y, origin.x + size.x, origin.y + size.y );
+			TheDisplay->drawImage( pData->overlayImage, origin.x, origin.y, origin.x + size.x, origin.y + size.y, pData->overlayColor );
 		}
 
 		if( pData->drawClock )
@@ -417,7 +417,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 		if( pData->overlayImage )
 		{
 			//Render the overlay image now.
-			TheDisplay->drawImage( pData->overlayImage, start.x, start.y, start.x + size.x, start.y + size.y );
+			TheDisplay->drawImage( pData->overlayImage, start.x, start.y, start.x + size.x, start.y + size.y, pData->overlayColor );
 		}
 
 		if( pData->drawClock )
@@ -676,7 +676,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 		if( pData->overlayImage )
 		{
 			//Render the overlay image now.
-			TheDisplay->drawImage( pData->overlayImage, origin.x, origin.y, origin.x + size.x, origin.y + size.y );
+			TheDisplay->drawImage( pData->overlayImage, origin.x, origin.y, origin.x + size.x, origin.y + size.y, pData->overlayColor );
 		}
 
 		if( pData->drawClock )
