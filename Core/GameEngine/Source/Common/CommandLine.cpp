@@ -322,6 +322,18 @@ Int parseNoExplosionLights(char *args[], int)
 	return 1;
 }
 
+Int parseRicochetSparks(char *args[], int)
+{
+	TheWritableGlobalData->m_useRicochetSparks = TRUE;
+	return 1;
+}
+
+Int parseNoRicochetSparks(char *args[], int)
+{
+	TheWritableGlobalData->m_useRicochetSparks = FALSE;
+	return 1;
+}
+
 Int parseExplosionSparks(char *args[], int)
 {
 	TheWritableGlobalData->m_useExplosionSparks = TRUE;
@@ -1676,6 +1688,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noSmolder", parseNoSmolder },
 	{ "-explosionLights", parseExplosionLights },
 	{ "-noExplosionLights", parseNoExplosionLights },
+	{ "-ricochetSparks", parseRicochetSparks },
+	{ "-noRicochetSparks", parseNoRicochetSparks },
 	{ "-explosionSparks", parseExplosionSparks },
 	{ "-noExplosionSparks", parseNoExplosionSparks },
 	{ "-muzzleLights", parseMuzzleLights },
