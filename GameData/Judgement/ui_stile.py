@@ -44,9 +44,9 @@ TEILE = [
 ]
 # Vertiefte Felder, auf denen die Fenster liegen. Fenster aus ControlBar.wnd (gleich für alle Fraktionen)
 # und die Lagen aus ControlBarScheme America8x6, die das Spiel mit einem Stil für alle Fraktionen nimmt
-# (ControlBarScheme::applyUIStyleLayout).
+# (ControlBarScheme::applyUIStyleLayout). Die Minimap (LeftHUD 7,443-174,595) hat kein festes Feld: sie hat die
+# Form der Karte, W3DRadar::draw zeichnet ihren Rahmen um die Karte (keine schwarzen Balken).
 FELDER = [
-    (6, 441, 176, 597),     # Minimap (LeftHUD)
     (181, 486, 610, 595),   # Knopffeld (CommandWindow) mit Optionen, Arbeiter, Leuchtfeuer, Chat (x 184-220)
     (617, 481, 764, 595),   # Porträt / Auswahl (RightHUD)
     (766, 481, 790, 595),   # Erfahrungsleiste (GeneralsExp)
