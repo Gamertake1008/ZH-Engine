@@ -39,6 +39,9 @@ lädt sie zusätzlich. Inhalt:
   scripts/models/mirv_silo.py; die alte Rakete kommt aus NBNMissle_A2.W3D in ZH_Generals\\W3D.big) und
   Data\\Audio\\Sounds\\jgsilo*.wav (Luken-Ton, scripts/models/mirv_sound.py).
 
+- ui_stile.py          -> Art\\Textures\\JGStil<N>Basis.tga / JGStil<N>Akzent.tga und
+  Data\\INI\\MappedImages\\HandCreated\\JudgementStile.ini: die sechs Stile der Steuerleiste (Options.ini UIStil).
+
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
 """
 import os
@@ -372,6 +375,8 @@ def main(spielordner, ausgabe):
     alte_rakete = lies_bytes_aus_big(os.path.join(spielordner, 'ZH_Generals', 'W3D.big'), 'Art\\W3D\\NBNMissle_A2.W3D')
     dateien.update(mirv_silo.build_files(os.path.join(HIER, 'Modelle', 'MIRV_Silo_Complex.glb'), alte_rakete))
     dateien.update(mirv_sound.build_files())
+    import ui_stile
+    dateien.update(ui_stile.build_files())
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]
