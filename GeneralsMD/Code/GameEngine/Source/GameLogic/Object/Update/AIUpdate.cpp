@@ -1513,8 +1513,8 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 #if !PRESERVE_RETAIL_IDLE_VEHICLES_MAKE_WAY
 					// TheSuperHackers @tweak Judgement 19/12/2026 An idle allied vehicle that stands in our way makes way, as
 					// idle infantry does. Before, we only counted as stuck and looked for a path around it, which does not
-					// exist on a bridge or in a gap. If it found no way out within a second, we are stuck as before.
-					if (m_blockedFrames < LOGICFRAMES_PER_SECOND && other->isKindOf(KINDOF_VEHICLE)
+					// exist on a bridge or in a gap. We ask once: if it was asked by us already, we are stuck as before.
+					if (aiOther->m_moveOutOfWay1 != getObject()->getID() && other->isKindOf(KINDOF_VEHICLE)
 						&& getObject()->getRelationship(other) == ALLIES && aiOther->isIdle() && !aiOther->isBusy()
 						&& !other->testStatus(OBJECT_STATUS_IS_USING_ABILITY) && !other->isKindOf(KINDOF_IMMOBILE))
 					{
