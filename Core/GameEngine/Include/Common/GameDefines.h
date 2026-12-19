@@ -108,6 +108,13 @@
 #define PRESERVE_RETAIL_ONCOMING_VEHICLES (0)
 #endif
 
+// Whether to preserve the retail behavior of an idle vehicle that stands in the way of an allied vehicle: it stays, and
+// the other counts as stuck and looks for a path around it, which does not exist on a bridge or in a gap. Set this to 0
+// to let the idle vehicle make way, as idle infantry does (Judgement, user 2026-12-19 "Stau und Gedraenge").
+#ifndef PRESERVE_RETAIL_IDLE_VEHICLES_MAKE_WAY
+#define PRESERVE_RETAIL_IDLE_VEHICLES_MAKE_WAY (0)
+#endif
+
 // Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects that move via a Locomotor.
 // Set this to 0 when world objects need to move at consistent speed in all directions.
 #ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY

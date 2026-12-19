@@ -1510,6 +1510,18 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 				// If we are already pointing in the right direction, we may be stuck.
 				if (!otherMoving)
 				{
+#if !PRESERVE_RETAIL_IDLE_VEHICLES_MAKE_WAY
+					// TheSuperHackers @tweak Judgement 19/12/2026 An idle allied vehicle that stands in our way makes way, as
+					// idle infantry does. Before, we only counted as stuck and looked for a path around it, which does not
+					// exist on a bridge or in a gap. If it found no way out within a second, we are stuck as before.
+					if (m_blockedFrames < LOGICFRAMES_PER_SECOND && other->isKindOf(KINDOF_VEHICLE)
+						&& getObject()->getRelationship(other) == ALLIES && aiOther->isIdle() && !aiOther->isBusy()
+						&& !other->testStatus(OBJECT_STATUS_IS_USING_ABILITY) && !other->isKindOf(KINDOF_IMMOBILE))
+					{
+						aiOther->aiMoveAwayFromUnit(getObject(), CMD_FROM_AI);
+						return FALSE;
+					}
+#endif
 					// Intense logging jba
 					// DEBUG_LOG(("Blocked&Stuck !otherMoving"));
 					m_isBlockedAndStuck = TRUE;
