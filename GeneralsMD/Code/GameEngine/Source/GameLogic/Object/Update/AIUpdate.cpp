@@ -2136,11 +2136,15 @@ DECLARE_PERF_TIMER(doLocomotor)
  * one, steers at a point to the right of the line, so far that the other passes on our left, at most 2.5 cells, and
  * only if the line to it is passable. The other vehicle does the same, so both pass each other instead of meeting
  * head on, blocking each other and one of them turning back to get out of the way.
+ * Only before contact: once we are blocked, we steer along the path again, so that the retail handling of blocked
+ * vehicles sees a deadlock (it needs both vehicles to point along their paths) and sends one out of the way.
  */
 void AIUpdateInterface::keepRightOfOncomingVehicle(Coord3D &goalPos)
 {
 	Object *me = getObject();
 	if (!me->isKindOf(KINDOF_VEHICLE) || me->isKindOf(KINDOF_AIRCRAFT) || me->getLayer() != LAYER_GROUND)
+		return;
+	if (m_blockedFrames > 0)
 		return;
 	const Coord3D *pos = me->getPosition();
 	Real dx = goalPos.x - pos->x;
