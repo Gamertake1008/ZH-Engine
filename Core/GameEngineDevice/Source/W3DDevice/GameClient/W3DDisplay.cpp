@@ -44,6 +44,7 @@ static void drawFramerateBar();
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/FramePacer.h"
+#include "Common/ParallelFor.h"
 #include "Common/ThingFactory.h"
 #include "Common/GlobalData.h"
 #include "Common/PerfTimer.h"
@@ -754,6 +755,12 @@ void W3DDisplay::init2DScene()
 /** Initialize or re-initialize the W3D display system.  Here we need to
   * create our window, and get our 3D hardware setup and online */
 //=============================================================================
+// TheSuperHackers @performance Judgement 19/12/2026 Lets the sorting renderer sort big pools on the worker threads.
+static void W3DSortingParallelRun(unsigned count, void (*function)(unsigned index, void* context), void* context)
+{
+	ParallelFor::run(count, function, context);
+}
+
 void W3DDisplay::init()
 {
 
@@ -841,6 +848,7 @@ void W3DDisplay::init()
 		}
 		if (WW3D::Init( ApplicationHWnd ) != WW3D_ERROR_OK)
 			throw ERROR_INVALID_D3D;	//failed to initialize.  User probably doesn't have DX 8.1
+		SortingRendererClass::Set_Parallel_Run(&W3DSortingParallelRun);
 
 		WW3D::Set_Prelit_Mode( WW3D::PRELIT_MODE_LIGHTMAP_MULTI_PASS );
 		WW3D::Set_Collision_Box_Display_Mask(0x00);	///<set to 0xff to make collision boxes visible
