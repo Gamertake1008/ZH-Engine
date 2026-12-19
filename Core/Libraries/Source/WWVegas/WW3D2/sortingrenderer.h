@@ -33,8 +33,6 @@ class SortingRendererClass
 	static void Insert_To_Sorting_Pool(SortingNodeStruct* state);
 
 	static void Flush_Large_Sorting_Pool();
-	static void Fill_Large_Pool_Node(unsigned node_id, void* context);
-	static void Copy_Large_Pool_Part(unsigned part, void* context);
 	static const VertexFormatXYZNDUV2* Get_Pool_Vertices(const SortingNodeStruct* state);
 	static const unsigned short* Get_Pool_Indices(const SortingNodeStruct* state);
 
@@ -56,11 +54,6 @@ public:
 	static void Deinit();
 
 	static void SetMinVertexBufferSize( unsigned val );
-
-	// TheSuperHackers @performance Judgement 19/12/2026 Runs function(index, context) for every index below count,
-	// spread over several threads, and returns when all are done. Set by the game; without it everything runs here.
-	typedef void (*ParallelRunFunction)(unsigned count, void (*function)(unsigned index, void* context), void* context);
-	static void Set_Parallel_Run(ParallelRunFunction run);
 
 	static void _Enable_Triangle_Draw(bool enable) { _EnableTriangleDraw=enable; }
 	static bool _Is_Triangle_Draw_Enabled() { return _EnableTriangleDraw; }

@@ -95,13 +95,14 @@ void InsertionSort(TempIndexStruct *begin, TempIndexStruct *end)
 }
 
 // ----------------------------------------------------------------------------
-// Partitions [begin, end) (more than 16 elements) around a median of three and returns the place of the
-// partitioning element: everything before it is <= it, everything after it >= it.
 static
-TempIndexStruct* Partition(TempIndexStruct *begin, TempIndexStruct *end)
+void Sort(TempIndexStruct *begin, TempIndexStruct *end)
 {
 	const int diff = end - begin;
-	{
+	if (diff <= 16) {
+		// Insertion sort has less overhead for small arrays
+		InsertionSort(begin, end);
+	} else {
 		// Choose the median of begin, mid, and (end - 1) as the partitioning element.
 		// Rearrange so that *(begin + 1) <= *begin <= *(end - 1).  These will be guard
 		// elements.
@@ -134,20 +135,6 @@ TempIndexStruct* Partition(TempIndexStruct *begin, TempIndexStruct *end)
 			std::swap(left[0], right[0]);							// Exchange elements.
 		}
 		std::swap(begin[0], right[0]);							// Insert partition element
-		return right;
-	}
-}
-
-// ----------------------------------------------------------------------------
-static
-void Sort(TempIndexStruct *begin, TempIndexStruct *end)
-{
-	const int diff = end - begin;
-	if (diff <= 16) {
-		// Insertion sort has less overhead for small arrays
-		InsertionSort(begin, end);
-	} else {
-		TempIndexStruct *right = Partition(begin, end);
 
 		// Sort the smaller subarray first then the larger
 		if (right - begin > end - (right + 1)) {
@@ -158,65 +145,6 @@ void Sort(TempIndexStruct *begin, TempIndexStruct *end)
 			Sort(right + 1, end);
 		}
 	}
-}
-
-// ----------------------------------------------------------------------------
-// TheSuperHackers @performance Judgement 19/12/2026 Sorts a big pool on several threads with the very same
-// result as Sort: the first partitions are done here exactly as Sort does them, then the parts, which no longer
-// touch each other, are sorted by Sort on the threads. The order of equal elements stays the same, so the picture
-// stays the same to the pixel.
-static SortingRendererClass::ParallelRunFunction parallel_run = nullptr;
-
-void SortingRendererClass::Set_Parallel_Run(ParallelRunFunction run)
-{
-	parallel_run = run;
-}
-
-struct SortRange
-{
-	TempIndexStruct *begin;
-	TempIndexStruct *end;
-};
-
-static void Sort_Range(unsigned index, void* context)
-{
-	const SortRange& range = static_cast<const SortRange*>(context)[index];
-	Sort(range.begin, range.end);
-}
-
-static
-void Parallel_Sort(TempIndexStruct *begin, TempIndexStruct *end)
-{
-	constexpr const int MIN_PARALLEL_COUNT = 8192;
-	constexpr const int MIN_RANGE_COUNT = 2048;
-	constexpr const unsigned MAX_RANGES = 64;
-	if (parallel_run == nullptr || end - begin < MIN_PARALLEL_COUNT) {
-		Sort(begin, end);
-		return;
-	}
-
-	// Split the biggest part until there are enough parts. Each split is the partition Sort would do.
-	SortRange ranges[MAX_RANGES];
-	unsigned range_count = 1;
-	ranges[0].begin = begin;
-	ranges[0].end = end;
-	while (range_count + 1 < MAX_RANGES) {
-		unsigned biggest = 0;
-		for (unsigned r = 1; r < range_count; ++r) {
-			if (ranges[r].end - ranges[r].begin > ranges[biggest].end - ranges[biggest].begin)
-				biggest = r;
-		}
-		SortRange& range = ranges[biggest];
-		if (range.end - range.begin < MIN_RANGE_COUNT || range_count >= 32)
-			break;
-		TempIndexStruct *right = Partition(range.begin, range.end);
-		ranges[range_count].begin = right + 1;
-		ranges[range_count].end = range.end;
-		++range_count;
-		range.end = right;
-	}
-
-	parallel_run(range_count, &Sort_Range, ranges);
 }
 
 // ----------------------------------------------------------------------------
@@ -560,24 +488,12 @@ static void Draw_Sorting_Pool_Chunk(const TempIndexStruct* tis, unsigned chunkOf
 	}
 }
 
-// The sort keys of the triangles of one node of a large pool (see Flush_Large_Sorting_Pool).
-struct LargePoolContext
+void SortingRendererClass::Flush_Large_Sorting_Pool()
 {
-	TempIndexStruct* tis;
-	const unsigned* node_offsets;
-	VertexFormatXYZNDUV2* dest_verts;
-	unsigned chunk_offset;
-	unsigned chunk_end;
-};
-static unsigned* large_pool_node_offsets = nullptr;
-static unsigned large_pool_node_offsets_count = 0;
-
-void SortingRendererClass::Fill_Large_Pool_Node(unsigned node_id, void* context)
-{
-	const LargePoolContext& ctx = *static_cast<const LargePoolContext*>(context);
-	TempIndexStruct* tis = ctx.tis;
-	const unsigned polygon_array_offset = ctx.node_offsets[node_id];
-	{
+	// The triangles keep the vertex indices of their node (each node has at most 65535 vertices).
+	TempIndexStruct* tis=Get_Temp_Index_Array(overlapping_polygon_count);
+	unsigned polygon_array_offset=0;
+	for (unsigned node_id=0;node_id<overlapping_node_count;++node_id) {
 		const SortingNodeStruct* state=overlapping_nodes[node_id];
 		const VertexFormatXYZNDUV2* src_verts=SortingRendererClass::Get_Pool_Vertices(state);
 		const unsigned short* indices=SortingRendererClass::Get_Pool_Indices(state);
@@ -606,56 +522,10 @@ void SortingRendererClass::Fill_Large_Pool_Node(unsigned node_id, void* context)
 											mtx[2][2]*(v1->z + v2->z + v3->z))/3.0f + mtx[2][3];
 			}
 		}
-	}
-}
-
-// Copies the three vertices of the sorted triangles [chunk_offset + 4096 * part, ...) of a large pool chunk.
-void SortingRendererClass::Copy_Large_Pool_Part(unsigned part, void* context)
-{
-	const LargePoolContext& ctx = *static_cast<const LargePoolContext*>(context);
-	const TempIndexStruct* tis = ctx.tis;
-	const unsigned begin = ctx.chunk_offset + part * 4096;
-	const unsigned end = begin + 4096 < ctx.chunk_end ? begin + 4096 : ctx.chunk_end;
-	VertexFormatXYZNDUV2* dest_verts = ctx.dest_verts + (begin - ctx.chunk_offset) * 3;
-	for (unsigned a=begin;a<end;++a) {
-		const VertexFormatXYZNDUV2* src_verts=SortingRendererClass::Get_Pool_Vertices(overlapping_nodes[tis[a].idx]);
-		*dest_verts++ = src_verts[tis[a].tri.i];
-		*dest_verts++ = src_verts[tis[a].tri.j];
-		*dest_verts++ = src_verts[tis[a].tri.k];
-	}
-}
-
-void SortingRendererClass::Flush_Large_Sorting_Pool()
-{
-	// The triangles keep the vertex indices of their node (each node has at most 65535 vertices).
-	TempIndexStruct* tis=Get_Temp_Index_Array(overlapping_polygon_count);
-	if (large_pool_node_offsets_count < overlapping_node_count) {
-		delete[] large_pool_node_offsets;
-		large_pool_node_offsets = W3DNEWARRAY unsigned[overlapping_node_count];
-		large_pool_node_offsets_count = overlapping_node_count;
-	}
-	unsigned polygon_array_offset=0;
-	for (unsigned node_id=0;node_id<overlapping_node_count;++node_id) {
-		large_pool_node_offsets[node_id] = polygon_array_offset;
-		polygon_array_offset += overlapping_nodes[node_id]->polygon_count;
+		polygon_array_offset+=state->polygon_count;
 	}
 
-	// TheSuperHackers @performance Judgement 19/12/2026 The nodes, the sort and the copy run on several threads
-	// when the game gave a way to do so. Every piece writes only its own place, the result is the same.
-	LargePoolContext ctx;
-	ctx.tis = tis;
-	ctx.node_offsets = large_pool_node_offsets;
-	ctx.dest_verts = nullptr;
-	ctx.chunk_offset = 0;
-	ctx.chunk_end = 0;
-	if (parallel_run != nullptr && overlapping_node_count >= 64) {
-		parallel_run(overlapping_node_count, &Fill_Large_Pool_Node, &ctx);
-	} else {
-		for (unsigned node_id=0;node_id<overlapping_node_count;++node_id)
-			Fill_Large_Pool_Node(node_id, &ctx);
-	}
-
-	Parallel_Sort(tis, tis + overlapping_polygon_count);
+	Sort(tis, tis + overlapping_polygon_count);
 
 	const unsigned MAX_TRIANGLE_CHUNK = MAX_SORTING_POOL_VERTICES / 3;
 	unsigned chunkOffset = 0;
@@ -671,15 +541,12 @@ void SortingRendererClass::Flush_Large_Sorting_Pool()
 		DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,vertex_count);
 		{
 			DynamicVBAccessClass::WriteLockClass lock(&dyn_vb_access);
-			ctx.dest_verts=(VertexFormatXYZNDUV2 *)lock.Get_Formatted_Vertex_Array();
-			ctx.chunk_offset = chunkOffset;
-			ctx.chunk_end = chunkEnd;
-			const unsigned part_count = (chunkCount + 4095) / 4096;
-			if (parallel_run != nullptr && part_count > 1) {
-				parallel_run(part_count, &Copy_Large_Pool_Part, &ctx);
-			} else {
-				for (unsigned part=0;part<part_count;++part)
-					Copy_Large_Pool_Part(part, &ctx);
+			VertexFormatXYZNDUV2* dest_verts=(VertexFormatXYZNDUV2 *)lock.Get_Formatted_Vertex_Array();
+			for (unsigned a=chunkOffset;a<chunkEnd;++a) {
+				const VertexFormatXYZNDUV2* src_verts=SortingRendererClass::Get_Pool_Vertices(overlapping_nodes[tis[a].idx]);
+				*dest_verts++ = src_verts[tis[a].tri.i];
+				*dest_verts++ = src_verts[tis[a].tri.j];
+				*dest_verts++ = src_verts[tis[a].tri.k];
 			}
 		}
 
@@ -823,7 +690,7 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		}
 	}
 
-	Parallel_Sort(tis, tis + overlapping_polygon_count);
+	Sort(tis, tis + overlapping_polygon_count);
 
 	// TheSuperHackers @fix stephanmeesters 10/06/2026
 	// Split rendering into chunks to prevent a crash when exceeding the 16-bit index buffer limit.
@@ -953,8 +820,4 @@ void SortingRendererClass::Deinit()
 	delete[] temp_index_array;
 	temp_index_array=nullptr;
 	temp_index_array_count=0;
-
-	delete[] large_pool_node_offsets;
-	large_pool_node_offsets=nullptr;
-	large_pool_node_offsets_count=0;
 }
