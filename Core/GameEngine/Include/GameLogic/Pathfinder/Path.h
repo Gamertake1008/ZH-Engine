@@ -55,6 +55,10 @@ public:
 
 	/// Given a location, return nearest location on path, and along-path dist to end as function result
 	void computePointOnPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D& pos, ClosestPointOnPathInfo& out);
+#if !PRESERVE_RETAIL_PATH_FOLLOWING
+	Bool lookAheadAlongPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D& pos,
+		const PathNode *closeNode, Real alongPathDist, ClosestPointOnPathInfo& out );
+#endif
 
 	/// Given a location, return nearest location on path, and along-path dist to end as function result
 	void peekCachedPointOnPath( Coord3D& pos ) const {pos = m_cpopOut.posOnPath;}

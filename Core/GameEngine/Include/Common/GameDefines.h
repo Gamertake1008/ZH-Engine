@@ -100,6 +100,14 @@
 #define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
 
+// Whether to preserve the retail path following, where a vehicle steers at the next corner of its path until it is
+// there (or past the middle of the segment), then stops and turns. Treaded vehicles brake to zero for turns over 45 degrees.
+// Set this to 0 to let a ground vehicle look ahead along its path, about two turning circles, so that it starts the turn
+// before the corner and drives an arc (Judgement, user 2026-12-19 "Glattere Wege").
+#ifndef PRESERVE_RETAIL_PATH_FOLLOWING
+#define PRESERVE_RETAIL_PATH_FOLLOWING (0)
+#endif
+
 // Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects that move via a Locomotor.
 // Set this to 0 when world objects need to move at consistent speed in all directions.
 #ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY
