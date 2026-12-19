@@ -25,9 +25,6 @@
 #include "GameLogic/Pathfinder/Path.h"
 #include "GameLogic/Pathfinder/PathNode.h"
 #include "GameLogic/TerrainLogic.h"
-#include "GameLogic/Locomotor.h"
-#include "GameLogic/Module/AIUpdate.h"
-#include "GameLogic/Module/BodyModule.h"
 
 //-----------------------------------------------------------------------------------
 Path::Path():
@@ -734,12 +731,6 @@ void Path::computePointOnPath(
 				tryAhead = true;
 				veryClose = true;
 			}
-#if !PRESERVE_RETAIL_PATH_FOLLOWING
-			if (lookAheadAlongPath(obj, locomotorSet, pos, closeNode, alongPathDist, out))
-			{
-				tryAhead = false; // steering at a point past the corner
-			}
-#endif
 			if (tryAhead)
 			{
 				// try next segment middle.
@@ -823,86 +814,6 @@ void Path::computePointOnPath(
 
 }
 
-
-#if !PRESERVE_RETAIL_PATH_FOLLOWING
-/**
- * TheSuperHackers @tweak Judgement 19/12/2026 Look ahead along the path, so that a ground vehicle starts its turn before
- * a corner and drives an arc instead of stopping at the corner to turn. Only near a corner: when the next corner is
- * farther than the look ahead distance, the vehicle steers at it as before. The look ahead is about two turning
- * circles (top speed / turn rate) of the vehicle, at least 2 and at most 5 cells, and is halved until the line to
- * the point is passable. Never past a node that must not be optimized away, a change of layer, or the end of the path.
- * Returns true and sets out.posOnPath when it found a point.
- */
-Bool Path::lookAheadAlongPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D& pos,
-	const PathNode *closeNode, Real alongPathDist, ClosestPointOnPathInfo& out )
-{
-	if (!obj->isKindOf(KINDOF_VEHICLE) || obj->isKindOf(KINDOF_AIRCRAFT) || obj->getLayer() != LAYER_GROUND)
-		return false;
-	const AIUpdateInterface *ai = obj->getAI();
-	const Locomotor *loco = ai ? ai->getCurLocomotor() : nullptr;
-	if (!loco)
-		return false;
-	const BodyModuleInterface *body = obj->getBodyModule();
-	const BodyDamageType damage = body ? body->getDamageState() : BODY_PRISTINE;
-	const Real turnRate = loco->getMaxTurnRate(damage);
-	const Real speed = loco->getMaxSpeedForCondition(damage);
-	Real lookAhead = 5.0f * PATHFIND_CELL_SIZE_F;
-	if (turnRate > 0.0f)
-		lookAhead = 2.0f * speed / turnRate;
-	if (lookAhead < 2.0f * PATHFIND_CELL_SIZE_F)
-		lookAhead = 2.0f * PATHFIND_CELL_SIZE_F;
-	if (lookAhead > 5.0f * PATHFIND_CELL_SIZE_F)
-		lookAhead = 5.0f * PATHFIND_CELL_SIZE_F;
-
-	Coord2D dir;
-	Real segmentLength;
-	const PathNode *next = closeNode->getNextOptimized(&dir, &segmentLength);
-	if (!next)
-		return false;
-	const Real along = alongPathDist < 0.0f ? 0.0f : alongPathDist;
-	const Real remaining = segmentLength - along;
-	if (remaining >= lookAhead)
-		return false; // the corner is still far, steer at it
-	if (!next->getNextOptimized() || !next->getCanOptimize() || next->getLayer() != closeNode->getLayer())
-		return false; // last segment, or a corner that must be driven exactly
-
-	for (Int attempt = 0; attempt < 3; ++attempt, lookAhead *= 0.5f)
-	{
-		if (lookAhead <= remaining)
-			return false;
-		// walk lookAhead from the projected point along the path
-		Real left = lookAhead - remaining;
-		const PathNode *from = next;
-		Coord3D target = *next->getPosition();
-		for (;;)
-		{
-			Coord2D d;
-			Real len;
-			const PathNode *to = from->getNextOptimized(&d, &len);
-			if (!to || to->getLayer() != closeNode->getLayer())
-				break;
-			if (left <= len)
-			{
-				target.x = from->getPosition()->x + left * d.x;
-				target.y = from->getPosition()->y + left * d.y;
-				target.z = from->getPosition()->z;
-				break;
-			}
-			left -= len;
-			target = *to->getPosition();
-			if (!to->getNextOptimized() || !to->getCanOptimize())
-				break;
-			from = to;
-		}
-		if (TheAI->pathfinder()->isLinePassable( obj, locomotorSet.getValidSurfaces(), closeNode->getLayer(), pos, target, false, true ))
-		{
-			out.posOnPath = target;
-			return true;
-		}
-	}
-	return false;
-}
-#endif
 
 /**
 	Given a position, computes the distance to the goal.  Returns 0 if we are past the goal.
