@@ -1298,6 +1298,7 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 	m_skipParentXfrm = false;
 
 	m_isStopped = false;
+	m_burstRequested = false;
 	m_isDestroyed = false;
 	m_isSaveable = true;
 
@@ -2164,7 +2165,7 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 	{
 		if (m_isForever || m_systemLifetimeLeft > 0)
 		{
-			if (!visibilityState.isShrouded && m_isStopped == false && m_masterSystem == nullptr)
+			if (!visibilityState.isShrouded && (m_isStopped == false || m_burstRequested) && m_masterSystem == nullptr)
 			{
 				if (m_burstDelayLeft == 0)
 				{
@@ -2209,6 +2210,7 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 					}
 
 					// compute next burst delay
+					m_burstRequested = false;
 					m_burstDelayLeft = (UnsignedInt)m_burstDelay.getValue();
 					m_burstDelayLeft *= m_delayCoeff;
 				}

@@ -671,6 +671,10 @@ public:
 	const Coord3D *getVelocityMultiplier() { return &m_velCoeff; }					///< get the velocity multiplier coefficient
 
 	void setBurstCountMultiplier( Real value ) { m_countCoeff = value; }
+	// TheSuperHackers @performance Judgement 19/12/2026 A system that lives on and emits one burst whenever it is asked to.
+	// One such system can replace many short systems of one burst each (vehicle dust).
+	void setEmitOnRequest() { m_isForever = true; m_isStopped = true; }
+	void requestBurst() { m_burstRequested = true; m_burstDelayLeft = 0; }	///< the next update emits one burst, even when stopped
 	Real getBurstCountMultiplier() { return m_countCoeff; }
 
 	void setBurstDelayMultiplier( Real value ) { m_delayCoeff = value; }
@@ -819,6 +823,7 @@ protected:
 	Bool							m_isIdentity;													///< if true, the matrix can be ignored
 	Bool							m_isForever;													///< System has infinite lifetime
 	Bool							m_isStopped;													///< if stopped, do not emit particles
+	Bool							m_burstRequested;											///< emit one burst in the next update, see requestBurst (not saved)
 	Bool							m_isDestroyed;												///< are we destroyed and waiting for particles to die
 	Bool							m_isFirstPos;													///< true if this system hasn't been drawn before.
 	Bool							m_isSaveable;													///< true if this system should be saved/loaded

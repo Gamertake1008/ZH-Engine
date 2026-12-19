@@ -38,6 +38,8 @@
 #include "WWMath/matrix3d.h"
 #include "GameClient/DrawableInfo.h"
 
+enum ParticleSystemID CPP_11(: Int);
+
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class PositionalSound;
 class ThingTemplate;
@@ -683,6 +685,7 @@ private:
 	Real m_decalOpacityFadeRate;
 	Real m_decalOpacity;
 	UnsignedInt m_lastDustFrame;   ///< Grafik B11: logic frame of the last dust puff (client only, not saved)
+	ParticleSystemID m_dustSystemID;	///< Grafik B11: the dust system that emits the puffs of this drawable (client only, not saved)
 
 	Object *m_object;						///< object (if any) that this drawable represents
 
