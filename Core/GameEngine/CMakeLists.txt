@@ -88,6 +88,7 @@ set(GAMEENGINE_SRC
 #    Include/Common/OSDisplay.h
 #    Include/Common/Overridable.h
 #    Include/Common/Override.h
+    Include/Common/ParallelFor.h
 #    Include/Common/PartitionSolver.h
 #    Include/Common/PerfMetrics.h
     Include/Common/PerfTimer.h
@@ -684,6 +685,7 @@ set(GAMEENGINE_SRC
     Source/Common/System/LocalFile.cpp
     Source/Common/System/LocalFileSystem.cpp
     Source/Common/System/ObjectStatusTypes.cpp
+    Source/Common/System/ParallelFor.cpp
 #    Source/Common/System/QuotedPrintable.cpp
     Source/Common/System/Radar.cpp
     Source/Common/System/RAMFile.cpp

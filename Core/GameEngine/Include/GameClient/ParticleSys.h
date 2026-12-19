@@ -186,6 +186,7 @@ public:
 	void doWindMotion( Real timeScale ); ///< do wind motion (if present) from particle system
 
 	void applyForce( const Coord3D *force );		///< add the given acceleration
+	void preUpdate( UnsignedInt updateStamp );	///< gravity and update ahead of ParticleSystem::update, see ParticleSystemManager::preUpdateParticles
 
 	const Coord3D *getPosition() { return &m_pos; }
 	Real getSize() { return m_size; }
@@ -250,6 +251,11 @@ protected:
 public:
 	Bool							m_inSystemList;
 	Bool							m_inOverallList;
+
+	// TheSuperHackers @performance Judgement 19/12/2026 Result of the update that ParticleSystemManager::preUpdateParticles
+	// ran ahead on a worker thread: valid in the logic frame whose update stamp it carries.
+	UnsignedInt				m_preUpdateStamp;
+	Bool							m_preUpdateAlive;
 
 	union
 	{
@@ -720,6 +726,8 @@ public:
 
 	// @todo Const this jkmcd
 	Particle *getFirstParticle() { return m_systemParticlesHead; }
+	Bool isDelayed() const { return m_delayLeft != 0; }				///< true while the initial delay runs: update and draw leave the particles alone
+	Real getGravity() const { return m_gravity; }
 
 	void addParticle( Particle *particleToAdd );
 	/// when a particle dies, it calls this method - ONLY FOR USE BY PARTICLE
@@ -901,6 +909,7 @@ public:
 
 	// @todo const this jkmcd
 	ParticleSystemList &getAllParticleSystems() { return m_allParticleSystemList; }
+	UnsignedInt getUpdateStamp() const { return m_updateStamp; }
 
 	virtual void doParticles(RenderInfoClass &rinfo) = 0;
 	virtual void queueParticleRender() = 0;
@@ -919,6 +928,8 @@ protected:
 	virtual void loadPostProcess() override;
 
 	void completeLogicFrameDrawUpdate(); ///< render update for the rest of the current logic frame
+	void preUpdateParticles(); ///< runs the particle updates of this logic frame ahead, spread over the worker threads
+	void gatherParticles(); ///< collects the particles that the update and the render update visit into m_parallelParticles
 	void drawSystems( Real timeScale ); ///< render update for all particle systems
 
 	Particle *m_allParticlesHead[ NUM_PARTICLE_PRIORITIES ];
@@ -934,6 +945,8 @@ protected:
 	Int m_onScreenParticleCount;                ///< number of particles displayed on screen per frame
 	Int m_localPlayerIndex;	///<used to tell particle systems which particles can be skipped due to player shroud status
 	Real m_drawnLogicFramePhase; ///< How far the render updates have integrated the current logic frame, ranging 0 to 1.
+	UnsignedInt m_updateStamp; ///< counts the logic frame updates, see Particle::m_preUpdateStamp
+	std::vector<Particle*> m_parallelParticles; ///< the particles of the current parallel pass
 
 private:
 	TemplateMap m_templateMap;		///< a hash map of all particle system templates
