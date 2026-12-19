@@ -2128,6 +2128,95 @@ DECLARE_PERF_TIMER(doLocomotor)
 /**
  * Compute drive forces
  */
+#if !PRESERVE_RETAIL_ONCOMING_VEHICLES
+//-------------------------------------------------------------------------------------------------
+/**
+ * TheSuperHackers @tweak Judgement 19/12/2026 Keep right of an oncoming vehicle. Looks along the line to the goal
+ * position, up to 5 cells ahead and one cell to each side, for a moving ground vehicle that drives at us. If there is
+ * one, steers at a point to the right of the line, so far that the other passes on our left, at most 2.5 cells, and
+ * only if the line to it is passable. The other vehicle does the same, so both pass each other instead of meeting
+ * head on, blocking each other and one of them turning back to get out of the way.
+ */
+void AIUpdateInterface::keepRightOfOncomingVehicle(Coord3D &goalPos)
+{
+	Object *me = getObject();
+	if (!me->isKindOf(KINDOF_VEHICLE) || me->isKindOf(KINDOF_AIRCRAFT) || me->getLayer() != LAYER_GROUND)
+		return;
+	const Coord3D *pos = me->getPosition();
+	Real dx = goalPos.x - pos->x;
+	Real dy = goalPos.y - pos->y;
+	const Real len = WWMath::Sqrt(dx*dx + dy*dy);
+	if (len < PATHFIND_CELL_SIZE_F)
+		return;
+	dx /= len;
+	dy /= len;
+	const Real rx = dy; // right of the direction of travel
+	const Real ry = -dx;
+
+	const Object *oncoming = nullptr;
+	Real oncomingAhead = 0.0f;
+	for (Int step = 1; step <= 5 && !oncoming; ++step)
+	{
+		const Real ahead = step * PATHFIND_CELL_SIZE_F;
+		if (ahead > len + PATHFIND_CELL_SIZE_F)
+			break;
+		for (Int side = -1; side <= 1; ++side)
+		{
+			Coord3D p;
+			p.x = pos->x + dx*ahead + rx*side*PATHFIND_CELL_SIZE_F;
+			p.y = pos->y + dy*ahead + ry*side*PATHFIND_CELL_SIZE_F;
+			p.z = pos->z;
+			PathfindCell *cell = TheAI->pathfinder()->getCell(LAYER_GROUND, &p);
+			if (!cell)
+				continue;
+			const ObjectID id = cell->getPosUnit();
+			if (id == INVALID_ID || id == me->getID())
+				continue;
+			const Object *other = TheGameLogic->findObjectByID(id);
+			if (!other || !other->isKindOf(KINDOF_VEHICLE) || other->isKindOf(KINDOF_AIRCRAFT))
+				continue;
+			const AIUpdateInterface *otherAI = other->getAI();
+			if (!otherAI || !otherAI->isMoving())
+				continue;
+			const Coord3D *otherDir = other->getUnitDirectionVector2D();
+			if (otherDir->x*dx + otherDir->y*dy > -0.5f)
+				continue; // not coming at us
+			oncoming = other;
+			oncomingAhead = ahead;
+			break;
+		}
+	}
+	if (!oncoming)
+		return;
+
+	// How far the other is to our left now, and how far it needs to be.
+	const Real ox = oncoming->getPosition()->x - pos->x;
+	const Real oy = oncoming->getPosition()->y - pos->y;
+	const Real otherLeft = -(ox*rx + oy*ry);
+	const Real needed = me->getGeometryInfo().getBoundingCircleRadius() + oncoming->getGeometryInfo().getBoundingCircleRadius();
+	Real shift = needed - otherLeft;
+	if (shift <= 0.0f)
+		return; // it passes on our left already
+	if (shift > 2.5f*PATHFIND_CELL_SIZE_F)
+		shift = 2.5f*PATHFIND_CELL_SIZE_F;
+	Real ahead = oncomingAhead;
+	if (ahead < 2.0f*PATHFIND_CELL_SIZE_F)
+		ahead = 2.0f*PATHFIND_CELL_SIZE_F;
+	for (Int attempt = 0; attempt < 2; ++attempt, shift *= 0.5f)
+	{
+		Coord3D steer;
+		steer.x = pos->x + dx*ahead + rx*shift;
+		steer.y = pos->y + dy*ahead + ry*shift;
+		steer.z = pos->z;
+		if (TheAI->pathfinder()->isLinePassable(me, m_locomotorSet.getValidSurfaces(), LAYER_GROUND, *pos, steer, false, true))
+		{
+			goalPos = steer;
+			return;
+		}
+	}
+}
+#endif
+
 UpdateSleepTime AIUpdateInterface::doLocomotor()
 {
 	USE_PERF_TIMER(doLocomotor)
@@ -2211,6 +2300,9 @@ UpdateSleepTime AIUpdateInterface::doLocomotor()
 							goalPos = info.posOnPath;
 							// layer is a possible bridge in the path.  Check & set the layer if applicable.
 							TheAI->pathfinder()->updateLayer(getObject(), info.layer);
+#if !PRESERVE_RETAIL_ONCOMING_VEHICLES
+							keepRightOfOncomingVehicle(goalPos);
+#endif
 						}
 
 						Real speed = m_desiredSpeed;
