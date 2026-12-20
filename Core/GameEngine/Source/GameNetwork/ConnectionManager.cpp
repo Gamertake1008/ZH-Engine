@@ -2817,7 +2817,7 @@ void ConnectionManager::processRejoin(NetRejoinCommandMsg *msg)
 	const UnsignedInt slot = msg->getPlayerID();
 
 	if (msg->getStage() == NetRejoinCommandMsg::REJOIN_HOST_RESUME) {
-		if ((slot == 0) && (TheNetwork != nullptr)) {
+		if ((TheNetwork != nullptr) && TheNetwork->isPauseMaster((Int)slot)) {
 			TheNetwork->hostResume(msg->getRejoinFrame());
 		}
 		return;

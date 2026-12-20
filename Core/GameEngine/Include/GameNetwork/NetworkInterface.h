@@ -115,6 +115,7 @@ public:
 	virtual void hostResume(UnsignedInt pauseFrame) {}								///< The host resumed the pause of this frame (out of the frame stream).
 	virtual Bool isHostPaused() { return FALSE; }										///< Stopped by the host?
 	virtual void toggleHostPause() {}																///< The local host pauses or resumes the game.
+	virtual Bool isPauseMaster(Int slot) { return FALSE; }						///< May this slot pause the game? The host (slot 0) or the packet router.
 
 	virtual void notifyOthersOfCurrentFrame() = 0;					///< Tells all the other players what frame we are on.
 	virtual void notifyOthersOfNewFrame(UnsignedInt frame) = 0;							///< Tells all the other players that we are on a new frame.

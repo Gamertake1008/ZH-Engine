@@ -725,8 +725,14 @@ Bool DisconnectManager::isCutOffFromOthers(ConnectionManager *conMgr) {
 	if (timedOut == 0) {
 		return FALSE;
 	}
-	// The bigger group plays on; with two equal groups, the one with the packet router.
+	// The bigger group plays on; with two equal groups, the one with the packet router. With only two players nobody
+	// can tell who was cut off: both play on and the AI takes over the other. The one who really lost the connection
+	// leaves and rejoins the game of the other, which now announces it. (Waiting left the player alone with nobody to
+	// serve it when the host was the one cut off.)
 	const Int reachable = total - timedOut;
+	if (total == 2) {
+		return FALSE;
+	}
 	return (reachable * 2 < total) || ((reachable * 2 == total) && packetRouterTimedOut);
 }
 

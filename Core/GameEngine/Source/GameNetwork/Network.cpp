@@ -129,6 +129,7 @@ public:
 	virtual void hostResume(UnsignedInt pauseFrame) override;
 	virtual Bool isHostPaused() override { return m_hostPaused; }
 	virtual void toggleHostPause() override;
+	virtual Bool isPauseMaster(Int slot) override;
 	virtual Bool isRejoinCatchingUp() override { return m_rejoinCatchingUp && (TheGameLogic->getFrame() <= m_rejoinLimitFrame); }
 	virtual Bool isStalling() override;
 	virtual void parseUserList( const GameInfo *game ) override;
@@ -433,7 +434,7 @@ void Network::hostPause(UnsignedInt frame)
 	m_hostPauseRequested = FALSE;
 	m_hostPauseFrame = frame;
 	DEBUG_LOG(("Network::hostPause - the host paused the game on frame %d", frame));
-	if ((TheGameInfo != nullptr) && (TheGameInfo->getLocalSlotNum() == 0)) {
+	if ((TheGameInfo != nullptr) && isPauseMaster(TheGameInfo->getLocalSlotNum())) {
 		TheInGameUI->message(UnicodeString(L"You paused the game. Shift+P resumes it."));
 	} else {
 		TheInGameUI->message(UnicodeString(L"The host paused the game."));
@@ -453,13 +454,19 @@ void Network::hostResume(UnsignedInt pauseFrame)
 	}
 }
 
+/// The host (slot 0) pauses and resumes; when it is gone, the packet router that took over (the same for everyone).
+Bool Network::isPauseMaster(Int slot)
+{
+	return (slot == 0) || ((m_conMgr != nullptr) && (slot == (Int)m_conMgr->getPacketRouterSlot()));
+}
+
 /// The local player pressed the pause key in a LAN game: only the host pauses and resumes.
 void Network::toggleHostPause()
 {
 	if ((TheGameInfo == nullptr) || (m_conMgr == nullptr) || (m_localStatus != NETLOCALSTATUS_INGAME) || m_rejoinStart) {
 		return;
 	}
-	if (TheGameInfo->getLocalSlotNum() != 0) {
+	if (!isPauseMaster(TheGameInfo->getLocalSlotNum())) {
 		TheInGameUI->message(UnicodeString(L"Only the host can pause the game."));
 		return;
 	}
@@ -484,6 +491,10 @@ Bool Network::isPlayerJustRejoined(Int slot)
 void Network::hostPause(UnsignedInt frame) {}
 void Network::hostResume(UnsignedInt pauseFrame) {}
 void Network::toggleHostPause() {}
+Bool Network::isPauseMaster(Int slot)
+{
+	return FALSE;
+}
 #endif
 
 void Network::setSawCRCMismatch()

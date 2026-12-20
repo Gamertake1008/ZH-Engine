@@ -2335,7 +2335,7 @@ bool GameLogic::onPlayerRejoin(GameMessage *msg)
 }
 
 /**
- * The host (slot 0) paused the LAN game. Changes nothing in the logic: everyone stops after this frame, in the network,
+ * The host (slot 0, or the packet router when the host is gone) paused the LAN game. Changes nothing in the logic: everyone stops after this frame, in the network,
  * until the host resumes (RTS_MULTIPLAYER_REJOIN). A replay and a player who catches up after a rejoin pass over it.
  */
 bool GameLogic::onHostPause(GameMessage *msg)
@@ -2343,7 +2343,7 @@ bool GameLogic::onHostPause(GameMessage *msg)
 	if (TheNetwork == nullptr)
 		return false;
 	const Int slot = ThePlayerList->getSlotIndex(msg->getPlayerIndex());
-	if (slot != 0)
+	if (!TheNetwork->isPauseMaster(slot))
 		return false;
 	TheNetwork->hostPause(getFrame());
 	return true;
