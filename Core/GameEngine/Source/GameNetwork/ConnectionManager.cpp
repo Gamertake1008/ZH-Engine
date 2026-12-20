@@ -2703,6 +2703,16 @@ void ConnectionManager::enterRejoinWait()
 	TheInGameUI->message(UnicodeString(L"Connection lost. Waiting to rejoin the game..."));
 }
 
+void ConnectionManager::sendHostResume(UnsignedInt pauseFrame)
+{
+	NetRejoinCommandMsg *msg = newInstance(NetRejoinCommandMsg);
+	msg->setPlayerID(m_localSlot);
+	msg->setStage(NetRejoinCommandMsg::REJOIN_HOST_RESUME);
+	msg->setRejoinFrame(pauseFrame);
+	sendLocalCommandDirect(msg, 0xff & ~(1 << m_localSlot));
+	msg->detach();
+}
+
 void ConnectionManager::sendRejoinRequest()
 {
 	NetRejoinCommandMsg *msg = newInstance(NetRejoinCommandMsg);
@@ -2805,6 +2815,13 @@ void ConnectionManager::processRejoin(NetRejoinCommandMsg *msg)
 {
 #if RTS_MULTIPLAYER_REJOIN
 	const UnsignedInt slot = msg->getPlayerID();
+
+	if (msg->getStage() == NetRejoinCommandMsg::REJOIN_HOST_RESUME) {
+		if ((slot == 0) && (TheNetwork != nullptr)) {
+			TheNetwork->hostResume(msg->getRejoinFrame());
+		}
+		return;
+	}
 
 	if (msg->getStage() == NetRejoinCommandMsg::REJOIN_REQUEST) {
 		if ((m_localSlot != m_packetRouterSlot) || (slot >= MAX_SLOTS) || (slot == m_localSlot) || (m_rejoinState != REJOINSTATE_NONE)) {

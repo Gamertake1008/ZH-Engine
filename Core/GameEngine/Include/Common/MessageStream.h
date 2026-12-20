@@ -607,6 +607,7 @@ public:
 		MSG_SET_MINE_CLEARING_DETAIL,								///< Order selected unit(s) to clear mines
 		MSG_ENABLE_RETALIATION_MODE,								///< Turn retaliation mode on or off. Added in Zero Hour
 		MSG_PLAYER_REJOIN,											///< A disconnected player (or anyone) takes back the side a skirmish AI took over. Arguments: slot index, the player's IP address (0: unchanged).
+		MSG_HOST_PAUSE,												///< The host of a LAN game pauses it: everyone stops after this frame until the host resumes (RTS_MULTIPLAYER_REJOIN).
 
 		MSG_BEGIN_DEBUG_NETWORK_MESSAGES = 1900,		///< network messages that exist only in debug/internal builds. all grouped separately.
 

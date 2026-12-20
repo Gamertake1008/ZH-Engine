@@ -145,6 +145,7 @@ public:
 	// Rejoin of a player who lost the connection (PRESERVE_RETAIL_DISCONNECT_IS_FINAL).
 	// The returning player: waits, asks every second, collects the missed commands, then catches up (Network).
 	Bool isRejoinActive() const { return m_rejoinState != REJOINSTATE_NONE; }
+	void sendHostResume(UnsignedInt pauseFrame);		///< The host resumes the pause of this frame: tell everyone, out of the frame stream.
 	Bool isRejoinWaiting() const { return m_rejoinState == REJOINSTATE_WAITING; }
 	void enterRejoinWait();
 	void updateRejoin();

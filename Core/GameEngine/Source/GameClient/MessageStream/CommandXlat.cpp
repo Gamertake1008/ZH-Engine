@@ -3652,6 +3652,14 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				}
 				disp = DESTROY_MESSAGE;
 			}
+#if RTS_MULTIPLAYER_REJOIN
+			else if (TheGameLogic->isInLanGame() && TheNetwork != nullptr)
+			{
+				// The host of a LAN game pauses and resumes it for everyone.
+				TheNetwork->toggleHostPause();
+				disp = DESTROY_MESSAGE;
+			}
+#endif
 			break;
 		}
 		case GameMessage::MSG_META_STEP_FRAME:

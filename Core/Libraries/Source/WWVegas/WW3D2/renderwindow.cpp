@@ -72,7 +72,7 @@ void Fit_Render_Window(void * window, int ResolutionWidth, int ResolutionHeight,
 		// Resize the window to fit this resolution
 		if (!IsWindowed)
 		{
-			::SetWindowPos(_Hwnd, HWND_TOPMOST, 0, 0, width, height, 0);
+			::SetWindowPos(_Hwnd, HWND_TOP, 0, 0, width, height, 0); // TheSuperHackers @tweak Not always on top.
 
 			WWDEBUG_SAY(("Window resized to w:%d h:%d", width, height));
 		}

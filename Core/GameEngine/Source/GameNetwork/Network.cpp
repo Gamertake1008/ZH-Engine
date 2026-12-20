@@ -55,6 +55,8 @@
 #include "GameLogic/ScriptEngine.h"
 #include "Common/Recorder.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/InGameUI.h"
+#include "GameNetwork/GameInfo.h"
 
 
 #if defined(DEBUG_CRC) && !RETAIL_COMPATIBLE_NETWORKING
@@ -123,6 +125,10 @@ public:
 	virtual void startAsRejoin() override { m_rejoinStart = TRUE; m_rejoinStartPending = TRUE; }
 	virtual Bool isRejoinStart() override { return m_rejoinStart; }
 	virtual Bool isPlayerJustRejoined(Int slot) override;
+	virtual void hostPause(UnsignedInt frame) override;
+	virtual void hostResume(UnsignedInt pauseFrame) override;
+	virtual Bool isHostPaused() override { return m_hostPaused; }
+	virtual void toggleHostPause() override;
 	virtual Bool isRejoinCatchingUp() override { return m_rejoinCatchingUp && (TheGameLogic->getFrame() <= m_rejoinLimitFrame); }
 	virtual Bool isStalling() override;
 	virtual void parseUserList( const GameInfo *game ) override;
@@ -226,6 +232,12 @@ protected:
 	std::list<Int> m_playersToDisconnect;
 	Bool m_rejoinStart;													///< Rejoin: this game started to come back into a running game.
 	UnsignedInt m_playerRejoinFrame[MAX_SLOTS];	///< Rejoin: the frame each slot came back on (0: never)
+	Bool m_hostPaused;														///< Host pause: stopped after m_hostPauseFrame until the host resumes
+	Bool m_hostPauseRequested;										///< Host pause: we are the host and sent MSG_HOST_PAUSE, it did not run yet
+	UnsignedInt m_hostPauseFrame;									///< Host pause: the frame MSG_HOST_PAUSE ran on
+	UnsignedInt m_hostResumedFrame;								///< Host pause: the latest pause frame the host resumed (0: none)
+	Bool m_hostResumeRepeat;											///< Host pause: we are the host and repeat the resume until the game goes on
+	UnsignedInt m_hostResumeLastSent;							///< Host pause: when we sent the resume last (timeGetTime)
 	Bool m_rejoinStartPending;
 	UnsignedInt m_rejoinLimitFrame;								///< Rejoin: the last frame whose commands are all here.
 	UnsignedInt m_rejoinTargetFrame;							///< Rejoin: the last frame to catch up on.
@@ -364,6 +376,12 @@ void Network::init()
 	m_rejoinStartPending = FALSE;
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 		m_playerRejoinFrame[i] = 0;
+	m_hostPaused = FALSE;
+	m_hostPauseRequested = FALSE;
+	m_hostPauseFrame = 0;
+	m_hostResumedFrame = 0;
+	m_hostResumeRepeat = FALSE;
+	m_hostResumeLastSent = 0;
 	m_rejoinCatchingUp = FALSE;
 	m_rejoinInfo = 0;
 
@@ -400,11 +418,72 @@ Bool Network::isPlayerJustRejoined(Int slot)
 	}
 	return TheGameLogic->getFrame() <= m_playerRejoinFrame[slot] + rejoinCRCGraceFrames;
 }
+
+/**
+ * MSG_HOST_PAUSE of the host ran on this frame (every player runs it on the same frame): stop after it. Not while we
+ * catch up after a rejoin (those pauses are over, or we stop anyway where the others wait), nor for a pause the host
+ * resumed already (its resume came before we reached the frame).
+ */
+void Network::hostPause(UnsignedInt frame)
+{
+	if (m_rejoinStart || (frame <= m_hostResumedFrame) || m_hostPaused) {
+		return;
+	}
+	m_hostPaused = TRUE;
+	m_hostPauseRequested = FALSE;
+	m_hostPauseFrame = frame;
+	DEBUG_LOG(("Network::hostPause - the host paused the game on frame %d", frame));
+	if ((TheGameInfo != nullptr) && (TheGameInfo->getLocalSlotNum() == 0)) {
+		TheInGameUI->message(UnicodeString(L"You paused the game. Shift+P resumes it."));
+	} else {
+		TheInGameUI->message(UnicodeString(L"The host paused the game."));
+	}
+}
+
+void Network::hostResume(UnsignedInt pauseFrame)
+{
+	if (pauseFrame <= m_hostResumedFrame) {
+		return;
+	}
+	m_hostResumedFrame = pauseFrame;
+	if (m_hostPaused && (m_hostPauseFrame == pauseFrame)) {
+		m_hostPaused = FALSE;
+		DEBUG_LOG(("Network::hostResume - the host resumed the pause of frame %d", pauseFrame));
+		TheInGameUI->message(UnicodeString(L"The host resumed the game."));
+	}
+}
+
+/// The local player pressed the pause key in a LAN game: only the host pauses and resumes.
+void Network::toggleHostPause()
+{
+	if ((TheGameInfo == nullptr) || (m_conMgr == nullptr) || (m_localStatus != NETLOCALSTATUS_INGAME) || m_rejoinStart) {
+		return;
+	}
+	if (TheGameInfo->getLocalSlotNum() != 0) {
+		TheInGameUI->message(UnicodeString(L"Only the host can pause the game."));
+		return;
+	}
+	if (m_hostPaused) {
+		hostResume(m_hostPauseFrame);
+		m_conMgr->sendHostResume(m_hostResumedFrame);
+		m_hostResumeRepeat = TRUE;
+		m_hostResumeLastSent = timeGetTime();
+		return;
+	}
+	if (m_hostPauseRequested) {
+		return; // on its way: it runs a few frames later for everyone
+	}
+	TheMessageStream->appendMessage(GameMessage::MSG_HOST_PAUSE);
+	m_hostPauseRequested = TRUE;
+}
 #else
 Bool Network::isPlayerJustRejoined(Int slot)
 {
 	return FALSE;
 }
+void Network::hostPause(UnsignedInt frame) {}
+void Network::hostResume(UnsignedInt pauseFrame) {}
+void Network::toggleHostPause() {}
 #endif
 
 void Network::setSawCRCMismatch()
@@ -834,6 +913,22 @@ void Network::update()
 		// || (m_localStatus == NETLOCALSTATUS_LEAVING)) {
 		endOfGameCheck();
 	}
+
+#if RTS_MULTIPLAYER_REJOIN
+	if ((m_conMgr != nullptr) && m_hostResumeRepeat) {
+		// The resume goes out of the frame stream, without an ack: repeat it until the game went on for a while.
+		if (TheGameLogic->getFrame() > m_hostResumedFrame + 2 * (UnsignedInt)m_runAhead + 30) {
+			m_hostResumeRepeat = FALSE;
+		} else if (timeGetTime() - m_hostResumeLastSent > 300) {
+			m_conMgr->sendHostResume(m_hostResumedFrame);
+			m_hostResumeLastSent = timeGetTime();
+		}
+	}
+	if (m_hostPaused) {
+		// Paused by the host: no new frame, the network keeps going (commands given meanwhile wait for later frames).
+		return;
+	}
+#endif
 
 	if (AllCommandsReady(TheGameLogic->getFrame())) {
 		// If all the commands are ready for the next frame...

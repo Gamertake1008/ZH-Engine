@@ -619,7 +619,7 @@ class NetRejoinCommandMsg : public NetCommandMsgT<NetPacketRejoinCommand, SmallN
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(NetRejoinCommandMsg, "NetRejoinCommandMsg")
 public:
-	enum { REJOIN_REQUEST = 0, REJOIN_DATA = 1 };
+	enum { REJOIN_REQUEST = 0, REJOIN_DATA = 1, REJOIN_HOST_RESUME = 2 };	// REJOIN_HOST_RESUME: the host goes on after the pause of the rejoin frame
 
 	NetRejoinCommandMsg();
 

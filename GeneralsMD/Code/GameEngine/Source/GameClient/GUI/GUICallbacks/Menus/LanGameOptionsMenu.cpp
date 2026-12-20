@@ -367,6 +367,8 @@ void StartPressed()
 
 	if(isReady)
 	{
+#if !RTS_MULTIPLAYER_REJOIN
+		// With RTS_MULTIPLAYER_REJOIN the open slots stay open when the game starts (wish of the players).
 		for( i = 0; i < MAX_SLOTS; i++ )
 		{
 			LANGameSlot *slot = myGame->getLANSlot(i);
@@ -376,6 +378,7 @@ void StartPressed()
 				GadgetComboBoxSetSelectedPos(comboBoxPlayer[i], SLOT_CLOSED);
 			}
 		}
+#endif
 		Int seconds = TheMultiplayerSettings->getStartCountdownTimerSeconds();
 		if (seconds)
 			TheLAN->RequestGameStartTimer(seconds);

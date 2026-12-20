@@ -99,6 +99,11 @@ void DisconnectManager::update(ConnectionManager *conMgr) {
 	// While we rejoin, the others wait for us; nobody to time out or vote on. rejoinFinished() starts over.
 	if (conMgr->isRejoinActive())
 		return;
+	// The host paused the game: nobody is late, everyone waits on purpose.
+	if (TheNetwork->isHostPaused()) {
+		m_lastFrameTime = timeGetTime();
+		return;
+	}
 #endif
 	if (m_lastFrameTime == -1) {
 		m_lastFrameTime = timeGetTime();
