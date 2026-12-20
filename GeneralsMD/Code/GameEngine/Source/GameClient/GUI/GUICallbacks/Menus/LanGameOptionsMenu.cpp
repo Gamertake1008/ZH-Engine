@@ -867,6 +867,44 @@ void DeinitLanGameGadgets()
 	}
 }
 
+static UnicodeString s_hostStartText; ///< The start button's text for the host
+
+//-------------------------------------------------------------------------------------------------
+/** The host left before the start and the next player took over: show the moved slots, and give the new host its controls. */
+//-------------------------------------------------------------------------------------------------
+void LanGameOptionsMenuHostChanged()
+{
+	if (!buttonStart || !TheLAN || !TheLAN->GetMyGame())
+		return;
+	// A slot that held a player still shows its name: the slot list only selects the entry, which is unchanged.
+	// Set the text itself (selecting would act like the host picking it).
+	static const char *const s_slotStateText[] = { "GUI:Open", "GUI:Closed", "GUI:EasyAI", "GUI:MediumAI", "GUI:HardAI" };
+	LANGameInfo *game = TheLAN->GetMyGame();
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (comboBoxPlayer[i] && slot && !slot->isHuman() && (slot->getState() >= 0) && (slot->getState() < (Int)ARRAY_SIZE(s_slotStateText)))
+			GadgetComboBoxSetText(comboBoxPlayer[i], TheGameText->fetch(s_slotStateText[slot->getState()]));
+	}
+	if (!TheLAN->AmIHost())
+	{
+		lanUpdateSlotList();
+		return;
+	}
+	if (!s_hostStartText.isEmpty())
+		buttonStart->winSetText(s_hostStartText);
+	buttonSelectMap->winEnable( TRUE );
+	checkboxLimitSuperweapons->winEnable( TRUE );
+	comboBoxStartingCash->winEnable( TRUE );
+	if (sliderGameSpeed)
+		sliderGameSpeed->winEnable( TRUE );
+	comboBoxPlayer[0]->winEnable(FALSE);
+	for (Int i = 1; i < MAX_SLOTS; ++i)
+		comboBoxPlayer[i]->winEnable(TRUE);
+	lanUpdateSlotList();
+	updateGameOptions();
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Initialize the Lan Game Options Menu */
 //-------------------------------------------------------------------------------------------------
@@ -938,6 +976,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	{
 
 		//DEBUG_LOG(("LanGameOptionsMenuInit(): map is %s", TheLAN->GetMyGame()->getMap().str()));
+		s_hostStartText = buttonStart->winGetText(); // for taking over as host (LanGameOptionsMenuBecomeHost)
 		buttonStart->winSetText(TheGameText->fetch("GUI:Accept"));
 		buttonSelectMap->winEnable( FALSE );
     checkboxLimitSuperweapons->winEnable( FALSE ); // Can look but only host can touch

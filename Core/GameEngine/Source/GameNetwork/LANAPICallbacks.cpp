@@ -298,28 +298,28 @@ void LANAPI::OnGameStart()
  */
 void LANAPI::handleRejoinAccept( LANMessage *msg, UnsignedInt senderIP )
 {
-	if ((m_pendingAction != ACT_JOIN) || (m_currentGame != nullptr) || (senderIP != m_directConnectRemoteIP))
+	if ((m_pendingAction != ACT_JOIN) || (m_currentGame != nullptr) || (senderIP != m_rejoinRequestIP))
 	{
 		return; // we did not ask that one
 	}
 	m_pendingAction = ACT_NONE;
 	m_expiration = 0;
 
-	LANGameInfo *game = LookupGame(UnicodeString(msg->GameInfo.gameName));
+	LANGameInfo *game = LookupGame(UnicodeString(msg->RejoinAccept.gameName));
 	if (!game)
 	{
 		game = NEW LANGameInfo;
-		game->setName(UnicodeString(msg->GameInfo.gameName));
+		game->setName(UnicodeString(msg->RejoinAccept.gameName));
 		addGame(game);
 	}
-	if (!ParseGameOptionsString(game, AsciiString(msg->GameInfo.options)))
+	if (!ParseGameOptionsString(game, AsciiString(msg->RejoinAccept.options)))
 	{
 		DEBUG_LOG(("LANAPI::handleRejoinAccept - cannot read the game options"));
 		OnGameJoin(RET_UNKNOWN, nullptr);
 		return;
 	}
 	game->setGameInProgress(FALSE);
-	game->setIsDirectConnect(msg->GameInfo.isDirectConnect);
+	game->setIsDirectConnect(msg->RejoinAccept.isDirectConnect);
 	game->setLastHeard(timeGetTime());
 
 	m_currentGame = game;
@@ -328,17 +328,15 @@ void LANAPI::handleRejoinAccept( LANMessage *msg, UnsignedInt senderIP )
 	m_currentGame->enterGame();
 	ParseAsciiStringToGameInfo(m_currentGame, options);
 
-	// Our slot is the one with our name: it is ours on this machine.
+	// Our slot is the one the packet router gave us: the one with our name, or a side the AI plays that we take over.
+	// It is ours on this machine.
 	Int localSlot = -1;
-	for (Int i = 0; i < MAX_SLOTS; ++i)
+	const Int givenSlot = msg->RejoinAccept.slot;
+	GameSlot *givenGameSlot = ((givenSlot >= 0) && (givenSlot < MAX_SLOTS)) ? m_currentGame->getSlot(givenSlot) : nullptr;
+	if (givenGameSlot && givenGameSlot->isHuman())
 	{
-		GameSlot *slot = m_currentGame->getSlot(i);
-		if (slot && slot->isHuman() && (slot->getName().compare(m_name) == 0))
-		{
-			slot->setIP(m_localIP);
-			localSlot = i;
-			break;
-		}
+		givenGameSlot->setIP(m_localIP);
+		localSlot = givenSlot;
 	}
 	if ((localSlot < 0) || (m_currentGame->getLocalSlotNum() != localSlot))
 	{

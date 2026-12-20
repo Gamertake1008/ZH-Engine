@@ -122,6 +122,7 @@ public:
 	virtual Bool isFrameDataReady() override;
 	virtual void startAsRejoin() override { m_rejoinStart = TRUE; m_rejoinStartPending = TRUE; }
 	virtual Bool isRejoinStart() override { return m_rejoinStart; }
+	virtual Bool isPlayerJustRejoined(Int slot) override;
 	virtual Bool isRejoinCatchingUp() override { return m_rejoinCatchingUp && (TheGameLogic->getFrame() <= m_rejoinLimitFrame); }
 	virtual Bool isStalling() override;
 	virtual void parseUserList( const GameInfo *game ) override;
@@ -224,6 +225,7 @@ protected:
 	std::vector<UnsignedInt> m_CRC[MAX_SLOTS];
 	std::list<Int> m_playersToDisconnect;
 	Bool m_rejoinStart;													///< Rejoin: this game started to come back into a running game.
+	UnsignedInt m_playerRejoinFrame[MAX_SLOTS];	///< Rejoin: the frame each slot came back on (0: never)
 	Bool m_rejoinStartPending;
 	UnsignedInt m_rejoinLimitFrame;								///< Rejoin: the last frame whose commands are all here.
 	UnsignedInt m_rejoinTargetFrame;							///< Rejoin: the last frame to catch up on.
@@ -360,6 +362,8 @@ void Network::init()
 	m_rejoinLimitFrame = 0;
 	m_rejoinStart = FALSE;
 	m_rejoinStartPending = FALSE;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+		m_playerRejoinFrame[i] = 0;
 	m_rejoinCatchingUp = FALSE;
 	m_rejoinInfo = 0;
 
@@ -382,6 +386,26 @@ void Network::init()
 	m_networkOn = TRUE;
 #endif
 }
+
+#if RTS_MULTIPLAYER_REJOIN
+/**
+ * A slot that came back sends its first commands, its CRCs among them, only for frames a run ahead after the frame of
+ * MSG_PLAYER_REJOIN. Until then a CRC check would miss its CRC: GameLogic does not count it as missing for a while.
+ */
+Bool Network::isPlayerJustRejoined(Int slot)
+{
+	const UnsignedInt rejoinCRCGraceFrames = 300;
+	if ((slot < 0) || (slot >= MAX_SLOTS) || (m_playerRejoinFrame[slot] == 0)) {
+		return FALSE;
+	}
+	return TheGameLogic->getFrame() <= m_playerRejoinFrame[slot] + rejoinCRCGraceFrames;
+}
+#else
+Bool Network::isPlayerJustRejoined(Int slot)
+{
+	return FALSE;
+}
+#endif
 
 void Network::setSawCRCMismatch()
 {
@@ -621,7 +645,16 @@ void Network::RelayCommandsToCommandList(UnsignedInt frame) {
 				// The slot is back from the next frame on, on every client on the same frame.
 				GameMessage *rejoin = gmsg->constructGameMessage();
 				if (rejoin->getArgumentCount() > 0) {
-					m_conMgr->reconnectPlayer(rejoin->getArgument(0)->integer, frame);
+					const Int rejoinSlot = rejoin->getArgument(0)->integer;
+					GameSlot *rejoinGameSlot = TheGameInfo ? TheGameInfo->getSlot(rejoinSlot) : nullptr;
+					if ((rejoin->getArgumentCount() > 1) && (rejoin->getArgument(1)->integer != 0) && rejoinGameSlot
+						&& (rejoinSlot != TheGameInfo->getLocalSlotNum())) {
+						rejoinGameSlot->setIP((UnsignedInt)rejoin->getArgument(1)->integer);
+					}
+					m_conMgr->reconnectPlayer(rejoinSlot, frame);
+					if ((rejoinSlot >= 0) && (rejoinSlot < MAX_SLOTS)) {
+						m_playerRejoinFrame[rejoinSlot] = frame;
+					}
 				}
 				deleteInstance(rejoin);
 			}
@@ -776,6 +809,9 @@ void Network::update()
 		if (rejoinSlot >= 0) {
 			GameMessage *msg = newInstance(GameMessage)(GameMessage::MSG_PLAYER_REJOIN);
 			msg->appendIntegerArgument(rejoinSlot);
+			// Where the player is now: it may have come back from another machine, or someone else took over the side.
+			const GameSlot *rejoinGameSlot = TheGameInfo ? TheGameInfo->getConstSlot(rejoinSlot) : nullptr;
+			msg->appendIntegerArgument(rejoinGameSlot ? (Int)rejoinGameSlot->getIP() : 0);
 			m_conMgr->sendLocalGameMessage(msg, getExecutionFrame());
 			m_conMgr->rejoinGameMessageSent(getExecutionFrame());
 			deleteInstance(msg);

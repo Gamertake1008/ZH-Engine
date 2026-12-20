@@ -88,6 +88,8 @@ public:
 
 	UnsignedInt getLastHeard() { return m_lastHeard; }
 	void setLastHeard( UnsignedInt lastHeard ) { m_lastHeard = lastHeard; }
+	UnsignedInt getAnnouncerIP() const { return m_announcerIP; }
+	void setAnnouncerIP( UnsignedInt ip ) { m_announcerIP = ip; }
 	LANGameInfo *getNext() { return m_next; }
 	void setNext( LANGameInfo *next ) { m_next = next; }
 
@@ -166,6 +168,7 @@ public:
 private:
 	LANGameInfo *m_next;																///< Pointer for linked list
 	UnsignedInt m_lastHeard;														///< The last time we heard from this game (for timeout purposes)
+	UnsignedInt m_announcerIP;													///< Who announced the game last: in a running game its packet router
 	UnicodeString m_gameName;														///< Game name.  @todo: are game names based off of host player names?
 	Bool m_isDirectConnect;															///< Is this game a direct connect game, or a LAN game?
 };

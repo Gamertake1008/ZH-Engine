@@ -71,6 +71,7 @@ extern const Color acceptFalseColor;
 
 
 void lanUpdateSlotList();
+void LanGameOptionsMenuHostChanged(); ///< The next player took over as host in the game options menu
 void updateGameOptions();
 void setLANPlayerTooltip(LANPlayer* player);
 

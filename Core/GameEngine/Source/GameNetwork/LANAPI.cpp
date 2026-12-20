@@ -82,6 +82,7 @@ LANAPI::LANAPI() : m_transport(nullptr)
 	m_currentGame = nullptr;
 	m_broadcastAddr = INADDR_BROADCAST;
 	m_directConnectRemoteIP = 0;
+	m_rejoinRequestIP = 0;
 	m_actionTimeout = 5000; // ms
 	m_lastUpdate = 0;
 	m_transport = new Transport;
@@ -108,6 +109,7 @@ void LANAPI::init()
 	m_isInLANMenu = TRUE;
 	m_currentGame = nullptr;
 	m_directConnectRemoteIP = 0;
+	m_rejoinRequestIP = 0;
 
 	m_lastGameopt = "";
 
@@ -170,6 +172,7 @@ void LANAPI::reset()
 	m_games = nullptr;
 	m_lobbyPlayers = nullptr;
 	m_directConnectRemoteIP = 0;
+	m_rejoinRequestIP = 0;
 	m_pendingAction = ACT_NONE;
 	m_expiration = 0;
 	m_inLobby = true;
@@ -531,10 +534,16 @@ void LANAPI::update()
 			fillInLANMessage( &msg );
 			msg.messageType = LANMessage::MSG_REQUEST_GAME_LEAVE;
 			wcslcpy(msg.name, m_currentGame->getPlayerName(0).str(), ARRAY_SIZE(msg.name));
-			handleRequestGameLeave(&msg, m_currentGame->getIP(0));
+			const UnsignedInt oldHostIP = m_currentGame->getIP(0);
+			handleRequestGameLeave(&msg, oldHostIP);
+#if RTS_MULTIPLAYER_REJOIN
+			if (m_currentGame == nullptr || m_currentGame->getIP(0) == oldHostIP) // no other player took over as host
+#endif
+			{
 			UnicodeString text;
 			text = TheGameText->fetch("LAN:HostNotResponding");
 			OnChat(UnicodeString::TheEmptyString, m_localIP, text, LANCHAT_SYSTEM);
+			}
 		}
 		else if ( AmIHost() )
 		{
@@ -647,10 +656,20 @@ void LANAPI::RequestGameJoin( LANGameInfo *game, UnsignedInt ip /* = 0 */ )
 	fillInLANMessage( &msg );
 	msg.GameToJoin.gameIP = game->getSlot(0)->getIP();
 #if RTS_MULTIPLAYER_REJOIN
-	// A running game answers through its packet router, which need not be the host any more: ask the one we asked.
-	if ((ip != 0) && game->isGameInProgress())
+	// A running game answers through its packet router, which need not be the host any more: ask the one we asked,
+	// or from the lobby list the one that announced the game.
+	m_rejoinRequestIP = 0;
+	if (game->isGameInProgress())
 	{
-		msg.GameToJoin.gameIP = ip;
+		if (ip == 0)
+		{
+			ip = game->getAnnouncerIP();
+		}
+		if (ip != 0)
+		{
+			msg.GameToJoin.gameIP = ip;
+			m_rejoinRequestIP = ip;
+		}
 	}
 #endif
 	msg.GameToJoin.exeCRC = TheGlobalData->m_exeCRC;
@@ -724,7 +743,13 @@ void LANAPI::RequestGameAnnounce()
 	// In game - are we a game host?
 	if (m_currentGame && !(m_currentGame->getIsDirectConnect()))
 	{
-		if (m_currentGame->getIP(0) == m_localIP || (m_currentGame->isGameInProgress() && TheNetwork && TheNetwork->isPacketRouter())) // if we're in game we should reply if we're the packet router
+#if RTS_MULTIPLAYER_REJOIN
+		// A running game is announced by its packet router alone: a player who comes back asks the one who announced it.
+		const Bool announce = m_currentGame->isGameInProgress() ? (TheNetwork && TheNetwork->isPacketRouter()) : (m_currentGame->getIP(0) == m_localIP);
+#else
+		const Bool announce = m_currentGame->getIP(0) == m_localIP || (m_currentGame->isGameInProgress() && TheNetwork && TheNetwork->isPacketRouter()); // if we're in game we should reply if we're the packet router
+#endif
+		if (announce)
 		{
 			AsciiString gameOpts = GameInfoToAsciiString(m_currentGame);
 			if (gameOpts.isEmpty())

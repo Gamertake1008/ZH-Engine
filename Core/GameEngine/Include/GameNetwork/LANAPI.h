@@ -171,7 +171,7 @@ struct LANMessage
 
 		MSG_REQUEST_GAME_INFO,	///< For direct connect, get the game info from a specific IP Address
 
-		MSG_REJOIN_ACCEPT,			///< Come back into the running game: the game info, sent with GameInfo (PRESERVE_RETAIL_DISCONNECT_IS_FINAL)
+		MSG_REJOIN_ACCEPT,			///< Come back into the running game, or take over a side the AI plays: sent with RejoinAccept (PRESERVE_RETAIL_DISCONNECT_IS_FINAL)
 	} messageType;
 
 	WideChar name[g_lanPlayerNameLength+1]; ///< My name, for convenience
@@ -202,6 +202,15 @@ struct LANMessage
 			char options[m_lanMaxOptionsLength+1];
 			Bool isDirectConnect;
 		} GameInfo;
+
+		// RejoinAccept is sent with REJOIN_ACCEPT: GameInfo with the slot to come into in place of inProgress.
+		struct
+		{
+			WideChar gameName[g_lanGameNameLength+1];
+			UnsignedByte slot;	///< The size of inProgress, so the message keeps its size
+			char options[m_lanMaxOptionsLength+1];
+			Bool isDirectConnect;
+		} RejoinAccept;
 
 		// PlayerInfo is sent with REQUEST_GAME_INFO for direct connect games.
 		struct
@@ -369,6 +378,7 @@ protected:
 	UnsignedInt					m_expiration;						///< When should we give up on our action?
 	UnsignedInt					m_actionTimeout;
 	UnsignedInt					m_directConnectRemoteIP;///< The IP address of the game we are direct connecting to.
+	UnsignedInt					m_rejoinRequestIP;	///< Whom we asked to come back into a running game.
 	AsciiString					m_gameStartOptions;	///< The game options as the game started, before random sides, colors and places were picked (rejoin).
 
 	// Resend timer ---------------------------------------------------------------------------
@@ -409,6 +419,7 @@ protected:
 	void handleJoinAccept( LANMessage *msg, UnsignedInt senderIP );
 	void handleJoinDeny( LANMessage *msg, UnsignedInt senderIP );
 	void handleRequestGameLeave( LANMessage *msg, UnsignedInt senderIP );
+	Bool handOverHost();	///< The host left before the start: the next player takes over (rejoin)
 	void handleRequestLobbyLeave( LANMessage *msg, UnsignedInt senderIP );
 	void handleSetAccept( LANMessage *msg, UnsignedInt senderIP );
 	void handleHasMap( LANMessage *msg, UnsignedInt senderIP );

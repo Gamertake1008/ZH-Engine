@@ -2645,7 +2645,8 @@ void GameLogic::processCommandList( CommandList *list )
 		{
 			for (Int i=0; i<MAX_SLOTS; ++i)
 			{
-				if (TheNetwork->isPlayerConnected(i))
+				// A player who came back a moment ago may not have sent a CRC yet (RTS_MULTIPLAYER_REJOIN).
+				if (TheNetwork->isPlayerConnected(i) && !TheNetwork->isPlayerJustRejoined(i))
 					++numPlayers;
 			}
 

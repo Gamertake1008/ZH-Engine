@@ -89,6 +89,7 @@ Bool LANGameSlot::isLocalPlayer() const
 LANGameInfo::LANGameInfo()
 {
 	m_lastHeard = 0;
+	m_announcerIP = 0;
 	m_next = nullptr;
 	m_isDirectConnect = false;
 	//

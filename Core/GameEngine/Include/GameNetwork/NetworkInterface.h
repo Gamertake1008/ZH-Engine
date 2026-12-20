@@ -109,6 +109,7 @@ public:
 	virtual Bool isPlayerConnected(Int playerID) = 0;
 	virtual void startAsRejoin() {}												///< This game comes back into a running game: load alone, then catch up.
 	virtual Bool isRejoinStart() { return FALSE; }
+	virtual Bool isPlayerJustRejoined(Int slot) { return FALSE; }	///< The slot came back a moment ago: its first CRCs may not be there yet.
 	virtual Bool isRejoinCatchingUp() { return FALSE; }		///< Running the logic on the commands missed while away?
 
 	virtual void notifyOthersOfCurrentFrame() = 0;					///< Tells all the other players what frame we are on.
