@@ -41,7 +41,9 @@
 static const UnsignedShort lobbyPort = 8086; ///< This is the UDP port used by all LANAPI communication
 // TheSuperHackers @feature Kollege 20/12/2026 The Judgement launcher cannot listen on lobbyPort while its
 // game runs (the game binds it without sharing, and a shared socket could take the game's messages).
-// So the game sends a copy of its own announcement to the launcher on this computer only.
+// So the game sends a copy of its own announcement to the launcher on this computer only: to its own
+// address (Windows does not send to 127.0.0.1 from a socket bound to one address); the launcher takes
+// it only from an address of this computer.
 static const UnsignedShort launcherAnnouncePort = 8087;
 
 AsciiString GetMessageTypeString(UnsignedInt type);
@@ -209,7 +211,7 @@ void LANAPI::sendMessage(LANMessage *msg, UnsignedInt ip /* = 0 */)
 		m_transport->queueSend(m_broadcastAddr, lobbyPort, (unsigned char *)msg, sizeof(LANMessage) /*, 0, 0 */);
 		if (msg->messageType == LANMessage::MSG_GAME_ANNOUNCE)
 		{
-			m_transport->queueSend(INADDR_LOOPBACK, launcherAnnouncePort, (unsigned char *)msg, sizeof(LANMessage) /*, 0, 0 */);
+			m_transport->queueSend(m_localIP, launcherAnnouncePort, (unsigned char *)msg, sizeof(LANMessage) /*, 0, 0 */);
 		}
 	}
 }
