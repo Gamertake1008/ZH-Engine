@@ -951,7 +951,7 @@ void AISkirmishPlayer::update()
 /**
  * Adjusts the build list to match the starting position.
  */
-void AISkirmishPlayer::adjustBuildList(BuildListInfo *list)
+void AISkirmishPlayer::adjustBuildList(BuildListInfo *list, Bool replaceCommandCenter)
 {
 	Bool foundStart = false;
 	Coord3D startPos;
@@ -967,9 +967,11 @@ void AISkirmishPlayer::adjustBuildList(BuildListInfo *list)
 			if (obj->isKindOf(KINDOF_COMMANDCENTER)) {
 				foundStart = true;
 				startPos = *obj->getPosition();
-				m_player->onStructureUndone(obj);
-				TheAI->pathfinder()->removeObjectFromPathfindMap(obj);
-				TheGameLogic->destroyObject(obj);
+				if (replaceCommandCenter) {
+					m_player->onStructureUndone(obj);
+					TheAI->pathfinder()->removeObjectFromPathfindMap(obj);
+					TheGameLogic->destroyObject(obj);
+				}
 				break;
 			}
 		}
@@ -1094,6 +1096,75 @@ void AISkirmishPlayer::newMap()
 			buildStructureNow(bldgPlan, info);
 		} else {
 			info->incrementNumRebuilds(); // the initial build in the normal build list consumes a rebuild, so add one.
+		}
+	}
+}
+
+//----------------------------------------------------------------------------------------------------------
+/**
+ * A human side is taken over in a running game (Player::takeOverByAI). Same build list as newMap(), but nothing
+ * is built for free: each entry claims the nearest existing structure of the same kind; entries without one
+ * are built later as usual.
+ */
+void AISkirmishPlayer::takeOverExistingBase()
+{
+	AsciiString mySide = m_player->getSide();
+	const AISideBuildList *build = TheAI->getAiData()->m_sideBuildLists;
+	while (build) {
+		if (build->m_side == mySide) {
+			BuildListInfo *buildList = build->m_buildList->duplicate();
+			adjustBuildList(buildList, false); // adjust to our start position; keep the command center, it is claimed below.
+			m_player->setBuildList(buildList);
+			computeCenterAndRadiusOfBase(&m_baseCenter, &m_baseRadius);
+			break;
+		}
+		build = build->m_next;
+	}
+	DEBUG_ASSERTLOG(build!=nullptr, ("Couldn't find build list for skirmish player."));
+
+	for( BuildListInfo *info = m_player->getBuildList(); info; info = info->getNext() )
+	{
+		AsciiString name = info->getTemplateName();
+		if (name.isEmpty()) continue;
+		const ThingTemplate *bldgPlan = TheThingFactory->findTemplate( name );
+		if (!bldgPlan) {
+			DEBUG_LOG(("*** ERROR - Build list building '%s' doesn't exist.", name.str()));
+			continue;
+		}
+
+		Object *best = nullptr;
+		Real bestDistSqr = 0.0f;
+		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+		{
+			if (obj->getControllingPlayer() != m_player) continue;
+			if (!obj->isKindOf(KINDOF_STRUCTURE) || obj->isEffectivelyDead()) continue;
+			if (!bldgPlan->isEquivalentTo(obj->getTemplate())) continue;
+
+			Bool claimed = false;
+			for (BuildListInfo *other = m_player->getBuildList(); other; other = other->getNext())
+			{
+				if (other->getObjectID() == obj->getID()) {
+					claimed = true;
+					break;
+				}
+			}
+			if (claimed) continue;
+
+			Real dx = obj->getPosition()->x - info->getLocation()->x;
+			Real dy = obj->getPosition()->y - info->getLocation()->y;
+			Real distSqr = dx*dx + dy*dy;
+			if (best == nullptr || distSqr < bestDistSqr) {
+				best = obj;
+				bestDistSqr = distSqr;
+			}
+		}
+
+		if (best) {
+			info->setObjectID( best->getID() );
+			info->setObjectTimestamp( TheGameLogic->getFrame()+1 );	// has to be non-zero, so just add 1.
+			info->setUnderConstruction( best->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) );
+		} else {
+			info->incrementNumRebuilds(); // the first build consumes a rebuild, as in newMap().
 		}
 	}
 }

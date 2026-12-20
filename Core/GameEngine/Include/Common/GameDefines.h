@@ -119,6 +119,22 @@
 #define PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY_IN_CINEMATICS (1)
 #endif
 
+// Retail destroys the side of a player who lost the connection, or gives it to a living ally.
+// With 0, a skirmish AI takes over the side (base, units, money) instead. Replays of older versions are unaffected:
+// the takeover is a second argument of MSG_SELF_DESTRUCT that only newer versions record.
+#ifndef PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT
+#define PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT (0)
+#endif
+
+// Retail ends a lost connection for good. With 0, a player whose connection broke can come back into the running game:
+// the others pause, the packet router sends the commands the player missed, the player catches up on them and the
+// skirmish AI that took over the side (PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT 0) hands it back with MSG_PLAYER_REJOIN.
+// A player who sees most of the others time out at once waits for this instead of removing them.
+#ifndef PRESERVE_RETAIL_DISCONNECT_IS_FINAL
+#define PRESERVE_RETAIL_DISCONNECT_IS_FINAL (0)
+#endif
+#define RTS_MULTIPLAYER_REJOIN (!PRESERVE_RETAIL_DISCONNECT_IS_FINAL && !PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT)
+
 
 // Retail compatibility is off since 2026-12-11 (vault: Plan/Retail-Schalter.md): the game uses the
 // fixed code paths, its own replays and saves; a VS 2022 build never matched retail CRCs anyway.

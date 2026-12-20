@@ -176,7 +176,13 @@ enum NetCommandType CPP_11(: Int) {
 	NETCOMMANDTYPE_DISCONNECTFRAME,
 	NETCOMMANDTYPE_DISCONNECTSCREENOFF,
 	NETCOMMANDTYPE_DISCONNECTEND,
+
+	NETCOMMANDTYPE_REJOIN,							// A player who lost the connection asks to come back; the packet router sends the missed commands.
 };
+
+// Rejoin transfer: the missed commands go in chunks of this size, this many chunks per acknowledgement.
+static constexpr const UnsignedInt REJOIN_CHUNK_SIZE = 256;
+static constexpr const UnsignedInt REJOIN_WINDOW_CHUNKS = 32;
 
 enum NetLocalStatus CPP_11(: Int) {
 	NETLOCALSTATUS_PREGAME = 0,

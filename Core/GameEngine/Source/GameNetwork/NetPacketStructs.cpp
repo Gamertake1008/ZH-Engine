@@ -235,6 +235,9 @@ NetCommandMsg *SmallNetPacketCommandBase::constructNetCommandMsg(const CommandBa
 	case NETCOMMANDTYPE_DISCONNECTFRAME:
 		msg = newInstance(NetDisconnectFrameCommandMsg);
 		break;
+	case NETCOMMANDTYPE_REJOIN:
+		msg = newInstance(NetRejoinCommandMsg);
+		break;
 	case NETCOMMANDTYPE_DISCONNECTSCREENOFF:
 		msg = newInstance(NetDisconnectScreenOffCommandMsg);
 		break;
@@ -1311,6 +1314,74 @@ size_t NetPacketTimeOutGameStartCommandBase::copyBytes(UnsignedByte *buffer, con
 	//base.frame.frame = msg->getExecutionFrame();
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
+
+	return network::writeObject(buffer, base);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// NetPacketRejoinCommand
+////////////////////////////////////////////////////////////////////////////////
+
+size_t NetPacketRejoinCommandData::getSize(const NetCommandMsg &msg)
+{
+	const CommandMsg *cmdMsg = static_cast<const CommandMsg *>(&msg);
+	return sizeof(FixedData) + std::min<size_t>(cmdMsg->getData().size(), REJOIN_CHUNK_SIZE);
+}
+
+size_t NetPacketRejoinCommandData::copyBytes(UnsignedByte *buffer, const NetCommandRef &ref)
+{
+	const CommandMsg *cmdMsg = static_cast<const CommandMsg *>(ref.getCommand());
+	const size_t dataLength = std::min<size_t>(cmdMsg->getData().size(), REJOIN_CHUNK_SIZE);
+	FixedData data;
+	data.stage = cmdMsg->getStage();
+	data.rejoinFrame = cmdMsg->getRejoinFrame();
+	data.offset = cmdMsg->getOffset();
+	data.total = cmdMsg->getTotal();
+	data.info = cmdMsg->getInfo();
+	data.dataLength = (UnsignedShort)dataLength;
+
+	size_t size = network::writeObject(buffer, data);
+	if (dataLength > 0)
+		size += network::writeBytes(buffer + size, &cmdMsg->getData()[0], dataLength);
+	return size;
+}
+
+size_t NetPacketRejoinCommandData::readMessage(NetCommandRef &ref, NetPacketBuf buf)
+{
+	CommandMsg *cmdMsg = static_cast<CommandMsg *>(ref.getCommand());
+	FixedData data;
+	data.stage = 0;
+	data.rejoinFrame = 0;
+	data.offset = 0;
+	data.total = 0;
+	data.info = 0;
+	data.dataLength = 0;
+
+	size_t size = network::readObject(data, buf);
+	const size_t dataLength = std::min<size_t>(data.dataLength, REJOIN_CHUNK_SIZE);
+	UnsignedByte chunk[REJOIN_CHUNK_SIZE];
+	size_t read = 0;
+	if (dataLength > 0)
+		read = network::readBytes(chunk, dataLength, buf.offset(size));
+	size += read;
+
+	cmdMsg->setStage(data.stage);
+	cmdMsg->setRejoinFrame(data.rejoinFrame);
+	cmdMsg->setOffset(data.offset);
+	cmdMsg->setTotal(data.total);
+	cmdMsg->setInfo(data.info);
+	cmdMsg->setData(chunk, (UnsignedInt)read);
+
+	return size;
+}
+
+size_t NetPacketRejoinCommandBase::copyBytes(UnsignedByte *buffer, const NetCommandRef &ref)
+{
+	const NetCommandMsg *msg = ref.getCommand();
+	CommandBase base;
+	base.commandType.commandType = msg->getNetCommandType();
+	base.relay.relay = ref.getRelay();
+	base.playerId.playerId = msg->getPlayerID();
 
 	return network::writeObject(buffer, base);
 }

@@ -25,6 +25,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/GameDefines.h"
 #include "Common/Recorder.h"
 #include "GameClient/DisconnectMenu.h"
 #include "GameClient/InGameUI.h"
@@ -94,6 +95,11 @@ void DisconnectManager::init() {
 }
 
 void DisconnectManager::update(ConnectionManager *conMgr) {
+#if RTS_MULTIPLAYER_REJOIN
+	// While we rejoin, the others wait for us; nobody to time out or vote on. rejoinFinished() starts over.
+	if (conMgr->isRejoinActive())
+		return;
+#endif
 	if (m_lastFrameTime == -1) {
 		m_lastFrameTime = timeGetTime();
 	}
@@ -198,6 +204,17 @@ Int DisconnectManager::getPingsReceived()
 
 
 void DisconnectManager::updateDisconnectStatus(ConnectionManager *conMgr) {
+#if RTS_MULTIPLAYER_REJOIN
+	// A player who rejoins does not remove anyone. A player who lost most of the others at once is the one cut off:
+	// it waits to rejoin instead of removing them and playing on alone.
+	if (conMgr->isRejoinActive())
+		return;
+	if (isCutOffFromOthers(conMgr))
+	{
+		conMgr->enterRejoinWait();
+		return;
+	}
+#endif
 	for (Int i = 0; i < MAX_SLOTS; ++i) {
 		if (conMgr->isPlayerConnected(i)) {
 			Int slot = translatedSlotPosition(i, conMgr->getLocalPlayerID());
@@ -681,6 +698,59 @@ Bool DisconnectManager::allOnSameFrame(ConnectionManager *conMgr) {
 		}
 	}
 	return retval;
+}
+
+Bool DisconnectManager::isCutOffFromOthers(ConnectionManager *conMgr) {
+	const Int localSlot = conMgr->getLocalPlayerID();
+	Int total = 1;
+	Int timedOut = 0;
+	Bool packetRouterTimedOut = FALSE;
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if (i == localSlot || conMgr->isPlayerConnected(i) == FALSE) {
+			continue;
+		}
+		++total;
+		if (hasPlayerTimedOut(translatedSlotPosition(i, localSlot)) == TRUE) {
+			++timedOut;
+			if ((UnsignedInt)i == conMgr->getPacketRouterSlot()) {
+				packetRouterTimedOut = TRUE;
+			}
+		}
+	}
+	if (timedOut == 0) {
+		return FALSE;
+	}
+	// The bigger group plays on; with two equal groups, the one with the packet router.
+	const Int reachable = total - timedOut;
+	return (reachable * 2 < total) || ((reachable * 2 == total) && packetRouterTimedOut);
+}
+
+void DisconnectManager::playerRejoined(Int slot, ConnectionManager *conMgr) {
+	if ((slot < 0) || (slot >= MAX_SLOTS)) {
+		return;
+	}
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		m_playerVotes[slot][i].vote = FALSE;
+	}
+	m_disconnectFrames[slot] = 0;
+	m_disconnectFramesReceived[slot] = FALSE;
+	Int transSlot = translatedSlotPosition(slot, conMgr->getLocalPlayerID());
+	if (transSlot != -1) {
+		resetPlayerTimeout(transSlot);
+		TheDisconnectMenu->setPlayerName(transSlot, conMgr->getPlayerName(slot));
+	}
+}
+
+void DisconnectManager::rejoinFinished(UnsignedInt slotMask, ConnectionManager *conMgr) {
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if ((i != (Int)conMgr->getLocalPlayerID()) && ((slotMask & (1 << i)) == 0) && conMgr->isPlayerConnected(i)) {
+			DEBUG_LOG(("DisconnectManager::rejoinFinished - slot %d left while we were away", i));
+			disconnectPlayer(i, conMgr);
+		}
+	}
+	init();
+	recalculatePacketRouterIndex(conMgr);
+	resetPlayerTimeouts(conMgr);
 }
 
 Bool DisconnectManager::isLocalPlayerNextPacketRouter(ConnectionManager *conMgr) {

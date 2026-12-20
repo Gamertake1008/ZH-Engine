@@ -612,6 +612,42 @@ protected:
 };
 
 //-----------------------------------------------------------------------------
+/// Rejoin of a player who lost the connection (PRESERVE_RETAIL_DISCONNECT_IS_FINAL).
+/// REJOIN_REQUEST goes from the returning player to everyone: the logic frame it waits on and how many bytes it has.
+/// REJOIN_DATA goes from the packet router to the returning player: a chunk of the missed commands in replay format.
+class NetRejoinCommandMsg : public NetCommandMsgT<NetPacketRejoinCommand, SmallNetPacketRejoinCommand>
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(NetRejoinCommandMsg, "NetRejoinCommandMsg")
+public:
+	enum { REJOIN_REQUEST = 0, REJOIN_DATA = 1 };
+
+	NetRejoinCommandMsg();
+
+	UnsignedByte getStage() const { return m_stage; }
+	void setStage(UnsignedByte stage) { m_stage = stage; }
+	UnsignedInt getRejoinFrame() const { return m_rejoinFrame; }
+	void setRejoinFrame(UnsignedInt frame) { m_rejoinFrame = frame; }
+	UnsignedInt getOffset() const { return m_offset; }
+	void setOffset(UnsignedInt offset) { m_offset = offset; }
+	UnsignedInt getTotal() const { return m_total; }
+	void setTotal(UnsignedInt total) { m_total = total; }
+	UnsignedInt getInfo() const { return m_info; }
+	void setInfo(UnsignedInt info) { m_info = info; }
+	const std::vector<UnsignedByte> &getData() const { return m_data; }
+	void setData(const UnsignedByte *data, UnsignedInt length) { m_data.assign(data, data + length); }
+
+	virtual Select getSmallNetPacketSelect() const override;
+
+protected:
+	UnsignedByte m_stage;
+	UnsignedInt m_rejoinFrame;
+	UnsignedInt m_offset;
+	UnsignedInt m_total;
+	UnsignedInt m_info;
+	std::vector<UnsignedByte> m_data;
+};
+
+//-----------------------------------------------------------------------------
 class NetDisconnectFrameCommandMsg : public NetCommandMsgT<NetPacketDisconnectFrameCommand, SmallNetPacketDisconnectFrameCommand>
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(NetDisconnectFrameCommandMsg, "NetDisconnectFrameCommandMsg")

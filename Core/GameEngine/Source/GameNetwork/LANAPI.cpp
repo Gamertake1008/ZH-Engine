@@ -22,7 +22,8 @@
 //																																						//
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#include "Common/GameDefines.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/crc.h"
 #include "Common/GameState.h"
@@ -251,6 +252,9 @@ AsciiString GetMessageTypeString(UnsignedInt type)
 		case LANMessage::MSG_REQUEST_GAME_INFO:
 			returnString.format("Request GameInfo (%d)", type);
 			break;
+		case LANMessage::MSG_REJOIN_ACCEPT:
+			returnString.format("Rejoin Accept (%d)", type);
+			break;
 		case LANMessage::MSG_INACTIVE:
 			returnString.format("Inactive (%d)", type);
 			break;
@@ -383,6 +387,12 @@ void LANAPI::update()
 				DEBUG_LOG(("LANAPI::update - got a MSG_JOIN_ACCEPT from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
 				handleJoinAccept( msg, senderIP );
 				break;
+#if RTS_MULTIPLAYER_REJOIN
+			case LANMessage::MSG_REJOIN_ACCEPT:				// Come back into the running game.
+				DEBUG_LOG(("LANAPI::update - got a MSG_REJOIN_ACCEPT from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
+				handleRejoinAccept( msg, senderIP );
+				break;
+#endif
 			case LANMessage::MSG_JOIN_DENY:						// Go away!  We don't want any!
 				DEBUG_LOG(("LANAPI::update - got a MSG_JOIN_DENY from %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(senderIP)));
 				handleJoinDeny( msg, senderIP );
@@ -636,6 +646,13 @@ void LANAPI::RequestGameJoin( LANGameInfo *game, UnsignedInt ip /* = 0 */ )
 	msg.messageType = LANMessage::MSG_REQUEST_JOIN;
 	fillInLANMessage( &msg );
 	msg.GameToJoin.gameIP = game->getSlot(0)->getIP();
+#if RTS_MULTIPLAYER_REJOIN
+	// A running game answers through its packet router, which need not be the host any more: ask the one we asked.
+	if ((ip != 0) && game->isGameInProgress())
+	{
+		msg.GameToJoin.gameIP = ip;
+	}
+#endif
 	msg.GameToJoin.exeCRC = TheGlobalData->m_exeCRC;
 	msg.GameToJoin.iniCRC = TheGlobalData->m_iniCRC;
 

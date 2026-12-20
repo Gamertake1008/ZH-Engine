@@ -17,6 +17,8 @@
 */
 #include "PreRTS.h"
 
+#include "Common/GameDefines.h"
+
 #include "Common/FramePacer.h"
 #include "Common/FrameCapture.h"
 
@@ -128,6 +130,11 @@ Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
 		allowFpsLimit &= !(!TheGameLogic->isGamePaused() && TheGlobalData->m_TiVOFastMode && TheGameLogic->isInReplayGame());
 #endif
 	}
+
+#if RTS_MULTIPLAYER_REJOIN
+	// A player who rejoins catches up on the frames it missed as fast as it can; the others wait for it.
+	allowFpsLimit &= !(TheNetwork != nullptr && TheNetwork->isRejoinCatchingUp());
+#endif
 
 	allowFpsLimit &= TheGlobalData->m_useFpsLimit;
 	allowFpsLimit &= isFramesPerSecondLimitEnabled();

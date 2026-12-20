@@ -42,6 +42,7 @@
 #include "GameClient/Diplomacy.h"
 #include "GameClient/GameText.h"
 #include "GameClient/MessageBox.h"
+#include "Common/GameDefines.h"
 #include "GameNetwork/ConnectionManager.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NAT.h"
@@ -207,6 +208,9 @@ ConnectionManager::~ConnectionManager()
 	deleteInstance(m_localUser);
 	m_localUser = nullptr;
 
+	deleteInstance(m_rejoinServeConnection);
+	m_rejoinServeConnection = nullptr;
+
 	// Network will delete transports; we just forget them
 	delete m_transport;
 	m_transport = nullptr;
@@ -260,6 +264,7 @@ ConnectionManager::ConnectionManager()
 	m_relayedCommands = nullptr;
 	m_localAddr = 0;
 	m_localPort = 0;
+	m_rejoinServeConnection = nullptr;
 	m_netCommandWrapperList = nullptr;
 	m_localUser = nullptr;
 	m_localUser = newInstance(User);
@@ -331,6 +336,34 @@ void ConnectionManager::init()
 	m_netCommandWrapperList = newInstance(NetCommandWrapperList);
 	m_netCommandWrapperList->init();
 
+	m_rejoinState = REJOINSTATE_NONE;
+	m_rejoinData.clear();
+	m_rejoinReceived = 0;
+	m_rejoinTotal = 0;
+	m_rejoinFrame = 0;
+	m_rejoinInfo = 0;
+	m_rejoinFromSlot = -1;
+	m_rejoinLastRequestTime = 0;
+	m_rejoinLastMessageTime = 0;
+	m_rejoinLastKeepAliveTime = 0;
+	m_rejoinDataReady = FALSE;
+	m_rejoinPlayableFrame = 0;
+	m_rejoinRequestedOffset = 0;
+	m_rejoinServeForwarded = FALSE;
+	m_rejoinServeSlot = -1;
+	m_rejoinServeMessagePending = FALSE;
+	m_rejoinServeMessageSent = FALSE;
+	m_rejoinServeFromFrame = 0;
+	m_rejoinServeFrame = 0;
+	m_rejoinServeReady = FALSE;
+	m_rejoinServeInfo = 0;
+	m_rejoinServeBegin = 0;
+	m_rejoinServeEnd = 0;
+	m_rejoinServeClientFrame = 0;
+	deleteInstance(m_rejoinServeConnection);
+	m_rejoinServeConnection = nullptr;
+	m_lastFrameTicked = 0;
+
 	s_fileCommandMap.clear();
 	s_fileRecipientMaskMap.clear();
 	for (i = 0; i < MAX_SLOTS; ++i) {
@@ -350,6 +383,9 @@ void ConnectionManager::reset()
 
 	delete m_transport;
 	m_transport = nullptr;
+
+	deleteInstance(m_rejoinServeConnection);
+	m_rejoinServeConnection = nullptr;
 
 	UnsignedInt i = 0;
 	for (; i < (UnsignedInt)MAX_SLOTS; ++i) {
@@ -529,6 +565,18 @@ Bool ConnectionManager::processNetCommand(NetCommandRef *ref) {
 
 	// Early validation checks
 	if (msg->getPlayerID() >= MAX_SLOTS) {
+		return TRUE;
+	}
+
+	// A rejoin request comes from a slot that has no connection any more.
+	if (cmdType == NETCOMMANDTYPE_REJOIN) {
+		processRejoin((NetRejoinCommandMsg *)msg);
+		return TRUE;
+	}
+
+	// While we wait to rejoin, anything else is from before we were cut off. What we need from after the rejoin
+	// frame, the packet router sends once we have all the missed commands.
+	if (m_rejoinState == REJOINSTATE_WAITING) {
 		return TRUE;
 	}
 
@@ -1346,6 +1394,10 @@ void ConnectionManager::update(Bool isInGame) {
 		}
 	}
 
+	if (m_rejoinServeConnection != nullptr) {
+		m_rejoinServeConnection->doSend();
+	}
+
 	m_transport->doSend();
 }
 
@@ -1560,6 +1612,7 @@ void ConnectionManager::processFrameTick(UnsignedInt frame) {
 	DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::processFrameTick - sending frame info for frame %d, ID %d, command count %d", frame, msg->getID(), commandCount));
 
 	sendLocalCommand(msg, 0xff & ~(1 << m_localSlot));
+	m_lastFrameTicked = frame;
 
 	msg->detach();
 }
@@ -1863,6 +1916,11 @@ PlayerLeaveCode ConnectionManager::disconnectPlayer(Int slot) {
 		// People are boneheads. Also play a sound
 		static AudioEventRTS leftGameSound("GUIMessageReceived");
 		TheAudio->addAudioEvent(&leftGameSound);
+	}
+
+	if (slot == m_rejoinServeSlot) {
+		// The returning player is gone again.
+		endRejoinServe();
 	}
 
 	if ((m_frameData[slot] != nullptr) && (m_frameData[slot]->getIsQuitting() == FALSE)) {
@@ -2591,4 +2649,502 @@ void ConnectionManager::requestFrameDataResend(Int playerID, UnsignedInt frame) 
 	}
 
 	msg->detach();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Rejoin of a player who lost the connection (PRESERVE_RETAIL_DISCONNECT_IS_FINAL)
+////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * The returning player: most of the others timed out at once, so we are the one cut off.
+ * Start over with empty connections, so that nothing queued before the cut reaches the others later.
+ */
+void ConnectionManager::enterRejoinWait()
+{
+	if (m_rejoinState != REJOINSTATE_NONE) {
+		return;
+	}
+	DEBUG_LOG(("ConnectionManager::enterRejoinWait - cut off from the others on frame %d, waiting to rejoin", TheGameLogic->getFrame()));
+
+	m_rejoinState = REJOINSTATE_WAITING;
+	m_rejoinData.clear();
+	m_rejoinReceived = 0;
+	m_rejoinTotal = 0;
+	m_rejoinFrame = 0;
+	m_rejoinInfo = 0;
+	m_rejoinFromSlot = -1;
+	m_rejoinLastRequestTime = 0;
+	m_rejoinLastMessageTime = timeGetTime();
+	m_rejoinDataReady = FALSE;
+	m_rejoinPlayableFrame = 0;
+	m_rejoinRequestedOffset = 0;
+
+	if (TheDisconnectMenu != nullptr) {
+		TheDisconnectMenu->hideScreen();
+	}
+
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if (m_connections[i] != nullptr) {
+			User *user = m_connections[i]->getUser();
+			User *copy = newInstance(User)(user->GetName(), user->GetIPAddr(), user->GetPort());
+			deleteInstance(m_connections[i]);
+			m_connections[i] = newInstance(Connection)();
+			m_connections[i]->init();
+			m_connections[i]->attachTransport(m_transport);
+			m_connections[i]->setUser(copy);
+		}
+		if (m_frameData[i] != nullptr) {
+			m_frameData[i]->reset();
+		}
+	}
+	m_pendingCommands->reset();
+	m_relayedCommands->reset();
+
+	TheInGameUI->message(UnicodeString(L"Connection lost. Waiting to rejoin the game..."));
+}
+
+void ConnectionManager::sendRejoinRequest()
+{
+	NetRejoinCommandMsg *msg = newInstance(NetRejoinCommandMsg);
+	msg->setPlayerID(m_localSlot);
+	msg->setStage(NetRejoinCommandMsg::REJOIN_REQUEST);
+	msg->setRejoinFrame(TheGameLogic->getFrame());
+	msg->setOffset(m_rejoinReceived);
+	sendLocalCommandDirect(msg, 0xff & ~(1 << m_localSlot));
+	msg->detach();
+	m_rejoinLastRequestTime = timeGetTime();
+	m_rejoinRequestedOffset = m_rejoinReceived;
+}
+
+/**
+ * Called every network update while the rejoin runs.
+ */
+void ConnectionManager::updateRejoin()
+{
+	const time_t now = timeGetTime();
+
+	// Asks every second until the packet router answers, then four times a second: each request says how far we got
+	// (offset) and on which frame we are. Once all commands through the rejoin frame are here, the request says so
+	// (offset = total), until the packet router answered with the commands after the rejoin frame; our first frame
+	// info shows it that we are back.
+	const time_t interval = (m_rejoinFromSlot == -1) ? 1000 : 250;
+	if ((m_rejoinLastRequestTime == 0) || ((now - m_rejoinLastRequestTime) > interval)) {
+		sendRejoinRequest();
+	}
+
+	if (m_rejoinState == REJOINSTATE_WAITING) {
+		if ((now - m_rejoinLastMessageTime) > 10000) {
+			m_rejoinLastMessageTime = now;
+			TheInGameUI->message(UnicodeString(L"Connection lost. Waiting to rejoin the game..."));
+		}
+		// No keep alive while we wait: the others are to time us out, so the AI takes over and we can come back.
+		return;
+	}
+
+	// Catching up: keeps the others from timing us out, they wait for us from the rejoin frame on.
+	if ((now - m_rejoinLastKeepAliveTime) > 250) {
+		m_rejoinLastKeepAliveTime = now;
+		m_disconnectManager->sendRejoinKeepAlive(this);
+	}
+}
+
+/**
+ * Hands the commands that arrived since the last call to the Network, with the frame they reach through.
+ */
+Bool ConnectionManager::takeRejoinData(std::vector<UnsignedByte> &data, UnsignedInt &playableFrame, UnsignedInt &rejoinFrame, UnsignedInt &info)
+{
+	if (!m_rejoinDataReady) {
+		return FALSE;
+	}
+	m_rejoinDataReady = FALSE;
+	data.swap(m_rejoinData);
+	m_rejoinData.clear();
+	playableFrame = m_rejoinPlayableFrame;
+	rejoinFrame = m_rejoinFrame;
+	info = m_rejoinInfo;
+	return TRUE;
+}
+
+/**
+ * The returning player caught up: take on what the others changed while we were away.
+ */
+void ConnectionManager::finishRejoin(UnsignedInt slotMask)
+{
+	DEBUG_LOG(("ConnectionManager::finishRejoin - back in the game on frame %d, slots 0x%x", TheGameLogic->getFrame(), slotMask));
+
+	// The others put us at the end of the packet router fallback plan when we came back.
+	Int index = 0;
+	while ((index < MAX_SLOTS) && (m_packetRouterFallback[index] != m_localSlot)) {
+		++index;
+	}
+	for (Int i = index; i < MAX_SLOTS - 1; ++i) {
+		m_packetRouterFallback[i] = m_packetRouterFallback[i + 1];
+	}
+	m_packetRouterFallback[MAX_SLOTS - 1] = -1;
+
+	m_rejoinState = REJOINSTATE_NONE;
+	m_rejoinData.clear();
+
+	// Drops the players who left while we were away.
+	m_disconnectManager->rejoinFinished(slotMask, this);
+
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if (m_packetRouterFallback[i] == (UnsignedInt)-1) {
+			m_packetRouterFallback[i] = m_localSlot;
+			break;
+		}
+	}
+	if ((m_rejoinFromSlot >= 0) && (m_rejoinFromSlot < MAX_SLOTS)) {
+		m_packetRouterSlot = m_rejoinFromSlot;
+	}
+
+	TheInGameUI->message(UnicodeString(L"Back in the game."));
+}
+
+void ConnectionManager::processRejoin(NetRejoinCommandMsg *msg)
+{
+#if RTS_MULTIPLAYER_REJOIN
+	const UnsignedInt slot = msg->getPlayerID();
+
+	if (msg->getStage() == NetRejoinCommandMsg::REJOIN_REQUEST) {
+		if ((m_localSlot != m_packetRouterSlot) || (slot >= MAX_SLOTS) || (slot == m_localSlot) || (m_rejoinState != REJOINSTATE_NONE)) {
+			return;
+		}
+
+		if (m_rejoinServeSlot == -1) {
+			// A new request: only for a slot that is out of the game and whose side the AI plays.
+			if ((m_connections[slot] != nullptr) || (m_frameData[slot] != nullptr)) {
+				return;
+			}
+			GameSlot *gSlot = TheGameInfo ? TheGameInfo->getSlot(slot) : nullptr;
+			if ((gSlot == nullptr) || !gSlot->disconnected()) {
+				return;
+			}
+			Player *player = ThePlayerList->getPlayerFromSlotIndex(slot);
+			if ((player == nullptr) || !player->isTakenOverByAI()) {
+				return;
+			}
+			if (TheGameLogic->getFrame() <= msg->getRejoinFrame()) {
+				return; // we have not recorded the frame it waits on yet; it asks again
+			}
+			DEBUG_LOG(("ConnectionManager::processRejoin - slot %d waits on frame %d and asks to rejoin, we are on frame %d", slot, msg->getRejoinFrame(), TheGameLogic->getFrame()));
+			m_rejoinServeSlot = slot;
+			m_rejoinServeFromFrame = msg->getRejoinFrame();
+			m_rejoinServeClientFrame = msg->getRejoinFrame();
+			m_rejoinServeMessagePending = FALSE;
+			m_rejoinServeMessageSent = FALSE;
+			m_rejoinServeFrame = 0;
+			m_rejoinServeReady = FALSE;
+			m_rejoinServeForwarded = FALSE;
+			m_rejoinServeEnd = 0;
+			UnsignedInt end = 0;
+			TheRecorder->getRejoinRange(m_rejoinServeFromFrame, m_rejoinServeFromFrame, m_rejoinServeBegin, end);
+			deleteInstance(m_rejoinServeConnection);
+			m_rejoinServeConnection = newInstance(Connection)();
+			m_rejoinServeConnection->init();
+			m_rejoinServeConnection->attachTransport(m_transport);
+			m_rejoinServeConnection->setUser(newInstance(User)(gSlot->getName(), gSlot->getIP(), gSlot->getPort()));
+		}
+
+		if ((Int)slot != m_rejoinServeSlot) {
+			return;
+		}
+		if (msg->getRejoinFrame() > m_rejoinServeClientFrame) {
+			m_rejoinServeClientFrame = msg->getRejoinFrame();
+		}
+		if (m_rejoinServeReady && (msg->getOffset() >= (m_rejoinServeEnd - m_rejoinServeBegin))) {
+			// Everything through the rejoin frame is there. It dropped what we relayed meanwhile: send the frames after
+			// the rejoin frame (again, it ignores what it has). Done once its first frame info arrives (updateRejoinServe).
+			forwardFramesToRejoiningPlayer(m_rejoinServeSlot, m_rejoinServeFrame);
+			m_rejoinServeForwarded = TRUE;
+			return;
+		}
+		sendRejoinData(msg->getOffset());
+	}
+	else if (msg->getStage() == NetRejoinCommandMsg::REJOIN_DATA) {
+		if (m_rejoinState != REJOINSTATE_WAITING) {
+			return;
+		}
+		static const UnsignedInt MAX_REJOIN_DATA = 64 * 1024 * 1024;
+		if (msg->getTotal() > MAX_REJOIN_DATA) {
+			return;
+		}
+		if (m_rejoinFromSlot == -1) {
+			m_rejoinFromSlot = slot;
+		}
+		if ((Int)slot != m_rejoinFromSlot) {
+			return;
+		}
+		if (msg->getOffset() != m_rejoinReceived) {
+			return; // only the next chunk in order; the request tells the sender where to go on
+		}
+		const std::vector<UnsignedByte> &chunk = msg->getData();
+		if (m_rejoinReceived + (UnsignedInt)chunk.size() > msg->getTotal()) {
+			return;
+		}
+		if (!chunk.empty()) {
+			m_rejoinData.insert(m_rejoinData.end(), chunk.begin(), chunk.end());
+			m_rejoinReceived += (UnsignedInt)chunk.size();
+			m_rejoinDataReady = TRUE;
+		}
+		if (m_rejoinReceived < msg->getTotal()) {
+			if ((m_rejoinReceived - m_rejoinRequestedOffset) >= (UnsignedInt)(REJOIN_CHUNK_SIZE * REJOIN_WINDOW_CHUNKS)) {
+				sendRejoinRequest();
+			}
+			return;
+		}
+		// Everything the packet router had is here: the commands through the frame it names.
+		if (msg->getRejoinFrame() != 0) {
+			// That is the rejoin frame: from here on we take the commands for the frames after it.
+			m_rejoinFrame = msg->getRejoinFrame();
+			m_rejoinInfo = msg->getInfo();
+			m_rejoinPlayableFrame = m_rejoinFrame;
+			m_rejoinState = REJOINSTATE_CATCHUP;
+			m_rejoinDataReady = TRUE;
+			sendRejoinRequest();
+			return;
+		}
+		if (msg->getInfo() > m_rejoinPlayableFrame) {
+			m_rejoinPlayableFrame = msg->getInfo();
+			m_rejoinDataReady = TRUE;
+		}
+		if (!chunk.empty()) {
+			sendRejoinRequest(); // ask for what came since
+		}
+	}
+#endif
+}
+
+/**
+ * The packet router: how many bytes of commands it can send, and the frame they reach through. Before the rejoin frame
+ * is recorded that is the last whole frame before it (rejoinFrame = 0), then the rejoin frame itself.
+ */
+UnsignedInt ConnectionManager::rejoinServeAvailable(UnsignedInt &completeFrame, UnsignedInt &rejoinFrame)
+{
+	if (m_rejoinServeReady) {
+		completeFrame = m_rejoinServeFrame;
+		rejoinFrame = m_rejoinServeFrame;
+		return m_rejoinServeEnd - m_rejoinServeBegin;
+	}
+	rejoinFrame = 0;
+	completeFrame = TheGameLogic->getFrame() - 1;
+	if ((m_rejoinServeFrame != 0) && (completeFrame >= m_rejoinServeFrame)) {
+		completeFrame = m_rejoinServeFrame - 1;
+	}
+	UnsignedInt begin = 0;
+	UnsignedInt end = 0;
+	TheRecorder->getRejoinRange(m_rejoinServeFromFrame, completeFrame, begin, end);
+	return (end > m_rejoinServeBegin) ? (end - m_rejoinServeBegin) : 0;
+}
+
+/**
+ * The packet router sends the next window of the missed commands, or, with nothing new, how far they reach.
+ */
+void ConnectionManager::sendRejoinData(UnsignedInt offset)
+{
+	if (m_rejoinServeSlot < 0) {
+		return;
+	}
+	Connection *connection = m_connections[m_rejoinServeSlot];
+	if (connection == nullptr) {
+		connection = m_rejoinServeConnection;
+	}
+	if ((connection == nullptr) || connection->isQuitting()) {
+		return;
+	}
+	UnsignedInt completeFrame = 0;
+	UnsignedInt rejoinFrame = 0;
+	const UnsignedInt total = rejoinServeAvailable(completeFrame, rejoinFrame);
+	if (offset > total) {
+		return;
+	}
+	const UnsignedInt info = (rejoinFrame != 0) ? m_rejoinServeInfo : completeFrame;
+	const UnsignedInt end = min(total, offset + REJOIN_CHUNK_SIZE * REJOIN_WINDOW_CHUNKS);
+	UnsignedInt pos = offset;
+	do {
+		const UnsignedInt length = min((UnsignedInt)REJOIN_CHUNK_SIZE, end - pos);
+		NetRejoinCommandMsg *msg = newInstance(NetRejoinCommandMsg);
+		msg->setPlayerID(m_localSlot);
+		msg->setStage(NetRejoinCommandMsg::REJOIN_DATA);
+		msg->setRejoinFrame(rejoinFrame);
+		msg->setOffset(pos);
+		msg->setTotal(total);
+		msg->setInfo(info);
+		if (length > 0) {
+			msg->setData(TheRecorder->getRejoinLogBytes(m_rejoinServeBegin + pos), length);
+		}
+		connection->sendNetCommandMsg(msg, 1 << m_rejoinServeSlot);
+		msg->detach();
+		pos += length;
+	} while (pos < end);
+}
+
+Int ConnectionManager::takeRejoinGameMessageSlot()
+{
+	if ((m_rejoinServeSlot < 0) || !m_rejoinServeMessagePending) {
+		return -1;
+	}
+	m_rejoinServeMessagePending = FALSE;
+	return m_rejoinServeSlot;
+}
+
+/**
+ * The packet router sent MSG_PLAYER_REJOIN for this frame: the commands it sends stop before it until it is recorded.
+ */
+void ConnectionManager::rejoinGameMessageSent(UnsignedInt executionFrame)
+{
+	if (m_rejoinServeSlot >= 0) {
+		m_rejoinServeFrame = executionFrame;
+	}
+}
+
+void ConnectionManager::endRejoinServe()
+{
+	m_rejoinServeSlot = -1;
+	m_rejoinServeMessagePending = FALSE;
+	m_rejoinServeMessageSent = FALSE;
+	m_rejoinServeReady = FALSE;
+	m_rejoinServeForwarded = FALSE;
+	m_rejoinServeFrame = 0;
+	deleteInstance(m_rejoinServeConnection);
+	m_rejoinServeConnection = nullptr;
+}
+
+/**
+ * The packet router, every network update. The returning player catches up while we play on; once it is close behind
+ * us, MSG_PLAYER_REJOIN brings it back. Once that frame is recorded, the last commands go out with what it needs to
+ * play on: run ahead, frame rate, the slots in the game.
+ */
+void ConnectionManager::updateRejoinServe(Int runAhead, Int frameRate)
+{
+	if (m_rejoinServeSlot < 0) {
+		return;
+	}
+	if (m_rejoinServeForwarded && (m_frameData[m_rejoinServeSlot] != nullptr)
+			&& (m_frameData[m_rejoinServeSlot]->getFrameCommandCount(m_rejoinServeFrame + 1) != (UnsignedInt)-1)) {
+		// Its first frame info is here: it plays with us again.
+		DEBUG_LOG(("ConnectionManager::updateRejoinServe - slot %d is back", m_rejoinServeSlot));
+		endRejoinServe();
+		return;
+	}
+	if (m_rejoinServeReady) {
+		return;
+	}
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	if (m_rejoinServeFrame == 0) {
+		const UnsignedInt closeEnough = (UnsignedInt)(max(frameRate, 1) * 2);
+		if (!m_rejoinServeMessageSent && (m_rejoinServeClientFrame + closeEnough >= frame)) {
+			DEBUG_LOG(("ConnectionManager::updateRejoinServe - slot %d is on frame %d, we are on frame %d: bring it back", m_rejoinServeSlot, m_rejoinServeClientFrame, frame));
+			m_rejoinServeMessagePending = TRUE;
+			m_rejoinServeMessageSent = TRUE;
+		}
+		return;
+	}
+	if (frame <= m_rejoinServeFrame) {
+		return;
+	}
+	UnsignedInt begin = 0;
+	TheRecorder->getRejoinRange(m_rejoinServeFromFrame, m_rejoinServeFrame, begin, m_rejoinServeEnd);
+	if (m_rejoinServeEnd < m_rejoinServeBegin) {
+		m_rejoinServeEnd = m_rejoinServeBegin;
+	}
+	UnsignedInt mask = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if ((i == (Int)m_localSlot) || (m_frameData[i] != nullptr)) {
+			mask |= 1 << i;
+		}
+	}
+	m_rejoinServeInfo = (runAhead & 0xff) | ((frameRate & 0xff) << 8) | (mask << 16);
+	m_rejoinServeReady = TRUE;
+	DEBUG_LOG(("ConnectionManager::updateRejoinServe - commands through rejoin frame %d recorded, %d bytes from frame %d for slot %d", m_rejoinServeFrame, (Int)(m_rejoinServeEnd - m_rejoinServeBegin), m_rejoinServeFromFrame, m_rejoinServeSlot));
+}
+
+/**
+ * Everyone, on the frame of MSG_PLAYER_REJOIN: the slot is in the game again. From the next frame on we wait for its commands.
+ */
+void ConnectionManager::reconnectPlayer(Int slot, UnsignedInt frame)
+{
+	if ((slot < 0) || (slot >= MAX_SLOTS) || (slot == (Int)m_localSlot)) {
+		return;
+	}
+	if ((m_connections[slot] != nullptr) || (m_frameData[slot] != nullptr)) {
+		return;
+	}
+	GameSlot *gSlot = TheGameInfo ? TheGameInfo->getSlot(slot) : nullptr;
+	if ((gSlot == nullptr) || !gSlot->isHuman()) {
+		return;
+	}
+	DEBUG_LOG(("ConnectionManager::reconnectPlayer - slot %d is back on frame %d", slot, frame));
+
+	gSlot->markAsReconnected();
+	m_connections[slot] = newInstance(Connection)();
+	m_connections[slot]->init();
+	m_connections[slot]->attachTransport(m_transport);
+	m_connections[slot]->setUser(newInstance(User)(gSlot->getName(), gSlot->getIP(), gSlot->getPort()));
+	m_frameData[slot] = newInstance(FrameDataManager)(FALSE);
+	m_frameData[slot]->init();
+	m_frameData[slot]->reset();
+	m_fpsAverages[slot] = -1;
+	m_latencyAverages[slot] = 0.0;
+
+	// Back into the packet router fallback plan, at the end.
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if (m_packetRouterFallback[i] == (UnsignedInt)-1) {
+			m_packetRouterFallback[i] = slot;
+			break;
+		}
+	}
+
+	m_disconnectManager->playerRejoined(slot, this);
+
+	if ((m_localSlot == m_packetRouterSlot) && (slot == m_rejoinServeSlot)) {
+		// The last missed commands go out once this frame is recorded, the frames after it once they are all there.
+		// From here on the slot's own connection carries them.
+		m_rejoinServeFrame = frame;
+		deleteInstance(m_rejoinServeConnection);
+		m_rejoinServeConnection = nullptr;
+	}
+
+	UnicodeString name = getPlayerName(slot);
+	TheInGameUI->message(UnicodeString(L"%ls is back in the game."), name.str());
+}
+
+/**
+ * The packet router got commands for the frames after the rejoin frame before the slot was back, and relayed them to
+ * the others only. Later ones reach the slot through the usual relay.
+ */
+void ConnectionManager::forwardFramesToRejoiningPlayer(Int slot, UnsignedInt frame)
+{
+	for (UnsignedInt f = frame + 1; f <= frame + MAX_FRAMES_AHEAD; ++f) {
+		for (Int i = 0; i < MAX_SLOTS; ++i) {
+			if ((i == slot) || (m_frameData[i] == nullptr)) {
+				continue;
+			}
+			NetCommandList *list = m_frameData[i]->getFrameCommandList(f);
+			if (list != nullptr) {
+				for (NetCommandRef *ref = list->getFirstMessage(); ref != nullptr; ref = ref->getNext()) {
+					if (ref->getCommand()->getExecutionFrame() == f) {
+						sendLocalCommandDirect(ref->getCommand(), 1 << slot);
+					}
+				}
+			}
+			// Our own command count is final only once we sent it; it goes to everyone then.
+			if ((i == (Int)m_localSlot) && (f > m_lastFrameTicked)) {
+				continue;
+			}
+			UnsignedInt count = m_frameData[i]->getFrameCommandCount(f);
+			if (count == (UnsignedInt)-1) {
+				continue;
+			}
+			NetFrameCommandMsg *msg = newInstance(NetFrameCommandMsg);
+			msg->setExecutionFrame(f);
+			msg->setCommandCount(count);
+			if (DoesCommandRequireACommandID(msg->getNetCommandType())) {
+				msg->setID(GenerateNextCommandID());
+			}
+			msg->setPlayerID(i);
+			sendLocalCommandDirect(msg, 1 << slot);
+			msg->detach();
+		}
+	}
 }

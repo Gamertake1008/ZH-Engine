@@ -57,6 +57,11 @@ public:
 
 	void voteForPlayerDisconnect(Int slot, ConnectionManager *conMgr);
 
+	// Rejoin of a player who lost the connection (PRESERVE_RETAIL_DISCONNECT_IS_FINAL).
+	void playerRejoined(Int slot, ConnectionManager *conMgr);					///< The slot is back in the game.
+	void rejoinFinished(UnsignedInt slotMask, ConnectionManager *conMgr);	///< We are back: drop the slots not in the mask.
+	void sendRejoinKeepAlive(ConnectionManager *conMgr) { sendKeepAlive(conMgr); }
+
 	// For disconnect blame assignment
 	UnsignedInt getPingFrame();
 	Int getPingsSent();
@@ -71,6 +76,7 @@ protected:
 	void resetPlayerTimeout(Int slot);
 	void resetPacketRouterTimeout();
 	void updateDisconnectStatus(ConnectionManager *conMgr);
+	Bool isCutOffFromOthers(ConnectionManager *conMgr);				///< Did most of the others time out at once?
 	void disconnectPlayer(Int slot, ConnectionManager *conMgr);
 	void sendDisconnectCommand(Int slot, ConnectionManager *conMgr);
 	void sendVoteCommand(Int slot, ConnectionManager *conMgr);

@@ -107,6 +107,9 @@ public:
 	virtual void setSawCRCMismatch() = 0;
 
 	virtual Bool isPlayerConnected(Int playerID) = 0;
+	virtual void startAsRejoin() {}												///< This game comes back into a running game: load alone, then catch up.
+	virtual Bool isRejoinStart() { return FALSE; }
+	virtual Bool isRejoinCatchingUp() { return FALSE; }		///< Running the logic on the commands missed while away?
 
 	virtual void notifyOthersOfCurrentFrame() = 0;					///< Tells all the other players what frame we are on.
 	virtual void notifyOthersOfNewFrame(UnsignedInt frame) = 0;							///< Tells all the other players that we are on a new frame.

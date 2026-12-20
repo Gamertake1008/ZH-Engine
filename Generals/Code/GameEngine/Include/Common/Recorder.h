@@ -99,6 +99,7 @@ protected:
 		UnsignedInt getLocalPlayer() const { return m_localPlayer; }
 		void setSawCRCMismatch() { m_sawCRCMismatch = TRUE; }
 		Bool sawCRCMismatch() const { return m_sawCRCMismatch; }
+		void clear() { m_data.clear(); }
 
 	protected:
 		Bool m_sawCRCMismatch;
@@ -181,6 +182,21 @@ public:
 	void cleanUpReplayFile();										///< after a crash, send replay/debug info to a central repository
 
 	void setArchiveEnabled(Bool enable) { m_archiveReplays = enable; } ///< Enable or disable replay archiving.
+
+	// Rejoin of a player who lost the connection (PRESERVE_RETAIL_DISCONNECT_IS_FINAL). While recording a network game
+	// the recorder keeps the written commands in memory as well. The packet router sends them from the frame the returning
+	// player waits on; the returning player feeds them into its own logic, frame by frame, as a replay would.
+	// The commands of the frames fromFrame through upToFrame are the bytes [begin, end) of the log.
+	Bool getRejoinRange(UnsignedInt fromFrame, UnsignedInt upToFrame, UnsignedInt &begin, UnsignedInt &end) const;
+	const UnsignedByte *getRejoinLogBytes(UnsignedInt offset) const { return &m_rejoinLog[offset]; }
+	// The returning player gets the commands piece by piece while it already catches up: each piece ends after a frame.
+	Bool beginRejoinCatchUp();
+	Bool extendRejoinCatchUp(const std::vector<UnsignedByte> &data);
+	void appendRejoinCommands(UnsignedInt frame);
+	void endRejoinCatchUp();
+	// The replay of a player who rejoined has none of its own CRCs from the time it was away, while the playback
+	// computed one for each of those frames: drop them when the playback reaches the rejoin.
+	void clearPlaybackCRCsForRejoin(Int slot);
 	void stopRecording();															///< Stop recording and close m_file.
 protected:
 	void startRecording(GameDifficulty diff, GameMode originalGameMode, Int rankPoints, Int maxFPS);					///< Start recording to m_file.
@@ -195,6 +211,7 @@ protected:
 	void readNextFrame();															///< Read and validate the next frame number to execute a command on.
 	void appendNextCommand();													///< Read the next GameMessage and append it to TheCommandList.
 	void writeArgument(GameMessageArgumentDataType type, const GameMessageArgumentType arg);
+	void writeBytes(const void *data, Int size);			///< Write to m_file, and to the rejoin log in a network game.
 	void readArgument(GameMessageArgumentDataType type, GameMessage *msg);
 
 	struct CullBadCommandsResult
@@ -222,6 +239,15 @@ protected:
 	GameMode m_originalGameMode; // valid while recording and in replays
 
 	UnsignedInt m_nextFrame;												///< The Frame that the next message is to be executed on.  This can be -1.
+
+	std::vector<UnsignedByte> m_rejoinLog;							///< Every command written in this network game, in replay format.
+	std::vector<std::pair<UnsignedInt, UnsignedInt> > m_rejoinFrameOffsets;	///< (frame, offset in m_rejoinLog) of each frame's first command.
+	Bool m_rejoinLogEnabled;
+	AsciiString m_rejoinPath;
+	File *m_rejoinFile;														///< The commands of a rejoin catch up, while it runs.
+	UnsignedInt m_rejoinNextFrame;
+	Bool m_rejoinFileDone;
+	Int m_rejoinFileSize;
 };
 
 extern RecorderClass *TheRecorder;

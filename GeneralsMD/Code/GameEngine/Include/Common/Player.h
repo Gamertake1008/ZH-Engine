@@ -67,6 +67,8 @@ class BuildListInfo;
 class PolygonTrigger;
 class ThingTemplate;
 class AIPlayer;
+class Script;
+class ScriptGroup;
 class AIGroup;
 class GameMessage;
 class ResourceGatheringManager;
@@ -253,6 +255,12 @@ public:
 	/// return the type of controller
 	PlayerType getPlayerType() const { return m_playerType; }
 	void setPlayerType(PlayerType t, Bool skirmish);
+	/// A skirmish AI takes over this human side in a running game (disconnected player). Returns FALSE if it cannot.
+	Bool takeOverByAI();
+	/// The skirmish AI of takeOverByAI() hands the side back to its returning human player. Returns FALSE if it cannot.
+	Bool returnFromAI();
+	/// TRUE while the skirmish AI of takeOverByAI() plays this side.
+	Bool isTakenOverByAI() const { return m_aiTookOver && m_playerType == PLAYER_COMPUTER; }
 
 	PlayerIndex getPlayerIndex() const { return m_playerIndex; }
 
@@ -767,6 +775,13 @@ private:
 	ProductionChangeMap					m_productionCostChanges;			///< Map to keep track of Faction specific discounts or penalties on prices of units
 	ProductionChangeMap					m_productionTimeChanges;			///< Map to keep track of Faction specific discounts or penalties on build times of units
 	ProductionVeterancyMap			m_productionVeterancyLevels;	///< Map to keep track of starting level of produced units
+	// Set by takeOverByAI(): the scripts it appended, and their enabled state while the human player is back.
+	ScriptGroup*								m_aiTakeOverFirstGroup;
+	Script*											m_aiTakeOverFirstScript;
+	std::vector<Bool>						m_aiTakeOverScriptsActive;
+	AsciiString									m_aiTakeOverHumanName;
+	AsciiString									m_aiTakeOverAIName;
+	Bool												m_aiTookOver;
 	AIPlayer*										m_ai;													///< if PLAYER_COMPUTER, the entity that does the thinking
 	Int													m_mpStartIndex;								///< The player's starting index for multiplayer.
 	ResourceGatheringManager*		m_resourceGatheringManager;		///< Keeps track of all Supply Centers and Warehouses

@@ -51,6 +51,7 @@ class NetFileCommandMsg;
 class NetFileAnnounceCommandMsg;
 class NetFileProgressCommandMsg;
 class NetDisconnectFrameCommandMsg;
+class NetRejoinCommandMsg;
 class NetDisconnectScreenOffCommandMsg;
 class NetFrameResendRequestCommandMsg;
 class NetLoadCompleteCommandMsg;
@@ -1073,6 +1074,45 @@ struct NetPacketTimeOutGameStartCommandBase
 // NetPacketDisconnectFrameCommand
 ////////////////////////////////////////////////////////////////////////////////
 
+////////////////////////////////////////////////////////////////////////////////
+// NetPacketRejoinCommand
+////////////////////////////////////////////////////////////////////////////////
+
+struct NetPacketRejoinCommandData
+{
+	typedef NetRejoinCommandMsg CommandMsg;
+
+	struct FixedData
+	{
+		UnsignedByte stage;
+		UnsignedInt rejoinFrame;
+		UnsignedInt offset;
+		UnsignedInt total;
+		UnsignedInt info;
+		UnsignedShort dataLength;
+	};
+
+	static size_t getSize(const NetCommandMsg &msg);
+	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
+	static size_t readMessage(NetCommandRef &ref, NetPacketBuf buf);
+};
+
+struct NetPacketRejoinCommandBase
+{
+	typedef NetRejoinCommandMsg CommandMsg;
+
+	struct CommandBase
+	{
+		NetPacketCommandTypeField commandType;
+		NetPacketRelayField relay;
+		NetPacketPlayerIdField playerId;
+		NetPacketDataField dataHeader;
+	};
+
+	static size_t getSize() { return sizeof(CommandBase); }
+	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
+};
+
 struct NetPacketDisconnectFrameCommandData
 {
 	typedef NetDisconnectFrameCommandMsg CommandMsg;
@@ -1202,6 +1242,7 @@ struct NetPacketProgressCommand                 : public NetPacketCommandTemplat
 struct NetPacketLoadCompleteCommand             : public NetPacketCommandTemplate<NetPacketLoadCompleteCommandBase, NetPacketNoData> {};
 struct NetPacketTimeOutGameStartCommand         : public NetPacketCommandTemplate<NetPacketTimeOutGameStartCommandBase, NetPacketNoData> {};
 struct NetPacketDisconnectFrameCommand          : public NetPacketCommandTemplate<NetPacketDisconnectFrameCommandBase, NetPacketDisconnectFrameCommandData> {};
+struct NetPacketRejoinCommand                   : public NetPacketCommandTemplate<NetPacketRejoinCommandBase, NetPacketRejoinCommandData> {};
 struct NetPacketDisconnectScreenOffCommand      : public NetPacketCommandTemplate<NetPacketDisconnectScreenOffCommandBase, NetPacketDisconnectScreenOffCommandData> {};
 struct NetPacketFrameResendRequestCommand       : public NetPacketCommandTemplate<NetPacketFrameResendRequestCommandBase, NetPacketFrameResendRequestCommandData> {};
 
@@ -1228,6 +1269,7 @@ struct SmallNetPacketProgressCommand            : public SmallNetPacketCommandTe
 struct SmallNetPacketLoadCompleteCommand        : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketNoData> {};
 struct SmallNetPacketTimeOutGameStartCommand    : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketNoData> {};
 struct SmallNetPacketDisconnectFrameCommand     : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketDisconnectFrameCommandData> {};
+struct SmallNetPacketRejoinCommand              : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketRejoinCommandData> {};
 struct SmallNetPacketDisconnectScreenOffCommand : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketDisconnectScreenOffCommandData> {};
 struct SmallNetPacketFrameResendRequestCommand  : public SmallNetPacketCommandTemplate<SmallNetPacketCommandBase, NetPacketFrameResendRequestCommandData> {};
 

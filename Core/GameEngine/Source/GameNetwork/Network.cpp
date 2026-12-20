@@ -32,11 +32,15 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/GameDefines.h"
+
 #include "Common/GameEngine.h"
 #include "Common/MessageStream.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/LANAPI.h"
+#include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/udp.h"
 #include "GameNetwork/Transport.h"
 #include "WWLib/strtok_r.h"
@@ -116,6 +120,9 @@ public:
 	virtual UnsignedInt getFrameRate() override { return m_frameRate; }
 	virtual UnsignedInt getPacketArrivalCushion() override;								///< Returns the smallest packet arrival cushion since this was last called.
 	virtual Bool isFrameDataReady() override;
+	virtual void startAsRejoin() override { m_rejoinStart = TRUE; m_rejoinStartPending = TRUE; }
+	virtual Bool isRejoinStart() override { return m_rejoinStart; }
+	virtual Bool isRejoinCatchingUp() override { return m_rejoinCatchingUp && (TheGameLogic->getFrame() <= m_rejoinLimitFrame); }
 	virtual Bool isStalling() override;
 	virtual void parseUserList( const GameInfo *game ) override;
 	virtual void startGame() override;																			///< Sets the network game frame counter to -1
@@ -189,6 +196,7 @@ protected:
 	void processFrameSynchronizedNetCommand(NetCommandRef *msg);	///< If there is a network command that needs to be executed at the same frame number on all clients, it happens here.
 	void processRunAheadCommand(NetRunAheadCommandMsg *msg);			///< Do what needs to be done when we get a new run ahead command.
 	void processDestroyPlayerCommand(NetDestroyPlayerCommandMsg *msg);	///< Do what needs to be done when we need to destroy a player.
+	void updateRejoin();															///< Network update while we rejoin after a lost connection.
 	void endOfGameCheck();																				///< Checks to see if its ok to leave this game.  If it is, send the apropriate command to the game logic.
 	Bool timeForNewFrame();
 
@@ -215,6 +223,12 @@ protected:
 	Bool m_sawCRCMismatch;
 	std::vector<UnsignedInt> m_CRC[MAX_SLOTS];
 	std::list<Int> m_playersToDisconnect;
+	Bool m_rejoinStart;													///< Rejoin: this game started to come back into a running game.
+	Bool m_rejoinStartPending;
+	UnsignedInt m_rejoinLimitFrame;								///< Rejoin: the last frame whose commands are all here.
+	UnsignedInt m_rejoinTargetFrame;							///< Rejoin: the last frame to catch up on.
+	Bool m_rejoinCatchingUp;										///< Rejoin: running the logic on the missed commands.
+	UnsignedInt m_rejoinInfo;										///< Rejoin: run ahead, frame rate and slots of the game we come back to.
 	GameWindow *m_messageWindow;
 
 #if defined(RTS_DEBUG)
@@ -342,6 +356,12 @@ void Network::init()
 	m_nextFrameTime = 0;
 	m_sawCRCMismatch = FALSE;
 	m_checkCRCsThisFrame = FALSE;
+	m_rejoinTargetFrame = 0;
+	m_rejoinLimitFrame = 0;
+	m_rejoinStart = FALSE;
+	m_rejoinStartPending = FALSE;
+	m_rejoinCatchingUp = FALSE;
+	m_rejoinInfo = 0;
 
 	DEBUG_LOG(("Network timing values:"));
 	DEBUG_LOG(("NetworkFPSHistoryLength: %d", TheGlobalData->m_networkFPSHistoryLength));
@@ -596,6 +616,16 @@ void Network::RelayCommandsToCommandList(UnsignedInt frame) {
 		NetCommandType cmdType = msg->getCommand()->getNetCommandType();
 		if (cmdType == NETCOMMANDTYPE_GAMECOMMAND) {
 			NetGameCommandMsg* gmsg = static_cast<NetGameCommandMsg*>(msg->getCommand());
+#if RTS_MULTIPLAYER_REJOIN
+			if (gmsg->getGameMessageType() == GameMessage::MSG_PLAYER_REJOIN) {
+				// The slot is back from the next frame on, on every client on the same frame.
+				GameMessage *rejoin = gmsg->constructGameMessage();
+				if (rejoin->getArgumentCount() > 0) {
+					m_conMgr->reconnectPlayer(rejoin->getArgument(0)->integer, frame);
+				}
+				deleteInstance(rejoin);
+			}
+#endif
 #if RETAIL_COMPATIBLE_CRC
 			TheCommandList->appendMessage(gmsg->constructGameMessage());
 #else
@@ -686,6 +716,10 @@ void Network::processDestroyPlayerCommand(NetDestroyPlayerCommandMsg *msg)
 		const Bool transferAssets = TRUE;
 #endif
 		msg->appendBooleanArgument(transferAssets);
+#if !PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT
+		// A skirmish AI takes over the side of the disconnected player (see GameLogic::onSelfDestruct).
+		msg->appendBooleanArgument(TRUE);
+#endif
 		msg->friend_setPlayerIndex(pPlayer->getPlayerIndex());
 		TheCommandList->appendMessage(msg);
 	}
@@ -708,13 +742,47 @@ void Network::update()
 	m_frameDataReady = FALSE;
 	m_isStalling = FALSE;
 
+#if RTS_MULTIPLAYER_REJOIN
+	// LAN game: the packet router answers players who ask to come back (LANAPI::update runs five times a second).
+	if ((TheLAN != nullptr) && TheGameLogic->isInLanGame()) {
+		TheLAN->update();
+	}
+#endif
+
 #if defined(RTS_DEBUG)
 	if (m_networkOn == FALSE) {
 		return;
 	}
 #endif
 
+#if RTS_MULTIPLAYER_REJOIN
+	if (m_rejoinStartPending && (m_conMgr != nullptr) && TheGameLogic->isInLanGame() && !TheGameLogic->isLoadingMap()) {
+		// The map is loaded: ask the packet router for all commands from the first frame on.
+		m_rejoinStartPending = FALSE;
+		m_localStatus = NETLOCALSTATUS_INGAME;
+		m_conMgr->enterRejoinWait();
+	}
+	if ((m_conMgr != nullptr) && m_conMgr->isRejoinActive()) {
+		updateRejoin();
+		return;
+	}
+#endif
+
 	GetCommandsFromCommandList(); // Remove commands from TheCommandList and send them to the connection manager.
+#if RTS_MULTIPLAYER_REJOIN
+	if ((m_conMgr != nullptr) && (m_localStatus == NETLOCALSTATUS_INGAME)) {
+		// Packet router: a player who lost the connection asked to come back.
+		Int rejoinSlot = m_conMgr->takeRejoinGameMessageSlot();
+		if (rejoinSlot >= 0) {
+			GameMessage *msg = newInstance(GameMessage)(GameMessage::MSG_PLAYER_REJOIN);
+			msg->appendIntegerArgument(rejoinSlot);
+			m_conMgr->sendLocalGameMessage(msg, getExecutionFrame());
+			m_conMgr->rejoinGameMessageSent(getExecutionFrame());
+			deleteInstance(msg);
+		}
+		m_conMgr->updateRejoinServe(m_runAhead, m_frameRate);
+	}
+#endif
 	if (m_conMgr != nullptr) {
 		if (m_localStatus == NETLOCALSTATUS_INGAME) {
 			m_conMgr->updateRunAhead(m_runAhead, m_frameRate, m_didSelfSlug, getExecutionFrame());
@@ -746,6 +814,88 @@ void Network::update()
 		QueryPerformanceCounter((LARGE_INTEGER *)&curTime);
 		m_isStalling = curTime >= m_nextFrameTime;
 	}
+}
+
+/**
+ * We lost the connection and come back: run the logic on the missed commands as they arrive, without waiting for the
+ * network, as a replay does, while the others play on; then up to the frame the others wait on for us.
+ */
+void Network::updateRejoin()
+{
+	// Our own commands are not sent while we are away: the others would never execute them. On the update that
+	// finishes the catch up they go out as usual, among them our CRC of the rejoin frame.
+	const Bool finishing = m_rejoinCatchingUp && (m_rejoinTargetFrame != 0) && (TheGameLogic->getFrame() > m_rejoinTargetFrame);
+	if (!finishing) {
+		GameMessage *msg = TheCommandList->getFirstMessage();
+		while (msg != nullptr) {
+			GameMessage *next = msg->next();
+			if (isMessageTypeWithinNetworkRange(msg->getType())) {
+				TheCommandList->removeMessage(msg);
+				deleteInstance(msg);
+			}
+			msg = next;
+		}
+	}
+
+	m_conMgr->updateRejoin();
+	liteupdate();
+
+	std::vector<UnsignedByte> data;
+	UnsignedInt playableFrame = 0;
+	UnsignedInt targetFrame = 0;
+	UnsignedInt info = 0;
+	if (m_conMgr->takeRejoinData(data, playableFrame, targetFrame, info)) {
+		if (!m_rejoinCatchingUp) {
+			if (!TheRecorder->beginRejoinCatchUp()) {
+				DEBUG_CRASH(("Network::updateRejoin - cannot catch up from frame %d", TheGameLogic->getFrame()));
+				TheGameLogic->exitGame();
+				return;
+			}
+			m_rejoinCatchingUp = TRUE;
+			m_rejoinTargetFrame = 0;
+			m_rejoinLimitFrame = 0;
+		}
+		if (!TheRecorder->extendRejoinCatchUp(data)) {
+			DEBUG_CRASH(("Network::updateRejoin - cannot store the missed commands"));
+			TheGameLogic->exitGame();
+			return;
+		}
+		m_rejoinTargetFrame = targetFrame;
+		m_rejoinInfo = info;
+		m_rejoinLimitFrame = (targetFrame != 0) ? targetFrame : playableFrame;
+	}
+	if (!m_rejoinCatchingUp) {
+		return;
+	}
+
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	if (frame <= m_rejoinLimitFrame) {
+		TheRecorder->appendRejoinCommands(frame);
+		m_frameDataReady = TRUE;
+		return;
+	}
+	if ((m_rejoinTargetFrame == 0) || (frame <= m_rejoinTargetFrame)) {
+		return; // the next commands are not here yet
+	}
+
+	// Caught up: from here on we play with the others again.
+	m_rejoinCatchingUp = FALSE;
+	TheRecorder->endRejoinCatchUp();
+	const Int runAhead = m_rejoinInfo & 0xff;
+	const Int frameRate = (m_rejoinInfo >> 8) & 0xff;
+	if ((runAhead > 0) && (frameRate > 0)) {
+		m_runAhead = runAhead;
+		m_frameRate = frameRate;
+		time_t frameGrouping = ((1000 * m_runAhead) / m_frameRate) / 2;
+		m_conMgr->setFrameGrouping(min(max(frameGrouping, (time_t)1), (time_t)500));
+	}
+	m_lastFrameCompleted = m_rejoinTargetFrame;
+	m_lastExecutionFrame = 0;
+	m_lastFrame = frame - 1;
+	m_nextFrameTime = 0;
+	m_rejoinStart = FALSE;
+	m_conMgr->finishRejoin((m_rejoinInfo >> 16) & 0xff);
+	DEBUG_LOG(("Network::updateRejoin - caught up, playing on from frame %d", frame));
 }
 
 void Network::liteupdate() {
@@ -993,6 +1143,11 @@ void Network::voteForPlayerDisconnect(Int slot) {
 
 void Network::updateLoadProgress( Int percent )
 {
+#if RTS_MULTIPLAYER_REJOIN
+	if (m_rejoinStart) {
+		return; // the others play already; we load alone
+	}
+#endif
 	if (m_conMgr != nullptr) {
 		m_conMgr->updateLoadProgress( percent );
 	}
@@ -1000,6 +1155,11 @@ void Network::updateLoadProgress( Int percent )
 
 void Network::loadProgressComplete()
 {
+#if RTS_MULTIPLAYER_REJOIN
+	if (m_rejoinStart) {
+		return; // the others play already; we load alone
+	}
+#endif
 	if (m_conMgr != nullptr) {
 		m_conMgr->loadProgressComplete();
 	}
@@ -1007,6 +1167,11 @@ void Network::loadProgressComplete()
 
 void Network::sendTimeOutGameStart()
 {
+#if RTS_MULTIPLAYER_REJOIN
+	if (m_rejoinStart) {
+		return; // the others play already; we load alone
+	}
+#endif
 	if (m_conMgr != nullptr) {
 		m_conMgr->sendTimeOutGameStart();
 	}

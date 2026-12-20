@@ -170,6 +170,8 @@ struct LANMessage
 		MSG_INACTIVE,						///< I've alt-tabbed out.  Unaccept me cause I'm a poo-flinging monkey.
 
 		MSG_REQUEST_GAME_INFO,	///< For direct connect, get the game info from a specific IP Address
+
+		MSG_REJOIN_ACCEPT,			///< Come back into the running game: the game info, sent with GameInfo (PRESERVE_RETAIL_DISCONNECT_IS_FINAL)
 	} messageType;
 
 	WideChar name[g_lanPlayerNameLength+1]; ///< My name, for convenience
@@ -367,6 +369,7 @@ protected:
 	UnsignedInt					m_expiration;						///< When should we give up on our action?
 	UnsignedInt					m_actionTimeout;
 	UnsignedInt					m_directConnectRemoteIP;///< The IP address of the game we are direct connecting to.
+	AsciiString					m_gameStartOptions;	///< The game options as the game started, before random sides, colors and places were picked (rejoin).
 
 	// Resend timer ---------------------------------------------------------------------------
 	UnsignedInt					m_lastResendTime; // in ms
@@ -400,6 +403,9 @@ protected:
 	void handleLobbyAnnounce( LANMessage *msg, UnsignedInt senderIP );
 	void handleRequestGameInfo( LANMessage *msg, UnsignedInt senderIP );
 	void handleRequestJoin( LANMessage *msg, UnsignedInt senderIP );
+	Bool handleRequestRejoin( LANMessage *msg, UnsignedInt senderIP );
+	void handleRejoinAccept( LANMessage *msg, UnsignedInt senderIP );
+	void startRejoinedGame();
 	void handleJoinAccept( LANMessage *msg, UnsignedInt senderIP );
 	void handleJoinDeny( LANMessage *msg, UnsignedInt senderIP );
 	void handleRequestGameLeave( LANMessage *msg, UnsignedInt senderIP );

@@ -34,6 +34,10 @@
 #include "Common/GameState.h"
 #include "Common/Registry.h"
 #include "Common/GlobalData.h"
+#include "Common/GameDefines.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
+#include "GameNetwork/NetworkInterface.h"
 #include "Common/QuotedPrintable.h"
 #include "Common/UserPreferences.h"
 #include "GameNetwork/LANAPI.h"
@@ -265,6 +269,12 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 	{
 		return; // Not us.  Ignore it.
 	}
+#if RTS_MULTIPLAYER_REJOIN
+	if (handleRequestRejoin(msg, senderIP))
+	{
+		return;
+	}
+#endif
 	LANMessage reply;
 	fillInLANMessage( &reply );
 	if (!m_inLobby && m_currentGame && m_currentGame->getIP(0) == m_localIP)
@@ -428,6 +438,76 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 	sendMessage(&reply, responseIP);
 	RequestGameOptions(GenerateGameOptionsString(), true);
 }
+
+#if RTS_MULTIPLAYER_REJOIN
+/**
+ * TheSuperHackers @feature Kollege 20/12/2026 A player whose game crashed or lost the connection asks to come back
+ * into the running game. Only the packet router answers (it brings the player back, also after it took over from the
+ * host), and only for the slot of that name whose side the AI plays since the player dropped. Returns FALSE if the
+ * request is not ours to answer this way.
+ */
+Bool LANAPI::handleRequestRejoin( LANMessage *msg, UnsignedInt senderIP )
+{
+	if (m_inLobby || (m_currentGame == nullptr) || !m_currentGame->isGameInProgress())
+	{
+		return FALSE;
+	}
+	if ((TheNetwork == nullptr) || !TheNetwork->isPacketRouter())
+	{
+		return FALSE;
+	}
+
+	LANMessage reply;
+	fillInLANMessage( &reply );
+	reply.messageType = LANMessage::MSG_JOIN_DENY;
+	wcslcpy(reply.GameNotJoined.gameName, m_currentGame->getName().str(), ARRAY_SIZE(reply.GameNotJoined.gameName));
+	reply.GameNotJoined.gameIP = m_localIP;
+	reply.GameNotJoined.playerIP = senderIP;
+	reply.GameNotJoined.reason = LANAPIInterface::RET_GAME_STARTED;
+
+	if (msg->GameToJoin.iniCRC != TheGlobalData->m_iniCRC || msg->GameToJoin.exeCRC != TheGlobalData->m_exeCRC)
+	{
+		reply.GameNotJoined.reason = LANAPIInterface::RET_CRC_MISMATCH;
+		DEBUG_LOG(("LANAPI::handleRequestRejoin - denied because of CRC mismatch"));
+	}
+	else
+	{
+		Int slotIndex = -1;
+		for (Int i = 0; i < MAX_SLOTS; ++i)
+		{
+			const GameSlot *slot = m_currentGame->getConstSlot(i);
+			if (slot && slot->isHuman() && slot->getName().compare(msg->name) == 0)
+			{
+				slotIndex = i;
+				break;
+			}
+		}
+		const GameSlot *slot = (slotIndex >= 0) ? m_currentGame->getConstSlot(slotIndex) : nullptr;
+		Player *player = (slotIndex >= 0) ? ThePlayerList->getPlayerFromSlotIndex(slotIndex) : nullptr;
+		AsciiString options;
+		if (slot && slot->disconnected() && player && player->isTakenOverByAI())
+		{
+			// The options as the game started: it picked random sides, colors and places from them on loading.
+			options = m_gameStartOptions;
+		}
+		if (options.isNotEmpty())
+		{
+			reply.messageType = LANMessage::MSG_REJOIN_ACCEPT;
+			wcslcpy(reply.GameInfo.gameName, m_currentGame->getName().str(), ARRAY_SIZE(reply.GameInfo.gameName));
+			reply.GameInfo.inProgress = TRUE;
+			strlcpy(reply.GameInfo.options, options.str(), ARRAY_SIZE(reply.GameInfo.options));
+			reply.GameInfo.isDirectConnect = m_currentGame->getIsDirectConnect();
+			DEBUG_LOG(("LANAPI::handleRequestRejoin - %ls may come back into slot %d", msg->name, slotIndex));
+		}
+		else
+		{
+			DEBUG_LOG(("LANAPI::handleRequestRejoin - %ls has no slot to come back to", msg->name));
+		}
+	}
+	sendMessage(&reply, senderIP);
+	return TRUE;
+}
+#endif
 
 void LANAPI::handleJoinAccept( LANMessage *msg, UnsignedInt senderIP )
 {
