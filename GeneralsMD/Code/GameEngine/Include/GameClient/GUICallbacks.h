@@ -131,6 +131,12 @@ extern void KeyboardOptionsMenuShutdown( WindowLayout *layout, void *userData );
 extern WindowMsgHandledType KeyboardOptionsMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType KeyboardOptionsMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
+// Judgement: page "Oberfläche" of the options menu (UIStyleMenu.cpp) ------------------------------
+// Its callbacks are set by code, not listed in the FunctionLexicon: names registered there get their name
+// keys at startup, before the game data, and shift the keys the game logic depends on.
+extern void JudgementOberflaecheOpen( WindowLayout *optionsLayout );
+extern void JudgementTastenOpen( WindowLayout *optionsLayout );
+
 // Lan Lobby Menu ----------------------------------------------------------------------------------
 extern void LanLobbyMenuInit( WindowLayout *layout, void *userData );
 extern void LanLobbyMenuUpdate( WindowLayout *layout, void *userData );

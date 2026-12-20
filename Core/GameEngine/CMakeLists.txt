@@ -88,6 +88,7 @@ set(GAMEENGINE_SRC
 #    Include/Common/OSDisplay.h
 #    Include/Common/Overridable.h
 #    Include/Common/Override.h
+    Include/Common/ParallelFor.h
 #    Include/Common/PartitionSolver.h
 #    Include/Common/PerfMetrics.h
     Include/Common/PerfTimer.h
@@ -155,6 +156,7 @@ set(GAMEENGINE_SRC
     Include/GameClient/ControlBar.h
     Include/GameClient/ControlBarResizer.h
     Include/GameClient/ControlBarScheme.h
+    Include/GameClient/UIStyle.h
     Include/GameClient/Credits.h
     Include/GameClient/DebugDisplay.h
     Include/GameClient/Diplomacy.h
@@ -683,6 +685,7 @@ set(GAMEENGINE_SRC
     Source/Common/System/LocalFile.cpp
     Source/Common/System/LocalFileSystem.cpp
     Source/Common/System/ObjectStatusTypes.cpp
+    Source/Common/System/ParallelFor.cpp
 #    Source/Common/System/QuotedPrintable.cpp
     Source/Common/System/Radar.cpp
     Source/Common/System/RAMFile.cpp
@@ -740,6 +743,7 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/ControlBar/ControlBarPrintPositions.cpp
     Source/GameClient/GUI/ControlBar/ControlBarResizer.cpp
     Source/GameClient/GUI/ControlBar/ControlBarScheme.cpp
+    Source/GameClient/GUI/UIStyle.cpp
     Source/GameClient/GUI/ControlBar/ControlBarStructureInventory.cpp
     Source/GameClient/GUI/ControlBar/ControlBarUnderConstruction.cpp
 #    Source/GameClient/GUI/DisconnectMenu/DisconnectMenu.cpp

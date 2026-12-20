@@ -57,6 +57,7 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/Recorder.h"
 #include "GameClient/ControlBarScheme.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/Display.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Image.h"
@@ -300,6 +301,8 @@ ControlBarScheme::ControlBarScheme()
 	m_optionsButtonDisabled = nullptr;
 
 	m_commandBarBorderColor = 0;
+	m_ownLayoutSaved = FALSE;
+	m_ownButtonImagesSaved = FALSE;
 
 	m_idleWorkerButtonEnable = nullptr;
 	m_idleWorkerButtonHightlited = nullptr;
@@ -411,16 +414,174 @@ void ControlBarScheme::validate() const
 	}
 }
 
+// Judgement: the style images (GameData/Judgement/ui_stile.py) have their fields where America8x6
+// puts money, power, minimize, general, quick attack and the four side buttons; China and GLA put
+// them elsewhere. With a style every faction takes the America positions, without one its own again.
+void ControlBarScheme::applyUIStyleLayout()
+{
+	ICoord2D *const fields[UI_STYLE_LAYOUT_FIELDS] =
+	{
+		&m_moneyUL, &m_moneyLR, &m_minMaxUL, &m_minMaxLR, &m_generalUL, &m_generalLR,
+		&m_uAttackUL, &m_uAttackLR, &m_optionsUL, &m_optionsLR, &m_workerUL, &m_workerLR,
+		&m_chatUL, &m_chatLR, &m_beaconUL, &m_beaconLR, &m_powerBarUL, &m_powerBarLR,
+	};
+	static const Int americaLayout[UI_STYLE_LAYOUT_FIELDS][2] =
+	{
+		{360, 438}, {439, 457}, {646, 432}, {718, 463}, {719, 432}, {799, 463},
+		{140, 412}, {175, 430}, {184, 490}, {220, 514}, {184, 516}, {220, 540},
+		{184, 568}, {220, 592}, {184, 545}, {220, 566}, {260, 470}, {538, 476},
+	};
+	if (!m_ownLayoutSaved)
+	{
+		for (Int i = 0; i < UI_STYLE_LAYOUT_FIELDS; ++i)
+			m_ownLayout[i] = *fields[i];
+		m_ownLayoutSaved = TRUE;
+	}
+	const Bool style = UIStyle::getStyle() != UI_STYLE_ORIGINAL
+		&& m_ScreenCreationRes.x == 800 && m_ScreenCreationRes.y == 600;
+	for (Int i = 0; i < UI_STYLE_LAYOUT_FIELDS; ++i)
+	{
+		if (style)
+		{
+			fields[i]->x = americaLayout[i][0];
+			fields[i]->y = americaLayout[i][1];
+		}
+		else
+			*fields[i] = m_ownLayout[i];
+	}
+}
+
+//-----------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+/** Judgement: the small buttons of the bar (options, idle worker, chat, beacon, general, minimize and the
+		under-attack sign) take the images of the chosen style (ui_stile.py); their rim lies over them as overlay,
+		drawn in the player's colour. Without a style the scheme's own images and no overlay. */
+//-------------------------------------------------------------------------------------------------
+// Judgement: the experience bar with a UI style, drawn by its frame window (which lies above the bar): a trough
+// with the progress in the player's colour (in the rectangle of GeneralsExp), the style's body, its rim tinted.
+static void uiStyleExpFrameDraw( GameWindow *window, WinInstanceData *instData )
+{
+	ICoord2D pos, size;
+	window->winGetScreenPosition( &pos.x, &pos.y );
+	window->winGetSize( &size.x, &size.y );
+	static NameKeyType barKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:GeneralsExp" );
+	GameWindow *bar = TheWindowManager->winGetWindowFromId( nullptr, barKey );
+	Player *player = TheControlBar ? TheControlBar->getCurrentlyViewedPlayer() : nullptr;
+	if( bar )
+	{
+		ICoord2D p, s;
+		bar->winGetScreenPosition( &p.x, &p.y );
+		bar->winGetSize( &s.x, &s.y );
+		TheDisplay->drawFillRect( p.x, p.y, s.x, s.y, GameMakeColor( 0, 0, 0, 170 ) );
+		Int progress = 0;
+		const Int required = player ? player->getSkillPointsLevelUp() - player->getSkillPointsLevelDown() : 0;
+		if( required > 0 )
+			progress = ( player->getSkillPoints() - player->getSkillPointsLevelDown() ) * 100 / required;
+		progress = min( max( progress, 0 ), 100 );
+		const Int fill = s.y * progress / 100;
+		if( fill > 0 )
+		{
+			const Color c = UIStyle::getAccentColor();
+			UnsignedByte r, g, b, a;
+			GameGetColorComponents( c, &r, &g, &b, &a );
+			TheDisplay->drawFillRect( p.x, p.y + s.y - fill, s.x, fill, c );
+			TheDisplay->drawFillRect( p.x, p.y + s.y - fill, s.x, 1, GameMakeColor( min( r + 80, 255 ), min( g + 80, 255 ), min( b + 80, 255 ), 255 ) );
+		}
+	}
+	const Image *body = window->winGetEnabledImage( 0 );
+	if( body )
+		TheDisplay->drawImage( body, pos.x, pos.y, pos.x + size.x, pos.y + size.y );
+	const Image *rim = UIStyle::getButtonImage( "ErfahrungRand" );
+	if( rim )
+		TheDisplay->drawImage( rim, pos.x, pos.y, pos.x + size.x, pos.y + size.y, UIStyle::getAccentColor() );
+}
+
+void ControlBarScheme::applyUIStyleButtons()
+{
+	struct Slot { Image **field; const char *name; };
+	const Slot slots[UI_STYLE_BUTTON_IMAGES] =
+	{
+		{ &m_optionsButtonEnable, "OptionenEin" }, { &m_optionsButtonHightlited, "OptionenHell" },
+		{ &m_optionsButtonPushed, "OptionenGedrueckt" }, { &m_optionsButtonDisabled, "OptionenAus" },
+		{ &m_idleWorkerButtonEnable, "ArbeiterEin" }, { &m_idleWorkerButtonHightlited, "ArbeiterHell" },
+		{ &m_idleWorkerButtonPushed, "ArbeiterGedrueckt" }, { &m_idleWorkerButtonDisabled, "ArbeiterAus" },
+		{ &m_buddyButtonEnable, "ChatEin" }, { &m_buddyButtonHightlited, "ChatHell" },
+		{ &m_buddyButtonPushed, "ChatGedrueckt" }, { &m_buddyButtonDisabled, "ChatAus" },
+		{ &m_beaconButtonEnable, "SignalEin" }, { &m_beaconButtonHightlited, "SignalHell" },
+		{ &m_beaconButtonPushed, "SignalGedrueckt" }, { &m_beaconButtonDisabled, "SignalAus" },
+		{ &m_generalButtonEnable, "GeneralEin" }, { &m_generalButtonHightlited, "GeneralHell" },
+		{ &m_generalButtonPushed, "GeneralGedrueckt" }, { &m_generalButtonDisabled, "GeneralAus" },
+		// ButtonLarge: enabled = On, hilite = In (ControlBar::updateUpDownImages)
+		{ &m_toggleButtonUpOn, "MinimierenAufEin" }, { &m_toggleButtonUpIn, "MinimierenAufHell" },
+		{ &m_toggleButtonUpPushed, "MinimierenAufGedrueckt" },
+		{ &m_toggleButtonDownOn, "MinimierenAbEin" }, { &m_toggleButtonDownIn, "MinimierenAbHell" },
+		{ &m_toggleButtonDownPushed, "MinimierenAbGedrueckt" },
+		{ &m_uAttackButtonEnable, "AngriffEin" }, { &m_uAttackButtonHightlited, "AngriffHell" },
+		{ &m_expBarForeground, "ErfahrungEin" },
+	};
+	if (!m_ownButtonImagesSaved)
+	{
+		for (Int i = 0; i < UI_STYLE_BUTTON_IMAGES; ++i)
+			m_ownButtonImages[i] = *slots[i].field;
+		m_ownButtonImagesSaved = TRUE;
+	}
+	for (Int i = 0; i < UI_STYLE_BUTTON_IMAGES; ++i)
+	{
+		const Image *own = UIStyle::getButtonImage(slots[i].name);
+		*slots[i].field = own ? const_cast<Image *>(own) : m_ownButtonImages[i];
+	}
+
+	struct Rim { const char *window; const char *name; };
+	const Rim rims[] =
+	{
+		{ "ControlBar.wnd:ButtonOptions", "OptionenRand" }, { "ControlBar.wnd:ButtonIdleWorker", "ArbeiterRand" },
+		{ "ControlBar.wnd:PopupCommunicator", "ChatRand" }, { "ControlBar.wnd:ButtonPlaceBeacon", "SignalRand" },
+		{ "ControlBar.wnd:ButtonGeneral", "GeneralRand" }, { "ControlBar.wnd:ButtonLarge", "MinimierenRand" },
+	};
+	for (Int i = 0; i < ARRAY_SIZE(rims); ++i)
+	{
+		GameWindow *win = TheWindowManager ? TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey(rims[i].window)) : nullptr;
+		if (!win)
+			continue;
+		const Image *rim = UIStyle::getButtonImage(rims[i].name);
+		GadgetButtonDrawOverlayImage(win, rim);
+		GadgetButtonSetOverlayColor(win, rim ? UIStyle::getAccentColor() : 0xFFFFFFFF);
+	}
+
+	// the experience bar frame is a plain window: with a style it draws itself (body + rim), else as the .wnd says
+	if (GameWindow *exp = TheWindowManager ? TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("ControlBar.wnd:ExpBarForeground")) : nullptr)
+	{
+		static GameWinDrawFunc ownDraw = nullptr;
+		if (exp->winGetDrawFunc() != uiStyleExpFrameDraw)
+			ownDraw = exp->winGetDrawFunc();
+		exp->winSetDrawFunc(UIStyle::getButtonImage("ErfahrungRand") ? uiStyleExpFrameDraw : ownDraw);
+	}
+}
+
 void ControlBarScheme::init()
 {
+	applyUIStyleLayout();
+	applyUIStyleButtons();
+
 	if(TheControlBar)
 	{
 		TheControlBar->switchControlBarStage(CONTROL_BAR_STAGE_DEFAULT);
 		TheControlBar->updateBuildQueueDisabledImages( m_buttonQueueImage );
 		TheControlBar->updateRightHUDImage(m_rightHUDImage);
 		TheControlBar->updateBuildUpClockColor( m_buildUpClockColor );
-		TheControlBar->updateCommandBarBorderColors(m_borderBuildColor, m_borderActionColor, m_borderUpgradeColor,m_borderSystemColor);
-		TheControlBar->updateBorderColor(m_commandBarBorderColor);
+		// Judgement: the player's colour (or the chosen style's colour) replaces the faction colours.
+		if (UIStyle::getStyle() != UI_STYLE_ORIGINAL || UIStyle::hasOwnColor())
+		{
+			Color build, action, upgrade, system, bar;
+			UIStyle::getBorderColors(&build, &action, &upgrade, &system, &bar);
+			TheControlBar->updateCommandBarBorderColors(build, action, upgrade, system);
+			TheControlBar->updateBorderColor(bar);
+		}
+		else
+		{
+			TheControlBar->updateCommandBarBorderColors(m_borderBuildColor, m_borderActionColor, m_borderUpgradeColor,m_borderSystemColor);
+			TheControlBar->updateBorderColor(m_commandBarBorderColor);
+		}
 		//TheControlBar->updateCommandMarkerImage(m_commandMarkerImage);
 		TheControlBar->updateSlotExitImage(m_commandMarkerImage);
 		TheControlBar->updateUpDownImages(m_toggleButtonUpIn, m_toggleButtonUpOn, m_toggleButtonUpPushed, m_toggleButtonDownIn, m_toggleButtonDownOn, m_toggleButtonDownPushed, m_generalButtonEnable, m_generalButtonHightlited);
@@ -561,6 +722,20 @@ void ControlBarScheme::init()
 		}
 		win->winSetPosition(x,y );
 		win->winSetSize((m_moneyLR.x - m_moneyUL.x)*resMultiplier.x+ COMMAND_BAR_SIZE_OFFSET,(m_moneyLR.y - m_moneyUL.y)*resMultiplier.y+ COMMAND_BAR_SIZE_OFFSET);
+
+		// Judgement: money text in the colour of the chosen style; without one the colour from ControlBar.wnd.
+		static Bool s_moneyColorsSaved = FALSE;
+		static Color s_moneyColor, s_moneyBorderColor;
+		if (!s_moneyColorsSaved)
+		{
+			s_moneyColor = win->winGetEnabledTextColor();
+			s_moneyBorderColor = win->winGetEnabledTextBorderColor();
+			s_moneyColorsSaved = TRUE;
+		}
+		if (UIStyle::getStyle() != UI_STYLE_ORIGINAL || UIStyle::hasOwnColor())
+			win->winSetEnabledTextColors(UIStyle::getTextColor(), UIStyle::getStyle() == UI_STYLE_ARCTIC ? GameMakeColor(255, 255, 255, 120) : GameMakeColor(0, 0, 0, 255));
+		else
+			win->winSetEnabledTextColors(s_moneyColor, s_moneyBorderColor);
 	}
 
 	win= TheWindowManager->winGetWindowFromId( nullptr, TheNameKeyGenerator->nameToKey( "ControlBar.wnd:PowerWindow" ) );
@@ -754,6 +929,10 @@ void ControlBarScheme::update()
 //-----------------------------------------------------------------------------
 void ControlBarScheme::drawForeground( Coord2D multi, ICoord2D offset )
 {
+	// Judgement: a chosen style draws the whole bar in drawBackground.
+	if (UIStyle::getBaseImage())
+		return;
+
 	for(Int i = CONTROL_BAR_SCHEME_FOREGROUND_IMAGE_LAYERS - 1; i >= 0; i--)
 	{
 		ControlBarSchemeImageList::iterator it = m_layer[i].begin();
@@ -790,6 +969,22 @@ void ControlBarScheme::drawForeground( Coord2D multi, ICoord2D offset )
 //-----------------------------------------------------------------------------
 void ControlBarScheme::drawBackground( Coord2D multi, ICoord2D offset )
 {
+	// Judgement: the style's bar and its lines in the chosen colour, over the area of the faction's bar
+	// (800x600 scheme: x 0-800, y 408-599, as the ImagePart of America8x6).
+	const Image *styleBase = UIStyle::getBaseImage();
+	if (styleBase)
+	{
+		const Int x1 = (Int)(0 * multi.x) + offset.x;
+		const Int y1 = (Int)((m_ScreenCreationRes.y - 192) * multi.y) + offset.y;
+		const Int x2 = (Int)(m_ScreenCreationRes.x * multi.x) + offset.x;
+		const Int y2 = (Int)(m_ScreenCreationRes.y * multi.y) + offset.y;
+		TheDisplay->drawImage(styleBase, x1, y1, x2, y2);
+		const Image *styleAccent = UIStyle::getAccentImage();
+		if (styleAccent)
+			TheDisplay->drawImage(styleAccent, x1, y1, x2, y2, UIStyle::getAccentColor());
+		return;
+	}
+
 
 	for(Int i = MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS - 1; i >= CONTROL_BAR_SCHEME_FOREGROUND_IMAGE_LAYERS; i--)
 	{

@@ -22,6 +22,7 @@
 
 class SortingNodeStruct;
 class SphereClass;
+struct VertexFormatXYZNDUV2;
 
 class SortingRendererClass
 {
@@ -30,6 +31,10 @@ class SortingRendererClass
 	static void Flush_Sorting_Pool();
 	static void Insert_To_Sorted_List(SortingNodeStruct* state);
 	static void Insert_To_Sorting_Pool(SortingNodeStruct* state);
+
+	static void Flush_Large_Sorting_Pool();
+	static const VertexFormatXYZNDUV2* Get_Pool_Vertices(const SortingNodeStruct* state);
+	static const unsigned short* Get_Pool_Indices(const SortingNodeStruct* state);
 
 public:
 	static void Insert_Triangles(

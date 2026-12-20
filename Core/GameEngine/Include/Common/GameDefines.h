@@ -100,6 +100,14 @@
 #define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
 
+// Whether to preserve the retail behavior of ground vehicles that meet head on: they drive into each other, are blocked,
+// and one of them gets a path out of the way, often a turn back. Set this to 0 to let a ground vehicle that sees a moving
+// vehicle coming at it within 5 cells on its path steer to its right, so that both pass each other
+// (Judgement, user 2026-12-19 "Stau und Gedraenge").
+#ifndef PRESERVE_RETAIL_ONCOMING_VEHICLES
+#define PRESERVE_RETAIL_ONCOMING_VEHICLES (0)
+#endif
+
 // Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects that move via a Locomotor.
 // Set this to 0 when world objects need to move at consistent speed in all directions.
 #ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY

@@ -83,6 +83,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ControlBar.h"
@@ -402,6 +403,19 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		}
 
 		name = TheGameText->fetch(commandButton->getTextLabel().str());
+		// Judgement: with an own key the '&' letter of the text is not the hotkey any more; show the own key.
+		AsciiString ownKey = UIStyle::getHotkey(commandButton);
+		if (ownKey.isNotEmpty())
+		{
+			UnicodeString plain;
+			for (const WideChar *c = name.str(); *c; ++c)
+				if (*c != L'&')
+					plain.concat(*c);
+			ownKey.toUpper();
+			UnicodeString key;
+			key.translate(ownKey);
+			name.format(L"%s  [%s]", plain.str(), key.str());
+		}
 
 		if( thingTemplate && commandButton->getCommandType() != GUI_COMMAND_PURCHASE_SCIENCE )
 		{

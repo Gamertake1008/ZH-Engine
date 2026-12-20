@@ -443,11 +443,157 @@ static void Apply_Render_State(RenderStateStruct& render_state)
 
 // ----------------------------------------------------------------------------
 
+// TheSuperHackers @bugfix Judgement 19/12/2026 A pool of more than 65535 vertices (many particles, since the particle
+// limit is unlimited) overflowed the 16-bit vertex count of the dynamic vertex buffer and the 16-bit vertex indices of
+// the sorted triangles: the copy wrote past the end of the buffer (crash in Flush_Sorting_Pool). Such a pool keeps one
+// sorted order of all its triangles, but draws them in chunks that copy the three vertices of each triangle into a
+// vertex buffer of their own. A pool that fits is drawn as before.
+static const unsigned MAX_SORTING_POOL_VERTICES = 65535;
+
+const VertexFormatXYZNDUV2* SortingRendererClass::Get_Pool_Vertices(const SortingNodeStruct* state)
+{
+	const SortingVertexBufferClass* vertex_buffer=static_cast<const SortingVertexBufferClass*>(state->sorting_state.vertex_buffers[0]);
+	WWASSERT(vertex_buffer && vertex_buffer->VertexBuffer);
+	return vertex_buffer->VertexBuffer + state->sorting_state.vba_offset + state->sorting_state.index_base_offset + state->min_vertex_index;
+}
+
+const unsigned short* SortingRendererClass::Get_Pool_Indices(const SortingNodeStruct* state)
+{
+	const SortingIndexBufferClass* index_buffer=static_cast<const SortingIndexBufferClass*>(state->sorting_state.index_buffer);
+	WWASSERT(index_buffer && index_buffer->index_buffer);
+	return index_buffer->index_buffer + state->start_index + state->sorting_state.iba_offset;
+}
+
+static void Draw_Sorting_Pool_Chunk(const TempIndexStruct* tis, unsigned chunkOffset, unsigned chunkEnd, unsigned short vertex_count)
+{
+	// Batch consecutive triangles of different nodes when they share the same render state.
+	unsigned start = chunkOffset;
+	while (start < chunkEnd)
+	{
+		SortingNodeStruct* start_node = overlapping_nodes[tis[start].idx];
+
+		unsigned end;
+		for (end = start + 1; end < chunkEnd; ++end)
+		{
+			SortingNodeStruct* node = overlapping_nodes[tis[end].idx];
+			if (node != start_node && !Same_Render_State(start_node->sorting_state, node->sorting_state))
+			{
+				break;
+			}
+		}
+
+		Apply_Render_State(start_node->sorting_state);
+		Renderer::Draw_Triangles((start - chunkOffset) * 3, end - start, 0, vertex_count);
+		start = end;
+	}
+}
+
+void SortingRendererClass::Flush_Large_Sorting_Pool()
+{
+	// The triangles keep the vertex indices of their node (each node has at most 65535 vertices).
+	TempIndexStruct* tis=Get_Temp_Index_Array(overlapping_polygon_count);
+	unsigned polygon_array_offset=0;
+	for (unsigned node_id=0;node_id<overlapping_node_count;++node_id) {
+		const SortingNodeStruct* state=overlapping_nodes[node_id];
+		const VertexFormatXYZNDUV2* src_verts=SortingRendererClass::Get_Pool_Vertices(state);
+		const unsigned short* indices=SortingRendererClass::Get_Pool_Indices(state);
+		const Matrix4x4 mtx=state->sorting_state.view*state->sorting_state.world;
+		const bool identity_z = mtx[2][0] == 0.0f && mtx[2][1] == 0.0f && mtx[2][3] == 0.0f && mtx[2][2] == 1.0f;
+
+		for (int i=0;i<state->polygon_count;++i) {
+			const unsigned short idx1=indices[i*3]-state->min_vertex_index;
+			const unsigned short idx2=indices[i*3+1]-state->min_vertex_index;
+			const unsigned short idx3=indices[i*3+2]-state->min_vertex_index;
+			WWASSERT(idx1<state->vertex_count && idx2<state->vertex_count && idx3<state->vertex_count);
+			const VertexFormatXYZNDUV2 *v1 = src_verts + idx1;
+			const VertexFormatXYZNDUV2 *v2 = src_verts + idx2;
+			const VertexFormatXYZNDUV2 *v3 = src_verts + idx3;
+
+			TempIndexStruct *tis_ptr = tis + polygon_array_offset + i;
+			tis_ptr->tri.i = idx1;
+			tis_ptr->tri.j = idx2;
+			tis_ptr->tri.k = idx3;
+			tis_ptr->idx = node_id;
+			if (identity_z) {
+				tis_ptr->z = (v1->z + v2->z + v3->z)/3.0f;
+			} else {
+				tis_ptr->z = (mtx[2][0]*(v1->x + v2->x + v3->x) +
+											mtx[2][1]*(v1->y + v2->y + v3->y) +
+											mtx[2][2]*(v1->z + v2->z + v3->z))/3.0f + mtx[2][3];
+			}
+		}
+		polygon_array_offset+=state->polygon_count;
+	}
+
+	Sort(tis, tis + overlapping_polygon_count);
+
+	const unsigned MAX_TRIANGLE_CHUNK = MAX_SORTING_POOL_VERTICES / 3;
+	unsigned chunkOffset = 0;
+	while (chunkOffset < overlapping_polygon_count)
+	{
+		unsigned chunkCount = overlapping_polygon_count - chunkOffset;
+		if (chunkCount > MAX_TRIANGLE_CHUNK) {
+			chunkCount = MAX_TRIANGLE_CHUNK;
+		}
+		const unsigned chunkEnd = chunkOffset + chunkCount;
+		const unsigned short vertex_count = (unsigned short)(chunkCount * 3);
+
+		DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_vertex_format,vertex_count);
+		{
+			DynamicVBAccessClass::WriteLockClass lock(&dyn_vb_access);
+			VertexFormatXYZNDUV2* dest_verts=(VertexFormatXYZNDUV2 *)lock.Get_Formatted_Vertex_Array();
+			for (unsigned a=chunkOffset;a<chunkEnd;++a) {
+				const VertexFormatXYZNDUV2* src_verts=SortingRendererClass::Get_Pool_Vertices(overlapping_nodes[tis[a].idx]);
+				*dest_verts++ = src_verts[tis[a].tri.i];
+				*dest_verts++ = src_verts[tis[a].tri.j];
+				*dest_verts++ = src_verts[tis[a].tri.k];
+			}
+		}
+
+		DynamicIBAccessClass dyn_ib_access(BUFFER_TYPE_DYNAMIC_DX8,vertex_count);
+		{
+			DynamicIBAccessClass::WriteLockClass lock(&dyn_ib_access);
+			unsigned short* index_array=lock.Get_Index_Array();
+			for (unsigned short v=0;v<vertex_count;++v) {
+				index_array[v]=v;
+			}
+		}
+
+		Renderer::Set_Index_Buffer(dyn_ib_access,0);
+		Renderer::Set_Vertex_Buffer(dyn_vb_access);
+		Renderer::Apply_Render_State_Changes();
+
+		Draw_Sorting_Pool_Chunk(tis, chunkOffset, chunkEnd, vertex_count);
+
+		chunkOffset += chunkCount;
+	}
+}
+
+static void Release_Sorting_Pool()
+{
+	// Release all references and return nodes back to the clean list for the frame...
+	for (unsigned node_id=0;node_id<overlapping_node_count;++node_id) {
+		SortingNodeStruct* state=overlapping_nodes[node_id];
+		Release_Refs(state);
+		clean_list.push_front(state);
+	}
+	overlapping_node_count=0;
+	overlapping_polygon_count=0;
+	overlapping_vertex_count=0;
+}
+
 void SortingRendererClass::Flush_Sorting_Pool()
 {
 	if (!overlapping_node_count) return;
 
 	SNAPSHOT_SAY(("SortingSystem - Flush"));
+
+	if (overlapping_vertex_count > MAX_SORTING_POOL_VERTICES) {
+		Flush_Large_Sorting_Pool();
+		Release_Sorting_Pool();
+		SNAPSHOT_SAY(("SortingSystem - Done flushing"));
+		return;
+	}
 
 	// Fill dynamic index buffer with sorting index buffer vertices
 	TempIndexStruct* tis=Get_Temp_Index_Array(overlapping_polygon_count);
@@ -576,38 +722,12 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		Renderer::Apply_Render_State_Changes();
 
 		// TheSuperHackers @performance stephanmeesters 21/11/2026 Batch consecutive triangles of different nodes when they share the same render state.
-		unsigned start = chunkOffset;
-		while (start < chunkEnd)
-		{
-			SortingNodeStruct* start_node = overlapping_nodes[tis[start].idx];
-
-			unsigned end;
-			for (end = start + 1; end < chunkEnd; ++end)
-			{
-				SortingNodeStruct* node = overlapping_nodes[tis[end].idx];
-				if (node != start_node && !Same_Render_State(start_node->sorting_state, node->sorting_state))
-				{
-					break;
-				}
-			}
-
-			Apply_Render_State(start_node->sorting_state);
-			Renderer::Draw_Triangles((start - chunkOffset) * 3, end - start, 0, overlapping_vertex_count);
-			start = end;
-		}
+		Draw_Sorting_Pool_Chunk(tis, chunkOffset, chunkEnd, (unsigned short)overlapping_vertex_count);
 
 		chunkOffset += chunkCount;
 	}
 
-	// Release all references and return nodes back to the clean list for the frame...
-	for (unsigned node_id=0;node_id<overlapping_node_count;++node_id) {
-		SortingNodeStruct* state=overlapping_nodes[node_id];
-		Release_Refs(state);
-		clean_list.push_front(state);
-	}
-	overlapping_node_count=0;
-	overlapping_polygon_count=0;
-	overlapping_vertex_count=0;
+	Release_Sorting_Pool();
 
 	SNAPSHOT_SAY(("SortingSystem - Done flushing"));
 
