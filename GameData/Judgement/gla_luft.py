@@ -706,8 +706,8 @@ def waffen():
                  PrimaryDamageRadius='1.0', DamageDealtAtSelfPosition='Yes', RadiusDamageAffects='SELF SUICIDE', DamageType='EXPLOSION',
                  AcceptableAimDelta='90', DeathType='SUICIDED', WeaponSpeed='99999.0', DelayBetweenShots='0', ClipSize='1',
                  ClipReloadTime='0', AutoReloadsClip='No')
-    aus += waffe('JudgementGlaFliegbombeSprengung', PrimaryDamage='1200.0', PrimaryDamageRadius='38.0', SecondaryDamage='500.0',
-                 SecondaryDamageRadius='85.0', AttackRange='5.0', DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed='99999.0',
+    aus += waffe('JudgementGlaFliegbombeSprengung', PrimaryDamage='1200.0', PrimaryDamageRadius='22.0', SecondaryDamage='200.0',
+                 SecondaryDamageRadius='65.0', AttackRange='5.0', DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed='99999.0',
                  ProjectileObject='NONE', DamageDealtAtSelfPosition='Yes', RadiusDamageAffects=alle + ' NOT_SIMILAR',
                  DelayBetweenShots='0', ClipSize='1', ClipReloadTime='0', AutoReloadsClip='No',
                  FireFX='WeaponFX_BombTruckHighExplosiveBombDetonation', FireSound='CarBomberDie')
