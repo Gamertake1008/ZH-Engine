@@ -1,5 +1,6 @@
 # HD model textures, 4x (modell4.py): every texture the buildings of the three factions use, and the bulldozers.
 # Left out: pure light gradients and glows (atgradient, gradient2, psgrad, atcoreglow, pmredlight, pmrunwaylight, coplight, coplight3, coplight4, lightbeam, lightbeamdiffuse, spotlight, extnkmzl01, atyellowlite2), they have no detail to add; house colour textures.
+# Also left out: the lit windows at night (*_n, *_nd, *_en, *_fn), blurred on purpose; the upscaler turns them into scribbles.
 aametalwall
 aametalwall_d
 aametalwall_e
@@ -9,7 +10,6 @@ abpwrplant_d
 abpwrplant_ds
 abpwrplant_e
 abpwrplant_es
-abpwrplant_n
 abpwrplant_s
 absdilinkmissle=building_strong
 absuper2
@@ -17,7 +17,6 @@ abuair
 atarfrctower
 atarfrctower_d
 atarfrctower_e
-atarfrctower_n
 atbarrslab
 atbarrslab_e
 atbarrslab_es
@@ -43,8 +42,6 @@ atcemwall04_d
 atcemwall04_ds
 atcemwall04_e
 atcemwall04_es
-atcemwall04_n
-atcemwall04_nd
 atcemwall04_s
 atcemwall05
 atcemwall05_d
@@ -57,8 +54,6 @@ atcemwall08_d
 atcemwall08_ds
 atcemwall08_e
 atcemwall08_es
-atcemwall08_n
-atcemwall08_nd
 atcemwall08_s
 atcemwalltrim01
 atcemwalltrim01_d
@@ -85,7 +80,6 @@ atgaragedoor_e
 atgreebwall01
 atgreebwall01_d
 atgreebwall01_e
-atgreebwall01_n
 atgreebwall01g_s
 atgreebwall02
 atgreebwall02_d
@@ -239,7 +233,6 @@ nbconyard_d
 nbconyard_ds
 nbconyard_e
 nbconyard_es
-nbconyard_n
 nbconyard_s
 nbinfantry
 nbnuke
@@ -297,7 +290,6 @@ ntpwrplantslab
 ntpwrplantslab_d
 ntpwrplantslab_ds
 ntpwrplantslab_es
-ntpwrplantslab_n
 ntpwrplantslab_s
 ntpwrwires
 ntroofs
@@ -314,7 +306,6 @@ ntwalls01_d
 ntwalls01_ds
 ntwalls01_e
 ntwalls01_es
-ntwalls01_n
 ntwalls01_s
 ntwalls02
 ntwalls02_d
@@ -323,21 +314,17 @@ ntwalls02_dspwrp
 ntwalls02_e
 ntwalls02_es
 ntwalls02_espwrp
-ntwalls02_n
 ntwalls02_s
 ntwalls02_spwrp
 ntwalls03
 ntwalls03_d
 ntwalls03_dspwrp
-ntwalls03_n
 ntwalls03_spwrp
 ntwalls04
 ntwalls04_d
 ntwalls04_ds
 ntwalls04_e
-ntwalls04_en
 ntwalls04_es
-ntwalls04_n
 ntwalls04_s
 nvconstdoz=building_strong
 nvconstdoz_d=building_strong
@@ -372,7 +359,6 @@ pmwallchn2_ds
 pmwallchn2_e
 pmwallchn2_s
 psaircarrier
-psaircarrier_n
 psblink
 pxsandbags2
 pxsandbags2_d
@@ -516,16 +502,13 @@ utwall_d
 utwall_e
 utwall_es
 utwall_f
-utwall_fn
 utwall_fs
-utwall_n
 utwalleg
 utwallg
 utwallg_d
 utwallg_ds
 utwallg_e
 utwallg_es
-utwallg_n
 utwallg_s
 utwoodstake
 wood04

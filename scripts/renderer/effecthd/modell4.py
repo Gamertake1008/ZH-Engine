@@ -19,9 +19,10 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'terrainhd'))
 from effecthd import find, decode_dds, up2
-from terrainhd import write_png, read_png, down2
-from bcenc import encode
+from terrainhd import write_png, down2
+from bcenc_fast import encode, read_png
 PAD = 16
+INVENTED = (1.15, 1.7)   # local contrast against the original's: from here on the original is used, only made larger
 MIX = 0.6   # part of Real-ESRGAN's own picture; the rest is the original plus its fine detail
 
 
@@ -73,12 +74,21 @@ def soft(a):
     return a
 
 
+def invented(o, low):
+    """0 where the upscaled picture, made small again, is as calm as the original, 1 where it shows
+    patterns (stripes, scribbles) on a surface that is smooth in the original."""
+    g = lambda a: (a @ np.array([0.3, 0.59, 0.11], np.float32))[:, :, None]
+    O, L = g(o), g(low); O = O - soft(soft(O)); L = L - soft(soft(L)); b = lambda a: np.sqrt(soft(soft(a * a)))
+    return soft(np.clip((b(L) / (b(O) + 2) - INVENTED[0]) / (INVENTED[1] - INVENTED[0]), 0, 1))
+
+
 def make(work, base, m, mix=MIX):
     o = read_png(f'{work}/in/{base}.png')[:, :, :3].astype(np.float32); e = read_png(f'{work}/x4/{base}.png')[:, :, :3].astype(np.float32)
     assert e.shape[:2] == (4 * o.shape[0], 4 * o.shape[1]), base
     lowe = down4(e)
     detail = up4(o) + (e - up4(lowe)); clean = e + up4(soft(o - lowe))
     rgb = (1 - mix) * detail + mix * clean
+    w = np.clip(up4(invented(o, lowe)), 0, 1); rgb = (1 - w) * rgb + w * up4(o)
     if m['alpha']:
         oa = read_png(f'{work}/in/{base}_a.png')[:, :, :1].astype(np.float32); ea = read_png(f'{work}/x4/{base}_a.png')[:, :, :1].astype(np.float32)
         a = up4(oa); gy, gx = np.gradient(a[:, :, 0])
@@ -91,7 +101,7 @@ def make(work, base, m, mix=MIX):
 
 def finish(work, out, part='0/1'):
     meta = json.load(open(work + '/meta.json')); n, k = map(int, part.split('/'))
-    dest = out + '/Art/EffectsHD'; os.makedirs(dest, exist_ok=True); os.makedirs(work + '/vergleich', exist_ok=True)
+    dest = out + '/Art/EffectsHD'; os.makedirs(dest, exist_ok=True)
     for base in sorted(meta, key=lambda b: -meta[b]['w'] * meta[b]['h'])[n::k]:
         m = meta[base]; img, o = make(work, base, m)
         if m['fn']:
@@ -105,8 +115,6 @@ def finish(work, out, part='0/1'):
         fl, = struct.unpack('<I', hdr[8:12]); hdr[8:12] = struct.pack('<I', fl | 0xA0000)
         cp, = struct.unpack('<I', hdr[108:112]); hdr[108:112] = struct.pack('<I', cp | 0x400008)
         open(f'{dest}/{base}.dds', 'wb').write(bytes(hdr) + top + mid + d[128:])
-        near = np.repeat(np.repeat(o, 4, 0), 4, 1).astype(np.uint8)
-        write_png(f'{work}/vergleich/{base}.png', np.ascontiguousarray(np.concatenate([near, img[:, :, :3]], 1)))
     print('Teil', part, 'fertig')
 
 

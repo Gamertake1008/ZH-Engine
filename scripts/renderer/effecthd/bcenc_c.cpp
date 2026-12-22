@@ -52,3 +52,9 @@ API void encode_dxt(const uint8_t*img,int w,int h,int fmt,uint8_t*out){ // fmt 1
 		if(fmt==1){color(b,true,out);out+=8;continue;}
 		if(fmt==5) alpha(b,out); else for(int i=0;i<8;i++){ int lo=(int)std::nearbyint(b[8*i+3]/17.f),hi=(int)std::nearbyint(b[8*i+7]/17.f); out[i]=(uint8_t)(lo|hi<<4); }
 		color(b,false,out+8); out+=16; } }
+// PNG row filters back to plain bytes, in place: src has h rows of 1+stride bytes, dst h*stride.
+API int png_unfilter(const uint8_t*src,uint8_t*dst,int h,int stride,int bpp){
+	for(int y=0;y<h;y++,src+=stride+1){ const uint8_t*s=src+1;uint8_t*d=dst+(size_t)y*stride;const uint8_t*u=y?d-stride:nullptr; int f=src[0]; if(f>4) return -1;
+		for(int x=0;x<stride;x++){ int a=x>=bpp?d[x-bpp]:0,b=u?u[x]:0,c=(u&&x>=bpp)?u[x-bpp]:0,p=0;
+			if(f==1)p=a; else if(f==2)p=b; else if(f==3)p=(a+b)/2; else if(f==4){int q=a+b-c,A=q>a?q-a:a-q,B=q>b?q-b:b-q,C=q>c?q-c:c-q; p=(A<=B&&A<=C)?a:(B<=C?b:c);}
+			d[x]=(uint8_t)(s[x]+p); } } return 0; }
