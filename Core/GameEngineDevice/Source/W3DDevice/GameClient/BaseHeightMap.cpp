@@ -93,6 +93,7 @@
 
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/FlatHeightMap.h"
+#include "W3DDevice/GameClient/W3DRailFx.h"
 #include "W3DDevice/GameClient/W3DShieldFx.h"
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/W3DSnow.h"
@@ -433,6 +434,8 @@ void BaseHeightMapRenderObjClass::ReleaseResources()
 
 	if (TheShieldEffects)
 		TheShieldEffects->ReleaseResources();
+	if (TheRailEffects)
+		TheRailEffects->ReleaseResources();
 
 	if (TheSnowManager)
 		((W3DSnowManager *)TheSnowManager)->ReleaseResources();
@@ -488,6 +491,8 @@ void BaseHeightMapRenderObjClass::ReAcquireResources()
 
 	if (TheShieldEffects)
 		TheShieldEffects->ReAcquireResources();
+	if (TheRailEffects)
+		TheRailEffects->ReAcquireResources();
 
 	if (TheSnowManager)
 		((W3DSnowManager *)TheSnowManager)->ReAcquireResources();

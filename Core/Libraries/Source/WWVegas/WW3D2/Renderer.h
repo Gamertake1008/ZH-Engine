@@ -525,6 +525,9 @@ public:
     // and texture of stage 0. Not for nesting.
     static void Begin_Shields();
     static void End_Shields();
+    // The beams of railguns, the same way.
+    static void Begin_Rail_Beams();
+    static void End_Rail_Beams();
     // Terrain particles (rendereffect.h): Begin_Terrain_Particles after the shader, material
     // and texture of stage 0 are set (only with a texture); then the draws;
     // End_Terrain_Particles with the same texture. Not for nesting.

@@ -163,6 +163,9 @@ struct W3DEffectShaders
 	/// Energy shields (Shaders/Shield.hlsl): [1 with the glow target].
 	std::unique_ptr<rhi::Shader> shieldVertexShader;
 	std::unique_ptr<rhi::Shader> shieldPixelShader[2];
+	/// Railgun beams (Shaders/Rail.hlsl): [1 with the glow target].
+	std::unique_ptr<rhi::Shader> railVertexShader;
+	std::unique_ptr<rhi::Shader> railPixelShader[2];
 	/// The black and white filter (Shaders/Monochrome.hlsl, with Screen.hlsl), MonochromeConstants in b2.
 	std::unique_ptr<rhi::Shader> monochromePixelShader;
 	/// Grayscale 2D (Shaders/Grayscale.hlsl, with the scorch marks' vertex shader).

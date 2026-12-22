@@ -436,6 +436,7 @@ public:
 	DamageType getDamageType() const { return m_damageType; }
 	ObjectStatusTypes getDamageStatusType() const { return m_damageStatusType; }
 	Bool ignoresShield() const { return m_ignoresShield; }
+	Bool isRailgun() const { return m_pierceTargets > 1 || m_railBeamWidth > 0.0f; }
 	DeathType getDeathType() const { return m_deathType; }
 	Real getContinueAttackRange() const { return m_continueAttackRange; }
 	Real getInfantryInaccuracyDist() const { return m_infantryInaccuracyDist; }
@@ -487,6 +488,7 @@ protected:
 
 	// actually deal out the damage.
 	void dealDamageInternal(ObjectID sourceID, ObjectID victimID, const Coord3D *pos, const WeaponBonus& bonus, Bool isProjectileDetonation) const;
+	void fireRailShot(const Object *source, WeaponSlotType wslot, Int specificBarrelToUse, const Object *victim, const Coord3D *victimPos, const WeaponBonus& bonus, Bool inflictDamage) const;
 	void trimOldHistoricDamage() const;
 	void trimTriggeredHistoricDamage() const;
 	void processHistoricDamage(const Object* source, const Coord3D* pos) const;
@@ -571,6 +573,12 @@ private:
 	Real m_infantryInaccuracyDist;					///< When this weapon is used against infantry, it can randomly miss by as much as this distance.
 	ObjectStatusTypes m_damageStatusType;		///< If our damage is Status damage, the status we apply
 	Bool m_ignoresShield;										///< superweapons: the damage goes past energy shields
+	UnsignedInt m_pierceTargets;						///< railguns: the shot hits up to this many enemies in one line (0 or 1: only its target)
+	Real m_pierceDamage;										///< railguns: each one after the target gets this part of the damage of the one before
+	Real m_pierceDistance;									///< railguns: how far the shot flies on behind its target
+	Real m_pierceWidth;											///< railguns: how wide the line is in which it hits
+	const FXList *m_pierceFX;								///< railguns: played at everything the shot hits
+	Real m_railBeamWidth;										///< railguns: how wide the beam is drawn (0: no beam)
 	UnsignedInt m_suspendFXDelay;						///< The fx can be suspended for any delay, in frames, then they will execute as normal
 	Bool m_dieOnDetonate;
 

@@ -373,6 +373,7 @@ struct RenderTreeDesc
 // around units, in world space with the camera's view set. Depth tested but not written, both
 // sides drawn, no texture; the picture is made in Shaders/Shield.hlsl, which also says what the
 // vertices hold. Blended premultiplied (ONE / INV_SRC_ALPHA), glowing when the glow is on.
+// The beams of railguns are drawn the same way (W3DRailFx, Shaders/Rail.hlsl).
 //
 // ----------------------------------------------------------------------------
 //

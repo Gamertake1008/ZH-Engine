@@ -70,6 +70,9 @@ using BYTE = unsigned char;
 #include "g_Shield_VS.h"
 #include "g_Shield_PS.h"
 #include "g_Shield_PS_Glow.h"
+#include "g_Rail_VS.h"
+#include "g_Rail_PS.h"
+#include "g_Rail_PS_Glow.h"
 #include "g_Trees_VS.h"
 #include "g_Trees_PS.h"
 #include "g_Trees_PS_AlphaTest.h"
@@ -138,6 +141,9 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	out.shieldVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Shield_VS, sizeof(g_Shield_VS) }, "Shield_VS" });
 	out.shieldPixelShader[0] = pixelShader(device, g_Shield_PS, sizeof(g_Shield_PS), "Shield_PS");
 	out.shieldPixelShader[1] = pixelShader(device, g_Shield_PS_Glow, sizeof(g_Shield_PS_Glow), "Shield_PS_Glow");
+	out.railVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Rail_VS, sizeof(g_Rail_VS) }, "Rail_VS" });
+	out.railPixelShader[0] = pixelShader(device, g_Rail_PS, sizeof(g_Rail_PS), "Rail_PS");
+	out.railPixelShader[1] = pixelShader(device, g_Rail_PS_Glow, sizeof(g_Rail_PS_Glow), "Rail_PS_Glow");
 	out.monochromePixelShader = pixelShader(device, g_Monochrome_PS, sizeof(g_Monochrome_PS), "Monochrome_PS");
 	out.pointSpriteVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_PointSprite_VS, sizeof(g_PointSprite_VS) }, "PointSprite_VS" });
 	out.grayscalePixelShader = pixelShader(device, g_Grayscale_PS, sizeof(g_Grayscale_PS), "Grayscale_PS");
@@ -155,6 +161,7 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	if (!out.layerVertexShader || !out.scorchVertexShader || !out.scorchPixelShader[0] || !out.scorchPixelShader[1]
 		|| !out.screenVertexShader || !out.grayscalePixelShader || !out.pointSpriteVertexShader || !out.smudgePixelShader[0] || !out.smudgePixelShader[1]
 		|| !out.treeVertexShader || !out.treePixelShader[0] || !out.treePixelShader[1] || !out.smudgeScreenPixelShader[0] || !out.smudgeScreenPixelShader[1] || !out.monochromePixelShader
+		|| !out.railVertexShader || !out.railPixelShader[0] || !out.railPixelShader[1]
 		|| !out.shieldVertexShader || !out.shieldPixelShader[0] || !out.shieldPixelShader[1]
 		|| !out.waterVertexShader[0] || !out.waterVertexShader[1] || !out.waterPixelShader[0][0] || !out.waterPixelShader[0][1]
 		|| !out.waterPixelShader[1][0] || !out.waterPixelShader[1][1])

@@ -1,0 +1,167 @@
+"""Sounds of General Mercer: energy shields (three hits, break, going out without power) and railgun (two shots).
+
+  py -3.14 toene.py <output folder>      (to listen to them)
+
+Synthesised, no recording needed. 16 bit, mono, 44100 Hz (the game has such sounds too).
+Seeded noise, so every build gives the same sound. The events are in
+GameData/Judgement/SoundEffects/Mercer.ini.
+"""
+
+import os
+import struct
+import sys
+
+import numpy as np
+
+RATE = 44100
+
+
+def _time(seconds):
+    return np.arange(int(seconds * RATE)) / RATE
+
+
+def _sweep(t, start, end, bend):
+    """Phase of a tone that falls from start to end Hz; the bigger bend, the faster at first."""
+    f = end + (start - end) * np.exp(-bend * t)
+    return 2 * np.pi * np.cumsum(f) / RATE
+
+
+def _band(noise, low, high):
+    """Noise between two frequencies, with soft edges."""
+    spectrum = np.fft.rfft(noise)
+    f = np.fft.rfftfreq(len(noise), 1 / RATE)
+    keep = 1 / (1 + (low / np.maximum(f, 1)) ** 8) / (1 + (f / high) ** 8)
+    return np.fft.irfft(spectrum * keep, len(noise))
+
+
+def _unit(x):
+    return x / (np.sqrt(np.mean(x ** 2)) + 1e-9)
+
+
+def _sparks(t, rnd, rate, length, low, high, density):
+    """Electric crackle: short bursts of noise; density(t) = how many there are, 0 to 1."""
+    out = np.zeros(len(t))
+    for k in np.flatnonzero(rnd.random(len(t)) < rate / RATE * density):
+        n = min(int(length * (0.4 + rnd.random()) * RATE), len(t) - k)
+        out[k:k + n] += (rnd.random() ** 2 + 0.1) * rnd.standard_normal(n) * np.exp(-np.arange(n) / (0.25 * n + 1))
+    return _band(out, low, high)
+
+
+def _room(x, rnd, seconds, amount):
+    """A short diffuse tail behind the sound."""
+    end = int(0.08 * RATE)
+    x = x.copy()
+    x[-end:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, end))     # the dry sound ends without a click
+    t = _time(seconds)
+    tail = _band(rnd.standard_normal(len(t)), 250, 5200) * np.exp(-t / (seconds * 0.22))
+    tail /= np.sqrt(np.sum(tail ** 2))
+    n = len(x) + len(tail)
+    wet = np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(tail, n), n)
+    return np.concatenate([x, np.zeros(len(tail))]) + amount * wet
+
+
+def _wav(x, peak):
+    x = x - np.mean(x)
+    fade = int(0.0015 * RATE)
+    x[:fade] *= np.linspace(0, 1, fade)
+    end = int(0.06 * RATE)
+    x[-end:] *= np.linspace(1, 0, end) ** 2
+    x = np.tanh(1.4 * x / np.max(np.abs(x)))        # a little rounder and denser
+    data = np.round(x / np.max(np.abs(x)) * peak * 32767).astype("<i2").tobytes()
+    head = struct.pack("<HHIIHH", 1, 1, RATE, RATE * 2, 2, 16)
+    return (b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + head
+            + b"data" + struct.pack("<I", len(data)) + data)
+
+
+def hit(pitch, seed):
+    """The field rings for a moment: a dull push, a glassy tone that falls, crackle running off."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.42)
+    push = np.sin(_sweep(t, 230 * pitch, 75, 38)) * np.exp(-t / 0.055)
+    wobble = 1.9 * np.exp(-t / 0.05) * np.sin(2 * np.pi * 211 * pitch * t)
+    ring = np.sin(_sweep(t, 1750 * pitch, 560 * pitch, 19) + wobble) * np.exp(-t / 0.085)
+    ring += 0.45 * np.sin(_sweep(t, 2630 * pitch, 905 * pitch, 17) + 0.6 * wobble) * np.exp(-t / 0.06)
+    ring += 0.30 * np.sin(2 * np.pi * 372 * pitch * t) * np.exp(-t / 0.13) * (1 - np.exp(-t / 0.01))
+    snap = _band(rnd.standard_normal(len(t)), 1400, 9000) * np.exp(-t / 0.011)
+    crackle = _sparks(t, rnd, 260, 0.006, 2200, 11000, np.exp(-t / 0.10))
+    x = 0.85 * push + 0.62 * ring + 0.55 * snap / (np.max(np.abs(snap)) + 1e-9)
+    x += 0.33 * crackle / (np.max(np.abs(crackle)) + 1e-9)
+    return _wav(_room(x, rnd, 0.22, 0.30), 0.80)
+
+
+def broken(seed):
+    """The field bursts: a crack, a boom that falls, splinters that rain down and ring."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.15)
+    crack = _band(rnd.standard_normal(len(t)), 700, 9500) * np.exp(-t / 0.028)
+    boom = np.sin(_sweep(t, 210, 42, 11)) * np.exp(-t / 0.20)
+    fall = np.sin(_sweep(t, 2100, 120, 6.5) + 2.4 * np.sin(2 * np.pi * 97 * t)) * np.exp(-t / 0.17)
+    splinters = np.zeros(len(t))
+    for _ in range(46):
+        k = int(min(rnd.exponential(0.16), 0.75) * RATE)
+        f = 1500 * 2 ** (rnd.random() * 2.1)
+        n = len(t) - k
+        s = t[:n]
+        tone = np.sin(2 * np.pi * f * s) + 0.5 * np.sin(2 * np.pi * f * 2.76 * s) + 0.25 * np.sin(2 * np.pi * f * 5.4 * s)
+        splinters[k:] += (0.25 + rnd.random()) * tone * np.exp(-s / (0.02 + 0.055 * rnd.random())) * np.exp(-k / RATE / 0.4)
+    crackle = _sparks(t, rnd, 210, 0.008, 1800, 10000, np.exp(-t / 0.30))
+    x = 0.95 * crack / np.max(np.abs(crack)) + 0.95 * boom + 0.50 * fall
+    x += 0.60 * splinters / np.max(np.abs(splinters)) + 0.35 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(x, rnd, 0.45, 0.35), 0.92)
+
+
+def out_of_power(seed):
+    """The field runs down: a hum that sinks and flickers, a last soft click."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.95)
+    phase = _sweep(t, 520, 48, 3.6)
+    flicker = 0.62 + 0.38 * np.sign(np.sin(_sweep(t, 34, 9, 2.5))) * np.clip(t / 0.12, 0, 1)
+    flicker = np.convolve(flicker, np.ones(160) / 160, "same")
+    hum = np.sin(phase) + 0.5 * np.sin(2 * phase) + 0.33 * np.sin(3 * phase) + 0.2 * np.sin(5 * phase)
+    hum *= flicker * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.48)
+    air = _band(rnd.standard_normal(len(t)), 500, 4200)
+    air = 0.10 * _unit(air) * np.exp(-t / 0.25)
+    crackle = _sparks(t, rnd, 70, 0.007, 2000, 9000, np.exp(-t / 0.35))
+    x = 0.55 * hum + air + 0.25 * crackle / (np.max(np.abs(crackle)) + 1e-9)
+    k = int(0.80 * RATE)
+    s = t[:len(t) - k]
+    x[k:] += 0.35 * np.sin(2 * np.pi * 88 * s) * np.exp(-s / 0.03)
+    return _wav(_room(x, rnd, 0.30, 0.25), 0.80)
+
+
+def railgun(pitch, seed):
+    """The shot of a railgun: the coils charge for a blink, a hard crack, a tone that dives, a boom, a long ring."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.35)
+    at = 0.045                                        # the shot itself, after the blink of charging
+    s = np.maximum(t - at, 0)
+    on = (t >= at).astype(float)
+    charge = np.sin(2 * np.pi * np.cumsum(700 * pitch + 60000 * pitch * np.minimum(t, at)) / RATE) * np.clip(t / at, 0, 1) ** 2 * (1 - on)
+    crack = _band(rnd.standard_normal(len(t)), 900, 12000) * on * np.exp(-s / 0.016)
+    burst = _band(rnd.standard_normal(len(t)), 180, 2600) * on * np.exp(-s / 0.075)
+    wobble = 3.2 * np.exp(-s / 0.09) * np.sin(2 * np.pi * 143 * pitch * s)
+    dive = np.sin(_sweep(s, 3900 * pitch, 165 * pitch, 24) + wobble) * on * np.exp(-s / 0.13)
+    boom = np.sin(_sweep(s, 190 * pitch, 41, 13)) * on * np.exp(-s / 0.24)
+    ring = sum(a * np.sin(2 * np.pi * f * pitch * s + 0.7 * np.sin(2 * np.pi * 5.3 * s)) * np.exp(-s / d)
+               for f, a, d in ((417, 1.0, 0.34), (661, 0.6, 0.27), (1093, 0.4, 0.19), (1787, 0.25, 0.12))) * on
+    crackle = _sparks(t, rnd, 240, 0.007, 2300, 11000, on * np.exp(-s / 0.22))
+    x = 0.16 * charge + 1.0 * crack / np.max(np.abs(crack)) + 0.75 * burst / np.max(np.abs(burst))
+    x += 0.55 * dive + 1.05 * boom + 0.17 * ring + 0.30 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(x, rnd, 0.75, 0.42), 0.95)
+
+
+def build_files():
+    """{archive path: bytes} for JudgementDaten.big."""
+    sounds = {
+        "jgschild1": hit(1.00, 11), "jgschild2": hit(1.13, 12), "jgschild3": hit(0.88, 13),
+        "jgschildbr": broken(21), "jgschildaus": out_of_power(31),
+        "jgrail1": railgun(1.0, 41), "jgrail2": railgun(0.92, 42),
+    }
+    return {"Data\\Audio\\Sounds\\" + n + ".wav": d for n, d in sounds.items()}
+
+
+if __name__ == "__main__":
+    os.makedirs(sys.argv[1], exist_ok=True)
+    for name, data in build_files().items():
+        open(os.path.join(sys.argv[1], name.split("\\")[-1]), "wb").write(data)
+        print(name, len(data), "Byte", round((len(data) - 44) / 2 / RATE, 2), "s")

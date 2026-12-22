@@ -22,7 +22,9 @@
 #include "Lib/BaseType.h"
 #include "WWLib/always.h"
 #include "W3DDevice/GameClient/W3DShieldFx.h"
+#include "Common/AudioEventRTS.h"
 #include "Common/FramePacer.h"
+#include "Common/GameAudio.h"
 #include "Common/GameUtility.h"
 #include "Common/Player.h"
 #include "Common/RandomValue.h"
@@ -61,6 +63,10 @@ static_assert(MaxPerDraw * WallTriangles * 3 < 0x10000, "too many indices for a 
 
 // Life in logic frames (30 per second).
 constexpr const Real Lifetime[] = { 20.0f, 34.0f, 36.0f };
+
+// Sounds, one per kind (GameData/Judgement/SoundEffects/Mercer.ini).
+constexpr const char *const SoundName[] = { "JGShieldHit", "JGShieldBreak", "JGShieldOff" };
+constexpr const UnsignedInt HitSoundGap = 6;	// frames between two hits of one object that one hears
 
 // Kinds of the shader beyond W3DShieldFx::Kind.
 constexpr const Real OlderHit = 3.0f;
@@ -170,6 +176,7 @@ void W3DShieldFx::add( const Object *obj, const Object *attacker, Kind kind, Rea
 	effect.startFrame = TheGameLogic->getFrame();
 	effect.strength = strength;
 	effect.newest = TRUE;
+	effect.heard = TRUE;
 	// In front of the unit, whatever side the hit came from: the shield protects from all sides, but it is
 	// drawn only here (wish of the player: not all around the unit).
 	effect.reach = extentX * 1.30f + 2.0f;
@@ -210,6 +217,8 @@ void W3DShieldFx::add( const Object *obj, const Object *attacker, Kind kind, Rea
 				other.strength = min(other.strength + strength * 0.3f, 1.0f);
 				return;
 			}
+			if (other.heard && effect.startFrame - other.startFrame < HitSoundGap)
+				effect.heard = FALSE;
 			if (count++ == 0)
 				oldest = i;
 			other.newest = FALSE;	// the faint wall behind the hit only once
@@ -230,6 +239,12 @@ void W3DShieldFx::add( const Object *obj, const Object *attacker, Kind kind, Rea
 	if (m_effects.size() >= MaxEffects)
 		m_effects.erase(m_effects.begin());
 	m_effects.push_back(effect);
+
+	if (effect.heard && TheAudio != nullptr)
+	{
+		AudioEventRTS sound(SoundName[kind], obj->getPosition());
+		TheAudio->addAudioEvent(&sound);
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

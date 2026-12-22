@@ -55,6 +55,7 @@
 #include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/RailEffects.h"
 
 #include "GameLogic/Damage.h"
 #include "GameLogic/ExperienceTracker.h"
@@ -182,6 +183,12 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "DamageType",								DamageTypeFlags::parseSingleBitFromINI,	nullptr,							offsetof(WeaponTemplate, m_damageType) },
 	{ "DamageStatusType",					ObjectStatusMaskType::parseSingleBitFromINI,	nullptr,				offsetof(WeaponTemplate, m_damageStatusType) },
 	{ "IgnoresShield",						INI::parseBool,													nullptr,							offsetof(WeaponTemplate, m_ignoresShield) },
+	{ "PierceTargets",						INI::parseUnsignedInt,									nullptr,							offsetof(WeaponTemplate, m_pierceTargets) },
+	{ "PierceDamage",							INI::parsePercentToReal,								nullptr,							offsetof(WeaponTemplate, m_pierceDamage) },
+	{ "PierceDistance",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceDistance) },
+	{ "PierceWidth",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceWidth) },
+	{ "PierceFX",									INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_pierceFX) },
+	{ "RailBeamWidth",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_railBeamWidth) },
 	{ "DeathType",								INI::parseIndexList,										TheDeathNames,		offsetof(WeaponTemplate, m_deathType) },
 	{ "WeaponSpeed",							INI::parseVelocityReal,									nullptr,							offsetof(WeaponTemplate, m_weaponSpeed) },
 	{ "MinWeaponSpeed",						INI::parseVelocityReal,									nullptr,							offsetof(WeaponTemplate, m_minWeaponSpeed) },
@@ -325,6 +332,12 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_infantryInaccuracyDist				= 0.0f;
 	m_damageStatusType							= OBJECT_STATUS_NONE;
 	m_ignoresShield									= FALSE;
+	m_pierceTargets									= 0;
+	m_pierceDamage									= 0.6f;
+	m_pierceDistance								= 0.0f;
+	m_pierceWidth										= 4.0f;
+	m_pierceFX											= nullptr;
+	m_railBeamWidth									= 0.0f;
 	m_suspendFXDelay								= 0;
 	m_dieOnDetonate						= FALSE;
 
@@ -1022,6 +1035,12 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		//we expect!
 		// srj sez: we should actually fire at the layer the victim is on, if possible, in case it is on a bridge...
 		projectileDestination.z = TheTerrainLogic->getLayerHeight( projectileDestination.x, projectileDestination.y, targetLayer );
+	}
+
+	if (isRailgun() && getProjectileTemplate() == nullptr && !isProjectileDetonation)
+	{
+		fireRailShot(sourceObj, wslot, specificBarrelToUse, victimObj, victimPos, bonus, inflictDamage);
+		return TheGameLogic->getFrame();
 	}
 
 	if (getProjectileTemplate() == nullptr || isProjectileDetonation)
@@ -1725,6 +1744,204 @@ static void reportDamageMark(const Object *victim, const Object *source, const C
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+/** TheSuperHackers @feature Judgement 23/12/2026 Railguns (General Mercer): the shot goes through its target
+	* and flies on. In one line it hits up to m_pierceTargets enemies, never friends or neutrals. The target
+	* gets the full damage, every other one m_pierceDamage of the one before, in the order along the shot.
+	* The target always gets its hit, even with many others in front of it. It arrives at once.
+	* Everything here follows from the logic alone; the beam is only reported (TheRailEffects, null headless). */
+//-------------------------------------------------------------------------------------------------
+void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, Int specificBarrelToUse,
+	const Object *victim, const Coord3D *victimPos, const WeaponBonus& bonus, Bool inflictDamage) const
+{
+	const ObjectID sourceID = source->getID();
+	const ObjectID victimID = victim ? victim->getID() : INVALID_ID;
+
+	Coord3D start;
+	source->getGeometryInfo().getCenterPosition(*source->getPosition(), start);
+	Coord3D aim = *victimPos;
+	if (victim)
+		victim->getGeometryInfo().getCenterPosition(*victim->getPosition(), aim);
+	else
+		aim.z += min(start.z - source->getPosition()->z, 5.0f);	// not into the ground right away
+
+	Coord3D direction;
+	direction.set(aim.x - start.x, aim.y - start.y, 0.0f);
+	const Real toAim = WWMath::Sqrtf(sqr(direction.x) + sqr(direction.y));
+	const Bool hasLine = toAim > 1.0f;
+	Real behind = 0.0f;				// how far it flies on
+	Real slope = 0.0f;				// up or down, per unit
+	Bool stopped = !hasLine || m_pierceDistance <= 0.0f;
+
+	if (hasLine)
+	{
+		direction.x /= toAim;
+		direction.y /= toAim;
+		slope = (aim.z - start.z) / toAim;
+	}
+
+	if (hasLine && m_pierceDistance > 0.0f)
+	{
+		// Over the ground it keeps its height above it, but only on gentle slopes: from a higher gun it would
+		// otherwise end right behind the target. At something in the air or on a bridge it flies on straight.
+		const Bool overGround = victim == nullptr || (!victim->isAboveTerrain() && victim->getLayer() == LAYER_GROUND);
+		if (overGround)
+		{
+			const Real aimHeight = aim.z - TheTerrainLogic->getGroundHeight(aim.x, aim.y);
+			const Real endGround = TheTerrainLogic->getGroundHeight(aim.x + direction.x * m_pierceDistance, aim.y + direction.y * m_pierceDistance);
+			slope = clamp(-0.2f, (endGround + aimHeight - aim.z) / m_pierceDistance, 0.2f);
+		}
+
+		// It ends where the ground is in its way.
+		constexpr const Real Step = 10.0f;
+		behind = m_pierceDistance;
+		for (Real way = Step; way <= m_pierceDistance; way += Step)
+		{
+			if (TheTerrainLogic->getGroundHeight(aim.x + direction.x * way, aim.y + direction.y * way) > aim.z + slope * way + 1.0f)
+			{
+				behind = way - Step;
+				stopped = TRUE;
+				break;
+			}
+		}
+	}
+
+	struct RailTarget
+	{
+		ObjectID id;
+		Real way;		///< from the gun, along the shot
+	};
+	std::vector<RailTarget> targets;
+	if (victim)
+		targets.push_back({ victimID, toAim });
+
+	const Real length = toAim + behind;
+	if (hasLine && m_pierceTargets > 1)
+	{
+		Coord3D middle;
+		middle.set(start.x + direction.x * length * 0.5f, start.y + direction.y * length * 0.5f, start.z);
+		PartitionFilterRelationship filterEnemies(source, PartitionFilterRelationship::ALLOW_ENEMIES);
+		PartitionFilterAlive filterAlive;
+		PartitionFilterSameMapStatus filterMapStatus(source);
+		PartitionFilter *filters[] = { &filterEnemies, &filterAlive, &filterMapStatus, nullptr };
+		SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange(&middle, length * 0.5f + m_pierceWidth, FROM_BOUNDINGSPHERE_2D, filters);
+		MemoryPoolObjectHolder hold(iter);
+		for (Object *obj = iter->first(); obj; obj = iter->next())
+		{
+			if (obj == victim || obj == source || obj->isKindOf(KINDOF_MINE) || obj->isKindOf(KINDOF_PROJECTILE)
+				|| obj->isKindOf(KINDOF_UNATTACKABLE) || obj->testStatus(OBJECT_STATUS_MASKED))
+				continue;
+
+			const Coord3D *pos = obj->getPosition();
+			const GeometryInfo& geom = obj->getGeometryInfo();
+
+			// Along the shot and across it. PartitionManager::geomCollidesWithGeom does not help: it only finds
+			// corners that lie in the other box, and a long line through a tank has none there.
+			const Real along = (pos->x - start.x) * direction.x + (pos->y - start.y) * direction.y;
+			const Real across = (pos->y - start.y) * direction.x - (pos->x - start.x) * direction.y;
+			Real halfLength = geom.getMajorRadius();
+			Real halfWidth = halfLength;
+			if (geom.getGeomType() == GEOMETRY_BOX)
+			{
+				// How far the turned box reaches in these two directions.
+				const Coord3D *front = obj->getUnitDirectionVector2D();
+				const Real same = WWMath::Fabs(front->x * direction.x + front->y * direction.y);
+				const Real turned = WWMath::Fabs(front->y * direction.x - front->x * direction.y);
+				halfLength = geom.getMajorRadius() * same + geom.getMinorRadius() * turned;
+				halfWidth = geom.getMajorRadius() * turned + geom.getMinorRadius() * same;
+			}
+			if (along <= 0.0f || along > length + halfLength || WWMath::Fabs(across) > halfWidth + m_pierceWidth * 0.5f)
+				continue;
+
+			const Real way = min(along, length);
+			const Real height = way <= toAim ? start.z + (aim.z - start.z) * way / toAim : aim.z + slope * (way - toAim);
+			constexpr const Real Tolerance = 4.0f;
+			if (height < pos->z - Tolerance || height > pos->z + geom.getMaxHeightAbovePosition() + Tolerance)
+				continue;
+
+			targets.push_back({ obj->getID(), way });
+		}
+
+		// The same order on all computers.
+		std::sort(targets.begin(), targets.end(), [](const RailTarget& a, const RailTarget& b)
+			{ return a.way != b.way ? a.way < b.way : a.id < b.id; });
+
+		// Only so many, and the target is always one of them.
+		size_t kept = 0;
+		Bool hasVictim = victim == nullptr;
+		for (size_t i = 0; i < targets.size() && kept < m_pierceTargets; ++i)
+		{
+			if (targets[i].id == victimID)
+				hasVictim = TRUE;
+			else if (!hasVictim && kept + 1 == m_pierceTargets)
+				continue;
+			targets[kept++] = targets[i];
+		}
+		targets.resize(kept);
+	}
+
+	// The last one it can go through stops it.
+	Real end = length;
+	if (!targets.empty() && targets.size() >= max(m_pierceTargets, 1u))
+	{
+		end = targets.back().way;
+		stopped = TRUE;
+	}
+
+	RailShot shot;
+	shot.hitCount = 0;
+
+	Real part = victim ? m_pierceDamage : 1.0f;	// for the next one that is not the target
+	for (size_t i = 0; i < targets.size(); ++i)
+	{
+		const RailTarget& target = targets[i];
+		Real damage = 1.0f;
+		if (target.id != victimID)
+		{
+			damage = part;
+			part *= m_pierceDamage;
+		}
+
+		Coord3D pos;
+		pos.x = start.x + direction.x * target.way;
+		pos.y = start.y + direction.y * target.way;
+		pos.z = target.way <= toAim ? start.z + (aim.z - start.z) * (toAim > 0.0f ? target.way / toAim : 1.0f) : aim.z + slope * (target.way - toAim);
+		if (shot.hitCount < RailShot::MaxHits)
+		{
+			shot.hits[shot.hitCount] = pos;
+			shot.strengths[shot.hitCount] = damage;
+			++shot.hitCount;
+		}
+		FXList::doFXPos(m_pierceFX, &pos, source->getTransformMatrix());
+
+		if (inflictDamage)
+		{
+			WeaponBonus targetBonus = bonus;
+			targetBonus.setField(WeaponBonus::DAMAGE, bonus.getField(WeaponBonus::DAMAGE) * damage);
+			dealDamageInternal(sourceID, target.id, &pos, targetBonus, FALSE);
+		}
+	}
+	if (targets.empty() && inflictDamage)
+		dealDamageInternal(sourceID, INVALID_ID, victimPos, bonus, FALSE);	// at the ground, if it has a radius
+
+	if (TheRailEffects && m_railBeamWidth > 0.0f)
+	{
+		Matrix3D muzzle;
+		Weapon::calcProjectileLaunchPosition(source, wslot, specificBarrelToUse, muzzle, shot.muzzle);
+		shot.shooter = source;
+		shot.width = m_railBeamWidth;
+		shot.stopped = stopped;
+		shot.aim = aim;
+		shot.end.x = start.x + direction.x * end;
+		shot.end.y = start.y + direction.y * end;
+		shot.end.z = end <= toAim ? start.z + (aim.z - start.z) * (toAim > 0.0f ? end / toAim : 1.0f) : aim.z + slope * (end - toAim);
+		if (end <= toAim)
+			shot.aim = shot.end;
+		TheRailEffects->reportShot(shot);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, const Coord3D *pos, const WeaponBonus& bonus, Bool isProjectileDetonation) const
 {
 	if (sourceID == 0)	// must have a source

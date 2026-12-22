@@ -110,6 +110,10 @@ rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS_Screen_
 rhi_add_shader(core_render Shaders/Shield.hlsl vsMain vs_5_0 g_Shield_VS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Shield.hlsl psMain ps_5_0 g_Shield_PS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Shield.hlsl psMain ps_5_0 g_Shield_PS_Glow DEFINES GLOW INCLUDES ${_w3d_includes})
+# Railgun beams, the same way.
+rhi_add_shader(core_render Shaders/Rail.hlsl vsMain vs_5_0 g_Rail_VS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Rail.hlsl psMain ps_5_0 g_Rail_PS INCLUDES ${_w3d_includes})
+rhi_add_shader(core_render Shaders/Rail.hlsl psMain ps_5_0 g_Rail_PS_Glow DEFINES GLOW INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Monochrome.hlsl psMain ps_5_0 g_Monochrome_PS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/PointSprite.hlsl vsMain vs_5_0 g_PointSprite_VS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Grayscale.hlsl psMain ps_5_0 g_Grayscale_PS INCLUDES ${_w3d_includes})

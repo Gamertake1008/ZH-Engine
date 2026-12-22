@@ -525,6 +525,7 @@ enum class DrawEffect : uint8_t
     VertexAlpha, // stage 0's alpha from the vertex colour (smudges, zoom blur): until End_Smudges
                  // or the stage operations are set again (Apply_Shader)
     Shields,     // energy shields (Shaders/Shield.hlsl): until End_Shields
+    RailBeams,   // railgun beams (Shaders/Rail.hlsl): until End_Rail_Beams
     Monochrome,  // the black and white filter's pixel shader (Draw_Monochrome)
     Grayscale, // until the stage operations are set again (Apply_Shader after ShaderClass::Invalidate)
     Water,    // during a draw of Draw_Water / Draw_Water_Grid (WaterKind)
@@ -3234,6 +3235,12 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0xD00;
         shaders.name = "Shield";
         break;
+    case DrawEffect::RailBeams:
+        shaders.vertexShader = EffectShaders.railVertexShader.get();
+        shaders.pixelShader = EffectShaders.railPixelShader[0].get();
+        shaders.id = 0xE00;
+        shaders.name = "Rail";
+        break;
     case DrawEffect::Grayscale:
         // The opaque preset has no alpha test; ALPHATESTENABLE does not change the grayscale.
         shaders.vertexShader = EffectShaders.scorchVertexShader.get();
@@ -3323,13 +3330,13 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, 
 // glow target must then be bound for the draw).
 static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
 {
-    if (ActiveEffect == DrawEffect::Shields)
+    if (ActiveEffect == DrawEffect::Shields || ActiveEffect == DrawEffect::RailBeams)
     {
         if (!Glow_Collects())
         {
             return false;
         }
-        shaders.pixelShader = EffectShaders.shieldPixelShader[1].get();
+        shaders.pixelShader = ActiveEffect == DrawEffect::Shields ? EffectShaders.shieldPixelShader[1].get() : EffectShaders.railPixelShader[1].get();
         shaders.id |= 0x1000;
         return true;
     }
@@ -5259,8 +5266,8 @@ void Renderer::End_Smudges()
     }
 }
 
-// W3DShieldFx::render: premultiplied, no texture, both sides.
-void Renderer::Begin_Shields()
+// W3DShieldFx::render, W3DRailFx::render: premultiplied, no texture, both sides.
+static void Begin_Energy_Effect(DrawEffect effect)
 {
     ShaderClass shader = ShaderClass::_PresetAlphaShader;
     shader.Set_Src_Blend_Func(ShaderClass::SRCBLEND_ONE);
@@ -5275,15 +5282,35 @@ void Renderer::Begin_Shields()
     REF_PTR_RELEASE(vmat);
     Renderer::Apply_Render_State_Changes();
 
-    ActiveEffect = DrawEffect::Shields;
+    ActiveEffect = effect;
+}
+
+static void End_Energy_Effect(DrawEffect effect)
+{
+    if (ActiveEffect == effect)
+    {
+        ActiveEffect = DrawEffect::Material;
+    }
+}
+
+void Renderer::Begin_Shields()
+{
+    Begin_Energy_Effect(DrawEffect::Shields);
 }
 
 void Renderer::End_Shields()
 {
-    if (ActiveEffect == DrawEffect::Shields)
-    {
-        ActiveEffect = DrawEffect::Material;
-    }
+    End_Energy_Effect(DrawEffect::Shields);
+}
+
+void Renderer::Begin_Rail_Beams()
+{
+    Begin_Energy_Effect(DrawEffect::RailBeams);
+}
+
+void Renderer::End_Rail_Beams()
+{
+    End_Energy_Effect(DrawEffect::RailBeams);
 }
 
 // W3DTerrainParticles::updateSettings / restoreSettings: the states in the game's order.
