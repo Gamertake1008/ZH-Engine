@@ -1,0 +1,20 @@
+# GLA-Panzer: Knopf der Panzerschmiede für die Arbeiter auf Platz 11. Beim Sprengstoff-General ist der Platz belegt: dort
+# liegt er auf der zweiten Seite (Scheingebäude, Platz 6). Platz 15 zeigt die Leiste nicht an; der Computergegner braucht ihn.
+Aendere CommandSet GLAWorkerCommandSet
+Nach 10\s*= 11 = Command_JudgementBaueGlaSchmiede
+Ende
+Aendere CommandSet Chem_GLAWorkerCommandSet
+Nach 10\s*= 11 = Chem_Command_JudgementBaueGlaSchmiede
+Ende
+Aendere CommandSet Slth_GLAWorkerCommandSet
+Nach 10\s*= 11 = Slth_Command_JudgementBaueGlaSchmiede
+Ende
+Aendere CommandSet Demo_GLAWorkerFakeBuildingsCommandSet
+Nach 5\s*=  6 = Demo_Command_JudgementBaueGlaSchmiede
+Ende
+Aendere CommandSet Demo_GLAWorkerCommandSet
+Nach 14\s*= 15 = Demo_Command_JudgementBaueGlaSchmiede
+Ende
+Aendere CommandSet Demo_GLAWorkerCommandSetUpgrade
+Nach 14\s*= 15 = Demo_Command_JudgementBaueGlaSchmiede
+Ende
