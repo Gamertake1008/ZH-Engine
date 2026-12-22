@@ -193,6 +193,10 @@ void W3DShieldFx::add( const Object *obj, const Object *attacker, Kind kind, Rea
 	effect.strength = strength;
 	// Around the box with room for its corners.
 	effect.radius.Set(extentX * 1.30f + 1.0f, extentY * 1.35f + 1.0f, height * 0.75f + 1.5f);
+	// Not flatter than this: the box of a helicopter is only as wide as its hull.
+	const Real least = max(effect.radius.X, effect.radius.Y) * 0.6f;
+	effect.radius.X = max(effect.radius.X, least);
+	effect.radius.Y = max(effect.radius.Y, least);
 	effect.centerHeight = height * 0.5f;
 	effect.transform = *obj->getDrawable()->getTransformMatrix();
 
