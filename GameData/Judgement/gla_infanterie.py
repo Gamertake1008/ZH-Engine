@@ -172,6 +172,14 @@ def einheit(ini, v, e):
     return s.replace('@BILD@', bild(ini, quelle, modell, e), 1) + '\n'
 
 
+# Kanister töten wie der Giftstrahl des Originals zwei Mann der Besatzung
+RAEUMT = '''    GarrisonHitKillRequiredKindOf = INFANTRY
+    GarrisonHitKillForbiddenKindOf = NONE
+    GarrisonHitKillCount = 2
+    GarrisonHitKillFX = FX_ToxinStreamUpgradedGarrisonBuildingHit
+'''
+
+
 def geschosse():
     return '\n'.join(f'''Object JudgementGlaInf{n}
   Draw = W3DModelDraw ModuleTag_01
@@ -200,7 +208,7 @@ def geschosse():
   Behavior = DumbProjectileBehavior ModuleTag_05
     DetonateCallsKill = Yes
     TumbleRandomly = {'Yes' if n == 'Giftkanister' else 'No'}
-    FirstHeight = {h1}
+{RAEUMT if n == 'Giftkanister' else ''}    FirstHeight = {h1}
     SecondHeight = {h2}
     FirstPercentIndent = 30%
     SecondPercentIndent = 70%
@@ -237,18 +245,21 @@ def waffen(ini):
                  ScatterRadius='6.0', DelayBetweenShots='250', ClipSize='4', ClipReloadTime='15000', AntiAirborneVehicle='Yes', **bonus)
     for gamma, tod, pfuetze in (('', 'BETA', 'Upgraded'), ('Gamma', 'GAMMA', 'Gamma')):
         mal = 1.25 if gamma else 1.0
-        strahl = original(ini, 'Weapon', 'GC_Chem_GLARebelGun' + (gamma or 'Beta'))
-        for feld, wert in (('PrimaryDamage', f'{16 * mal:.1f}'), ('PrimaryDamageRadius', '16.0'), ('AttackRange', '120.0')):
-            strahl = ersetze(strahl, rf'^(\s*{feld}\s*=\s*)\S+', rf'\g<1>{wert}')
-        aus += ersetze(strahl, r'^Weapon\s+\S+', f'Weapon {n}Sprueher{gamma}') + '\n\n'
+        # Giftschaden wirkt nicht einmal, sondern danach 3 s lang alle 0,1 s weiter (PoisonedBehavior): kleine Werte nehmen.
+        # Nebelwerfer: Stöße einer breiten Wolke statt des Strahls, den schon der Rebell dieses Generals hat
+        aus += waffe(n + 'Sprueher' + gamma, PrimaryDamage=f'{5 * mal:.1f}', PrimaryDamageRadius='30.0', AttackRange='95.0', DamageType='POISON',
+                     DeathType='POISONED_' + tod, WeaponSpeed='999999.0', ProjectileObject='NONE', RadiusDamageAffects='ENEMIES NEUTRALS',
+                     FireFX='FX_JudgementGlaNebel' + gamma, FireSound='ToxinTractorWeaponLoop', FireSoundLoopTime='900',
+                     DelayBetweenShots='800', ClipSize='0', ClipReloadTime='0', AllowAttackGarrisonedBldgs='Yes')
         gas = {**bogen, 'DamageType': 'POISON', 'DeathType': 'POISONED_' + tod}
-        aus += waffe(n + 'Giftwerfer' + gamma, **gas, PrimaryDamage=f'{45 * mal:.1f}', PrimaryDamageRadius='16.0', AttackRange='165.0',
+        aus += waffe(n + 'Giftwerfer' + gamma, **gas, PrimaryDamage=f'{6 * mal:.1f}', PrimaryDamageRadius='16.0', AttackRange='165.0',
                      MinimumAttackRange='20.0', WeaponSpeed='90', ProjectileObject=n + 'Giftkanister', FireFX='NONE',
                      PreAttackDelay='500', PreAttackType='PER_SHOT', ProjectileDetonationFX='WeaponFX_ToxinShellWeapon',
                      ProjectileDetonationOCL=f'OCL_PoisonField{pfuetze}Small', DelayBetweenShots='3500', ClipSize='0', ClipReloadTime='0')
-        aus += waffe(n + 'Skorpion' + gamma, **{**kugel, 'DeathType': 'POISONED_' + tod}, PrimaryDamage=f'{130 * mal:.1f}', AttackRange='225.0',
-                     DamageType='SNIPER', FireSound='JarmenKellWeapon', DelayBetweenShots='1000', ClipSize='0', ClipReloadTime='0')
-        aus += waffe(n + 'SkorpionZwei' + gamma, **gas, PrimaryDamage=f'{120 * mal:.1f}', PrimaryDamageRadius='25.0', AttackRange='200.0',
+        aus += waffe(n + 'Skorpion' + gamma, **{**kugel, 'DeathType': 'POISONED_' + tod, 'FireFX': 'FX_JudgementGlaGiftpfeil', 'VeterancyFireFX': 'HEROIC FX_JudgementGlaGiftpfeil'},
+                     PrimaryDamage=f'{130 * mal:.1f}', AttackRange='225.0',
+                     DamageType='SNIPER', FireSound='RebelWeaponTranquilizer', DelayBetweenShots='1000', ClipSize='0', ClipReloadTime='0')
+        aus += waffe(n + 'SkorpionZwei' + gamma, **gas, PrimaryDamage=f'{8 * mal:.1f}', PrimaryDamageRadius='25.0', AttackRange='200.0',
                      MinimumAttackRange='60.0', WeaponSpeed='150', ProjectileObject=n + 'Giftkanister', FireSound='RangerFlashBangWeapon',
                      ProjectileDetonationFX='WeaponFX_ToxinShellWeapon', ProjectileDetonationOCL=f'OCL_PoisonField{pfuetze}Medium',
                      DelayBetweenShots='0', ClipSize='1', ClipReloadTime='15000')
@@ -270,6 +281,24 @@ def waffen(ini):
                  ClipReloadTime='0', AutoReloadsClip='No', FireFX='WeaponFX_DemoSuicideDynamitePackDetonationPlusFire', FireOCL='OCL_FireFieldUpgradedSmall',
                  FireSound='CarBomberDie')
     return aus
+
+
+def effekte(ini):
+    """Giftwolke des Sprühers (zwei Farben) und das leise Mündungsfeuer der Armbrust: (Partikel, FXList)."""
+    werte = {'Shader': 'ALPHA', 'ParticleName': 'EXCloud01.tga', 'Lifetime': '28.00 38.00', 'Size': '2.00 4.00', 'SizeRate': '1.00 1.60',
+             'SizeRateDamping': '0.94 0.96', 'VelocityDamping': '0.93 0.95', 'Gravity': '0.00', 'BurstCount': '4.00 5.00',
+             'BurstDelay': '1.00 1.00', 'SystemLifetime': '16', 'VelOrthoX': '3.60 5.20', 'VelOrthoY': '-1.05 0.35', 'VelOrthoZ': '0.40 0.95',
+             'Alpha1': '0.00 0.00 1', 'Alpha2': '0.55 0.75 5', 'Alpha3': '0.00 0.00 38'}
+    teile, listen = '', ''
+    for gamma, farbe in (('', 'R:175 G:255 B:60'), ('Gamma', 'R:205 G:130 B:255')):
+        s = original(ini, 'ParticleSystem', 'AnthraxSpray')
+        for feld, wert in {**werte, 'Color1': farbe + ' 0', 'Color2': farbe + ' 38'}.items():
+            s = ersetze(s, rf'^(\s*{feld}\s*=\s*)[^\n;]*', rf'\g<1>{wert}')
+        teile += ersetze(s, r'^ParticleSystem\s+\S+', 'ParticleSystem JudgementGlaNebel' + gamma) + '\n\n'
+        listen += f'FXList FX_JudgementGlaNebel{gamma}\n  ParticleSystem\n    Name = JudgementGlaNebel{gamma}\n    OrientToObject = Yes\n  End\nEnd\n\n'
+    listen += ('FXList FX_JudgementGlaGiftpfeil\n  Tracer\n    DecayAt = 1\n    Length = 14\n    Width = 0.5\n    Color = R:120 G:255 B:60\n'
+               '    Speed = 450\n    Probability = 1.0\n  End\nEnd\n')
+    return teile, listen
 
 
 def knoepfe(ini):
@@ -398,6 +427,8 @@ def build_files(ini, dateien):
     aus[n] = t
     k = '; GLA-Infanterie, erzeugt von GameData/Judgement/gla_infanterie.py\n\n'
     objekte = geschosse() + '\n' + '\n'.join(einheit(ini, v, e) for v in SEITEN for e in TRUPPE[v])
+    teile, listen = effekte(ini)
+    aus.update({p + 'ParticleSystem\\JudgementGlaInfanterie.ini': k + teile, p + 'FXList\\JudgementGlaInfanterie.ini': k + listen})
     aus.update({p + 'Object\\JudgementGlaInfanterie.ini': k + objekte, p + 'Weapon\\JudgementGlaInfanterie.ini': k + waffen(ini),
                 p + 'CommandButton\\JudgementGlaInfanterie.ini': k + knoepfe(ini), p + 'CommandSet\\JudgementGlaInfanterie.ini': k + knopfleisten(),
                 p + 'MappedImages\\HandCreated\\JudgementGlaInfanterie.ini': k + symbole()})

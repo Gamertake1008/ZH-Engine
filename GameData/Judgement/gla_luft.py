@@ -682,7 +682,7 @@ def waffen():
                  FireSound='StealthJetMissileWeapon', DelayBetweenShots='300', ClipSize='2', ClipReloadTime='9000',
                  AutoReloadsClip='RETURN_TO_BASE', ProjectileDetonationFX='WeaponFX_JetMissileDetonation', ShowsAmmoPips='Yes',
                  RadiusDamageAffects=alle + ' NOT_SIMILAR', AntiAirborneVehicle='No', AntiAirborneInfantry='No', **rakete)
-    aus += waffe('JudgementGlaSpruehgift', PrimaryDamage='35.0', PrimaryDamageRadius='28.0', ScatterRadius='55.0', AttackRange='130.0',
+    aus += waffe('JudgementGlaSpruehgift', PrimaryDamage='8.0', PrimaryDamageRadius='28.0', ScatterRadius='55.0', AttackRange='130.0',
                  AcceptableAimDelta='60', DamageType='POISON', DeathType='POISONED', WeaponSpeed='130',
                  ProjectileObject='JudgementGlaFassWolke', FireFX='WeaponFX_ToxinTruckSprayNozzle', FireSound='ToxinTractorContaminate',
                  FireSoundLoopTime='150', ProjectileDetonationFX='None',

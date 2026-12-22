@@ -12,8 +12,8 @@ def knochen(q):
     for m in re.finditer(rb'(....)'+re.escape(q.encode())+rb'\0',d,re.S|re.I): return struct.unpack('<I',m[1])[0]
     raise SystemExit(q+' fehlt im Original')
 def modell(n):
-    f=ALLE[n](); N=dateiname(n); X=fertig(f,n,512); T=N if n[:7]!='rebellf' else N.replace('JGIREBF','JGIREB'); M=[]; H=[]
-    if T!=N: X=(X[0],X[1],*fertig(rebell_(n),n.replace('rebellf','rebell'),512)[2:])       # gleiches Bild wie ohne Fahne
+    f=ALLE[n](); N=dateiname(n); X=fertig(f,n,1024); T=N if n[:7]!='rebellf' else N.replace('JGIREBF','JGIREB'); M=[]; H=[]
+    if T!=N: X=(X[0],X[1],*fertig(rebell_(n),n.replace('rebellf','rebell'),1024)[2:])       # gleiches Bild wie ohne Fahne
     for nm,(V,No,U,Fl,K),mat,tex in(('KOERPER',X[0],'stoff',T+'.tga'),('HOUSECOLOR01',X[1],'farbe',T+'g.tga')):
         M.append(w.mesh(N,nm,V.tolist(),No.tolist(),(U*(1,-1)+(0,1)).tolist(),Fl,w.vertex_material(mat),texture=tex,bones=[int(k) for k in K])); H.append((0,f'{N}.{nm}'))
     P=f.K.N; W=[]                       # Muendungsfeuer und Zubehoer holt sich das Spiel aus seinen eigenen Dateien
@@ -24,7 +24,7 @@ def modell(n):
     box=w.Chunk(w.BOX,struct.pack('<2I',0x10000,1)+w.name_field(f'{N}.PICKBOX',32)+b'\x08\x08\x88\0'+struct.pack('<6f',0,0,0,5,6.8,9.2))
     x=X[3].astype(float); x=np.clip(x*255/max(1,np.percentile(x,99.5)),0,255).astype(np.uint8)
     D={f'Art/W3D/{N}.W3D':w.write(M+[box,w.hlod(N,f.K.name,H)])}
-    if T==N: D.update({f'Art/Textures/{T}.dds':L.dds(np.clip(255*(X[2]/255.)**.90*1.18,0,255)),f'Art/Textures/{T}g.tga':L.tga(x)})
+    if T==N: D.update({f'Art/Textures/{T}.dds':L.dds(np.clip(255*(X[2]/255.)**.95*1.10,0,255)),f'Art/Textures/{T}g.tga':L.tga(x)})
     return D
 def rebell_(n): return ALLE[n.replace('rebellf','rebell')]()
 def teil(n):
