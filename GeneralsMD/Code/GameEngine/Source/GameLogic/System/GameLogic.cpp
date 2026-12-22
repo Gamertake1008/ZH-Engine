@@ -101,6 +101,7 @@
 #include "GameLogic/ScriptConditions.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/SidesList.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/GhostObject.h"
@@ -3825,6 +3826,9 @@ void GameLogic::update()
 		PROFILER_SECTION_NAME("Logic: Commands");
 		processCommandList( TheCommandList );
 	}
+
+	// give back turrets and vehicles that a player controls only for some seconds
+	TheTakeovers->update();
 
 #ifdef ALLOW_NONSLEEPY_UPDATES
 	{

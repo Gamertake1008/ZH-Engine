@@ -52,6 +52,9 @@
 #include "GameLogic/Module/VeterancyGainCreate.h"
 #include "GameLogic/Module/HackInternetAIUpdate.h"
 #include "GameLogic/Weapon.h"
+#if RTS_ZEROHOUR
+#include "GameLogic/Takeover.h"
+#endif
 
 #include "GameClient/InGameUI.h"
 #include "GameClient/Drawable.h"
@@ -1174,6 +1177,10 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 			// if so, remove the button, otherwise, its available
 			if (obj->testScriptStatusBit(OBJECT_STATUS_SCRIPT_UNSELLABLE))
 				return COMMAND_HIDDEN;
+#if RTS_ZEROHOUR
+			if (TheTakeovers && TheTakeovers->isTakenOver(obj->getID()))
+				return COMMAND_HIDDEN;
+#endif
 
     //since the container can be subdued, , M Lorenzen 8/11
       if ( obj->isDisabledByType( DISABLED_SUBDUED ) )

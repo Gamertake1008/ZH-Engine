@@ -105,6 +105,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/ScriptEngine.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/Module/RadarUpdate.h"
@@ -4724,8 +4725,12 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 #endif
 	}
 
+	// Taken over for some seconds only, or on the way back (TakeoverManager)?
+	const Bool notForGood = TheTakeovers && TheTakeovers->isSwitching();
+
 	// this gets the new owner some points
-	newOwner->getScoreKeeper()->addObjectCaptured(this);
+	if (!notForGood)
+		newOwner->getScoreKeeper()->addObjectCaptured(this);
 
 	// rip through the behavior modules and call the onCapture for any modules that care
 	for( BehaviorModule **module = m_behaviors; *module; ++module )
@@ -4741,12 +4746,13 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 	// easiest fix.  The only snafu would be a key building build listed by the AI that the player can capture
 	// and the AI tries to capture back but needs to not sell.  In that case, a Cinematic Unsellable version
 	// of the building needs to be made.  This fix has been okayed as the most non-lethal in November.
-	clearScriptStatus(OBJECT_STATUS_SCRIPT_UNSELLABLE);
+	if (!notForGood)
+		clearScriptStatus(OBJECT_STATUS_SCRIPT_UNSELLABLE);
 
 	// mark the command bar to redraw
 	TheControlBar->markUIDirty();
 
-	if (oldOwner!=newOwner && newOwner->isSkirmishAIPlayer()) {
+	if (oldOwner!=newOwner && newOwner->isSkirmishAIPlayer() && !notForGood) {
 		// The skirmish ai doesn't know what to do with captured faction buildings except sell them.
 		if (isFactionStructure()) {
 			TheBuildAssistant->sellObject( this );

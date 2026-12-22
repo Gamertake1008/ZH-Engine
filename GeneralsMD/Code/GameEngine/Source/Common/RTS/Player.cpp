@@ -100,6 +100,7 @@
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameLogic/Module/BattlePlanUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/VictoryConditions.h"
 
 #include "GameClient/ShieldEffects.h"
@@ -2089,7 +2090,7 @@ Bool Player::hasAnyBuildings() const
 			return true;
 		}
 	}
-	return false;
+	return TheTakeovers->hasLent( this, MAKE_KINDOF_MASK( KINDOF_STRUCTURE ), KINDOFMASK_NONE );
 }
 
 //=============================================================================
@@ -2102,7 +2103,8 @@ Bool Player::hasAnyBuildings(KindOfMaskType kindOf) const
 			return true;
 		}
 	}
-	return false;
+	kindOf.set(KINDOF_STRUCTURE);
+	return TheTakeovers->hasLent( this, kindOf, KINDOFMASK_NONE );
 }
 
 //=============================================================================
@@ -2115,7 +2117,7 @@ Bool Player::hasAnyUnits() const
 			return true;
 		}
 	}
-	return false;
+	return TheTakeovers->hasLent( this, KINDOFMASK_NONE, MAKE_KINDOF_MASK( KINDOF_STRUCTURE ) );
 }
 
 //=============================================================================
@@ -2128,7 +2130,7 @@ Bool Player::hasAnyObjects() const
 			return true;
 		}
 	}
-	return false;
+	return TheTakeovers->hasLent( this, KINDOFMASK_NONE, KINDOFMASK_NONE );
 }
 
 //=============================================================================
@@ -2270,6 +2272,9 @@ void Player::setUnitsShouldHunt(Bool unitsShouldHunt, CommandSourceType source)
 //=============================================================================
 void Player::killPlayer()
 {
+	// What he controls only for some seconds is not his, and what others have borrowed is.
+	TheTakeovers->endAllOf( this );
+
 	PlayerTeamList::iterator it = m_playerTeamPrototypes.begin();
 	for (; it != m_playerTeamPrototypes.end(); ++it) {
 		for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
@@ -2386,6 +2391,8 @@ void Player::transferAssetsFromThat(Player *that)
 	if (!defaultTeam) {
 		return;
 	}
+
+	TheTakeovers->endAllOf( that );
 
 #if !RETAIL_COMPATIBLE_CRC
 	// TheSuperHackers @bugfix Stubbjax 03/02/2026 Cancel any in-progress player upgrades 'that'

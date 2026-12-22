@@ -491,6 +491,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Squad.h
 #    Include/GameLogic/TerrainLogic.h
     Include/GameLogic/TurretAI.h
+    Include/GameLogic/Takeover.h
     Include/GameLogic/VictoryConditions.h
     Include/GameLogic/Weapon.h
     Include/GameLogic/WeaponBonusConditionFlags.h
@@ -1083,6 +1084,7 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/System/CrateSystem.cpp
 #    Source/GameLogic/System/Damage.cpp
     Source/GameLogic/System/GameLogic.cpp
+    Source/GameLogic/System/Takeover.cpp
 #    Source/GameLogic/System/GameLogicDispatch.cpp
 #    Source/GameLogic/System/RankInfo.cpp
 #    Source/GameNetwork/Connection.cpp

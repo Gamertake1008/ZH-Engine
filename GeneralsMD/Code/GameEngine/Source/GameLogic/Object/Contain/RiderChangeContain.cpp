@@ -53,6 +53,7 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/RiderChangeContain.h"
+#include "GameLogic/Takeover.h"
 
 
 
@@ -421,6 +422,14 @@ Bool RiderChangeContain::isExitBusy() const	///< Contain style exiters are getti
 // ------------------------------------------------------------------------------------------------
 void RiderChangeContain::onCapture( Player *oldOwner, Player *newOwner )
 {
+	// Taken over for some seconds only: the driver changes sides with his motorcycle, it needs him.
+	if( TheTakeovers && TheTakeovers->isSwitching() )
+	{
+		if( Object *rider = const_cast<Object *>( friend_getRider() ) )
+			rider->setTeam( getObject()->getTeam() );
+		return;
+	}
+
 	// extend base class
 	TransportContain::onCapture( oldOwner, newOwner );
 }

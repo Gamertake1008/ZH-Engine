@@ -54,6 +54,7 @@
 #include "GameLogic/Module/CreateModule.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/ParkingPlaceBehavior.h"
+#include "GameLogic/Takeover.h"
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 BuildAssistant *TheBuildAssistant = nullptr;
@@ -1589,6 +1590,10 @@ void BuildAssistant::sellObject( Object *obj )
 
 	// we can only sell structures ... sanity check this
 	if( obj->isKindOf( KINDOF_STRUCTURE ) == FALSE )
+		return;
+
+	// nor what a player only controls for some seconds
+	if( TheTakeovers && TheTakeovers->isTakenOver( obj->getID() ) )
 		return;
 
 	// if object already has an entry in the sell list, we shouldn't try to sell it again
