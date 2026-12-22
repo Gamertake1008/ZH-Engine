@@ -303,13 +303,16 @@ static void reportGame()
 	s_lastReport = now;
 
 	LANGameInfo *game = TheLAN->GetMyGame();
-	Int open = 0, computers = 0;
+	Int open = 0, computers = 0, humans = 0;
 	std::string players;
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		const GameSlot *slot = game->getConstSlot(i);
 		if (slot->isHuman())
+		{
 			players += "\t" + toUtf8(slot->getName());
+			++humans;
+		}
 		else if (slot->isAI())
 			++computers;
 		else if (slot->isOpen())
@@ -320,6 +323,8 @@ static void reportGame()
 		map = metaData->m_displayName;
 	else
 		return;	// The host has just opened the game and its map is not chosen yet.
+	if (s_report.empty() && !game->isGameInProgress() && humans == 1 && open == 0 && computers == 0)
+		return;	// LanGameOptionsMenuInit opens the slots for the map. Until then the list would show a full game.
 
 	char numbers[32];
 	snprintf(numbers, sizeof(numbers), "%d\t%d\t%d\t", (Int)game->isGameInProgress(), open, computers);
