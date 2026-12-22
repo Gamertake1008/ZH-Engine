@@ -2791,7 +2791,8 @@ void W3DDisplay::drawImage( const Image *image, Int startX, Int startY,
 	if (BitIsSet(image->getStatus(), IMAGE_STATUS_RAW_TEXTURE))
 		tex = (TextureClass *)(image->getRawTextureData());
 	else
-		tex = WW3DAssetManager::Get_Instance()->Get_Texture(image->getFilename().str(), MIP_LEVELS_1);
+		tex = WW3DAssetManager::Get_Instance()->Get_Texture(image->getFilename().str(),
+			BitIsSet(image->getStatus(), IMAGE_STATUS_MIPMAPPED) ? MIP_LEVELS_ALL : MIP_LEVELS_1);
 
 	Bool grayscale = (mode == DRAW_IMAGE_GRAYSCALE);
 	setup2DRenderState(tex, mode, grayscale);

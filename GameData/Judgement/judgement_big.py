@@ -45,7 +45,7 @@ lädt sie zusätzlich. Inhalt:
   dorthin, Art\\Textures\\JGFarbrad.tga (Farbrad).
 
 - Bilder/*.png         -> Art\\Textures\\<Name>.tga und je ein Eintrag in Data\\INI\\MappedImages\\HandCreated\\JudgementBilder.ini:
-  Knopfbilder 256x204 (5:4), unten auf 256x256 aufgefüllt (scripts/models/mercer/schild_icon.py).
+  Knopfbilder 256x204 (5:4), unten auf 256x256 aufgefüllt, mit Verkleinerungsstufen (Status MIPMAPPED) (scripts/models/mercer/schild_icon.py).
 
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
 """
@@ -388,7 +388,7 @@ def main(spielordner, ausgabe):
             name = n[:-4]
             dateien[f'Art\\Textures\\{name}.tga'] = pngtga.knopfbild(os.path.join(bilder, n))
             eintraege.append(f'\nMappedImage {name}\n  Texture = {name}.tga\n  TextureWidth = 256\n  TextureHeight = 256\n'
-                             '  Coords = Left:0 Top:0 Right:255 Bottom:203\n  Status = NONE\nEnd\n')
+                             '  Coords = Left:0 Top:0 Right:256 Bottom:204\n  Status = MIPMAPPED\nEnd\n')
     dateien['Data\\INI\\MappedImages\\HandCreated\\JudgementBilder.ini'] = ''.join(eintraege)
 
     import mirv_silo

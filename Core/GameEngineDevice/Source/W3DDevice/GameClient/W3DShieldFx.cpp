@@ -48,7 +48,8 @@ constexpr const Int Rows = 6;
 constexpr const Int WallVertices = (Columns + 1) * (Rows + 1);
 constexpr const Int WallTriangles = Columns * Rows * 2;
 constexpr const Real WallAngle = 1.10f;		// the wall reaches this far to each side (radians)
-constexpr const Real CombsAcross = 9.0f;	// on every unit, the combs of a big one are bigger
+constexpr const Real CombsAcross = 9.0f;	// at least: the combs of a tank are bigger than those of a soldier
+constexpr const Real LargestComb = 3.4f;	// but not bigger than this, a big unit has more of them
 
 constexpr const Int MaxPerDraw = 64;	// effects in one draw
 constexpr const Int MaxEffects = 512;
@@ -299,8 +300,8 @@ void W3DShieldFx::render( RenderInfoClass &rinfo )
 				const Real kind = effect.kind == KIND_HIT && !effect.newest ? OlderHit : (Real)effect.kind;
 
 				// The wall in combs: as wide as it is long along its bend, about.
-				const Real halfCombs = CombsAcross * 0.5f;
-				const Real comb = effect.halfWidth * WallAngle / halfCombs;
+				const Real comb = min(effect.halfWidth * WallAngle / (CombsAcross * 0.5f), LargestComb);
+				const Real halfCombs = effect.halfWidth * WallAngle / comb;
 				const Real upCombs = min(effect.height / comb, 25.0f);
 
 				for (Int r = 0; r <= Rows; ++r)

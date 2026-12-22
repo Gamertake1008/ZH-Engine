@@ -11,7 +11,8 @@
 // The result is premultiplied (ONE / INV_SRC_ALPHA). It covers a part of what is behind it: added
 // alone, violet on bright sand would turn pink, the colour of a team.
 //
-// GLOW: a part of the colour goes into the glow target too, all of it would wash out the combs (Render/PostEffects.h).
+// GLOW: a part of the colour goes into the glow target too, all of it would wash out the combs. Less of
+// the red: glow on top of the colour must not turn it magenta (Render/PostEffects.h).
 
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
@@ -80,7 +81,7 @@ float4 shield(VSOut pin)
 	const float cellAway = length(cell.xy - pin.hit.xy) / halfWidth; // 1 = half the wall
 	const float away = length(p - pin.hit.xy) / halfWidth;
 
-	const float width = max(fwidth(p.y) * 0.75f, 0.001f);
+	const float width = max(max(fwidth(p.x), fwidth(p.y)) * 0.6f, 0.001f);
 	float border = 0.0f; // the lines
 	float inside = 0.0f; // the area of the combs
 	float white = 0.0f;  // towards white: the hottest parts
@@ -127,7 +128,8 @@ float4 shield(VSOut pin)
 	const float light = (border + inside) * inWall;
 	const float3 colour = lerp(ShieldColour, float3(0.86f, 0.74f, 1.0f), saturate(white) * 0.80f);
 	const float cover = saturate(light * 0.85f);
-	const float3 rgb = saturate(colour * light);
+	// Not brighter than the colour itself: with more, red would catch up with blue and it would turn magenta.
+	const float3 rgb = colour * min(light, 1.0f);
 	// Fog dims it, it does not add the fog's colour.
 	const float fogged = flags.w != 0 ? pin.fog : 1.0f;
 	return float4(rgb, cover) * fogged;
@@ -144,7 +146,7 @@ PSOut psMain(VSOut pin)
 {
 	PSOut o;
 	o.colour = shield(pin);
-	o.glow = float4(o.colour.rgb * 0.55f, o.colour.a);
+	o.glow = float4(o.colour.rgb * float3(0.30f, 0.40f, 0.50f), o.colour.a);
 	return o;
 }
 #else
