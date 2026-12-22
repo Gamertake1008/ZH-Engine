@@ -183,6 +183,16 @@ static void parseResearchKinds(INI* ini, KindOfMaskType& kindOf, KindOfMaskType*
 }
 
 //-----------------------------------------------------------------------------
+/** Like INI::parseScienceVector, but the sciences may be defined further down: doctrines exclude each other. */
+static void parseScienceForwardVector(INI* ini, void* /*instance*/, void* store, const void* /*userData*/)
+{
+	ScienceVec* sciences = (ScienceVec*)store;
+	sciences->clear();
+	for (const char* token = ini->getNextTokenOrNull(); token; token = ini->getNextTokenOrNull())
+		sciences->push_back(TheScienceStore->getScienceFromInternalName(token));
+}
+
+//-----------------------------------------------------------------------------
 /** ResearchEffect = <type> <value> [KindOf ...] [-KindOf ...] */
 static void parseResearchEffect(INI* ini, void* /*instance*/, void* store, const void* /*userData*/)
 {
@@ -304,7 +314,7 @@ void ScienceStore::getResearchSciences(const ResearchTree* tree, const AsciiStri
 			{ "ResearchImage", INI::parseAsciiString, nullptr, offsetof( ScienceInfo, m_research.m_image ) },
 			{ "ResearchIsFree", INI::parseBool, nullptr, offsetof( ScienceInfo, m_research.m_isFree ) },
 			{ "PointsSpentRequired", INI::parseInt, nullptr, offsetof( ScienceInfo, m_research.m_pointsSpentRequired ) },
-			{ "ExcludesSciences", INI::parseScienceVector, nullptr, offsetof( ScienceInfo, m_research.m_excludes ) },
+			{ "ExcludesSciences", parseScienceForwardVector, nullptr, offsetof( ScienceInfo, m_research.m_excludes ) },
 			{ "GrantsSciences", INI::parseScienceVector, nullptr, offsetof( ScienceInfo, m_research.m_grantsSciences ) },
 			{ "GrantsUpgrades", INI::parseAsciiStringVector, nullptr, offsetof( ScienceInfo, m_research.m_grantsUpgrades ) },
 			{ "ResearchEffect", parseResearchEffect, nullptr, offsetof( ScienceInfo, m_research.m_effects ) },
