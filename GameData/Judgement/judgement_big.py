@@ -397,6 +397,8 @@ def main(spielordner, ausgabe):
     dateien.update(gla_panzer.build_files(ini))
     import gla_forschung
     dateien.update(gla_forschung.build_files(ini, dateien))
+    import gla_bauten
+    dateien.update(gla_bauten.build_files(ini, dateien))
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
     dateien[ai] = gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))
