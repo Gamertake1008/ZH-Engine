@@ -1814,6 +1814,7 @@ JetAIUpdateModuleData::JetAIUpdateModuleData()
 	m_attackingLoco = LOCOMOTORSET_NORMAL;
 	m_returningLoco = LOCOMOTORSET_NORMAL;
 	m_attackLocoPersistTime = 0;
+	m_attackLocoDistance = 0.0f;
 	m_attackersMissPersistTime = 0;
 	m_lockonTime = 0;
 	m_lockonCursor.clear();
@@ -1840,6 +1841,7 @@ JetAIUpdateModuleData::JetAIUpdateModuleData()
 		{ "SneakyOffsetWhenAttacking",		INI::parseReal, nullptr, offsetof( JetAIUpdateModuleData, m_sneakyOffsetWhenAttacking ) },
 		{ "AttackLocomotorType",					INI::parseIndexList, TheLocomotorSetNames, offsetof( JetAIUpdateModuleData, m_attackingLoco ) },
 		{ "AttackLocomotorPersistTime",		INI::parseDurationUnsignedInt, nullptr, offsetof( JetAIUpdateModuleData, m_attackLocoPersistTime ) },
+		{ "AttackLocomotorDistance",			INI::parseReal, nullptr, offsetof( JetAIUpdateModuleData, m_attackLocoDistance ) },
 		{ "AttackersMissPersistTime",			INI::parseDurationUnsignedInt, nullptr, offsetof( JetAIUpdateModuleData, m_attackersMissPersistTime ) },
 		{ "ReturnForAmmoLocomotorType",		INI::parseIndexList, TheLocomotorSetNames, offsetof( JetAIUpdateModuleData, m_returningLoco ) },
 		{ "LockonTime",										INI::parseDurationUnsignedInt, nullptr, offsetof( JetAIUpdateModuleData, m_lockonTime ) },
@@ -2138,7 +2140,25 @@ UpdateSleepTime JetAIUpdate::update()
 
 	if (jet->testStatus(OBJECT_STATUS_IS_ATTACKING))
 	{
-		m_attackLocoExpireFrame = now + d->m_attackLocoPersistTime;
+		Bool useAttackLoco = TRUE;
+		if (d->m_attackLocoDistance > 0.0f)
+		{
+			// Fly to the target at the normal height, and dive only when close to it.
+			const Object *victim = getCurrentVictim();
+			const Coord3D *goal = victim ? victim->getPosition() : getCurrentVictimPos();
+			if (goal != nullptr)
+			{
+				const Real dx = goal->x - jet->getPosition()->x;
+				const Real dy = goal->y - jet->getPosition()->y;
+				useAttackLoco = dx * dx + dy * dy <= d->m_attackLocoDistance * d->m_attackLocoDistance;
+			}
+			else
+			{
+				useAttackLoco = FALSE;
+			}
+		}
+		if (useAttackLoco)
+			m_attackLocoExpireFrame = now + d->m_attackLocoPersistTime;
 		m_attackersMissExpireFrame = now + d->m_attackersMissPersistTime;
 	}
 	else

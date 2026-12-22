@@ -357,6 +357,7 @@ def einheiten(v, side):
     AutoAcquireEnemiesWhenIdle = No
     AttackLocomotorType = SET_SUPERSONIC
     AttackLocomotorPersistTime = 500
+    AttackLocomotorDistance = 190
   End
   Locomotor = SET_NORMAL JudgementGlaDrohneLocomotor
   Locomotor = SET_SUPERSONIC JudgementGlaDrohneSturzLocomotor
@@ -497,7 +498,7 @@ def waffe(name, **felder):
 
 def waffen():
     alle = 'ALLIES ENEMIES NEUTRALS'
-    aus = waffe('JudgementGlaJaegerRakete', PrimaryDamage='38.0', PrimaryDamageRadius='5.0', ScatterRadiusVsInfantry='10.0',
+    aus = waffe('JudgementGlaJaegerRakete', PrimaryDamage='32.0', PrimaryDamageRadius='5.0', ScatterRadiusVsInfantry='10.0',
                 AttackRange='300.0', MinimumAttackRange='90.0', AcceptableAimDelta='30', DamageType='INFANTRY_MISSILE',
                 DeathType='EXPLODED', WeaponSpeed='900', ProjectileObject='RaptorJetMissile', ProjectileExhaust='MissileExhaust',
                 VeterancyProjectileExhaust='HEROIC HeroicMissileExhaust', FireFX='None', FireSound='RocketBuggyWeapon',

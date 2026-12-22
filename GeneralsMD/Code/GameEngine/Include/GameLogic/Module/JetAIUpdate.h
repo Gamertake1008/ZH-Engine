@@ -54,6 +54,7 @@ public:
 	LocomotorSetType				m_attackingLoco;									///< custom attacking loco
 	LocomotorSetType				m_returningLoco;									///< custom return-for-ammo loco
 	UnsignedInt							m_attackLocoPersistTime;					///< if we have a custom attack loco, it persists for this long after attack is done
+	Real										m_attackLocoDistance;							///< if not zero, the custom attack loco is only used this close to the target (suicide drones)
 	UnsignedInt							m_attackersMissPersistTime;				///< how long after our attack we continue immunity
 	UnsignedInt							m_lockonTime;											///< time it takes for someone to lock-on to us.
 	AsciiString							m_lockonCursor;										///< template used for lockon.
