@@ -109,6 +109,7 @@ def platte(I,x,y,b,h,ton,D,bolzen=True,rng=None,hoehe=1):
     if bolzen:
         r=max(2,int(D*.09)); d=int(D*.3)
         if b>3*d and h>3*d: [niete(I,p,q,r,H,B) for p in(x+d,x2-d) for q in(y+d,y2-d)]
+SCHNEE=0.   # 1: Schneefassung
 def male(st,H,B,D,pos,nor,maske,rng,schaden=0):
     """Farbbild eines Flaechenstuecks; D = Bildpunkte je Spieleinheit; pos/nor = Ort und Richtung je Bildpunkt"""
     stil=st.stil; c=np.array; n1=rauschen(rng,H,B,D*2.2)[...,None]; n2=rauschen(rng,H,B,D*.5,3)[...,None]; n3=rng.random((H,B,1)); F=FARBE
@@ -242,7 +243,13 @@ def male(st,H,B,D,pos,nor,maske,rng,schaden=0):
         gr=stil in('piste','boden','bodengift','boden_dunkel','landekreis'); q=rauschen(rng,H,B,D*(17 if gr else 3.0),5 if gr else 3)[...,None]; b=(np.clip((q-.53)*4.5,0,1)*.8 if gr else np.clip((q-.47)*7,0,1)*.88)*schaden; I=I*(1-b)+c((16,13,11))*b
         yy,xx=np.ogrid[:H,:B]
         for _ in range(int(H*B/(D*D)*.22)):
-            y,x=rng.integers(0,H),rng.integers(0,B); r=np.hypot(yy-y,xx-x); R=D*rng.uniform(.08,.2); I=np.where((r<R)[...,None],10,I); I+=(80*np.exp(-((r-R*1.25)/(R*.22))**2))[...,None]
+            y,x=rng.integers(0,H),rng.integers(0,B); R=D*rng.uniform(.08,.2); w_=int(R*2.2)+2; o=np.s_[max(0,y-w_):y+w_+1,max(0,x-w_):x+w_+1]; r=np.hypot(yy[o[0]]-y,xx[:,o[1]]-x); L=I[o]; L[r<R]=10; L+=(80*np.exp(-((r-R*1.25)/(R*.22))**2))[...,None]
+    if SCHNEE and stil not in('glut','schwarz','glas','gift'):   # Schnee auf allem, was nach oben zeigt; Pisten sind geraeumt
+        q=rauschen(rng,H,B,D*3.4,4)[...,None]; k=np.clip((nor[...,2:3]-.30)*2.6,0,1)
+        if stil in('piste','landekreis'): k=k*np.clip((q-.52)*7,0,1)*.85
+        elif stil in('boden','bodengift','boden_dunkel'): k=k*np.clip((q-.30)*6,.12,1)*.93
+        else: k=np.clip(k*1.25-np.clip((.42-q)*5,0,.7),0,1)*.95
+        I=I*(1-k)+c((214,220,230))*(.88+.14*n1)*k*(1-.25*schaden)
     return np.clip(I,0,255)
 
 # ---------------------------------------------------------------- Zusammenbau
