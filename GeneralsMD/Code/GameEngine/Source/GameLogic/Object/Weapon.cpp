@@ -58,6 +58,7 @@
 #include "GameClient/RailEffects.h"
 
 #include "GameLogic/Damage.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/AIPathfind.h"
@@ -692,6 +693,10 @@ Bool WeaponTemplate::shouldProjectileCollideWith(
  	if (!projectile || !thingWeCollidedWith)
  		return false;
 
+	// Between them is a dome, which will stop it.
+	if (TheDomes && TheDomes->separates(projectile, thingWeCollidedWith))
+		return false;
+
 	// if it's our intended victim, we want to collide with it, regardless of any other considerations.
 	if (intendedVictimID == thingWeCollidedWith->getID())
 		return true;
@@ -929,6 +934,26 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		}
 	}
 
+	// A shot that hits at once ends at the hull of a dome. Shells and missiles are stopped there when they arrive.
+	Coord3D domeHit;
+	Bool stoppedByDome = FALSE;
+	if (TheDomes && !TheDomes->getDomes().empty() && !isProjectileDetonation && getProjectileTemplate() == nullptr
+		&& !isRailgun() && !getDamageDealtAtSelfPosition())
+	{
+		Coord3D from, to = *victimPos;
+		sourceObj->getGeometryInfo().getCenterPosition(*sourceObj->getPosition(), from);
+		if (victimObj)
+			victimObj->getGeometryInfo().getCenterPosition(*victimObj->getPosition(), to);
+		if (TheDomes->blocksShot(sourceObj, &from, victimObj, &to, ignoresShield(), &domeHit))
+		{
+			stoppedByDome = TRUE;
+			victimPos = &domeHit;
+			victimObj = nullptr;
+			victimID = INVALID_ID;
+			inflictDamage = FALSE;
+		}
+	}
+
 	// call this even if FXList is null, because this also handles stuff like Gun Barrel Recoil
 	if (sourceObj && sourceObj->getDrawable())
 	{
@@ -993,7 +1018,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 
 	Coord3D projectileDestination = *victimPos; //Need to copy this, as we have a pointer to their actual position
 	Real scatterRadius = 0.0f;
-	if( m_scatterRadius > 0.0f || (m_infantryInaccuracyDist > 0.0f && victimObj && victimObj->isKindOf( KINDOF_INFANTRY )) )
+	if( !stoppedByDome && (m_scatterRadius > 0.0f || (m_infantryInaccuracyDist > 0.0f && victimObj && victimObj->isKindOf( KINDOF_INFANTRY )) ))
 	{
 		// This weapon scatters, so clear the victimObj, as we are no longer shooting it directly,
 		// and find a random point within the radius to shoot at as victimPos
@@ -1806,16 +1831,32 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 		}
 	}
 
+	// The hull of a dome ends it, before or behind the target.
+	Real length = toAim + behind;
+	Bool stoppedByDome = FALSE;
+	if (TheDomes && !TheDomes->getDomes().empty())
+	{
+		Coord3D last, hit;
+		last.set(aim.x + direction.x * behind, aim.y + direction.y * behind, aim.z + slope * behind);
+		stoppedByDome = TheDomes->blocksShot(source, &start, victim, &aim, ignoresShield(), &hit)
+			|| (behind > 0.0f && TheDomes->blocksShot(source, &aim, nullptr, &last, ignoresShield(), &hit));
+		if (stoppedByDome)
+		{
+			length = min(length, WWMath::Sqrtf(sqr(hit.x - start.x) + sqr(hit.y - start.y)));
+			stopped = TRUE;
+		}
+	}
+
 	struct RailTarget
 	{
 		ObjectID id;
 		Real way;		///< from the gun, along the shot
 	};
 	std::vector<RailTarget> targets;
-	if (victim)
+	const Bool reachesVictim = victim && !(stoppedByDome && length <= toAim);
+	if (reachesVictim)
 		targets.push_back({ victimID, toAim });
 
-	const Real length = toAim + behind;
 	if (hasLine && m_pierceTargets > 1)
 	{
 		Coord3D middle;
@@ -1850,6 +1891,8 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 				halfLength = geom.getMajorRadius() * same + geom.getMinorRadius() * turned;
 				halfWidth = geom.getMajorRadius() * turned + geom.getMinorRadius() * same;
 			}
+			if (stoppedByDome && TheDomes->separates(source, obj))
+				continue;
 			if (along <= 0.0f || along > length + halfLength || WWMath::Fabs(across) > halfWidth + m_pierceWidth * 0.5f)
 				continue;
 
@@ -1868,7 +1911,7 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 
 		// Only so many, and the target is always one of them.
 		size_t kept = 0;
-		Bool hasVictim = victim == nullptr;
+		Bool hasVictim = !reachesVictim;
 		for (size_t i = 0; i < targets.size() && kept < m_pierceTargets; ++i)
 		{
 			if (targets[i].id == victimID)
@@ -1891,7 +1934,7 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 	RailShot shot;
 	shot.hitCount = 0;
 
-	Real part = victim ? m_pierceDamage : 1.0f;	// for the next one that is not the target
+	Real part = reachesVictim ? m_pierceDamage : 1.0f;	// for the next one that is not the target
 	for (size_t i = 0; i < targets.size(); ++i)
 	{
 		const RailTarget& target = targets[i];
@@ -1921,7 +1964,7 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 			dealDamageInternal(sourceID, target.id, &pos, targetBonus, FALSE);
 		}
 	}
-	if (targets.empty() && inflictDamage)
+	if (targets.empty() && inflictDamage && !stoppedByDome)
 		dealDamageInternal(sourceID, INVALID_ID, victimPos, bonus, FALSE);	// at the ground, if it has a radius
 
 	if (TheRailEffects && m_railBeamWidth > 0.0f)
@@ -2018,6 +2061,9 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 
 		for (; curVictim != nullptr; curVictim = iter ? iter->nextWithNumeric(&curVictimDistSqr) : nullptr)
 		{
+			if (TheDomes && TheDomes->blocksDamage(source, curVictim, ignoresShield()))
+				continue;
+
 			Bool killSelf = false;
 			if (source != nullptr)
 			{

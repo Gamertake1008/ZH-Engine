@@ -37,6 +37,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectIter.h"
 #include "GameLogic/PartitionManager.h"
@@ -381,6 +382,10 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 		Real dist;
 		for( other = iter->first(); other; other = iter->next() )
 		{
+
+			// not through the hull of a dome
+			if( TheDomes && TheDomes->blocksDamage( missile, other, TRUE ) )
+				continue;
 
 			// get other position
 			otherPos = other->getPosition();

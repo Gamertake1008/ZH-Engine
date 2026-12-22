@@ -94,6 +94,8 @@ public:
 	virtual ObjectID projectileGetLauncherID() const override { return m_launcherID; }
 	virtual void setFramesTillCountermeasureDiversionOccurs( UnsignedInt frames ) override {}
 	virtual void projectileNowJammed() override {}
+	virtual Bool projectileIsSuperweapon() const override;
+	virtual void projectileShowDetonation( const Coord3D *pos ) const override;
 
 protected:
 

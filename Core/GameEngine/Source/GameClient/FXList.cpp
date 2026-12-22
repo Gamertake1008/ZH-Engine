@@ -43,6 +43,9 @@
 #include "Common/ThingTemplate.h"
 #include "Common/ThingFactory.h"
 
+#if RTS_ZEROHOUR
+#include "GameLogic/Dome.h"
+#endif
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
@@ -473,6 +476,10 @@ public:
 	{
 		if (primary)
 		{
+#if RTS_ZEROHOUR
+			if (TheDomes && TheDomes->isUpAtHull(primary))
+				return;
+#endif
 			Int scorch = m_scorch;
 			if (scorch < 0)
 			{

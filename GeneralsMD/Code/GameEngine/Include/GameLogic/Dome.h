@@ -1,0 +1,128 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+////////////////////////////////////////////////////////////////////////////////
+//																																						//
+//  (c) 2001-2003 Electronic Arts Inc.																				//
+//																																						//
+////////////////////////////////////////////////////////////////////////////////
+
+
+// FILE: Dome.h ///////////////////////////////////////////////////////////////////////////////////
+// Judgement 23/12/2026: domes of energy (General Mercer: Aegis dome). The owner and his allies shoot
+// out of them and walk through them, for everybody else the hull is a wall: shots, blasts, ground units.
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+#pragma once
+
+#include "Common/GameType.h"
+#include "Common/Snapshot.h"
+#include "Common/SubsystemInterface.h"
+
+class Object;
+class Path;
+class Player;
+
+//-------------------------------------------------------------------------------------------------
+/** A ball around its center on the ground, so it also closes in valleys. */
+struct Dome
+{
+	UnsignedInt id;
+	Int owner;								///< player index
+	Coord3D center;
+	Real radius;
+	UnsignedInt startFrame;
+	UnsignedInt endFrame;
+	ObjectID breaker;					///< who fires the superweapon it is catching, INVALID_ID = it is whole
+	UnsignedInt breakFrame;		///< it falls apart then, unless more of that superweapon comes
+	ObjectID firstNewObject;	///< objects from here on were made since the last update
+
+	/** Who is rightly in there, sorted. Whoever stood there when the dome appeared stays and fights as always, and
+		so does what he makes there. Everybody else who gets in (aircraft, parachutes) still counts as outside. */
+	std::vector<ObjectID> inside;
+
+	Bool contains( const Coord3D *pos ) const;
+	Bool isListed( ObjectID id ) const;
+};
+
+//-------------------------------------------------------------------------------------------------
+class DomeManager : public SubsystemInterface, public Snapshot
+{
+public:
+
+	DomeManager();
+
+	virtual void init() override { }
+	virtual void reset() override;
+	virtual void update() override;		///< Before the objects update
+
+	/// Returns the id of the dome.
+	UnsignedInt create( const Player *owner, const Coord3D *center, Real radius, UnsignedInt frames );
+
+	const std::vector<Dome>& getDomes() const { return m_domes; }
+
+	/// Is there a hull between the two that the first one cannot get through?
+	Bool separates( const Object *source, const Object *victim ) const;
+
+	/** Does a hull keep this damage from the victim? The source is what does the damage, for a projectile that is
+		the projectile itself. A superweapon breaks the dome. */
+	Bool blocksDamage( const Object *source, const Object *victim, Bool superweapon );
+
+	/** A shot that hits at once. Does it end at a hull before it reaches its target? Then hit is where.
+		The victim may be null for a shot at the ground. */
+	Bool blocksShot( const Object *source, const Coord3D *from, const Object *victim, const Coord3D *to, Bool superweapon, Coord3D *hit );
+
+	/** A beam from the sky that burns all in a circle. If a dome catches it, height is where it ends. */
+	Bool catchesBeam( const Object *source, const Coord3D *pos, Real radius, Real *height );
+	Bool isCoveredFromBeam( const Object *source, const Object *victim ) const;
+
+	/// For the drawing: an explosion here is up at a hull and leaves no marks on the ground.
+	Bool isUpAtHull( const Coord3D *pos ) const;
+
+	/// For the pathfinder: may this object not go to this place?
+	Bool keepsOut( const Object *obj, Real x, Real y ) const { return !m_domes.empty() && findWall( obj, x, y ) != nullptr; }
+	Bool keepsOut( const Object *obj, Path *path ) const;
+
+	/// Somewhere it cannot go: the place at the hull on the way there instead. TRUE if it changed something.
+	Bool moveGoalOutside( const Object *obj, Coord3D *goal ) const;
+
+protected:
+
+	virtual void crc( Xfer *xfer ) override;
+	virtual void xfer( Xfer *xfer ) override;
+	virtual void loadPostProcess() override { }
+
+private:
+
+	static Bool isFriend( const Dome& dome, const Object *obj );
+	static Bool isInside( const Dome& dome, const Object *obj, Int depth = 0 );
+	static Bool holds( const Dome& dome, ObjectID shooter, Bool superweapon );
+	const Dome *findWall( const Object *obj, Real x, Real y ) const;
+
+	void updateObjects( Dome& dome );
+	void stopProjectile( Dome& dome, Object *obj );
+	void pushOut( const Dome& dome, Object *obj );
+	static void catchSuperweapon( Dome& dome, ObjectID shooter );
+	Bool isSuperweaponComing( const Dome& dome ) const;
+
+	std::vector<Dome> m_domes;		///< In the order they appeared, the same on all computers
+	UnsignedInt m_nextID;
+
+};
+
+extern DomeManager *TheDomes;

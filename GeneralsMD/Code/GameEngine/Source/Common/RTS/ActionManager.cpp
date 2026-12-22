@@ -48,6 +48,7 @@
 #include "GameClient/InGameUI.h"
 
 #include "GameLogic/Object.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -1632,6 +1633,12 @@ Bool ActionManager::canDoSpecialPowerAtObject( const Object *obj, const Object *
 	}
 
 	if( target->isEffectivelyDead() )
+	{
+		return FALSE;
+	}
+
+	// nothing gets through the hull of a dome
+	if( TheDomes && TheDomes->separates( obj, target ) )
 	{
 		return FALSE;
 	}

@@ -101,6 +101,7 @@
 #include "GameLogic/ScriptConditions.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/SidesList.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/Takeover.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/Weapon.h"
@@ -3829,6 +3830,9 @@ void GameLogic::update()
 
 	// give back turrets and vehicles that a player controls only for some seconds
 	TheTakeovers->update();
+
+	// what the hulls of the domes stop
+	TheDomes->update();
 
 #ifdef ALLOW_NONSLEEPY_UPDATES
 	{

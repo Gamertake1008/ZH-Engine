@@ -40,6 +40,7 @@
 
 #include "GameLogic/Damage.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
@@ -258,6 +259,10 @@ void FirestormDynamicGeometryInfoUpdate::doDamageScan()
 		{
 			// it's too high above us. skip it.
 			if (other->getPosition()->z > firestorm->getPosition()->z + modData->m_maxHeightForDamage)
+				continue;
+
+			// not through the hull of a dome
+			if (TheDomes && TheDomes->blocksDamage( firestorm, other, FALSE ))
 				continue;
 
 			// do damage

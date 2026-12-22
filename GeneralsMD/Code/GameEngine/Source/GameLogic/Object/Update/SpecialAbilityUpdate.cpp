@@ -49,6 +49,7 @@
 #include "GameClient/GameText.h"
 
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -1144,6 +1145,16 @@ Bool SpecialAbilityUpdate::continuePreparation()
 {
   const SpecialAbilityUpdateModuleData* data = getSpecialAbilityUpdateModuleData();
   const SpecialPowerTemplate *spTemplate = data->m_specialPowerTemplate;
+
+  // nothing gets through the hull of a dome
+  if( TheDomes && m_targetID != INVALID_ID )
+  {
+    const Object *covered = TheGameLogic->findObjectByID( m_targetID );
+    if( covered && TheDomes->separates( getObject(), covered ) )
+    {
+      return false;
+    }
+  }
 
   //Check if we are within the abort distance, otherwise abort!
   if( data->m_abilityAbortRange < SPECIAL_ABILITY_HUGE_DISTANCE )

@@ -114,6 +114,8 @@ public:
 	virtual const Coord3D *getVelocity() const { return &m_vel; }		///< get current velocity
 	virtual void setFramesTillCountermeasureDiversionOccurs( UnsignedInt frames ) override {}
 	virtual void projectileNowJammed() override {}
+	virtual Bool projectileIsSuperweapon() const override { return TRUE; }
+	virtual void projectileShowDetonation( const Coord3D *pos ) const override {}
 
 	virtual UpdateSleepTime update() override;
 	virtual void onDelete() override;

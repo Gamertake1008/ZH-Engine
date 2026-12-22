@@ -528,6 +528,19 @@ Bool DumbProjectileBehavior::projectileHandleCollision( Object *other )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool DumbProjectileBehavior::projectileIsSuperweapon() const
+{
+	return m_detonationWeaponTmpl && m_detonationWeaponTmpl->ignoresShield();
+}
+
+//-------------------------------------------------------------------------------------------------
+void DumbProjectileBehavior::projectileShowDetonation( const Coord3D *pos ) const
+{
+	if (m_detonationWeaponTmpl)
+		FXList::doFXPos( m_detonationWeaponTmpl->getProjectileDetonateFX( getObject()->getVeterancyLevel() ), pos, nullptr, 0.0f, pos );
+}
+
+//-------------------------------------------------------------------------------------------------
 void DumbProjectileBehavior::detonate()
 {
   if ( m_hasDetonated )

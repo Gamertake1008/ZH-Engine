@@ -229,6 +229,7 @@ set(GAMEENGINE_SRC
     Include/GameClient/Shell.h
     Include/GameClient/ShellHooks.h
     Include/GameClient/ShellMenuScheme.h
+    Include/GameClient/DomeEffects.h
     Include/GameClient/RailEffects.h
     Include/GameClient/ShieldEffects.h
     Include/GameClient/Smudge.h
