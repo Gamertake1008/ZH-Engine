@@ -42,9 +42,11 @@ namespace NetRelay
 	/// Address is "a.b.c.d:port", ticket the hex text issued for one slot of one room. Returns false
 	/// and changes nothing if either is malformed.
 	Bool configure(const char *address, const char *ticket);
+	void deactivate();							///< For sockets opened from now on.
 
 	Bool isActive();								///< Does the game play through a relay?
 	UnsignedInt getLocalIP();				///< Our made up address in the room, host byte order.
+	UnsignedInt getSlotIP(Int slot);	///< The address of the player on this slot.
 
 	/// One UDP socket of the game that talks to the relay instead of the other players.
 	class Channel

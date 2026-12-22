@@ -65,8 +65,9 @@
 #include "BuildVersion.h"
 
 #ifdef RTS_LAUNCHER_SECRET
-#include <bcrypt.h>
 #include <tlhelp32.h>
+#include "GameNetwork/OnlineLobby.h"
+#include "LobbyConnection/HmacSha256.h"
 #endif
 #include "GeneratedVersion.h"
 #include "resource.h"
@@ -802,6 +803,7 @@ static LONG WINAPI UnHandledExceptionFilter( struct _EXCEPTION_POINTERS* e_info 
 	The launcher sets JUDGEMENT_TICKET = "<unix seconds>.<hex HMAC-SHA256(secret, "<seconds>\n<launcher pid>")>"
 	(judgement-launcher, src-tauri/src/access.rs). The ticket is accepted if the signature matches, it is
 	at most 60 seconds old and our parent process has the pid it names. The launcher may close afterwards.
+	The same secret signs the game in at the online lobby.
 	Not part of the game logic: no effect on determinism. */
 //=============================================================================
 static Bool isLauncherTicketValid()
@@ -871,17 +873,7 @@ static Bool isLauncherTicketValid()
 		return false;
 
 	unsigned char mac[32];
-	BCRYPT_ALG_HANDLE algorithm = nullptr;
-	BCRYPT_HASH_HANDLE hash = nullptr;
-	bool hashed = BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG) == 0
-		&& BCryptCreateHash(algorithm, &hash, nullptr, 0, key, sizeof(key), 0) == 0
-		&& BCryptHashData(hash, reinterpret_cast<PUCHAR>(message), static_cast<ULONG>(messageLength), 0) == 0
-		&& BCryptFinishHash(hash, mac, sizeof(mac), 0) == 0;
-	if (hash != nullptr)
-		BCryptDestroyHash(hash);
-	if (algorithm != nullptr)
-		BCryptCloseAlgorithmProvider(algorithm, 0);
-	if (!hashed)
+	if (!HmacSha256(key, message, messageLength, mac))
 		return false;
 
 	const char *given = dot + 1;
@@ -894,7 +886,11 @@ static Bool isLauncherTicketValid()
 			return false;
 		difference |= (high * 16 + low) ^ mac[i];
 	}
-	return difference == 0;
+	if (difference != 0)
+		return false;
+
+	OnlineLobby::setSecret(key);
+	return true;
 }
 #endif
 

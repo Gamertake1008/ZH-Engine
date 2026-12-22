@@ -71,6 +71,7 @@
 
 #include "GameNetwork/DownloadManager.h"
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
+#include "GameNetwork/OnlineLobby.h"
 
 #include "GameClient/InGameUI.h"
 
@@ -910,9 +911,9 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 		doGameStart();
 	}
 
-	// TheSuperHackers @feature Go to the network lobby when the command line names a game to join (-joinLAN)
-	// or asks for a new one (-hostLAN). The lobby goes on from there: the path a player would click.
-	if ((TheGlobalData->m_joinLANAddress.isNotEmpty() || TheGlobalData->m_hostLAN) && !buttonPushed && !isShuttingDown && !startGame
+	// TheSuperHackers @feature Go to the network lobby when the command line names a game to join (-joinLAN).
+	// The lobby goes on to the direct connect screen, which joins the game: the path a player would click.
+	if (TheGlobalData->m_joinLANAddress.isNotEmpty() && !buttonPushed && !isShuttingDown && !startGame
 		&& TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 	{
 		buttonPushed = TRUE;
@@ -1430,10 +1431,9 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);
 				TheTransitionHandler->reverse("MainMenuMultiPlayerMenuTransitionToNext");
 
-				StartPatchCheck();
-//				localAnimateWindowManager->reverseAnimateWindow();
-				dropDown = DROPDOWN_NONE;
-
+				// TheSuperHackers @feature The network lobby with the games on the internet. GameSpy no longer exists.
+				OnlineLobby::open();
+				TheShell->push( "Menus/LanLobbyMenu.wnd" );
 			}
 			else if( controlID == networkID )
 			{

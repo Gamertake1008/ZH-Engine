@@ -15,6 +15,9 @@ add_subdirectory(Source/MiniDumper)
 
 add_subdirectory(Source/Compression)
 
+# Connection to the online lobby
+add_subdirectory(Source/LobbyConnection)
+
 # Render Hardware Interface (Direct3D 11)
 add_subdirectory(Source/RHI)
 

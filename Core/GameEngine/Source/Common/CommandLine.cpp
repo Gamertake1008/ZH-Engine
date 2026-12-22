@@ -38,6 +38,7 @@
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetRelay.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "GameNetwork/OnlineLobby.h"
 #include "Common/FrameRateLimit.h"
 #include "WW3D2/texturefilter.h"
 
@@ -1228,11 +1229,16 @@ Int parseJoinLAN(char *args[], int num)
 	return 1;
 }
 
-Int parseHostLAN(char *args[], int num)
+Int parseLobby(char *args[], int num)
 {
-	TheWritableGlobalData->m_hostLAN = TRUE;
-	TheWritableGlobalData->m_playIntro = FALSE;
-	TheWritableGlobalData->m_playSizzle = FALSE;
+	if (num > 1)
+	{
+		if (!OnlineLobby::setAddress(args[1]))
+		{
+			DEBUG_LOG(("-lobby: the address is too long, the game uses the usual server"));
+		}
+		return 2;
+	}
 	return 1;
 }
 
@@ -1798,9 +1804,8 @@ static CommandLineParam paramsForEngineInit[] =
 	// connect screen. A launcher that lists the games of the network starts the game with it.
 	{ "-joinLAN", parseJoinLAN },
 
-	// TheSuperHackers @feature Open a network game as soon as the menu is up. For a launcher with a list of
-	// online games, together with -relay.
-	{ "-hostLAN", parseHostLAN },
+	// TheSuperHackers @feature Another server for the list of online games than the usual one, for tests.
+	{ "-lobby", parseLobby },
 
 	// TheSuperHackers @feature Play network games through a relay server: address:port and the ticket
 	// for one slot of a room. The LAN lobby then shows the players of the room.
