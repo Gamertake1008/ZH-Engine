@@ -27,6 +27,7 @@
 
 #include "Common/ArchiveFileSystem.h"
 #include "Common/CommandLine.h"
+#include "Common/ParallelFor.h"
 #include "Common/CRCDebug.h"
 #include "Common/FrameCapture.h"
 #include "Common/LocalFileSystem.h"
@@ -1535,6 +1536,17 @@ Int parseNoFPSLimit(char *args[], int num)
 	return 1;
 }
 
+// TheSuperHackers @performance Judgement 19/12/2026 -particleThreads <n> sets the worker threads for the particles:
+// 0 updates them on the main thread only, as before. Without it, one less than the number of processor cores is used.
+Int parseParticleThreads(char *args[], int num)
+{
+	if (num > 1)
+	{
+		ParallelFor::setWorkerCount(atoi(args[1]));
+	}
+	return 2;
+}
+
 Int parseDumpAssetUsage(char *args[], int num)
 {
 	TheWritableGlobalData->m_dumpAssetUsage = true;
@@ -1911,6 +1923,7 @@ static CommandLineParam paramsForEngineInit[] =
 	// TheSuperHackers @feature Kollege 15/12/2026 Render frame rate limit, see parseFPSLimit
 	{ "-fps", parseFPSLimit },
 	{ "-noFPSLimit", parseNoFPSLimit },
+	{ "-particleThreads", parseParticleThreads },
 
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 	{ "-preload", parsePreload },

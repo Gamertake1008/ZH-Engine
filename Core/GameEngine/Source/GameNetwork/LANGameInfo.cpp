@@ -89,6 +89,7 @@ Bool LANGameSlot::isLocalPlayer() const
 LANGameInfo::LANGameInfo()
 {
 	m_lastHeard = 0;
+	m_announcerIP = 0;
 	m_next = nullptr;
 	m_isDirectConnect = false;
 	//
@@ -160,6 +161,16 @@ Int LANGameInfo::getSlotNum( UnicodeString userName )
 	}
 	return -1;
 }
+
+#if RTS_MULTIPLAYER_REJOIN
+// A LAN game keeps its open slots open when it starts (wish of the players). They hold no player, as closed slots.
+void LANGameInfo::startGame( Int gameID )
+{
+	DEBUG_ASSERTCRASH(m_inGame && !m_inProgress, ("Starting game at a bad time!"));
+	m_gameID = gameID;
+	m_inProgress = true;
+}
+#endif
 
 Bool LANGameInfo::amIHost() const
 {

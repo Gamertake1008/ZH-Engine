@@ -34,6 +34,7 @@
 #include "Common/FramePacer.h"
 #include "Common/GameState.h"
 #include "Common/INI.h"
+#include "Common/ParallelFor.h"
 #include "Common/PerfTimer.h"
 #include "Common/ThingFactory.h"
 #include "Common/GameLOD.h"
@@ -67,6 +68,12 @@ ParticleSystemManager *TheParticleSystemManager = nullptr;
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 // ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+// TheSuperHackers @performance Judgement 19/12/2026 From this many particles on, the updates are spread over
+// the worker threads (ParallelFor), in pieces of ParallelParticleChunk particles.
+static const UnsignedInt ParallelParticleMinCount = 2048;
+static const UnsignedInt ParallelParticleChunk = 256;
+
 // ------------------------------------------------------------------------------------------------
 ParticleInfo::ParticleInfo()
 {
@@ -297,6 +304,9 @@ Particle::Particle( ParticleSystem *system, const ParticleInfo *info )
 {
 	m_system = system;
 
+	m_preUpdateStamp = 0;
+	m_preUpdateAlive = TRUE;
+
 	m_isCulled = FALSE;
 	m_accel.x = 0.0f;
 	m_accel.y = 0.0f;
@@ -420,6 +430,27 @@ void Particle::applyForce( const Coord3D *force )
 	m_accel.x += force->x;
 	m_accel.y += force->y;
 	m_accel.z += force->z;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** TheSuperHackers @performance Judgement 19/12/2026 Does what ParticleSystem::update does for this particle
+  * (gravity, then update) ahead of it, on a worker thread, and keeps the result for the update to use. */
+// ------------------------------------------------------------------------------------------------
+void Particle::preUpdate( UnsignedInt updateStamp )
+{
+	// apply 'gravity' force
+	const Real gravity = m_system->getGravity();
+	if (gravity != 0.0f)
+	{
+		Coord3D force;
+		force.x = 0.0f;
+		force.y = 0.0f;
+		force.z = gravity;
+		applyForce( &force );
+	}
+
+	m_preUpdateAlive = update();
+	m_preUpdateStamp = updateStamp;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1267,6 +1298,7 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 	m_skipParentXfrm = false;
 
 	m_isStopped = false;
+	m_burstRequested = false;
 	m_isDestroyed = false;
 	m_isSaveable = true;
 
@@ -2133,7 +2165,7 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 	{
 		if (m_isForever || m_systemLifetimeLeft > 0)
 		{
-			if (!visibilityState.isShrouded && m_isStopped == false && m_masterSystem == nullptr)
+			if (!visibilityState.isShrouded && (m_isStopped == false || m_burstRequested) && m_masterSystem == nullptr)
 			{
 				if (m_burstDelayLeft == 0)
 				{
@@ -2178,6 +2210,7 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 					}
 
 					// compute next burst delay
+					m_burstRequested = false;
 					m_burstDelayLeft = (UnsignedInt)m_burstDelay.getValue();
 					m_burstDelayLeft *= m_delayCoeff;
 				}
@@ -2193,22 +2226,35 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 	//
 	// Update all particles in the system
 	//
+	// TheSuperHackers @performance Judgement 19/12/2026 A particle that ParticleSystemManager::preUpdateParticles
+	// has updated ahead on a worker thread only takes that result here. The particles are still deleted here,
+	// on the main thread and in the same order as before.
+	const UnsignedInt updateStamp = TheParticleSystemManager->getUpdateStamp();
 	Particle *p = m_systemParticlesHead;
 	Particle *oldParticle;
 	while (p)
 	{
-
-		// apply 'gravity' force
-		if (m_gravity != 0.0f)
+		Bool alive;
+		if (p->m_preUpdateStamp == updateStamp)
 		{
-			Coord3D force;
-			force.x = 0.0f;
-			force.y = 0.0f;
-			force.z = m_gravity;
-			p->applyForce( &force );
+			alive = p->m_preUpdateAlive;
+		}
+		else
+		{
+			// apply 'gravity' force
+			if (m_gravity != 0.0f)
+			{
+				Coord3D force;
+				force.x = 0.0f;
+				force.y = 0.0f;
+				force.z = m_gravity;
+				p->applyForce( &force );
+			}
+
+			alive = p->update();
 		}
 
-		if (p->update() == false)
+		if (alive == false)
 		{
 			oldParticle = p;
 			p = p->m_systemNext;
@@ -3167,6 +3213,7 @@ ParticleSystemManager::ParticleSystemManager()
 	m_onScreenParticleCount = 0;
 	m_localPlayerIndex = 0;
 	m_drawnLogicFramePhase = 1.0f;
+	m_updateStamp = 0;
 
 	m_particleCount = 0;
 	m_fieldParticleCount = 0;
@@ -3254,6 +3301,7 @@ void ParticleSystemManager::reset()
 	m_uniqueSystemID = INVALID_PARTICLE_SYSTEM_ID;
 
 	m_drawnLogicFramePhase = 1.0f;
+	m_updateStamp = 0;
 
 	// leave templates as-is
 }
@@ -3269,6 +3317,8 @@ void ParticleSystemManager::update()
 	// TheSuperHackers @tweak Complete the render update of the previous logic frame before the logic update
 	// changes the rates, so that every logic frame integrates exactly one logic time step.
 	completeLogicFrameDrawUpdate();
+
+	preUpdateParticles();
 
 	ParticleSystemListIt it = m_allParticleSystemList.begin();
 	while( it != m_allParticleSystemList.end() )
@@ -3335,6 +3385,50 @@ void ParticleSystemManager::draw()
 }
 
 // ------------------------------------------------------------------------------------------------
+/** TheSuperHackers @performance Judgement 19/12/2026 Runs the per particle part of ParticleSystem::update for all
+  * particles that exist before this logic frame emits any, spread over the worker threads. Every particle only
+  * changes itself there and draws no random value. ParticleSystem::update then takes the results, emits, deletes
+  * and updates the particles created since, on the main thread and in the order as before, so the particles come
+  * out as without worker threads. */
+// ------------------------------------------------------------------------------------------------
+void ParticleSystemManager::preUpdateParticles()
+{
+	if (++m_updateStamp == 0)
+		++m_updateStamp;
+
+	if (m_particleCount < ParallelParticleMinCount || ParallelFor::getWorkerCount() == 0 || TheGlobalData->m_useFX == FALSE)
+		return;
+
+	gatherParticles();
+	Particle* const* particles = m_parallelParticles.data();
+	const UnsignedInt count = (UnsignedInt)m_parallelParticles.size();
+	const UnsignedInt updateStamp = m_updateStamp;
+	auto updateChunk = [particles, count, updateStamp](unsigned chunk)
+	{
+		const UnsignedInt end = min((chunk + 1) * ParallelParticleChunk, count);
+		for (UnsignedInt i = chunk * ParallelParticleChunk; i < end; ++i)
+			particles[i]->preUpdate(updateStamp);
+	};
+	ParallelFor::forEach((count + ParallelParticleChunk - 1) / ParallelParticleChunk, updateChunk);
+}
+
+// ------------------------------------------------------------------------------------------------
+void ParticleSystemManager::gatherParticles()
+{
+	m_parallelParticles.clear();
+	for (ParticleSystemListIt it = m_allParticleSystemList.begin(); it != m_allParticleSystemList.end(); ++it)
+	{
+		ParticleSystem* sys = *it;
+		// a delayed system neither updates nor draws its particles
+		if (sys->isDelayed())
+			continue;
+
+		for (Particle* p = sys->getFirstParticle(); p; p = p->m_systemNext)
+			m_parallelParticles.push_back(p);
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
 void ParticleSystemManager::completeLogicFrameDrawUpdate()
 {
 	const Real timeScale = 1.0f - m_drawnLogicFramePhase;
@@ -3349,6 +3443,26 @@ void ParticleSystemManager::completeLogicFrameDrawUpdate()
 void ParticleSystemManager::drawSystems(Real timeScale)
 {
 	DEBUG_ASSERTCRASH(timeScale > 0.0f, ("ParticleSystemManager::drawSystems: timeScale %f is not greater than zero", timeScale));
+
+	// TheSuperHackers @performance Judgement 19/12/2026 The render update of a particle only changes that particle,
+	// so many particles are spread over the worker threads. Every particle computes the same as on the main thread.
+	if (m_particleCount >= ParallelParticleMinCount && ParallelFor::getWorkerCount() > 0)
+	{
+		if (TheGlobalData->m_useFX == FALSE)
+			return;
+
+		gatherParticles();
+		Particle* const* particles = m_parallelParticles.data();
+		const UnsignedInt count = (UnsignedInt)m_parallelParticles.size();
+		auto drawChunk = [particles, count, timeScale](unsigned chunk)
+		{
+			const UnsignedInt end = min((chunk + 1) * ParallelParticleChunk, count);
+			for (UnsignedInt i = chunk * ParallelParticleChunk; i < end; ++i)
+				particles[i]->draw(timeScale);
+		};
+		ParallelFor::forEach((count + ParallelParticleChunk - 1) / ParallelParticleChunk, drawChunk);
+		return;
+	}
 
 	ParticleSystemListIt it = m_allParticleSystemList.begin();
 	while( it != m_allParticleSystemList.end() )

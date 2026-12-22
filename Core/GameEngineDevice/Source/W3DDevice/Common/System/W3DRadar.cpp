@@ -51,6 +51,7 @@
 #include "GameClient/Water.h"
 #include "W3DDevice/Common/W3DRadar.h"
 #include "W3DDevice/GameClient/HeightMap.h"
+#include "GameClient/UIStyle.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "WW3D2/texture.h"
 #include "WW3D2/Renderer.h"
@@ -1455,28 +1456,14 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 	Int scaledWidth = lr.x - ul.x;
 	Int scaledHeight = lr.y - ul.y;
 
-	// draw black border areas where we need map
-	Color fillColor = GameMakeColor( 0, 0, 0, 255 );
-	Color lineColor = GameMakeColor( 50, 50, 50, 255 );
-	if( m_mapExtent.width()/width >= m_mapExtent.height()/height )
+	// Judgement: no black bars beside a map that is not square; the radar keeps the shape of the map and the
+	// bar shows around it. A rim around the map: the player's colour with a UI style, else the grey EA used
+	// for the lines of its bars.
 	{
-
-		// draw horizontal bars at top and bottom
-		TheDisplay->drawFillRect( pixelX, pixelY, width, ul.y - pixelY - 1, fillColor );
-		TheDisplay->drawFillRect( pixelX, lr.y + 1, width, pixelY + height - lr.y - 1, fillColor);
-		TheDisplay->drawLine(pixelX, ul.y, pixelX + width, ul.y, 1, lineColor);
-		TheDisplay->drawLine(pixelX, lr.y + 1, pixelX + width, lr.y + 1, 1, lineColor);
-
-	}
-	else
-	{
-
-		// draw vertical bars to the left and right
-		TheDisplay->drawFillRect( pixelX, pixelY, ul.x - pixelX - 1, height, fillColor );
-		TheDisplay->drawFillRect( lr.x + 1, pixelY, width - (lr.x - pixelX) - 1, height, fillColor );
-		TheDisplay->drawLine(ul.x, pixelY, ul.x, pixelY + height, 1, lineColor);
-		TheDisplay->drawLine(lr.x + 1, pixelY, lr.x + 1, pixelY + height, 1, lineColor);
-
+		const Bool styled = UIStyle::getStyle() != UI_STYLE_ORIGINAL || UIStyle::hasOwnColor();
+		const Color rimColor = styled ? UIStyle::getAccentColor() : GameMakeColor( 50, 50, 50, 255 );
+		const Int rim = TheDisplay->getHeight() >= 800 ? 2 : 1;
+		TheDisplay->drawOpenRect( ul.x - rim, ul.y - rim, scaledWidth + 2 * rim, scaledHeight + 2 * rim, (Real)rim, rimColor );
 	}
 
 	// draw the terrain texture

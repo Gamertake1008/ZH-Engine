@@ -34,6 +34,10 @@
 #include "Common/GameState.h"
 #include "Common/Registry.h"
 #include "Common/GlobalData.h"
+#include "Common/GameDefines.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
+#include "GameNetwork/NetworkInterface.h"
 #include "Common/QuotedPrintable.h"
 #include "Common/UserPreferences.h"
 #include "GameNetwork/LANAPI.h"
@@ -148,6 +152,7 @@ void LANAPI::handleGameAnnounce( LANMessage *msg, UnsignedInt senderIP )
 		game->setGameInProgress(msg->GameInfo.inProgress);
 		game->setIsDirectConnect(msg->GameInfo.isDirectConnect);
 		game->setLastHeard(timeGetTime());
+		game->setAnnouncerIP(senderIP);
 		if (!success)
 		{
 			// remove from list
@@ -189,7 +194,13 @@ void LANAPI::handleRequestGameInfo( LANMessage *msg, UnsignedInt senderIP )
 	// In game - are we a game host?
 	if (m_currentGame)
 	{
-		if (m_currentGame->getIP(0) == m_localIP || (m_currentGame->isGameInProgress() && TheNetwork && TheNetwork->isPacketRouter())) // if we're in game we should reply if we're the packet router
+#if RTS_MULTIPLAYER_REJOIN
+		// A running game is announced by its packet router alone: a player who comes back asks the one who announced it.
+		const Bool announce = m_currentGame->isGameInProgress() ? (TheNetwork && TheNetwork->isPacketRouter()) : (m_currentGame->getIP(0) == m_localIP);
+#else
+		const Bool announce = m_currentGame->getIP(0) == m_localIP || (m_currentGame->isGameInProgress() && TheNetwork && TheNetwork->isPacketRouter()); // if we're in game we should reply if we're the packet router
+#endif
+		if (announce)
 		{
 			AsciiString gameOpts = GameInfoToAsciiString(m_currentGame);
 			if (gameOpts.isEmpty())
@@ -265,6 +276,12 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 	{
 		return; // Not us.  Ignore it.
 	}
+#if RTS_MULTIPLAYER_REJOIN
+	if (handleRequestRejoin(msg, senderIP))
+	{
+		return;
+	}
+#endif
 	LANMessage reply;
 	fillInLANMessage( &reply );
 	if (!m_inLobby && m_currentGame && m_currentGame->getIP(0) == m_localIP)
@@ -429,6 +446,93 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 	RequestGameOptions(GenerateGameOptionsString(), true);
 }
 
+#if RTS_MULTIPLAYER_REJOIN
+/**
+ * TheSuperHackers @feature Kollege 20/12/2026 A player whose game crashed or lost the connection asks to come back
+ * into the running game. Only the packet router answers (it brings the player back, also after it took over from the
+ * host), and only for the slot of that name whose side the AI plays since the player dropped. Returns FALSE if the
+ * request is not ours to answer this way.
+ */
+Bool LANAPI::handleRequestRejoin( LANMessage *msg, UnsignedInt senderIP )
+{
+	if (m_inLobby || (m_currentGame == nullptr) || !m_currentGame->isGameInProgress())
+	{
+		return FALSE;
+	}
+	if ((TheNetwork == nullptr) || !TheNetwork->isPacketRouter())
+	{
+		return FALSE;
+	}
+
+	LANMessage reply;
+	fillInLANMessage( &reply );
+	reply.messageType = LANMessage::MSG_JOIN_DENY;
+	wcslcpy(reply.GameNotJoined.gameName, m_currentGame->getName().str(), ARRAY_SIZE(reply.GameNotJoined.gameName));
+	reply.GameNotJoined.gameIP = m_localIP;
+	reply.GameNotJoined.playerIP = senderIP;
+	reply.GameNotJoined.reason = LANAPIInterface::RET_GAME_STARTED;
+
+	if (msg->GameToJoin.iniCRC != TheGlobalData->m_iniCRC || msg->GameToJoin.exeCRC != TheGlobalData->m_exeCRC)
+	{
+		reply.GameNotJoined.reason = LANAPIInterface::RET_CRC_MISMATCH;
+		DEBUG_LOG(("LANAPI::handleRequestRejoin - denied because of CRC mismatch"));
+	}
+	else
+	{
+		// The player's own slot, if it has one; anyone else may take over the first side the AI plays for a player who left.
+		Int slotIndex = -1;
+		for (Int i = 0; i < MAX_SLOTS; ++i)
+		{
+			const GameSlot *slot = m_currentGame->getConstSlot(i);
+			if (slot && slot->isHuman() && slot->getName().compare(msg->name) == 0)
+			{
+				slotIndex = i;
+				break;
+			}
+		}
+		if (slotIndex < 0)
+		{
+			for (Int i = 0; i < MAX_SLOTS; ++i)
+			{
+				const GameSlot *slot = m_currentGame->getConstSlot(i);
+				Player *player = ThePlayerList->getPlayerFromSlotIndex(i);
+				if (slot && slot->isHuman() && slot->disconnected() && player && player->isTakenOverByAI())
+				{
+					slotIndex = i;
+					break;
+				}
+			}
+		}
+		GameSlot *slot = (slotIndex >= 0) ? m_currentGame->getSlot(slotIndex) : nullptr;
+		Player *player = (slotIndex >= 0) ? ThePlayerList->getPlayerFromSlotIndex(slotIndex) : nullptr;
+		AsciiString options;
+		if (slot && slot->disconnected() && player && player->isTakenOverByAI())
+		{
+			// The options as the game started: it picked random sides, colors and places from them on loading.
+			options = m_gameStartOptions;
+		}
+		if (options.isNotEmpty())
+		{
+			// The player may come from another machine: the packet router sends to it there, the others learn the
+			// address with MSG_PLAYER_REJOIN.
+			slot->setIP(senderIP);
+			reply.messageType = LANMessage::MSG_REJOIN_ACCEPT;
+			wcslcpy(reply.RejoinAccept.gameName, m_currentGame->getName().str(), ARRAY_SIZE(reply.RejoinAccept.gameName));
+			reply.RejoinAccept.slot = (UnsignedByte)slotIndex;
+			strlcpy(reply.RejoinAccept.options, options.str(), ARRAY_SIZE(reply.RejoinAccept.options));
+			reply.RejoinAccept.isDirectConnect = m_currentGame->getIsDirectConnect();
+			DEBUG_LOG(("LANAPI::handleRequestRejoin - %ls may come into slot %d of %ls", msg->name, slotIndex, slot->getName().str()));
+		}
+		else
+		{
+			DEBUG_LOG(("LANAPI::handleRequestRejoin - %ls has no slot to come back to", msg->name));
+		}
+	}
+	sendMessage(&reply, senderIP);
+	return TRUE;
+}
+#endif
+
 void LANAPI::handleJoinAccept( LANMessage *msg, UnsignedInt senderIP )
 {
 	if (msg->GameJoined.playerIP == m_localIP) // Is it for us?
@@ -506,6 +610,12 @@ void LANAPI::handleRequestGameLeave( LANMessage *msg, UnsignedInt senderIP )
 			{
 				if (player == 0)
 				{
+#if RTS_MULTIPLAYER_REJOIN
+					if (handOverHost())
+					{
+						break;
+					}
+#endif
 					OnHostLeave();
 					removeGame(m_currentGame);
 					delete m_currentGame;
@@ -566,6 +676,65 @@ void LANAPI::handleRequestGameLeave( LANMessage *msg, UnsignedInt senderIP )
 		}
 	}
 }
+
+#if RTS_MULTIPLAYER_REJOIN
+/**
+ * The host left the game before it started, or we stopped hearing from it. Instead of breaking up the game, the
+ * player in the lowest slot after the host takes over: every player moves it to slot 0 and opens its old slot.
+ * Everyone finds the same one, so the new host's game options fit what the others expect.
+ */
+Bool LANAPI::handOverHost()
+{
+	if (m_currentGame->getIP(0) == m_localIP)
+	{
+		return FALSE; // we are the host who leaves
+	}
+
+	Int successor = -1;
+	for (Int i = 1; i < MAX_SLOTS; ++i)
+	{
+		if (m_currentGame->getLANSlot(i)->isHuman())
+		{
+			successor = i;
+			break;
+		}
+	}
+	if (successor < 0)
+	{
+		return FALSE;
+	}
+
+	UnicodeString oldHost = m_currentGame->getPlayerName(0);
+	LANGameSlot newHostSlot = *m_currentGame->getLANSlot(successor);
+	m_currentGame->setSlot(0, newHostSlot);
+	LANGameSlot openSlot;
+	openSlot.setState(SLOT_OPEN);
+	m_currentGame->setSlot(successor, openSlot);
+	m_currentGame->resetAccepted();
+
+	// Nobody has been timed out by us yet: start counting now.
+	const UnsignedInt now = timeGetTime();
+	m_currentGame->setLastHeard(now);
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		m_currentGame->setPlayerLastHeard(i, now);
+	}
+
+	OnPlayerLeave(oldHost);
+	UnicodeString text;
+	text.format(L"%ls is the host now.", m_currentGame->getPlayerName(0).str());
+	OnChat(UnicodeString::TheEmptyString, m_localIP, text, LANCHAT_SYSTEM);
+	DEBUG_LOG(("LANAPI::handOverHost - slot %d takes over from %ls", successor, oldHost.str()));
+
+	LanGameOptionsMenuHostChanged();
+	if (AmIHost())
+	{
+		RequestGameOptions(GenerateGameOptionsString(), true);
+		RequestGameAnnounce();
+	}
+	return TRUE;
+}
+#endif
 
 void LANAPI::handleRequestLobbyLeave( LANMessage *msg, UnsignedInt senderIP )
 {

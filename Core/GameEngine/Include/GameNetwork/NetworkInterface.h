@@ -107,6 +107,15 @@ public:
 	virtual void setSawCRCMismatch() = 0;
 
 	virtual Bool isPlayerConnected(Int playerID) = 0;
+	virtual void startAsRejoin() {}												///< This game comes back into a running game: load alone, then catch up.
+	virtual Bool isRejoinStart() { return FALSE; }
+	virtual Bool isPlayerJustRejoined(Int slot) { return FALSE; }	///< The slot came back a moment ago: its first CRCs may not be there yet.
+	virtual Bool isRejoinCatchingUp() { return FALSE; }		///< Running the logic on the commands missed while away?
+	virtual void hostPause(UnsignedInt frame) {}										///< MSG_HOST_PAUSE ran on this frame: stop after it until the host resumes.
+	virtual void hostResume(UnsignedInt pauseFrame) {}								///< The host resumed the pause of this frame (out of the frame stream).
+	virtual Bool isHostPaused() { return FALSE; }										///< Stopped by the host?
+	virtual void toggleHostPause() {}																///< The local host pauses or resumes the game.
+	virtual Bool isPauseMaster(Int slot) { return FALSE; }						///< May this slot pause the game? The host (slot 0) or the packet router.
 
 	virtual void notifyOthersOfCurrentFrame() = 0;					///< Tells all the other players what frame we are on.
 	virtual void notifyOthersOfNewFrame(UnsignedInt frame) = 0;							///< Tells all the other players that we are on a new frame.

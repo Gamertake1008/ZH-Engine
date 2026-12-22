@@ -351,6 +351,8 @@ private:
 	bool onRemoveBeacon(GameMessage *msg);
 	bool onSetBeaconText(GameMessage *msg, AIGroupPtr &currentlySelectedGroup);
 	bool onSelfDestruct(GameMessage *msg);
+	bool onPlayerRejoin(GameMessage *msg);
+	bool onHostPause(GameMessage *msg);
 	bool onSetReplayCamera(GameMessage *msg);
 	bool onCreateTeam(GameMessage *msg);
 	bool onSelectTeam(GameMessage *msg);

@@ -590,7 +590,11 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 		}
 		soft_size = Renderer::Soft_Particle_Distance(soft_size);
 	}
-	Renderer::Set_Soft_Particles(soft_size);
+	// TheSuperHackers @performance Judgement 19/12/2026 The fade distance of the group rides in the vertices
+	// (normal x = 1 / distance, the particles are not lit), and the draw only says that it fades (1). Then groups
+	// with other distances still share one draw in the sorting renderer; before, each group broke the batch.
+	const float soft_inverse = soft_size > 0.0f ? 1.0f / soft_size : 0.0f;
+	Renderer::Set_Soft_Particles(soft_size > 0.0f ? 1.0f : 0.0f);
 	// TheSuperHackers @feature Kollege 16/12/2026 Sharp particles (Aufgabe 44): billboards are sampled one mip level sharper.
 	Renderer::Set_Particle_Billboard(Billboard);
 
@@ -622,6 +626,7 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 					*(unsigned int*)(vb+fvfinfo.Get_Diffuse_Offset())=
 						Pack_Color_Clamp(Vector4(DefaultPointColor[0],DefaultPointColor[1],DefaultPointColor[2],DefaultPointAlpha));
 				*(Vector2*)(vb+fvfinfo.Get_UV_Offset(0))=VertexUV[i];
+				*(Vector3*)(vb+fvfinfo.Get_Normal_Offset())=Vector3(soft_inverse, 0.0f, 0.0f);
 				vb+=fvfinfo.Get_Vertex_Size();
 			}
 		}

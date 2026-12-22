@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "WWLib/strtok_r.h"
+#include "Common/GameDefines.h"
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
 #include "Common/MessageStream.h"
@@ -259,6 +260,10 @@ void LANAPI::OnGameStart()
 			return;
 		}
 
+#if RTS_MULTIPLAYER_REJOIN
+		// A player who comes back starts from these: the game picks random sides, colors and places on loading.
+		m_gameStartOptions = GameInfoToAsciiString(m_currentGame);
+#endif
 		m_currentGame->startGame(0);
 
 		// shutdown the top, but do not pop it off the stack
@@ -284,6 +289,113 @@ void LANAPI::OnGameStart()
 		DEBUG_LOG(("InitRandom( %d )", m_currentGame->getSeed()));
 	}
 }
+
+#if RTS_MULTIPLAYER_REJOIN
+/**
+ * TheSuperHackers @feature Kollege 20/12/2026 The packet router of a running game lets us back into our old slot
+ * (our game crashed or was closed while we were away). Take on its game settings and start: the game loads without
+ * waiting for the others, then catches up on all commands from the first frame on (Network, rejoin).
+ */
+void LANAPI::handleRejoinAccept( LANMessage *msg, UnsignedInt senderIP )
+{
+	if ((m_pendingAction != ACT_JOIN) || (m_currentGame != nullptr) || (senderIP != m_rejoinRequestIP))
+	{
+		return; // we did not ask that one
+	}
+	m_pendingAction = ACT_NONE;
+	m_expiration = 0;
+
+	LANGameInfo *game = LookupGame(UnicodeString(msg->RejoinAccept.gameName));
+	if (!game)
+	{
+		game = NEW LANGameInfo;
+		game->setName(UnicodeString(msg->RejoinAccept.gameName));
+		addGame(game);
+	}
+	if (!ParseGameOptionsString(game, AsciiString(msg->RejoinAccept.options)))
+	{
+		DEBUG_LOG(("LANAPI::handleRejoinAccept - cannot read the game options"));
+		OnGameJoin(RET_UNKNOWN, nullptr);
+		return;
+	}
+	game->setGameInProgress(FALSE);
+	game->setIsDirectConnect(msg->RejoinAccept.isDirectConnect);
+	game->setLastHeard(timeGetTime());
+
+	m_currentGame = game;
+	m_inLobby = false;
+	AsciiString options = GameInfoToAsciiString(m_currentGame);
+	m_currentGame->enterGame();
+	ParseAsciiStringToGameInfo(m_currentGame, options);
+
+	// Our slot is the one the packet router gave us: the one with our name, or a side the AI plays that we take over.
+	// It is ours on this machine.
+	Int localSlot = -1;
+	const Int givenSlot = msg->RejoinAccept.slot;
+	GameSlot *givenGameSlot = ((givenSlot >= 0) && (givenSlot < MAX_SLOTS)) ? m_currentGame->getSlot(givenSlot) : nullptr;
+	if (givenGameSlot && givenGameSlot->isHuman())
+	{
+		givenGameSlot->setIP(m_localIP);
+		localSlot = givenSlot;
+	}
+	if ((localSlot < 0) || (m_currentGame->getLocalSlotNum() != localSlot))
+	{
+		DEBUG_LOG(("LANAPI::handleRejoinAccept - no slot of ours in the game"));
+		m_currentGame = nullptr;
+		m_inLobby = true;
+		OnGameJoin(RET_UNKNOWN, nullptr);
+		return;
+	}
+	DEBUG_LOG(("LANAPI::handleRejoinAccept - back into slot %d of %ls", localSlot, m_currentGame->getName().str()));
+	startRejoinedGame();
+}
+
+/**
+ * Like OnGameStart, without the map transfer: we only come back with the map at hand.
+ */
+void LANAPI::startRejoinedGame()
+{
+	m_isInLANMenu = FALSE;
+
+	delete TheNetwork;
+	TheNetwork = NetworkInterface::createNetwork();
+	TheNetwork->init();
+	TheNetwork->setLocalAddress(m_localIP, 8088);
+	TheNetwork->initTransport();
+	TheNetwork->parseUserList(m_currentGame);
+
+	if (TheGameLogic->isInGame())
+		TheGameLogic->clearGameData();
+
+	TheMapCache->updateCache();
+	if (TheMapCache->findMap(m_currentGame->getMap()) == nullptr)
+	{
+		DEBUG_LOG(("LANAPI::startRejoinedGame - we do not have the map %s", m_currentGame->getMap().str()));
+		removeGame(m_currentGame);
+		delete m_currentGame;
+		m_currentGame = nullptr;
+		m_inLobby = TRUE;
+		delete TheNetwork;
+		TheNetwork = nullptr;
+		MessageBoxOk(TheGameText->fetch("LAN:JoinFailed"), TheGameText->fetch("GUI:CouldNotTransferMap"), nullptr);
+		return;
+	}
+
+	m_gameStartOptions = GameInfoToAsciiString(m_currentGame);
+	m_currentGame->startGame(0);
+	TheNetwork->startAsRejoin();
+
+	TheWritableGlobalData->m_pendingFile = m_currentGame->getMap();
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
+	msg->appendIntegerArgument(GAME_LAN);
+	msg->appendIntegerArgument(DIFFICULTY_NORMAL);
+	msg->appendIntegerArgument(0);
+	msg->appendIntegerArgument(m_currentGame->getGameSpeedFps());
+
+	InitRandom( m_currentGame->getSeed() );
+	DEBUG_LOG(("LANAPI::startRejoinedGame - InitRandom( %d )", m_currentGame->getSeed()));
+}
+#endif
 
 void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString options )
 {

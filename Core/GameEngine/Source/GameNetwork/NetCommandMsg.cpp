@@ -1127,6 +1127,28 @@ NetCommandMsg::Select NetFileProgressCommandMsg::getSmallNetPacketSelect() const
 //-------------------------
 // NetDisconnectFrameCommandMsg
 //-------------------------
+NetRejoinCommandMsg::NetRejoinCommandMsg() {
+	m_commandType = NETCOMMANDTYPE_REJOIN;
+	m_stage = REJOIN_REQUEST;
+	m_rejoinFrame = 0;
+	m_offset = 0;
+	m_total = 0;
+	m_info = 0;
+}
+
+NetRejoinCommandMsg::~NetRejoinCommandMsg() {
+}
+
+NetCommandMsg::Select NetRejoinCommandMsg::getSmallNetPacketSelect() const {
+	Select select;
+	select.useCommandType = 1;
+	select.useRelay = 1;
+	select.useFrame = 0;
+	select.usePlayerId = 1;
+	select.useCommandId = 0;
+	return select;
+}
+
 NetDisconnectFrameCommandMsg::NetDisconnectFrameCommandMsg() {
 	m_commandType = NETCOMMANDTYPE_DISCONNECTFRAME;
 	m_disconnectFrame = 0;

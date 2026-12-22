@@ -619,6 +619,9 @@ protected:
 	Bool blockedBy(Object *other); ///< Returns true if we are blocked by "other"
 	Bool needToRotate(); ///< Returns true if we are not pointing in the right direction for movement.
 	Real calculateMaxBlockedSpeed(Object *other) const;
+#if !PRESERVE_RETAIL_ONCOMING_VEHICLES
+	void keepRightOfOncomingVehicle(Coord3D &goalPos);
+#endif
 
 	virtual UpdateSleepTime doLocomotor();	// virtual so subclasses can override
 	void chooseGoodLocomotorFromCurrentSet();

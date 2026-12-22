@@ -64,6 +64,7 @@
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/ControlBarScheme.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
@@ -2541,7 +2542,10 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 
 	if (TheHotKeyManager)
 	{
-		AsciiString hotKey =	TheHotKeyManager->searchHotKey(commandButton->getTextLabel());
+		// Judgement: the player's own key for this button (Hotkeys.ini), else the '&' letter of its text.
+		AsciiString hotKey = UIStyle::getHotkey(commandButton);
+		if (hotKey.isEmpty())
+			hotKey = TheHotKeyManager->searchHotKey(commandButton->getTextLabel());
 		if(hotKey.isNotEmpty())
 			TheHotKeyManager->addHotKey(button, hotKey);
 	}
@@ -3841,5 +3845,8 @@ void ControlBar::setFullViewportHeight()
 
 void ControlBar::setScaledViewportHeight()
 {
-	TheTacticalView->setHeight(TheDisplay->getHeight() * TheGlobalData->m_viewportHeightScale);
+	// Judgement: the hologram style is see-through, so the battlefield is drawn under the whole bar
+	// (as with the full viewport of the 'Control Bar Pro' addons, GlobalData::parseCustomDefinition).
+	const Real scale = UIStyle::getStyle() == UI_STYLE_HOLOGRAM ? 1.0f : TheGlobalData->m_viewportHeightScale;
+	TheTacticalView->setHeight(TheDisplay->getHeight() * scale);
 }

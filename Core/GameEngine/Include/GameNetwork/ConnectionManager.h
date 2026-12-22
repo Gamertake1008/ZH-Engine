@@ -39,6 +39,7 @@
 
 class GameInfo;
 class NetCommandWrapperList;
+class NetRejoinCommandMsg;
 
 typedef std::map<UnsignedShort, AsciiString> FileCommandMap;
 typedef std::map<UnsignedShort, UnsignedByte> FileMaskMap;
@@ -141,6 +142,21 @@ public:
 	void debugPrintConnectionCommands();
 #endif
 
+	// Rejoin of a player who lost the connection (PRESERVE_RETAIL_DISCONNECT_IS_FINAL).
+	// The returning player: waits, asks every second, collects the missed commands, then catches up (Network).
+	Bool isRejoinActive() const { return m_rejoinState != REJOINSTATE_NONE; }
+	void sendHostResume(UnsignedInt pauseFrame);		///< The host resumes the pause of this frame: tell everyone, out of the frame stream.
+	Bool isRejoinWaiting() const { return m_rejoinState == REJOINSTATE_WAITING; }
+	void enterRejoinWait();
+	void updateRejoin();
+	Bool takeRejoinData(std::vector<UnsignedByte> &data, UnsignedInt &playableFrame, UnsignedInt &rejoinFrame, UnsignedInt &info);
+	void finishRejoin(UnsignedInt slotMask);
+	// The packet router: issues MSG_PLAYER_REJOIN, then sends the missed commands. Everyone: reconnects the slot.
+	Int takeRejoinGameMessageSlot();
+	void rejoinGameMessageSent(UnsignedInt executionFrame);
+	void updateRejoinServe(Int runAhead, Int frameRate);
+	void reconnectPlayer(Int slot, UnsignedInt frame);
+
 	// For disconnect blame assignment
 	UnsignedInt getPingFrame();
 	Int getPingsSent();
@@ -164,6 +180,11 @@ private:
 	void processTimeOutGameStart( NetCommandMsg *msg );
 	void processWrapper(NetCommandRef *ref);
 	void processFrameResendRequest(NetFrameResendRequestCommandMsg *msg);
+
+	void processRejoin(NetRejoinCommandMsg *msg);
+	void sendRejoinRequest();
+	void sendRejoinData(UnsignedInt offset);
+	void forwardFramesToRejoiningPlayer(Int slot, UnsignedInt frame);
 
 	void processFile(NetFileCommandMsg *ref);
 	void processFileAnnounce(NetFileAnnounceCommandMsg *ref);
@@ -190,6 +211,36 @@ private:
 	User* m_localUser;
 
 	DisconnectManager *m_disconnectManager;						///< Controls the disconnect dialog.
+
+	enum RejoinState { REJOINSTATE_NONE, REJOINSTATE_WAITING, REJOINSTATE_CATCHUP };
+	RejoinState m_rejoinState;										///< Returning player.
+	std::vector<UnsignedByte> m_rejoinData;
+	UnsignedInt m_rejoinReceived;
+	UnsignedInt m_rejoinTotal;
+	UnsignedInt m_rejoinFrame;
+	UnsignedInt m_rejoinInfo;
+	Int m_rejoinFromSlot;
+	time_t m_rejoinLastRequestTime;
+	time_t m_rejoinLastMessageTime;
+	time_t m_rejoinLastKeepAliveTime;
+	UnsignedInt m_rejoinPlayableFrame;							///< Returning player: all commands through this frame are here.
+	UnsignedInt m_rejoinRequestedOffset;
+	Bool m_rejoinDataReady;											///< All missed commands are here, not yet handed to the Network.
+	Int m_rejoinServeSlot;											///< Packet router: the slot it brings back, -1 if none.
+	Bool m_rejoinServeMessagePending;
+	UnsignedInt m_rejoinServeFromFrame;
+	UnsignedInt m_rejoinServeFrame;
+	Bool m_rejoinServeReady;
+	Bool m_rejoinServeForwarded;									///< Sent the commands after the rejoin frame too.
+	UnsignedInt m_rejoinServeInfo;
+	Bool m_rejoinServeMessageSent;
+	UnsignedInt m_rejoinServeBegin;								///< Offset in the recorder's log of the first command it misses.
+	UnsignedInt m_rejoinServeEnd;									///< End of the commands through the rejoin frame, once that is recorded.
+	UnsignedInt m_rejoinServeClientFrame;						///< The frame it reported last.
+	Connection *m_rejoinServeConnection;						///< Sends to it while it is not in the game yet.
+	UnsignedInt rejoinServeAvailable(UnsignedInt &completeFrame, UnsignedInt &rejoinFrame);
+	void endRejoinServe();
+	UnsignedInt m_lastFrameTicked;									///< The last frame we sent our frame info for.
 
 	FrameDataManager *m_frameData[MAX_SLOTS];
 

@@ -368,6 +368,13 @@ void RecorderClass::init() {
 	m_wasDesync = FALSE;
 	m_doingAnalysis = FALSE;
 	m_playbackFrameCount = 0;
+	m_rejoinLog.clear();
+	m_rejoinFrameOffsets.clear();
+	m_rejoinLogEnabled = FALSE;
+	m_rejoinFile = nullptr;
+	m_rejoinNextFrame = 0;
+	m_rejoinFileDone = TRUE;
+	m_rejoinFileSize = 0;
 
 	OptionPreferences optionPref;
 	m_archiveReplays = optionPref.getArchiveReplaysEnabled();
@@ -381,6 +388,7 @@ void RecorderClass::reset() {
 		m_file->close();
 		m_file = nullptr;
 	}
+	endRejoinCatchUp();
 	m_fileName.clear();
 
 	init();
@@ -511,6 +519,7 @@ void RecorderClass::startRecording(GameDifficulty diff, GameMode originalGameMod
 
 	m_mode = RECORDERMODETYPE_RECORD;
 	m_originalGameMode = originalGameMode;
+	m_rejoinLogEnabled = (TheNetwork != nullptr);
 
 	AsciiString filepath = getReplayDir();
 
@@ -731,18 +740,143 @@ void RecorderClass::archiveReplay(AsciiString fileName)
 /**
  * Write this game message to the record file. This also writes the game message's execution frame.
  */
+void RecorderClass::writeBytes(const void *data, Int size)
+{
+	m_file->write(data, size);
+	if (m_rejoinLogEnabled)
+	{
+		const UnsignedByte *bytes = static_cast<const UnsignedByte *>(data);
+		m_rejoinLog.insert(m_rejoinLog.end(), bytes, bytes + size);
+	}
+}
+
+Bool RecorderClass::getRejoinRange(UnsignedInt fromFrame, UnsignedInt upToFrame, UnsignedInt &begin, UnsignedInt &end) const
+{
+	begin = (UnsignedInt)m_rejoinLog.size();
+	end = begin;
+	if (!m_rejoinLogEnabled)
+		return FALSE;
+	Bool haveBegin = FALSE;
+	for (size_t i = 0; i < m_rejoinFrameOffsets.size(); ++i)
+	{
+		const UnsignedInt frame = m_rejoinFrameOffsets[i].first;
+		if (!haveBegin && frame >= fromFrame)
+		{
+			begin = m_rejoinFrameOffsets[i].second;
+			haveBegin = TRUE;
+		}
+		if (frame > upToFrame)
+		{
+			end = m_rejoinFrameOffsets[i].second;
+			break;
+		}
+	}
+	if (end < begin)
+		end = begin;
+	return TRUE;
+}
+
+Bool RecorderClass::beginRejoinCatchUp()
+{
+	endRejoinCatchUp();
+	AsciiString path = getReplayDir();
+	path.concat("rejoin.tmp");
+	m_rejoinPath = path;
+	File *file = TheFileSystem->openFile(path.str(), File::WRITE | File::BINARY);
+	if (file == nullptr)
+		return FALSE;
+	file->close();
+	m_rejoinFileSize = 0;
+	m_rejoinNextFrame = 0;
+	m_rejoinFileDone = TRUE;
+	return TRUE;
+}
+
+/**
+ * More commands arrived: append them to the file and read on where we were. The file always ends after a whole frame.
+ */
+Bool RecorderClass::extendRejoinCatchUp(const std::vector<UnsignedByte> &data)
+{
+	if (m_rejoinPath.isEmpty())
+		return FALSE;
+	if (data.empty())
+		return TRUE;
+	Int position = 0;
+	if (m_rejoinFile != nullptr)
+	{
+		position = m_rejoinFile->position();
+		m_rejoinFile->close();
+		m_rejoinFile = nullptr;
+	}
+	File *file = TheFileSystem->openFile(m_rejoinPath.str(), File::WRITE | File::APPEND | File::BINARY);
+	if (file == nullptr)
+		return FALSE;
+	file->write(&data[0], (Int)data.size());
+	file->close();
+	m_rejoinFileSize += (Int)data.size();
+	m_rejoinFile = TheFileSystem->openFile(m_rejoinPath.str(), File::READ | File::BINARY);
+	if (m_rejoinFile == nullptr)
+		return FALSE;
+	m_rejoinFile->seek(position, File::START);
+	if (m_rejoinFileDone)
+		m_rejoinFileDone = (m_rejoinFile->read(&m_rejoinNextFrame, sizeof(m_rejoinNextFrame)) != sizeof(m_rejoinNextFrame));
+	return TRUE;
+}
+
+void RecorderClass::appendRejoinCommands(UnsignedInt frame)
+{
+	if (m_rejoinFile == nullptr)
+		return;
+	// appendNextCommand() reads m_file, which is the recording: borrow it for the catch up commands.
+	File *recording = m_file;
+	m_file = m_rejoinFile;
+	while (!m_rejoinFileDone && m_rejoinNextFrame <= frame)
+	{
+		DEBUG_ASSERTCRASH(m_rejoinNextFrame == frame, ("rejoin command for frame %d appended on frame %d", m_rejoinNextFrame, frame));
+		appendNextCommand();
+		m_rejoinFileDone = (m_file->read(&m_rejoinNextFrame, sizeof(m_rejoinNextFrame)) != sizeof(m_rejoinNextFrame));
+	}
+	m_file = recording;
+}
+
+void RecorderClass::endRejoinCatchUp()
+{
+	if (m_rejoinFile != nullptr)
+	{
+		m_rejoinFile->close();
+		m_rejoinFile = nullptr;
+	}
+	if (m_rejoinPath.isNotEmpty())
+	{
+		DeleteFile(m_rejoinPath.str());
+		m_rejoinPath.clear();
+	}
+	m_rejoinFileDone = TRUE;
+}
+
+void RecorderClass::clearPlaybackCRCsForRejoin(Int slot)
+{
+	if (isPlaybackMode() && (slot >= 0) && ((UnsignedInt)slot == m_crcInfo.getLocalPlayer()))
+	{
+		DEBUG_LOG(("RecorderClass::clearPlaybackCRCsForRejoin - dropping %d playback CRCs on frame %d", m_crcInfo.GetQueueSize(), TheGameLogic->getFrame()));
+		m_crcInfo.clear();
+	}
+}
+
 void RecorderClass::writeToFile(GameMessage * msg) {
 	// Write the frame number for this command.
 	UnsignedInt frame = TheGameLogic->getFrame();
-	m_file->write(&frame, sizeof(frame));
+	if (m_rejoinLogEnabled && (m_rejoinFrameOffsets.empty() || m_rejoinFrameOffsets.back().first != frame))
+		m_rejoinFrameOffsets.push_back(std::make_pair(frame, (UnsignedInt)m_rejoinLog.size()));
+	writeBytes(&frame, sizeof(frame));
 
 	// Write the command type
 	GameMessage::Type type = msg->getType();
-	m_file->write(&type, sizeof(type));
+	writeBytes(&type, sizeof(type));
 
 	// Write the player index
 	Int playerIndex = msg->getPlayerIndex();
-	m_file->write(&playerIndex, sizeof(playerIndex));
+	writeBytes(&playerIndex, sizeof(playerIndex));
 
 #ifdef DEBUG_LOGGING
 	AsciiString commandName = msg->getCommandAsString();
@@ -763,15 +897,15 @@ void RecorderClass::writeToFile(GameMessage * msg) {
 
 	GameMessageParser *parser = newInstance(GameMessageParser)(msg);
 	UnsignedByte numTypes = parser->getNumTypes();
-	m_file->write(&numTypes, sizeof(numTypes));
+	writeBytes(&numTypes, sizeof(numTypes));
 
 	GameMessageParserArgumentType *argType = parser->getFirstArgumentType();
 	while (argType != nullptr) {
 		UnsignedByte type = (UnsignedByte)(argType->getType());
-		m_file->write(&type, sizeof(type));
+		writeBytes(&type, sizeof(type));
 
 		UnsignedByte argTypeCount = (UnsignedByte)(argType->getArgCount());
-		m_file->write(&argTypeCount, sizeof(argTypeCount));
+		writeBytes(&argTypeCount, sizeof(argTypeCount));
 
 		argType = argType->getNext();
 	}
@@ -794,37 +928,37 @@ void RecorderClass::writeArgument(GameMessageArgumentDataType type, const GameMe
 	switch (type) {
 
 		case ARGUMENTDATATYPE_INTEGER:
-			m_file->write( &(arg.integer), sizeof(arg.integer) );
+			writeBytes( &(arg.integer), sizeof(arg.integer) );
 			break;
 		case ARGUMENTDATATYPE_REAL:
-			m_file->write( &(arg.real), sizeof(arg.real) );
+			writeBytes( &(arg.real), sizeof(arg.real) );
 			break;
 		case ARGUMENTDATATYPE_BOOLEAN:
-			m_file->write( &(arg.boolean), sizeof(arg.boolean) );
+			writeBytes( &(arg.boolean), sizeof(arg.boolean) );
 			break;
 		case ARGUMENTDATATYPE_OBJECTID:
-			m_file->write( &(arg.objectID), sizeof(arg.objectID) );
+			writeBytes( &(arg.objectID), sizeof(arg.objectID) );
 			break;
 		case ARGUMENTDATATYPE_DRAWABLEID:
-			m_file->write( &(arg.drawableID), sizeof(arg.drawableID) );
+			writeBytes( &(arg.drawableID), sizeof(arg.drawableID) );
 			break;
 		case ARGUMENTDATATYPE_TEAMID:
-			m_file->write( &(arg.teamID), sizeof(arg.teamID) );
+			writeBytes( &(arg.teamID), sizeof(arg.teamID) );
 			break;
 		case ARGUMENTDATATYPE_LOCATION:
-			m_file->write( &(arg.location), sizeof(arg.location) );
+			writeBytes( &(arg.location), sizeof(arg.location) );
 			break;
 		case ARGUMENTDATATYPE_PIXEL:
-			m_file->write( &(arg.pixel), sizeof(arg.pixel) );
+			writeBytes( &(arg.pixel), sizeof(arg.pixel) );
 			break;
 		case ARGUMENTDATATYPE_PIXELREGION:
-			m_file->write( &(arg.pixelRegion), sizeof(arg.pixelRegion) );
+			writeBytes( &(arg.pixelRegion), sizeof(arg.pixelRegion) );
 			break;
 		case ARGUMENTDATATYPE_TIMESTAMP:
-			m_file->write( &(arg.timestamp), sizeof(arg.timestamp) );
+			writeBytes( &(arg.timestamp), sizeof(arg.timestamp) );
 			break;
 		case ARGUMENTDATATYPE_WIDECHAR:
-			m_file->write( &(arg.wChar), sizeof(arg.wChar) );
+			writeBytes( &(arg.wChar), sizeof(arg.wChar) );
 			break;
 		default:
 			DEBUG_LOG(("Unknown GameMessageArgumentDataType in RecorderClass::writeArgument"));

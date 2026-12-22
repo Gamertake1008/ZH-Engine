@@ -100,6 +100,14 @@
 #define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
 
+// Whether to preserve the retail behavior of ground vehicles that meet head on: they drive into each other, are blocked,
+// and one of them gets a path out of the way, often a turn back. Set this to 0 to let a ground vehicle that sees a moving
+// vehicle coming at it within 5 cells on its path steer to its right, so that both pass each other
+// (Judgement, user 2026-12-19 "Stau und Gedraenge").
+#ifndef PRESERVE_RETAIL_ONCOMING_VEHICLES
+#define PRESERVE_RETAIL_ONCOMING_VEHICLES (0)
+#endif
+
 // Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects that move via a Locomotor.
 // Set this to 0 when world objects need to move at consistent speed in all directions.
 #ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY
@@ -118,6 +126,22 @@
 #ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY_IN_CINEMATICS
 #define PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY_IN_CINEMATICS (1)
 #endif
+
+// Retail destroys the side of a player who lost the connection, or gives it to a living ally.
+// With 0, a skirmish AI takes over the side (base, units, money) instead. Replays of older versions are unaffected:
+// the takeover is a second argument of MSG_SELF_DESTRUCT that only newer versions record.
+#ifndef PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT
+#define PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT (0)
+#endif
+
+// Retail ends a lost connection for good. With 0, a player whose connection broke can come back into the running game:
+// the others pause, the packet router sends the commands the player missed, the player catches up on them and the
+// skirmish AI that took over the side (PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT 0) hands it back with MSG_PLAYER_REJOIN.
+// A player who sees most of the others time out at once waits for this instead of removing them.
+#ifndef PRESERVE_RETAIL_DISCONNECT_IS_FINAL
+#define PRESERVE_RETAIL_DISCONNECT_IS_FINAL (0)
+#endif
+#define RTS_MULTIPLAYER_REJOIN (!PRESERVE_RETAIL_DISCONNECT_IS_FINAL && !PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT)
 
 
 // Retail compatibility is off since 2026-12-11 (vault: Plan/Retail-Schalter.md): the game uses the

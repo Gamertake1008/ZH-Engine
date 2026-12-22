@@ -218,6 +218,8 @@ public:
 	enum {MAX_COUNTERS=256, MAX_FLAGS=256, MAX_ATTACK_PRIORITIES=256};
 	enum TFade {FADE_NONE, FADE_SUBTRACT, FADE_ADD, FADE_SATURATE, FADE_MULTIPLY};
 	ScriptEngine();
+	/// A script added to a player in a running game (Player::takeOverByAI): what newMap() does for the map scripts.
+	void prepareScriptTakenOverMidGame(Script *pScript) { checkConditionsForTeamNames(pScript); }
 	virtual ~ScriptEngine() override;
 
 	virtual void init() override;		///< Init

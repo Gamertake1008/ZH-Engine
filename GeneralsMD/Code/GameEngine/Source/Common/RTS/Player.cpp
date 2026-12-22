@@ -309,6 +309,9 @@ Player::Player( Int playerIndex )
 	m_upgradeList = nullptr;
 	m_pBuildList = nullptr;
 	m_ai = nullptr;
+	m_aiTakeOverFirstGroup = nullptr;
+	m_aiTakeOverFirstScript = nullptr;
+	m_aiTookOver = FALSE;
 	m_resourceGatheringManager = nullptr;
 	m_defaultTeam = nullptr;
 	m_radarCount = 0;
@@ -382,6 +385,12 @@ void Player::init(const PlayerTemplate* pt)
 
 	deleteInstance(m_ai);
 	m_ai = nullptr;
+	m_aiTakeOverFirstGroup = nullptr;
+	m_aiTakeOverFirstScript = nullptr;
+	m_aiTakeOverScriptsActive.clear();
+	m_aiTakeOverHumanName.clear();
+	m_aiTakeOverAIName.clear();
+	m_aiTookOver = FALSE;
 
 	deleteInstance(m_resourceGatheringManager);
 	m_resourceGatheringManager = nullptr;
@@ -752,6 +761,232 @@ void Player::setPlayerType(PlayerType t, Bool skirmish)
 			m_ai = newInstance(AIPlayer)( this );
 		}
 	}
+}
+
+//=============================================================================
+// A skirmish AI takes over the side of a human player in a running game, e.g. when the player lost the connection
+// (PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT). Does what initFromDict() does for a skirmish player at game start:
+// AI, qualified skirmish scripts and teams of the faction. The base already stands, so nothing is built for free.
+// Runs from a game message on every machine in the same logic frame; uses only logic data.
+Bool Player::takeOverByAI()
+{
+	if (m_playerType != PLAYER_HUMAN || m_ai != nullptr || !isPlayerActive())
+		return FALSE;
+	if (TheVictoryConditions && TheVictoryConditions->hasSinglePlayerBeenDefeated(this))
+		return FALSE;
+
+	// Find the skirmish player of our faction, like initFromDict().
+	const AsciiString mySide = getSide();
+	Int skirmishNdx;
+	for (skirmishNdx = 0; skirmishNdx < TheSidesList->getNumSkirmishSides(); ++skirmishNdx)
+	{
+		AsciiString templateName = TheSidesList->getSkirmishSideInfo(skirmishNdx)->getDict()->getAsciiString(TheKey_playerFaction);
+		const PlayerTemplate *pt = ThePlayerTemplateStore->findPlayerTemplate(NAMEKEY(templateName));
+		if (pt && pt->getSide() == mySide)
+			break;
+	}
+	if (skirmishNdx >= TheSidesList->getNumSkirmishSides() || TheSidesList->getSkirmishSideInfo(skirmishNdx)->getScriptList() == nullptr)
+	{
+		DEBUG_LOG(("Player::takeOverByAI - no skirmish player for side %s", mySide.str()));
+		return FALSE;
+	}
+	SidesInfo *skirmishSide = TheSidesList->getSkirmishSideInfo(skirmishNdx);
+	SidesInfo *mySideInfo = TheSidesList->getSideInfo(getPlayerIndex());
+	if (mySideInfo == nullptr)
+		return FALSE;
+
+	DEBUG_LOG(("Player::takeOverByAI - AI takes over player %d (%ls) on frame %d", getPlayerIndex(), getPlayerDisplayName().str(), TheGameLogic->getFrame()));
+
+	if (m_aiTookOver)
+	{
+		// Taken over before and handed back (returnFromAI): the teams exist, the scripts are only disabled.
+		setPlayerType(PLAYER_COMPUTER, true);
+		if (m_ai == nullptr || !m_ai->isSkirmishAI())
+		{
+			setPlayerType(PLAYER_HUMAN, false);
+			return FALSE;
+		}
+		m_ai->setAIDifficulty(DIFFICULTY_HARD);
+		m_playerName = m_aiTakeOverAIName;
+		size_t n = 0;
+		for (ScriptGroup *group = m_aiTakeOverFirstGroup; group; group = group->getNext())
+		{
+			if (n < m_aiTakeOverScriptsActive.size())
+				group->setActive(m_aiTakeOverScriptsActive[n]);
+			++n;
+			for (Script *script = group->getScript(); script; script = script->getNext())
+			{
+				if (n < m_aiTakeOverScriptsActive.size())
+					script->setActive(m_aiTakeOverScriptsActive[n]);
+				++n;
+			}
+		}
+		for (Script *script = m_aiTakeOverFirstScript; script; script = script->getNext())
+		{
+			if (n < m_aiTakeOverScriptsActive.size())
+				script->setActive(m_aiTakeOverScriptsActive[n]);
+			++n;
+		}
+		m_aiTakeOverScriptsActive.clear();
+		static_cast<AISkirmishPlayer *>(m_ai)->takeOverExistingBase();
+		return TRUE;
+	}
+
+	// The name the teams and scripts know this player by stays (m_playerNameKey is not changed, as in initFromDict()).
+	const AsciiString pname = m_playerName;
+
+	setPlayerType(PLAYER_COMPUTER, true);
+	if (m_ai == nullptr || !m_ai->isSkirmishAI())
+	{
+		setPlayerType(PLAYER_HUMAN, false);
+		return FALSE;
+	}
+	m_ai->setAIDifficulty(DIFFICULTY_HARD);
+
+	AsciiString qualTemplatePlayerName;
+	qualTemplatePlayerName.format("%s%d", skirmishSide->getDict()->getAsciiString(TheKey_playerName).str(), m_mpStartIndex);
+	m_playerName = qualTemplatePlayerName;
+	m_aiTakeOverHumanName = pname;
+	m_aiTakeOverAIName = qualTemplatePlayerName;
+	AsciiString qualifier;
+	qualifier.format("%d", m_mpStartIndex);
+
+	// Teams of the skirmish faction, qualified with our start index (as in initFromDict()), and their prototypes.
+	const AsciiString originalPlayerName = skirmishSide->getDict()->getAsciiString(TheKey_playerName);
+	Int numSkirmishTeams = TheSidesList->getNumSkirmishTeams();
+	for (Int i = 0; i < numSkirmishTeams; ++i)
+	{
+		if (TheSidesList->getSkirmishTeamInfo(i)->getDict()->getAsciiString(TheKey_teamOwner) != originalPlayerName)
+			continue;
+
+		Dict teamDict(*TheSidesList->getSkirmishTeamInfo(i)->getDict());
+		AsciiString newName;
+		newName.format("%s%d", teamDict.getAsciiString(TheKey_teamName).str(), m_mpStartIndex);
+		if (TheSidesList->findTeamInfo(newName) || TheTeamFactory->findTeamPrototype(newName))
+			continue;
+		teamDict.setAsciiString(TheKey_teamOwner, pname);
+		teamDict.setAsciiString(TheKey_teamName, newName);
+
+		NameKeyType nameKeys[] =
+		{
+			TheKey_teamOnCreateScript,
+			TheKey_teamOnIdleScript,
+			TheKey_teamOnUnitDestroyedScript,
+			TheKey_teamOnDestroyedScript,
+			TheKey_teamEnemySightedScript,
+			TheKey_teamAllClearScript,
+			TheKey_teamProductionCondition
+		};
+		Bool exists;
+		AsciiString tmpStr;
+		for (Int j = 0; j < (Int)(sizeof(nameKeys) / sizeof(NameKeyType)); ++j)
+		{
+			tmpStr = teamDict.getAsciiString(nameKeys[j], &exists);
+			if (exists && !tmpStr.isEmpty())
+			{
+				newName.format("%s%d", tmpStr.str(), m_mpStartIndex);
+				teamDict.setAsciiString(nameKeys[j], newName);
+			}
+		}
+		for (Int j = 0; j < MAX_GENERIC_SCRIPTS; ++j)
+		{
+			AsciiString keyName;
+			keyName.format("%s%d", TheNameKeyGenerator->keyToName(TheKey_teamGenericScriptHook).str(), j);
+			tmpStr = teamDict.getAsciiString(NAMEKEY(keyName), &exists);
+			if (exists && !tmpStr.isEmpty())
+			{
+				newName.format("%s%d", tmpStr.str(), m_mpStartIndex);
+				teamDict.setAsciiString(NAMEKEY(keyName), newName);
+			}
+		}
+
+		TheSidesList->addTeam(&teamDict);
+		TheTeamFactory->initTeam(teamDict.getAsciiString(TheKey_teamName), pname, teamDict.getBool(TheKey_teamIsSingleton), &teamDict);
+	}
+
+	// Scripts of the skirmish faction. They are appended to our script list instead of replacing it: the script engine
+	// may still point into the old scripts (sequential scripts), so nothing is deleted here.
+	// Each script that ends up in our list is prepared as newMap() prepares the map scripts.
+	ScriptList *scripts = skirmishSide->getScriptList()->duplicateAndQualify(qualifier, qualTemplatePlayerName, pname);
+	ScriptList *myScripts = mySideInfo->getScriptList();
+	if (myScripts == nullptr)
+	{
+		mySideInfo->setScriptList(scripts);
+		m_aiTakeOverFirstGroup = scripts->getScriptGroup();
+		m_aiTakeOverFirstScript = scripts->getScript();
+		for (ScriptGroup *group = scripts->getScriptGroup(); group; group = group->getNext())
+			for (Script *script = group->getScript(); script; script = script->getNext())
+				TheScriptEngine->prepareScriptTakenOverMidGame(script);
+		for (Script *script = scripts->getScript(); script; script = script->getNext())
+			TheScriptEngine->prepareScriptTakenOverMidGame(script);
+	}
+	else
+	{
+		const Int append = 0x7fffffff;
+		for (ScriptGroup *group = scripts->getScriptGroup(); group; group = group->getNext())
+		{
+			ScriptGroup *copy = group->duplicate();
+			myScripts->addGroup(copy, append);
+			if (m_aiTakeOverFirstGroup == nullptr)
+				m_aiTakeOverFirstGroup = copy;
+			for (Script *script = copy->getScript(); script; script = script->getNext())
+				TheScriptEngine->prepareScriptTakenOverMidGame(script);
+		}
+		for (Script *script = scripts->getScript(); script; script = script->getNext())
+		{
+			Script *copy = script->duplicate();
+			myScripts->addScript(copy, append);
+			if (m_aiTakeOverFirstScript == nullptr)
+				m_aiTakeOverFirstScript = copy;
+			TheScriptEngine->prepareScriptTakenOverMidGame(copy);
+		}
+		deleteInstance(scripts);
+	}
+
+	m_aiTookOver = TRUE;
+	static_cast<AISkirmishPlayer *>(m_ai)->takeOverExistingBase();
+	return TRUE;
+}
+
+Bool Player::returnFromAI()
+{
+	if (!m_aiTookOver || m_playerType != PLAYER_COMPUTER)
+		return FALSE;
+
+	DEBUG_LOG(("Player::returnFromAI - player %d (%ls) is back on frame %d", getPlayerIndex(), getPlayerDisplayName().str(), TheGameLogic->getFrame()));
+
+	// Disable the scripts takeOverByAI() appended and remember their state for a later takeover.
+	m_aiTakeOverScriptsActive.clear();
+	for (ScriptGroup *group = m_aiTakeOverFirstGroup; group; group = group->getNext())
+	{
+		m_aiTakeOverScriptsActive.push_back(group->isActive());
+		group->setActive(FALSE);
+		for (Script *script = group->getScript(); script; script = script->getNext())
+		{
+			m_aiTakeOverScriptsActive.push_back(script->isActive());
+			script->setActive(FALSE);
+		}
+	}
+	for (Script *script = m_aiTakeOverFirstScript; script; script = script->getNext())
+	{
+		m_aiTakeOverScriptsActive.push_back(script->isActive());
+		script->setActive(FALSE);
+	}
+
+	// Scripted orders of the AI teams end now; the units keep their current order.
+	for (PlayerTeamList::const_iterator it = m_playerTeamPrototypes.begin(); it != m_playerTeamPrototypes.end(); ++it)
+	{
+		for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance())
+		{
+			Team *team = iter.cur();
+			if (team && team != m_defaultTeam)
+				TheScriptEngine->removeAllSequentialScripts(team);
+		}
+	}
+
+	setPlayerType(PLAYER_HUMAN, false);
+	m_playerName = m_aiTakeOverHumanName;
+	return TRUE;
 }
 
 //=============================================================================

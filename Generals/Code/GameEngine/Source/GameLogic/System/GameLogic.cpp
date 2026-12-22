@@ -27,7 +27,8 @@
 // Author: Michael S. Booth, October 2000
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#include "Common/GameDefines.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/AudioAffect.h"
 #include "Common/AudioHandleSpecialValues.h"
@@ -2320,7 +2321,8 @@ void GameLogic::processCommandList( CommandList *list )
 		{
 			for (Int i=0; i<MAX_SLOTS; ++i)
 			{
-				if (TheNetwork->isPlayerConnected(i))
+				// A player who came back a moment ago may not have sent a CRC yet (RTS_MULTIPLAYER_REJOIN).
+				if (TheNetwork->isPlayerConnected(i) && !TheNetwork->isPlayerJustRejoined(i))
 					++numPlayers;
 			}
 
@@ -4068,6 +4070,11 @@ Bool GameLogic::isProgressComplete()
 	//If we're not in a network game, always return true
 	if(!isInMultiplayerGame() || !TheNetwork || m_forceGameStartByTimeOut)
 		return TRUE;
+#if RTS_MULTIPLAYER_REJOIN
+	// Coming back into a running game: the others play already.
+	if (TheNetwork->isRejoinStart())
+		return TRUE;
+#endif
 
 	// Only loop on the Number of players we got in here
 	for(Int i =0; i < MAX_SLOTS; ++i)

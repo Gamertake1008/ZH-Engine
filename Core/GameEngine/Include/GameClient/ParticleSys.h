@@ -186,6 +186,7 @@ public:
 	void doWindMotion( Real timeScale ); ///< do wind motion (if present) from particle system
 
 	void applyForce( const Coord3D *force );		///< add the given acceleration
+	void preUpdate( UnsignedInt updateStamp );	///< gravity and update ahead of ParticleSystem::update, see ParticleSystemManager::preUpdateParticles
 
 	const Coord3D *getPosition() { return &m_pos; }
 	Real getSize() { return m_size; }
@@ -250,6 +251,11 @@ protected:
 public:
 	Bool							m_inSystemList;
 	Bool							m_inOverallList;
+
+	// TheSuperHackers @performance Judgement 19/12/2026 Result of the update that ParticleSystemManager::preUpdateParticles
+	// ran ahead on a worker thread: valid in the logic frame whose update stamp it carries.
+	UnsignedInt				m_preUpdateStamp;
+	Bool							m_preUpdateAlive;
 
 	union
 	{
@@ -665,6 +671,10 @@ public:
 	const Coord3D *getVelocityMultiplier() { return &m_velCoeff; }					///< get the velocity multiplier coefficient
 
 	void setBurstCountMultiplier( Real value ) { m_countCoeff = value; }
+	// TheSuperHackers @performance Judgement 19/12/2026 A system that lives on and emits one burst whenever it is asked to.
+	// One such system can replace many short systems of one burst each (vehicle dust).
+	void setEmitOnRequest() { m_isForever = true; m_isStopped = true; }
+	void requestBurst() { m_burstRequested = true; m_burstDelayLeft = 0; }	///< the next update emits one burst, even when stopped
 	Real getBurstCountMultiplier() { return m_countCoeff; }
 
 	void setBurstDelayMultiplier( Real value ) { m_delayCoeff = value; }
@@ -720,6 +730,8 @@ public:
 
 	// @todo Const this jkmcd
 	Particle *getFirstParticle() { return m_systemParticlesHead; }
+	Bool isDelayed() const { return m_delayLeft != 0; }				///< true while the initial delay runs: update and draw leave the particles alone
+	Real getGravity() const { return m_gravity; }
 
 	void addParticle( Particle *particleToAdd );
 	/// when a particle dies, it calls this method - ONLY FOR USE BY PARTICLE
@@ -811,6 +823,7 @@ protected:
 	Bool							m_isIdentity;													///< if true, the matrix can be ignored
 	Bool							m_isForever;													///< System has infinite lifetime
 	Bool							m_isStopped;													///< if stopped, do not emit particles
+	Bool							m_burstRequested;											///< emit one burst in the next update, see requestBurst (not saved)
 	Bool							m_isDestroyed;												///< are we destroyed and waiting for particles to die
 	Bool							m_isFirstPos;													///< true if this system hasn't been drawn before.
 	Bool							m_isSaveable;													///< true if this system should be saved/loaded
@@ -901,6 +914,7 @@ public:
 
 	// @todo const this jkmcd
 	ParticleSystemList &getAllParticleSystems() { return m_allParticleSystemList; }
+	UnsignedInt getUpdateStamp() const { return m_updateStamp; }
 
 	virtual void doParticles(RenderInfoClass &rinfo) = 0;
 	virtual void queueParticleRender() = 0;
@@ -919,6 +933,8 @@ protected:
 	virtual void loadPostProcess() override;
 
 	void completeLogicFrameDrawUpdate(); ///< render update for the rest of the current logic frame
+	void preUpdateParticles(); ///< runs the particle updates of this logic frame ahead, spread over the worker threads
+	void gatherParticles(); ///< collects the particles that the update and the render update visit into m_parallelParticles
 	void drawSystems( Real timeScale ); ///< render update for all particle systems
 
 	Particle *m_allParticlesHead[ NUM_PARTICLE_PRIORITIES ];
@@ -934,6 +950,8 @@ protected:
 	Int m_onScreenParticleCount;                ///< number of particles displayed on screen per frame
 	Int m_localPlayerIndex;	///<used to tell particle systems which particles can be skipped due to player shroud status
 	Real m_drawnLogicFramePhase; ///< How far the render updates have integrated the current logic frame, ranging 0 to 1.
+	UnsignedInt m_updateStamp; ///< counts the logic frame updates, see Particle::m_preUpdateStamp
+	std::vector<Particle*> m_parallelParticles; ///< the particles of the current parallel pass
 
 private:
 	TemplateMap m_templateMap;		///< a hash map of all particle system templates

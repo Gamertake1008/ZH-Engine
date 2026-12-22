@@ -604,6 +604,7 @@ PushButtonData * getNewPushButtonData()
 	p->drawBorder = FALSE;
 	p->drawClock = NO_CLOCK;
 	p->overlayImage = nullptr;
+	p->overlayColor = 0xFFFFFFFF;
 	return p;
 }
 
@@ -687,6 +688,22 @@ void GadgetButtonDrawOverlayImage( GameWindow *g, const Image *image )
 	pData->overlayImage = image;
 }
 
+
+// GadgetButtonSetOverlayColor ===============================================
+/** Judgement: draw the overlay image multiplied by this colour (the player's colour on the small
+		buttons of a command bar style, ControlBarScheme.cpp); white draws it as it is */
+//=============================================================================
+void GadgetButtonSetOverlayColor( GameWindow *g, Color color )
+{
+	if( g == nullptr )
+		return;
+
+	PushButtonData *pData = getOrCreatePushButtonData( g );
+	if( pData == nullptr )
+		return;
+
+	pData->overlayColor = color;
+}
 
 // GadgetButtonSetData ======================================================
 /** Sets random data that the user can contain on the button */

@@ -374,6 +374,7 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 	m_decalOpacityFadeRate = 0;
 	m_decalOpacity = 0;
 	m_lastDustFrame = 0;
+	m_dustSystemID = INVALID_PARTICLE_SYSTEM_ID;
 
 	m_explicitOpacity = 1.0f;
 	m_stealthOpacity = 1.0f;
@@ -523,6 +524,11 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 Drawable::~Drawable()
 {
 	Int i;
+
+	// Grafik B11: the dust system emits no more; its puffs fade out as before, then it goes away
+	if (m_dustSystemID != INVALID_PARTICLE_SYSTEM_ID && TheParticleSystemManager != nullptr)
+		TheParticleSystemManager->destroyParticleSystemByID(m_dustSystemID);
+	m_dustSystemID = INVALID_PARTICLE_SYSTEM_ID;
 
 	if( m_constructDisplayString )
 		TheDisplayStringManager->freeDisplayString( m_constructDisplayString );
@@ -1157,13 +1163,23 @@ void Drawable::updateVehicleDust(const Object *obj, UnsignedInt now)
 		return;
 	m_lastDustFrame = now;
 
-	const ParticleSystemTemplate *tmpl = TheParticleSystemManager->findTemplate("JGVehicleDust");
-	if (tmpl == nullptr)
-		return;
-	ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmpl);
+	// TheSuperHackers @performance Judgement 19/12/2026 One dust system per drawable emits every puff, instead of a
+	// new system per puff: a big battle had 15000 dust systems of one or two particles each, and every system costs
+	// its update, visibility test and draw set up each frame. The puffs are the same, the system emits each one once.
+	ParticleSystem *sys = TheParticleSystemManager->findParticleSystem(m_dustSystemID);
 	if (sys == nullptr)
-		return;
-	sys->setSaveable(FALSE);
+	{
+		const ParticleSystemTemplate *tmpl = TheParticleSystemManager->findTemplate("JGVehicleDust");
+		if (tmpl == nullptr)
+			return;
+		sys = TheParticleSystemManager->createParticleSystem(tmpl);
+		if (sys == nullptr)
+			return;
+		sys->setSaveable(FALSE);
+		sys->setEmitOnRequest();
+		m_dustSystemID = sys->getSystemID();
+	}
+	sys->requestBurst();
 
 	// behind the vehicle, against the direction it drives
 	const Real radius = max(obj->getGeometryInfo().getMajorRadius(), 3.0f);

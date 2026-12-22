@@ -68,6 +68,9 @@ public:	// AIPlayer interface methods.
 
 	virtual Bool isSkirmishAI() override {return true;}
 
+	/// Mid-game takeover of a human side: like newMap(), but the existing base is claimed instead of built.
+	void takeOverExistingBase();
+
 	virtual Bool checkBridges(Object *unit, Waypoint *way) override;
 
 	virtual Player *getAiEnemy() override;	///< Solo AI attacks based on scripting.  Only skirmish auto-acquires an enemy at this point.  jba.
@@ -97,7 +100,7 @@ protected:
 	virtual void processTeamBuilding() override;		///< do team-building behaviors
 
 protected:
-	void adjustBuildList(BuildListInfo *list);
+	void adjustBuildList(BuildListInfo *list, Bool replaceCommandCenter = true); ///< replaceCommandCenter: destroy the start command center, the build list builds it again (game start)
 	Int getMyEnemyPlayerIndex();
 	void acquireEnemy();
 

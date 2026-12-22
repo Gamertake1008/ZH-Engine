@@ -134,6 +134,8 @@ public:
 	void reset();
 
 	void addAnimation( ControlBarSchemeAnimation *schemeAnim );
+	void applyUIStyleButtons();	///< Judgement: with a UI style its own images for the small bar buttons
+	void applyUIStyleLayout();	///< Judgement: with a UI style the positions of America8x6 for every faction
 	void addImage( ControlBarSchemeImage *schemeImage);
 	void updateAnim (ControlBarSchemeAnimation * anim);
 
@@ -234,6 +236,13 @@ public:
 	Image *m_commandMarkerImage;
 
 	Image *m_powerPurchaseImage;
+
+	enum { UI_STYLE_LAYOUT_FIELDS = 18 };
+	ICoord2D m_ownLayout[UI_STYLE_LAYOUT_FIELDS];	///< Judgement: the scheme's own positions, kept while a UI style moves them
+	Bool m_ownLayoutSaved;
+	enum { UI_STYLE_BUTTON_IMAGES = 29 };
+	Image *m_ownButtonImages[UI_STYLE_BUTTON_IMAGES];	///< Judgement: the scheme's own button images, kept while a UI style replaces them
+	Bool m_ownButtonImagesSaved;
 
 	typedef std::list< ControlBarSchemeImage* > ControlBarSchemeImageList;
 	ControlBarSchemeImageList m_layer[MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS];

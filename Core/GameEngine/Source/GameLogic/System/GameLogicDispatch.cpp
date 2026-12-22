@@ -386,6 +386,8 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 #if !RETAIL_COMPATIBLE_CRC
 				&& msg->getType() != GameMessage::MSG_ENABLE_RETALIATION_MODE
 #endif
+				&& msg->getType() != GameMessage::MSG_PLAYER_REJOIN
+				&& msg->getType() != GameMessage::MSG_HOST_PAUSE
 				)
 			{
 				currentlySelectedGroup = TheAI->createGroup(); // can't do this outside a game - it'll cause sync errors galore.
@@ -774,6 +776,16 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_SELF_DESTRUCT:
 		{
 			onSelfDestruct(msg);
+			break;
+		}
+		case GameMessage::MSG_PLAYER_REJOIN:
+		{
+			onPlayerRejoin(msg);
+			break;
+		}
+		case GameMessage::MSG_HOST_PAUSE:
+		{
+			onHostPause(msg);
 			break;
 		}
 		case GameMessage::MSG_SET_REPLAY_CAMERA:
@@ -2305,9 +2317,50 @@ bool GameLogic::onSetBeaconText(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curre
 	return true;
 }
 
+// A disconnected player is back: the skirmish AI that took over the side (see onSelfDestruct) hands it back.
+// The message is sent by the packet router; its argument is the slot of the returning player.
+bool GameLogic::onPlayerRejoin(GameMessage *msg)
+{
+	if (msg->getArgumentCount() < 1)
+		return false;
+	const Int slot = msg->getArgument(0)->integer;
+	if (slot < 0 || slot >= MAX_SLOTS)
+		return false;
+	if (TheRecorder != nullptr)
+		TheRecorder->clearPlaybackCRCsForRejoin(slot);
+	Player *player = ThePlayerList->getPlayerFromSlotIndex(slot);
+	if (player == nullptr)
+		return false;
+	return player->returnFromAI() != FALSE;
+}
+
+/**
+ * The host (slot 0, or the packet router when the host is gone) paused the LAN game. Changes nothing in the logic: everyone stops after this frame, in the network,
+ * until the host resumes (RTS_MULTIPLAYER_REJOIN). A replay and a player who catches up after a rejoin pass over it.
+ */
+bool GameLogic::onHostPause(GameMessage *msg)
+{
+	if (TheNetwork == nullptr)
+		return false;
+	const Int slot = ThePlayerList->getSlotIndex(msg->getPlayerIndex());
+	if (!TheNetwork->isPauseMaster(slot))
+		return false;
+	TheNetwork->hostPause(getFrame());
+	return true;
+}
+
 bool GameLogic::onSelfDestruct(MAYBE_UNUSED GameMessage *msg)
 {
 	Player *msgPlayer = getMessagePlayer(msg);
+
+	// A second argument asks a skirmish AI to take over the side of a disconnected player
+	// (PRESERVE_RETAIL_DISCONNECT_SELF_DESTRUCT). Messages of older versions have only one argument.
+	// If the side cannot be taken over (already defeated, observer, no skirmish AI for the faction), the retail path follows.
+	if (msg->getArgumentCount() > 1 && msg->getArgument(1)->boolean)
+	{
+		if (msgPlayer->takeOverByAI())
+			return true;
+	}
 
 	if (msg->getArgument(0)->boolean)
 	{

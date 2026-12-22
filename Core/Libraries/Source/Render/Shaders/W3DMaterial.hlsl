@@ -66,6 +66,8 @@ struct VSOut
 	float3 litAmbient : TEXCOORD4; // the material's ambient colour (lightVertex's Ca)
 	float3 litDiffuse : TEXCOORD5; // the material's diffuse colour (Cd)
 #endif
+	// Soft particles: 1 / the fade distance of the particle group (pointgr.cpp puts it in normal x).
+	nointerpolation float softInverse : TEXCOORD6;
 };
 
 //-----------------------------------------------------------------------------
@@ -83,6 +85,7 @@ VSOut vsMain(VSIn vin)
 	o.uv1 = v.uv1;
 	o.fog = v.fog;
 	o.viewPos = v.viewPos;
+	o.softInverse = vin.normal.x;
 #ifdef PIXEL_LIGHTS
 	o.litNormal = mul(vin.normal, (float3x3)normalMatrix);
 	o.litAmbient = materialColor(colorSources.x, materialAmbient, vin.color1, vin.color2).rgb;
@@ -173,7 +176,7 @@ float4 detailStage(float4 L, float2 uv1, float luminance)
 // Off (all zero, or nothing bound): the colour stays as it is.
 cbuffer SoftParticles : register(b3)
 {
-	float4 softMode;       // x: mode (0 off, 1 alpha, 2 colour, 3 both), y: 1 / distance, z: multisampled
+	float4 softMode;       // x: mode (0 off, 1 alpha, 2 colour, 3 both), y: 1 / distance (times the vertex softInverse), z: multisampled
 	float4 softProjection; // P22, P32, P23, P33
 	float4 softDepthRange; // min z, range
 };
@@ -186,13 +189,13 @@ float softViewDepth(float d)
 	return abs((softProjection.y - ndc * softProjection.w) / (ndc * softProjection.z - softProjection.x));
 }
 
-float4 applySoft(float4 result, float4 position)
+float4 applySoft(float4 result, float4 position, float softInverse)
 {
 	if (softMode.x == 0.0f)
 		return result;
 	const int2 pixel = int2(position.xy);
 	const float scene = softMode.z != 0.0f ? softDepthMS.Load(pixel, 0) : softDepth.Load(int3(pixel, 0));
-	const float fade = saturate((softViewDepth(scene) - softViewDepth(position.z)) * softMode.y);
+	const float fade = saturate((softViewDepth(scene) - softViewDepth(position.z)) * softMode.y * softInverse);
 	if (softMode.x != 2.0f)
 		result.a *= fade;
 	if (softMode.x != 1.0f)
@@ -352,7 +355,7 @@ float4 shade(VSOut pin)
 
 	result.rgb = applyFog(result.rgb, pin.fog);
 
-	return applySoft(result, pin.position);
+	return applySoft(result, pin.position, pin.softInverse);
 }
 
 #if defined(GLOW_EMIT) || defined(GLOW_BLOCK) || defined(GLOW_PREMULTIPLIED) || defined(GLOW_EMISSIVE_MAP)

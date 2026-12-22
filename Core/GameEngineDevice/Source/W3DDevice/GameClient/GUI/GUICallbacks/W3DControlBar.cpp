@@ -40,6 +40,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/UIStyle.h"
 #include "GameLogic/GameLogic.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -478,6 +479,9 @@ void W3DCommandBarGenExpDraw( GameWindow *window, WinInstanceData *instData )
 	static const Image *beginBar = TheMappedImageCollection->findImageByName("GenExpBarBottom1");
 	static const Image *centerBar = TheMappedImageCollection->findImageByName("GenExpBar1");
 	Int progress = 0;
+	// Judgement: with a UI style the frame window ExpBarForeground draws the bar (ControlBarScheme.cpp)
+	if( UIStyle::getButtonImage( "ErfahrungRand" ) )
+		return;
 	Int skillPointsRequired = player->getSkillPointsLevelUp() - player->getSkillPointsLevelDown();
 
 	// TheSuperHackers @bugfix Mauller 04/05/2025 Prevent possible division by zero

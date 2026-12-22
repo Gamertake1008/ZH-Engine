@@ -88,6 +88,8 @@ public:
 
 	UnsignedInt getLastHeard() { return m_lastHeard; }
 	void setLastHeard( UnsignedInt lastHeard ) { m_lastHeard = lastHeard; }
+	UnsignedInt getAnnouncerIP() const { return m_announcerIP; }
+	void setAnnouncerIP( UnsignedInt ip ) { m_announcerIP = ip; }
 	LANGameInfo *getNext() { return m_next; }
 	void setNext( LANGameInfo *next ) { m_next = next; }
 
@@ -101,6 +103,9 @@ public:
 	// Convenience functions that interface with the LANPlayer held in the slot list
 	virtual void resetAccepted() override;														///< Reset the accepted flag on all players
 	virtual Bool amIHost() const override;																///< Convenience function - is the local player the game host?
+#if RTS_MULTIPLAYER_REJOIN
+	virtual void startGame( Int gameID ) override;												///< Like GameInfo::startGame, but open slots stay open
+#endif
 
 	/// Get the IP of selected player or return 0
 	UnsignedInt getIP( int who )
@@ -166,6 +171,7 @@ public:
 private:
 	LANGameInfo *m_next;																///< Pointer for linked list
 	UnsignedInt m_lastHeard;														///< The last time we heard from this game (for timeout purposes)
+	UnsignedInt m_announcerIP;													///< Who announced the game last: in a running game its packet router
 	UnicodeString m_gameName;														///< Game name.  @todo: are game names based off of host player names?
 	Bool m_isDirectConnect;															///< Is this game a direct connect game, or a LAN game?
 };
