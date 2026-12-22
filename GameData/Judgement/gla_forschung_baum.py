@@ -84,6 +84,38 @@ KNOTEN = {
     'Tageloehner': ('Tagelöhner', 'Arbeiter kosten 25 % weniger.', 'SUWorker', {'wirkt': [('COST', '25%', 'DOZER')]}),
     'Funknetz': ('Funknetz', 'Die Aufrüstung Radarscan gratis.', 'SURadarVan', {'frei': 'Upgrade_GLARadarVanScan'}),
     'Platten': ('Panzerplatten', 'Fahrzeuge nehmen 10 % weniger Schaden.', 'SSCompositeArmor', {'wirkt': [('ARMOR', '10%', 'VEHICLE')]}),
+    'Nachtmarsch': ('Nachtmarsch', 'Infanterie nimmt 5 % weniger Schaden.', 'JGISymbolSchatten', {'wirkt': [('ARMOR', '5%', 'INFANTRY')]}),
+    'Drill': ('Schießübungen', 'Infanterie macht 5 % mehr Schaden.', 'JGISymbolMgSchuetze', {'wirkt': [('DAMAGE', '5%', 'INFANTRY')]}),
+    'Mechaniker': ('Mechaniker', 'Fahrzeuge reparieren sich ganz langsam selbst.', 'JGISymbolWorker', {'wirkt': [('HEAL', '0.2%', 'VEHICLE')]}),
+    'Bauplaene': ('Baupläne', 'Aufrüstungen kosten 5 % weniger.', 'SSControlRods', {'wirkt': [('UPGRADE_COST', '5%')]}),
+    'Altmetall': ('Altmetall', 'Fahrzeuge kosten 5 % weniger.', 'SSScoutArmor', {'wirkt': [('COST', '5%', 'VEHICLE')]}),
+    'Gelehrte': ('Gelehrte', 'Der Forschungspunkt von selbst kommt 25 % schneller.', 'SUGLA_General', {'wirkt': [('POINT_SPEED', '25%')]}),
+    'Wachen': ('Wachposten', 'Stellungen stehen 10 % schneller.', 'JGISymbolStingerSoldier', {'wirkt': [('BUILD_TIME', '10%', 'FS_BASE_DEFENSE')]}),
+    'Kasse': ('Gemeinsame Kasse', '25 $ alle 10 Sekunden.', 'SSCashHack', {'wirkt': [('PASSIVE_INCOME', '25')]}),
+    'Granaten': ('Handgranaten', 'Infanterie macht 10 % mehr Schaden.', 'JGISymbolGrenadier', {'wirkt': [('DAMAGE', '10%', 'INFANTRY')]}),
+    'Weitschuss': ('Weitschuss', 'Infanterie schießt 10 % weiter.', 'JGISymbolScharfschuetze', {'wirkt': [('RANGE', '10%', 'INFANTRY')]}),
+    'Jagdflug': ('Jagdflieger', 'Flugzeuge feuern 20 % schneller.', 'SSPlaneLaserMissiles', {'wirkt': [('RATE_OF_FIRE', '20%', 'AIRCRAFT')]}),
+    'Staffel': ('Bomberstaffel', 'Flugzeuge machen 20 % mehr Schaden.', 'SSCarpetBomb', {'wirkt': [('DAMAGE', '20%', 'AIRCRAFT')]}),
+    'Beutezug': ('Beutezug', '+10 % Geld aus jeder Lieferung.', 'SSTerroristCarBomb', {'wirkt': [('INCOME', '10%')]}),
+    'Sturmtrupp': ('Sturmtrupp', 'Infanterie nimmt 10 % weniger Schaden.', 'SSHordeTraining', {'wirkt': [('ARMOR', '10%', 'INFANTRY')]}),
+    'Elite': ('Elitetruppe', 'Neue Infanterie beginnt einen Rang höher.', 'SSChevron2L', {'wirkt': [('VETERAN', '1', 'INFANTRY')]}),
+    'Lazarett': ('Feldlazarett', 'Infanterie heilt sich langsam selbst.', 'SSTechHospital_L', {'wirkt': [('HEAL', '0.5%', 'INFANTRY')]}),
+    'Zaeh': ('Zähigkeit', 'Infanterie nimmt 10 % weniger Schaden.', 'JGISymbolTunnelDefender', {'wirkt': [('ARMOR', '10%', 'INFANTRY')]}),
+    'Feldbau': ('Feldbauweise', 'Stellungen kosten 20 % weniger.', 'SUStinger_F', {'wirkt': [('COST', '20%', 'FS_BASE_DEFENSE')]}),
+    'Dauerfeuer': ('Dauerfeuer', 'Stellungen feuern 15 % schneller.', 'SSOLGattling', {'wirkt': [('RATE_OF_FIRE', '15%', 'FS_BASE_DEFENSE')]}),
+    'Kette': ('Kettenzündung', 'Sprengfallen machen weitere 25 % mehr Schaden.', 'SSRemoteDemo', {'wirkt': [('DAMAGE', '25%', 'DEMOTRAP')]}),
+    'Baustellen': ('Baustellen', 'Gebäude stehen 15 % schneller.', 'SUWorker', {'wirkt': [('BUILD_TIME', '15%', 'STRUCTURE')]}),
+    'Wiederaufbau': ('Wiederaufbau', 'Gebäude reparieren sich langsam selbst.', 'SUHeadquarters_F', {'wirkt': [('HEAL', '0.3%', 'STRUCTURE')]}),
+    'Bunker': ('Bunkerbau', 'Gebäude nehmen 10 % weniger Schaden.', 'SSOLBunker', {'wirkt': [('ARMOR', '10%', 'STRUCTURE')]}),
+    'Basar': ('Großer Basar', '+10 % Geld aus jeder Lieferung.', 'SUSpplyCtr_F', {'wirkt': [('INCOME', '10%')]}),
+    'Monopol': ('Monopol', '+15 % Geld aus jeder Lieferung.', 'SUBlckMarket_F', {'wirkt': [('INCOME', '15%')]}),
+    'Schule': ('Geheime Schule', 'Der Forschungspunkt von selbst kommt 50 % schneller.', 'SSCIA', {'wirkt': [('POINT_SPEED', '50%')]}),
+    'Akademie': ('Akademie', 'Der Forschungspunkt von selbst kommt weitere 50 % schneller.', 'SSNetHack', {'wirkt': [('POINT_SPEED', '50%')]}),
+    'Hangar': ('Gebrauchte Flugzeuge', 'Flugzeuge kosten 10 % weniger.', 'JGGSymbolPlatz0', {'wirkt': [('COST', '10%', 'AIRCRAFT')]}),
+    'Schieber': ('Waffenschieber', 'Aufrüstungen kosten 15 % weniger.', 'SSBuggyRockets', {'wirkt': [('UPGRADE_COST', '15%')]}),
+    'Grossbau': ('Großbaustelle', 'Gebäude stehen 15 % schneller.', 'SUPalace', {'wirkt': [('BUILD_TIME', '15%', 'STRUCTURE')]}),
+    'Masse': ('Massenproduktion', 'Infanterie und Fahrzeuge werden 10 % schneller gebaut.', 'JGKSymbolSchmiede0', {'wirkt': [('BUILD_TIME', '10%', 'INFANTRY', 'VEHICLE')]}),
+    'Kopfgeld3': ('Kopfgeld 3', 'Das höchste Kopfgeld.', 'SSCashBounty3', {'gibt': 'CashBounty3'}),
     'Zinsen': ('Zinsgeschäfte', '+10 % Geld aus jeder Lieferung.', 'SSCashHack3', {'wirkt': [('INCOME', '10%')]}),
 }
 DOKTRINEN = {1: ('Offensiv', 'Hinterhalte, Artillerie, starke Truppen und Fahrzeuge. Gilt für das ganze Spiel.', 'SUScudStorm'),
@@ -131,21 +163,22 @@ SPEZIAL = {
 
 #  Je Seite die Äste: (Feld, Abzweige ...)
 BAUM = {
-    0: [('Hinterhalt1', ('Spaeher',), ('Ausbildung',)), ('Moerser1', ('Technical',)), ('Bautrupp', ('Guenstig',), ('Werkstatt',)), ('Fleiss', ('Ortung',))],
-    1: [('Hinterhalt2', ('Zulauf', ('Hinterhalt3', ('Tunnel',)))),
-        ('Scharf', ('Freiwillige', ('VetInf', ('Kommando', ('Todesmut',)))), ('Geschosse', ('Blitz',))),
+    0: [('Hinterhalt1', ('Spaeher', ('Nachtmarsch',)), ('Ausbildung', ('Drill',))), ('Moerser1', ('Technical', ('Mechaniker',))),
+        ('Bautrupp', ('Guenstig', ('Bauplaene',)), ('Werkstatt', ('Altmetall',))), ('Fleiss', ('Ortung', ('Gelehrte',))), ('Wachen', ('Kasse',))],
+    1: [('Hinterhalt2', ('Zulauf', ('Hinterhalt3', ('Tunnel',))), ('Granaten', ('Weitschuss',))),
+        ('Scharf', ('Freiwillige', ('VetInf', ('Kommando', ('Todesmut',)))), ('Geschosse', ('Blitz', ('Sturmtrupp', ('Elite',))))),
         ('Moerser2', ('Richtschuetzen', ('Moerser3', ('Lader', ('SPEZIAL',))))),
-        ('Kaliber', ('Schrott', ('Schicht', ('VetFahr', ('Super',)))), ('Raketen',)),
-        ('Kopfgeld1', ('Kopfgeld2', ('Flug',)))],
-    2: [('Reparatur1', ('Reparatur2', ('Reparatur3',), ('Schrauber', ('Platten', ('Super',)))), ('Pflege',)),
-        ('Sandsaecke', ('Munition', ('Ausguck', ('Befestigt', ('SPEZIAL',)))), ('Schanzen',)),
-        ('Bastler', ('Fallen1', ('Ladung',), ('Fallen2', ('Fallen3',)))),
+        ('Kaliber', ('Schrott', ('Schicht', ('VetFahr', ('Super',)))), ('Raketen', ('Jagdflug', ('Staffel',)))),
+        ('Kopfgeld1', ('Kopfgeld2', ('Flug',), ('Kopfgeld3', ('Beutezug',))))],
+    2: [('Reparatur1', ('Reparatur2', ('Reparatur3',), ('Schrauber', ('Platten', ('Super',)))), ('Pflege', ('Lazarett', ('Zaeh',)))),
+        ('Sandsaecke', ('Munition', ('Ausguck', ('Befestigt', ('SPEZIAL',)))), ('Schanzen', ('Feldbau', ('Dauerfeuer',)))),
+        ('Bastler', ('Fallen1', ('Ladung', ('Kette',)), ('Fallen2', ('Fallen3',)))),
         ('Tarnkleidung', ('Deckung', ('Tarnfeld', ('Flug',)), ('Entfuehrer', ('Kommando',)))),
-        ('Lehm', ('Mauern',))],
-    3: [('Handel1', ('Spenden1', ('Spenden2', ('Zinsen', ('SPEZIAL',)))), ('Handel2',)),
-        ('PKopfgeld1', ('PKopfgeld2', ('PKopfgeld3', ('Pluenderer',))), ('Schuhe',)),
-        ('Rabatt1', ('Rabatt2', ('Rabatt4', ('Rabatt5',))), ('Rabatt3',)),
-        ('Tempo1', ('Tempo3', ('Tempo4', ('Tempo5',))), ('Tempo2',)),
+        ('Lehm', ('Mauern', ('Wiederaufbau', ('Bunker',))), ('Baustellen',))],
+    3: [('Handel1', ('Spenden1', ('Spenden2', ('Zinsen', ('SPEZIAL',)))), ('Handel2', ('Basar', ('Monopol',)))),
+        ('PKopfgeld1', ('PKopfgeld2', ('PKopfgeld3', ('Pluenderer',))), ('Schuhe', ('Schule', ('Akademie',)))),
+        ('Rabatt1', ('Rabatt2', ('Rabatt4', ('Rabatt5',))), ('Rabatt3', ('Hangar', ('Schieber',)))),
+        ('Tempo1', ('Tempo3', ('Tempo4', ('Tempo5',))), ('Tempo2', ('Grossbau', ('Masse',)))),
         ('Tageloehner', ('Funknetz', ('Kommando', ('Flug', ('Super',)))))],
 }
 
@@ -168,7 +201,7 @@ def felder(v):
                 text, tut = f'{art}: schaltet {name} zum Bauen frei.', dict(gibt=k)
             else:
                 name, text, bild, tut = ANDERS.get((v, k)) or KNOTEN[k]
-            f = dict(k=f'{seite}{k}', seite=seite, spalte=spalte, vor=vor, name=name, text=text, bild=bild, preis=PREIS[spalte] if seite else 1, tut=tut, eigen=eigen)
+            f = dict(k=f'{seite}{k}', seite=seite, spalte=spalte, vor=vor, name=name, text=text, bild=bild, preis=PREIS[spalte], tut=tut, eigen=eigen)
             aus.append(f)
             zeilen = [lege(z, spalte + 1, f['k'], eigen) for z in ast[1:]]
             if not zeilen:
@@ -183,11 +216,17 @@ def felder(v):
     return aus
 
 
-MEILENSTEINE = ([('MONEY_EARNED', n, p, f'{n:,} $ verdient'.replace(',', '.')) for n, p in ((5000, 1), (10000, 1), (20000, 1), (40000, 2), (70000, 2), (100000, 3))]
-                + [('UNITS_DESTROYED', n, p, f'{n} Einheiten zerstört') for n, p in ((10, 1), (25, 1), (50, 2), (100, 2), (200, 3))]
-                + [('BUILDINGS_DESTROYED', n, p, 'Erstes Gebäude zerstört' if n == 1 else f'{n} Gebäude zerstört') for n, p in ((1, 1), (5, 1), (15, 2))]
-                + [('BUILDINGS_CAPTURED', n, 1, 'Erstes Gebäude eingenommen' if n == 1 else f'{n} Gebäude eingenommen') for n in (1, 3)]
-                + [('OWNS', 1, 1, t, k) for t, k in (('Waffenhändler gebaut', 'FS_WARFACTORY'), ('Palast gebaut', 'FS_ADVANCED_TECH'), ('Schwarzmarkt gebaut', 'FS_BLACK_MARKET'))])
+PUNKT_ALLE = 120    # Sekunden, bis ein Punkt von selbst kommt (Felder mit POINT_SPEED beschleunigen das)
+MEILENSTEINE = ([('MONEY_EARNED', n, p, f'{n:,} $ verdient'.replace(',', '.')) for n, p in
+                 ((5000, 1), (10000, 1), (20000, 1), (35000, 1), (50000, 1), (75000, 1), (100000, 1), (150000, 2), (200000, 2))]
+                + [('UNITS_DESTROYED', n, p, f'{n} Einheiten zerstört') for n, p in ((10, 1), (25, 1), (50, 1), (75, 1), (100, 1), (150, 1), (200, 1), (300, 2))]
+                + [('BUILDINGS_DESTROYED', n, p, 'Erstes Gebäude zerstört' if n == 1 else f'{n} Gebäude zerstört') for n, p in ((1, 1), (3, 1), (6, 1), (10, 1), (15, 1), (25, 2))]
+                + [('BUILDINGS_CAPTURED', n, 1, 'Erstes Gebäude eingenommen' if n == 1 else f'{n} Gebäude eingenommen') for n in (1, 2, 4)]
+                + [('UNITS_BUILT', n, 1, f'{n} Einheiten gebaut') for n in (20, 50, 100, 150, 250)]
+                + [('OWNS', n, 1, t, k) for t, n, k in (
+                    ('Kaserne gebaut', 1, 'FS_BARRACKS'), ('Waffenhändler gebaut', 1, 'FS_WARFACTORY'), ('Flugplatz gebaut', 1, 'FS_AIRFIELD'), ('Palast gebaut', 1, 'FS_ADVANCED_TECH'),
+                    ('Schwarzmarkt gebaut', 1, 'FS_BLACK_MARKET'), ('Scud-Sturm gebaut', 1, 'FS_SUPERWEAPON'), ('Zwei Nachschublager', 2, 'FS_SUPPLY_CENTER'),
+                    ('5 Stellungen', 5, 'FS_BASE_DEFENSE'), ('10 Stellungen', 10, 'FS_BASE_DEFENSE'))])
 
 #  Englisch: Kürzel (oder Name, wo es je General verschiedene gibt) = Name | Beschreibung
 ENGLISCH = {z.split('=', 1)[0].strip(): tuple(t.strip() for t in z.split('=', 1)[1].split('|')) for z in """
@@ -248,6 +287,38 @@ Handel1 = Trade Routes | +10% money from every delivery.
 Handel2 = Caravans | +15% money from every delivery.
 Spenden1 = Donations | $50 every 10 seconds.
 Spenden2 = Slush Funds | Another $100 every 10 seconds.
+Nachtmarsch = Night March | Infantry takes 5% less damage.
+Drill = Target Practice | Infantry does 5% more damage.
+Mechaniker = Mechanics | Vehicles repair themselves very slowly.
+Bauplaene = Blueprints | Upgrades cost 5% less.
+Altmetall = Scrap Metal | Vehicles cost 5% less.
+Gelehrte = Scholars | The point that comes by itself comes 25% faster.
+Wachen = Guard Posts | Base defenses are built 10% faster.
+Kasse = Common Fund | $25 every 10 seconds.
+Granaten = Hand Grenades | Infantry does 10% more damage.
+Weitschuss = Long Shot | Infantry fires 10% farther.
+Jagdflug = Fighter Pilots | Aircraft fire 20% faster.
+Staffel = Bomber Squadron | Aircraft do 20% more damage.
+Beutezug = Raiding Party | +10% money from every delivery.
+Sturmtrupp = Storm Troops | Infantry takes 10% less damage.
+Elite = Elite Troops | New infantry starts one rank higher.
+Lazarett = Field Hospital | Infantry slowly heals itself.
+Zaeh = Toughness | Infantry takes 10% less damage.
+Feldbau = Field Construction | Base defenses cost 20% less.
+Dauerfeuer = Sustained Fire | Base defenses fire 15% faster.
+Kette = Chain Ignition | Demo traps do another 25% more damage.
+Baustellen = Building Sites | Structures are built 15% faster.
+Wiederaufbau = Reconstruction | Structures slowly repair themselves.
+Bunker = Bunkers | Structures take 10% less damage.
+Basar = Grand Bazaar | +10% money from every delivery.
+Monopol = Monopoly | +15% money from every delivery.
+Schule = Secret School | The point that comes by itself comes 50% faster.
+Akademie = Academy | The point that comes by itself comes another 50% faster.
+Hangar = Used Aircraft | Aircraft cost 10% less.
+Schieber = Gunrunners | Upgrades cost 15% less.
+Grossbau = Major Site | Structures are built 15% faster.
+Masse = Mass Production | Infantry and vehicles are built 10% faster.
+Kopfgeld3 = Cash Bounty 3 | The highest bounty.
 Zinsen = Money Lending | +10% money from every delivery.
 PKopfgeld1 = Cash Bounty 1 | Money for every enemy destroyed.
 PKopfgeld2 = Cash Bounty 2 | More money for every enemy destroyed.

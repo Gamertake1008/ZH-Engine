@@ -6,7 +6,7 @@ Die Bilder JGF... liegen in GlaPanzerZH.big, gebaut von scripts/models/gla_forsc
 """
 import re
 
-from gla_forschung_baum import AB_PUNKTEN, BAUM, GENERAELE, MEILENSTEINE, SEITEN, englisch, felder
+from gla_forschung_baum import AB_PUNKTEN, BAUM, GENERAELE, MEILENSTEINE, PUNKT_ALLE, SEITEN, englisch, felder
 from gla_infanterie import TRUPPE, ersetze
 from gla_luft import SPEZIAL as FLUGZEUG, original
 from gla_panzer import PANZER
@@ -14,7 +14,9 @@ from gla_panzer import PANZER
 SIDE = {'': 'GLA', 'Chem_': 'GLAToxinGeneral', 'Slth_': 'GLAStealthGeneral', 'Demo_': 'GLADemolitionGeneral'}
 W = 'SCIENCE_FS_GLA_'
 FREI = ('Kommando', 'Super', 'Flug')
-MEILE_EN = {'$ verdient': '${} earned', 'Einheiten zerstört': '{} units destroyed', 'Gebäude zerstört': '{} buildings destroyed',
+MEILE_EN = {'Einheiten gebaut': '{} units built', 'Kaserne gebaut': 'Barracks built', 'Flugplatz gebaut': 'Airfield built', 'Scud-Sturm gebaut': 'Scud Storm built',
+            'Zwei Nachschublager': 'Two supply stashes', '5 Stellungen': '5 base defenses', '10 Stellungen': '10 base defenses',
+            '$ verdient': '${} earned', 'Einheiten zerstört': '{} units destroyed', 'Gebäude zerstört': '{} buildings destroyed',
             'Gebäude eingenommen': '{} buildings captured', 'Erstes Gebäude zerstört': 'First building destroyed',
             'Erstes Gebäude eingenommen': 'First building captured', 'Waffenhändler gebaut': 'Arms dealer built',
             'Palast gebaut': 'Palace built', 'Schwarzmarkt gebaut': 'Black market built'}
@@ -118,7 +120,7 @@ def wissenschaften():
         for w in f['tut'].get('wirkt', ()):
             aus += f"  ResearchEffect = {' '.join(w)}\n"
         aus += 'End\n\n'
-    aus += f"ResearchTree GLA\n  Sides = {' '.join(SIDE.values())}\n  StartPoints = 1\n  GrantedSciences = SCIENCE_ScudLauncher SCIENCE_MarauderTank\n"
+    aus += f"ResearchTree GLA\n  Sides = {' '.join(SIDE.values())}\n  StartPoints = 1\n  PointInterval = {PUNKT_ALLE}\n  GrantedSciences = SCIENCE_ScudLauncher SCIENCE_MarauderTank\n"
     aus += '  FallbackSciences = ' + ' '.join(W + n for n in FREI) + '\n  Background = JGFHintergrund\n'
     for i, (art, n, p, _, *k) in enumerate(MEILENSTEINE):
         aus += f"  Milestone = {art} {n} {p} RESEARCH:GlaMilestone{i} {' '.join(k)}".rstrip() + '\n'
@@ -272,9 +274,10 @@ def texte():
             ('ClickToBuy', 'Anklicken zum Erforschen', 'Click to research'), ('Needs', 'Braucht: %s', 'Requires: %s'),
             ('NoPoints', 'Zu wenig Forschungspunkte', 'Not enough research points'), ('Choose', 'Wählen – kostenlos', 'Choose – free'),
             ('ChooseConfirm', 'Nochmal klicken: gilt für das ganze Spiel, die Grundlagen schließen!', 'Click again: for the whole game, the basics close!'),
+            ('NextPoint', 'Nächster Punkt von selbst in %d:%02d', 'Next point by itself in %d:%02d'),
             ('ChooseLater', 'Erst noch %d Punkte ausgeben', 'Spend %d more points first'),
-            ('Hint', 'Punkte gibt es für die Meilensteine unten. Mit der Maus auf ein Feld zeigen: hier steht, was es bringt.',
-             'The milestones below give points. Point at a card to see here what it does.'),
+            ('Hint', 'Punkte gibt es für die Meilensteine unten, und langsam auch von selbst. Mit der Maus auf ein Feld zeigen: hier steht, was es bringt.',
+             'The milestones below give points, and some come slowly by themselves. Point at a card to see here what it does.'),
             ('MilestoneReached', 'Meilenstein: %s (Forschung +%d)', 'Milestone: %s (research +%d)')):
         z.append(f'RESEARCH:{l} = {de} | {en}')
     for i, (_, n, _, t, *_) in enumerate(MEILENSTEINE):

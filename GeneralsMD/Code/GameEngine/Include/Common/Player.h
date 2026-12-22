@@ -731,6 +731,7 @@ public:
 	Bool isResearchMilestoneDone(Int index) const { return (m_researchMilestones[index / 32] & (1u << (index % 32))) != 0; }
 	Int getResearchMilestoneProgress(const ResearchMilestone& milestone) const;
 	Int getResearchPointsSpent() const { return m_researchPointsSpent; }
+	Int getSecondsToResearchPoint() const;									///< until the next point comes by itself, -1 = never
 	Bool isResearchExcluded(ScienceType science) const;					///< another choice rules this science out for good
 
 	/**
@@ -802,6 +803,7 @@ private:
 	Bool									m_researchChecked;			///< (SAVE) the decision between research and ranks is made
 	Bool									m_researchActive;			///< (SAVE)
 	Int										m_researchPointsSpent;		///< (SAVE)
+	Int										m_researchPointWork;			///< (SAVE) grows every second, a full interval is a point
 	UnsignedInt						m_researchMilestones[2];	///< (SAVE) one bit for each milestone reached
 	ResearchEffectVec			m_researchEffects;			///< from m_sciences, not saved
 	void resetResearch();

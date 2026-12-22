@@ -3070,6 +3070,7 @@ void Player::resetResearch()
 	m_researchChecked = FALSE;
 	m_researchActive = FALSE;
 	m_researchPointsSpent = 0;
+	m_researchPointWork = 0;
 	m_researchMilestones[0] = m_researchMilestones[1] = 0;
 	m_researchEffects.clear();
 }
@@ -3199,6 +3200,24 @@ static void researchHeal( Object *obj, void *userData )
 }
 
 //=============================================================================
+enum { RESEARCH_WORK_PER_SECOND = 100 };	///< without a bonus
+
+static Int getResearchWork( const Player *player )
+{
+	return RESEARCH_WORK_PER_SECOND + REAL_TO_INT(RESEARCH_WORK_PER_SECOND * player->getResearchBonus(RESEARCH_POINT_SPEED) + 0.5f);
+}
+
+//=============================================================================
+Int Player::getSecondsToResearchPoint() const
+{
+	const ResearchTree* tree = getResearchTree();
+	if (!tree || tree->m_pointInterval <= 0)
+		return -1;
+	const Int work = max(1, getResearchWork(this));
+	return max(0, (tree->m_pointInterval * RESEARCH_WORK_PER_SECOND - m_researchPointWork + work - 1) / work);
+}
+
+//=============================================================================
 void Player::updateResearch()
 {
 	const UnsignedInt now = TheGameLogic->getFrame();
@@ -3226,6 +3245,17 @@ void Player::updateResearch()
 			text.format(TheGameText->fetch("RESEARCH:MilestoneReached"), TheGameText->fetch(milestone.m_label).str(), milestone.m_points);
 			TheInGameUI->message(text);
 			TheEva->setShouldPlay(EVA_GeneralLevelUp);
+		}
+	}
+
+	if (tree->m_pointInterval > 0)
+	{
+		const Int full = tree->m_pointInterval * RESEARCH_WORK_PER_SECOND;
+		m_researchPointWork += getResearchWork(this);
+		if (m_researchPointWork >= full)
+		{
+			m_researchPointWork -= full;
+			addSciencePurchasePoints(1);
 		}
 	}
 
@@ -4485,6 +4515,7 @@ void Player::crc( Xfer *xfer )
 	{
 		xfer->xferInt( &m_researchPointsSpent );
 		xfer->xferUser( m_researchMilestones, sizeof( m_researchMilestones ) );
+		xfer->xferInt( &m_researchPointWork );
 	}
 
 }
@@ -4501,13 +4532,14 @@ void Player::crc( Xfer *xfer )
 	* 7: added Preorder flag
 	* 8: Save m_disabledSciences & m_hiddenSciences. jba.
 	* 9: Judgement: research
+	* 10: Judgement: research points that come by themselves
 	*/
 // ------------------------------------------------------------------------------------------------
 void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 9;
+	const XferVersion currentVersion = 10;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4875,6 +4907,10 @@ void Player::xfer( Xfer *xfer )
 		xfer->xferBool( &m_researchActive );
 		xfer->xferInt( &m_researchPointsSpent );
 		xfer->xferUser( m_researchMilestones, sizeof( m_researchMilestones ) );
+		if (version >= 10)
+			xfer->xferInt( &m_researchPointWork );
+		else
+			m_researchPointWork = 0;
 	}
 	else
 	{

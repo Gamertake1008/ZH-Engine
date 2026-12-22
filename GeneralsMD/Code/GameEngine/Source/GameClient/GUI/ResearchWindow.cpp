@@ -33,12 +33,12 @@ namespace
 enum
 {
 	WIN_W = 1580, WIN_H = 880,
-	TREE_TOP = 72, TREE_BOTTOM = 738,
+	TREE_TOP = 72, TREE_BOTTOM = 680,
 	CARD_W = 240, CARD_H = 70, CARD_STEP_X = 260, CARD_STEP_Y = 82, CARD_X = 14, CARD_Y = 16, PAGE_GAP = 18,
 	TITLE_H = 20,
 	TAB_X = 14, TAB_Y = 24, TAB_W = 176, TAB_H = 46,
 	SCROLL_X = 1562, SCROLL_W = 12,
-	DETAIL_Y = 738, MILESTONE_Y = 808,
+	DETAIL_Y = 680, MILESTONE_Y = 748, MILESTONE_ROW = 64,
 	CLOSE_X = 1534, CLOSE_Y = 20, CLOSE_SIZE = 32,
 	PAGE_ALL = -1
 };
@@ -61,6 +61,7 @@ Color pageColor(Int page, Int alpha = 255, Real scale = 1.0f)
 
 GameWindow* s_window = nullptr;
 Int s_page = PAGE_ALL;
+Int s_chosen = 0;		///< the doctrine at the last look
 Int s_scroll = 0;
 Int s_grab = -1;		///< the scroll bar is held here (window units from its top)
 ScienceType s_hover = SCIENCE_INVALID;
@@ -195,9 +196,25 @@ Int pageHeight(Int page)
 	return row * CARD_STEP_Y / 100 + CARD_STEP_Y;
 }
 
+/// after the choice the other doctrines are gone from the window
+Bool isPageOpen(Int page)
+{
+	const Player* player = localPlayer();
+	const Int chosen = player ? chosenPage(player) : 0;
+	return page <= 0 || chosen == 0 || page == chosen;
+}
+
+/// the pages of the tabs from left to right, the first one shows all
+void getTabs(std::vector<Int>& pages)
+{
+	for (Int page = PAGE_ALL; page < MAX_RESEARCH_PAGES; ++page)
+		if (isPageOpen(page))
+			pages.push_back(page);
+}
+
 Bool isPageShown(Int page)
 {
-	return s_page == PAGE_ALL || s_page == page;
+	return (s_page == PAGE_ALL || s_page == page) && isPageOpen(page);
 }
 
 /// where the pages start, the total height is in the last entry
@@ -242,11 +259,11 @@ Box scrollThumb(const Int (&tops)[MAX_RESEARCH_PAGES + 1])
 }
 
 /// what a click at this place would mean
-struct Hit { ScienceType science; Int tab; Bool close; };
+struct Hit { ScienceType science; Int tab; Bool close; };	// tab: the page, -2 = none
 
 Hit hitTest(Int x, Int y)
 {
-	Hit hit = { SCIENCE_INVALID, -1, FALSE };
+	Hit hit = { SCIENCE_INVALID, -2, FALSE };
 	const Player* player = localPlayer();
 	if (!player)
 		return hit;
@@ -255,9 +272,11 @@ Hit hitTest(Int x, Int y)
 		hit.close = TRUE;
 		return hit;
 	}
-	if (y >= TAB_Y && y < TAB_Y + TAB_H && x >= TAB_X && x < TAB_X + TAB_W * (MAX_RESEARCH_PAGES + 1))
+	std::vector<Int> tabs;
+	getTabs(tabs);
+	if (y >= TAB_Y && y < TAB_Y + TAB_H && x >= TAB_X && x < TAB_X + TAB_W * (Int)tabs.size())
 	{
-		hit.tab = (x - TAB_X) / TAB_W;
+		hit.tab = tabs[(x - TAB_X) / TAB_W];
 		return hit;
 	}
 	if (y < TREE_TOP || y >= TREE_BOTTOM)
@@ -395,13 +414,14 @@ void drawTree(const Painter& paint, const Player* player)
 	}
 }
 
-/// one cell for each row of milestones (the next one of it) and one for each building
+/// above one cell for each row of milestones (the next one of it), below one for each building
 void drawMilestones(const Painter& paint, const Player* player, const ResearchTree* tree)
 {
-	std::vector<size_t> cells;
+	std::vector<size_t> rows[2];
 	for (size_t i = 0; i < tree->m_milestones.size(); ++i)
 	{
 		const ResearchMilestoneType type = tree->m_milestones[i].m_type;
+		std::vector<size_t>& cells = rows[type == MILESTONE_OWNS ? 1 : 0];
 		if (type != MILESTONE_OWNS && !cells.empty() && tree->m_milestones[cells.back()].m_type == type)
 		{
 			if (player->isResearchMilestoneDone(cells.back()))
@@ -410,9 +430,11 @@ void drawMilestones(const Painter& paint, const Player* player, const ResearchTr
 		else
 			cells.push_back(i);
 	}
-	const Int step = (WIN_W - 24) / max(1, (Int)cells.size()), width = step - 8, y = MILESTONE_Y + 8;
-	for (size_t i = 0; i < cells.size(); ++i)
+	for (Int row = 0; row < 2; ++row)
+	for (size_t i = 0; i < rows[row].size(); ++i)
 	{
+		const std::vector<size_t>& cells = rows[row];
+		const Int step = (WIN_W - 24) / (Int)cells.size(), width = step - 8, y = MILESTONE_Y + 6 + row * MILESTONE_ROW;
 		const ResearchMilestone& milestone = tree->m_milestones[cells[i]];
 		const Bool reached = player->isResearchMilestoneDone(cells[i]);
 		const Int x = 14 + step * i, progress = reached ? milestone.m_count : min(player->getResearchMilestoneProgress(milestone), milestone.m_count);
@@ -436,9 +458,11 @@ void drawMilestones(const Painter& paint, const Player* player, const ResearchTr
 void drawTabs(const Painter& paint, const Player* player)
 {
 	const Int chosen = chosenPage(player);
-	for (Int tab = 0; tab <= MAX_RESEARCH_PAGES; ++tab)
+	std::vector<Int> tabs;
+	getTabs(tabs);
+	for (size_t tab = 0; tab < tabs.size(); ++tab)
 	{
-		const Int page = tab - 1, x = TAB_X + tab * TAB_W;
+		const Int page = tabs[tab], x = TAB_X + (Int)tab * TAB_W;
 		const Bool active = page == s_page, closed = chosen != 0 && page >= 0 && page != chosen;
 		const Color color = page < 0 ? GameMakeColor(166, 128, 66, 255) : closed ? GameMakeColor(80, 72, 58, 255) : pageColor(page);
 		if (active)
@@ -508,6 +532,13 @@ void drawResearch(GameWindow* window, WinInstanceData* /*instData*/)
 	if (!tree)
 		return;
 
+	if (s_chosen != chosenPage(player))
+	{
+		// the doctrine is chosen: go on with its page
+		s_chosen = chosenPage(player);
+		s_page = s_chosen > 0 ? s_chosen : (Int)PAGE_ALL;
+		s_scroll = 0;
+	}
 	if (s_texts.size() > 600)
 		clearTexts();
 
@@ -537,6 +568,13 @@ void drawResearch(GameWindow* window, WinInstanceData* /*instData*/)
 	paint.text(label("RESEARCH:Points"), 1430, 27, 13, TRUE, COLOR_TEXT, 2);
 	paint.image(TheMappedImageCollection->findImageByName("JGFPunkt"), 1438, 20, 32, 32);
 	paint.text(points, 1476, 17, 22, TRUE, player->getSciencePurchasePoints() > 0 ? COLOR_GREEN : COLOR_DIM);
+	const Int seconds = player->getSecondsToResearchPoint();
+	if (seconds >= 0)
+	{
+		UnicodeString next;
+		next.format(label("RESEARCH:NextPoint"), seconds / 60, seconds % 60);
+		paint.text(next, 1430, 48, 9, FALSE, COLOR_DIM, 2);
+	}
 	paint.fill(CLOSE_X, CLOSE_Y, CLOSE_SIZE, CLOSE_SIZE, GameMakeColor(112, 36, 22, 255));
 	paint.frame(CLOSE_X, CLOSE_Y, CLOSE_SIZE, CLOSE_SIZE, 2, GameMakeColor(210, 120, 70, 255));
 	paint.text(UnicodeString(L"X"), CLOSE_X + CLOSE_SIZE / 2 + 1, CLOSE_Y + 5, 14, TRUE, COLOR_TEXT, 1);
@@ -559,14 +597,14 @@ void click(Int x, Int y)
 		ResearchWindow::hide();
 		return;
 	}
-	if (hit.tab >= 0)
+	if (hit.tab >= PAGE_ALL)
 	{
-		if (hit.tab - 1 != s_page)
+		if (hit.tab != s_page)
 		{
 			AudioEventRTS sound("GUIClick");
 			TheAudio->addAudioEvent(&sound);
 		}
-		s_page = hit.tab - 1;	// the first tab shows all pages
+		s_page = hit.tab;
 		s_scroll = 0;
 		s_confirm = SCIENCE_INVALID;
 		return;
@@ -708,7 +746,8 @@ void ResearchWindow::show()
 	}
 	s_window->winSetPosition(x, y);
 	s_window->winSetSize(width, height);
-	s_page = chosenPage(player) > 0 ? chosenPage(player) : (Int)PAGE_ALL;
+	s_chosen = chosenPage(player);
+	s_page = s_chosen > 0 ? s_chosen : (Int)PAGE_ALL;
 	s_scroll = 0;
 	s_grab = -1;
 	s_hover = s_confirm = SCIENCE_INVALID;

@@ -199,7 +199,7 @@ static void parseResearchEffect(INI* ini, void* /*instance*/, void* store, const
 	static const char* const names[RESEARCH_EFFECT_COUNT] =
 	{
 		"INCOME", "PASSIVE_INCOME", "COST", "BUILD_TIME", "UPGRADE_COST", "DAMAGE", "RANGE", "RATE_OF_FIRE", "ARMOR", "HEAL",
-		"VETERAN", "SALVAGE_RADAR"
+		"VETERAN", "SALVAGE_RADAR", "POINT_SPEED"
 	};
 	ResearchEffect effect;
 	effect.m_type = (ResearchEffectType)findName(ini->getNextToken(), names, RESEARCH_EFFECT_COUNT);
@@ -236,6 +236,7 @@ static void parseResearchMilestone(INI* ini, void* /*instance*/, void* store, co
 	{
 		{ "Sides", INI::parseAsciiStringVector, nullptr, offsetof( ResearchTree, m_sides ) },
 		{ "StartPoints", INI::parseInt, nullptr, offsetof( ResearchTree, m_startPoints ) },
+		{ "PointInterval", INI::parseInt, nullptr, offsetof( ResearchTree, m_pointInterval ) },
 		{ "GrantedSciences", INI::parseScienceVector, nullptr, offsetof( ResearchTree, m_grantedSciences ) },
 		{ "FallbackSciences", INI::parseScienceVector, nullptr, offsetof( ResearchTree, m_fallbackSciences ) },
 		{ "Milestone", parseResearchMilestone, nullptr, offsetof( ResearchTree, m_milestones ) },

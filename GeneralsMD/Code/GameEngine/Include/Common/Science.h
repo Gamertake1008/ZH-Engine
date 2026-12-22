@@ -63,6 +63,7 @@ enum ResearchEffectType CPP_11(: Int)
 	RESEARCH_HEAL,					///< self repair every second (percent of the maximum health)
 	RESEARCH_VETERAN,				///< new units start as veterans (1) or elites (2)
 	RESEARCH_SALVAGE_RADAR,			///< salvage crates show up on the radar
+	RESEARCH_POINT_SPEED,			///< the points that come by themselves come faster (percent)
 	RESEARCH_EFFECT_COUNT
 };
 
@@ -103,11 +104,12 @@ struct ResearchTree
 	AsciiString						m_name;
 	std::vector<AsciiString>		m_sides;
 	Int								m_startPoints;
+	Int								m_pointInterval;	///< seconds until a point comes by itself, 0 = never
 	ScienceVec						m_grantedSciences;	///< for players with research
 	ScienceVec						m_fallbackSciences;	///< in campaign and challenge, where the ranks stay
 	std::vector<ResearchMilestone>	m_milestones;
 	AsciiString						m_background;
-	ResearchTree() : m_startPoints(0) { }
+	ResearchTree() : m_startPoints(0), m_pointInterval(0) { }
 };
 
 struct ScienceResearch
