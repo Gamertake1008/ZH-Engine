@@ -80,6 +80,8 @@ def flugplatz_bild(m):
         if not nacht:
             return ''
         return f'    ConditionState = {b}{" RUBBLE" if schaden == 2 else ""}\n      Model = {modell(m, schaden, 0, 1)}\n    End\n'
+    # Ohne diese Zeilen leuchten die Lampen am Tag, sobald Schnee liegt oder der Platz beschädigt ist: „nächstbester“ Zustand
+    tags = zustaende(lambda b, s, sn, n: f'    AliasConditionState = {b}{" RUBBLE" if s == 2 else ""}\n' if b and not n and b != 'SNOW' else '')
     ohne_licht = ''.join(zustaende(lambda b, s, sn, n: f'    AliasConditionState = {z} {b}\n' if n else '')
                          for z in ('PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED', 'AWAITING_CONSTRUCTION', 'SOLD'))
     return ('  Draw = W3DModelDraw ModuleTag_01\n    OkToChangeModelColor = Yes\n'
@@ -89,6 +91,7 @@ def flugplatz_bild(m):
             # Zweites Modell nur mit den Lichtern: Fenster, Feuertonnen, Scheine am Boden.
             + '  Draw = W3DModelDraw ModuleTag_02\n    DefaultConditionState\n      Model = NONE\n    End\n'
             + zustaende(licht)
+            + '    ConditionState = SNOW\n      Model = NONE\n    End\n' + tags
             + '    ConditionState = PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED\n      Model = NONE\n    End\n'
             + ohne_licht + '  End\n')
 

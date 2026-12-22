@@ -200,6 +200,9 @@ public:
 	static void parseObjectReskinDefinition( INI *ini );
 	static void parseWeaponTemplateDefinition( INI *ini );
 	static void parseScienceDefinition( INI *ini );
+#if RTS_ZEROHOUR
+	static void parseResearchTreeDefinition( INI *ini );
+#endif
 	static void parseRankDefinition( INI *ini );
 	static void parseCrateTemplateDefinition( INI *ini );
 	static void parseLocomotorTemplateDefinition( INI *ini );

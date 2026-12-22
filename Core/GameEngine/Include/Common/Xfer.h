@@ -40,7 +40,6 @@
 #pragma once
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
-#include "Common/Science.h"
 #include "Common/Upgrade.h"
 
 #include <type_traits>
@@ -52,6 +51,7 @@ enum ObjectID CPP_11(: Int);
 enum DrawableID CPP_11(: Int);
 enum KindOfType CPP_11(: Int);
 enum ScienceType CPP_11(: Int);
+typedef std::vector<ScienceType> ScienceVec;	// as in Science.h, which needs KindOf.h and with it this file
 class Matrix3D;
 class Vector3;
 

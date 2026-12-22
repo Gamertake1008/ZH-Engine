@@ -50,6 +50,7 @@ public:
 	Real									m_startRadius;
 	Real									m_finalRadius;
 	Real									m_radiusGrowRate;
+	UnsignedInt						m_stealthTime;	///< Judgement: frames until the stealth ends, 0 = as long as the unit does not give itself away
 	KindOfMaskType				m_kindOf;	//Only these types can heal -- defaults to everything.
 	const ParticleSystemTemplate*				m_radiusParticleSystemTmpl;					//Optional particle system meant to apply to entire effect for entire duration.
 
@@ -58,6 +59,7 @@ public:
 		m_finalRadius = 200.0f;
 		m_startRadius = 0.0f;
     m_radiusGrowRate = 10.0f;
+		m_stealthTime = 0;
 		m_radiusParticleSystemTmpl = nullptr;
 		SET_ALL_KINDOFMASK_BITS( m_kindOf );
 	}
@@ -71,6 +73,7 @@ public:
 			{ "StartRadius",						         INI::parseReal,									 nullptr, offsetof( GrantStealthBehaviorModuleData, m_startRadius ) },
 			{ "FinalRadius",						         INI::parseReal,									 nullptr, offsetof( GrantStealthBehaviorModuleData, m_finalRadius ) },
 			{ "RadiusGrowRate",						       INI::parseReal,									 nullptr, offsetof( GrantStealthBehaviorModuleData, m_radiusGrowRate ) },
+			{ "StealthTime",						         INI::parseDurationUnsignedInt,		 nullptr, offsetof( GrantStealthBehaviorModuleData, m_stealthTime ) },
 			{ "KindOf",						    KindOfMaskType::parseFromINI,					       nullptr, offsetof( GrantStealthBehaviorModuleData, m_kindOf ) },
 			{ "RadiusParticleSystemName",				 INI::parseParticleSystemTemplate, nullptr, offsetof( GrantStealthBehaviorModuleData, m_radiusParticleSystemTmpl ) },
 			{ nullptr, nullptr, nullptr, 0 }

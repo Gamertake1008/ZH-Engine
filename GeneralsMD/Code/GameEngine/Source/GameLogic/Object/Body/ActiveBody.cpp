@@ -675,6 +675,11 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 			// Apply the damage scalar (extra bonuses -- like strategy center defensive battle plan)
 			// And remember not to adjust unresistable damage, just like the armor code can't.
 			amount *= m_damageScalar;
+
+			// Judgement: research of the owner
+			const Player *player = obj->getControllingPlayer();
+			if( player && player->isResearchActive() )
+				amount *= 1.0f - min( player->getResearchBonus( RESEARCH_ARMOR, obj->getTemplate() ), 0.75f );
 		}
 	}
 

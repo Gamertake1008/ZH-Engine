@@ -56,6 +56,9 @@
 #include "Common/Player.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/Recorder.h"
+#if RTS_ZEROHOUR
+#include "GameClient/ResearchWindow.h"
+#endif
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/Display.h"
@@ -477,6 +480,10 @@ static void uiStyleExpFrameDraw( GameWindow *window, WinInstanceData *instData )
 		const Int required = player ? player->getSkillPointsLevelUp() - player->getSkillPointsLevelDown() : 0;
 		if( required > 0 )
 			progress = ( player->getSkillPoints() - player->getSkillPointsLevelDown() ) * 100 / required;
+#if RTS_ZEROHOUR
+		if( ResearchWindow::isAvailable() )
+			progress = ResearchWindow::getProgress();
+#endif
 		progress = min( max( progress, 0 ), 100 );
 		const Int fill = s.y * progress / 100;
 		if( fill > 0 )

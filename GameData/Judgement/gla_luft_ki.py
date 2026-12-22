@@ -8,6 +8,7 @@ import copy
 import re
 
 import scb
+from gla_forschung import KRAFT
 from gla_infanterie import TRUPPE
 from gla_luft import SPEZIAL, flugzeuge
 from gla_panzer import PANZER
@@ -125,6 +126,14 @@ def skripte(daten):
                 s[2][0] = f'GLA {neu} - {kurz}'
                 text_neu(s, {'ChinaSupplyCenter': f'{v}GLAArmsDealer', 'ChinaAirfield': f'{v}JudgementGla{haus}'})
                 gruppe(spieler, f'GLA Base Building - {stufe}')[3].append(s)
+        #  die neuen Angriffe aus der Forschung: abgeschaut vom Rebellen-Hinterhalt
+        kraft = gruppe(spieler, 'GLA Generals Powers')[3]
+        for k in ('Moerser', *(k for k, w in KRAFT.items() if w[7] == v)):
+            for teil in ('AI', 'Fire'):
+                s = copy.deepcopy(eins((x for x in kraft if x[2][0] == f'GLA Ambush {teil}'), 'GLA Ambush'))
+                s[2][0] = f'GLA {k} {teil}'
+                text_neu(s, {'SuperweaponRebelAmbush': f'SuperweaponJudgement{k}', 'GLA Ambush AI': f'GLA {k} AI', 'GLA Ambush Fire': f'GLA {k} Fire'})
+                kraft.append(s)
         for vorlage, trupp, welle, einheiten, start, angriff in TRUPPS:
             d = eins((D for D in trupps if any(k == 'teamName' and w == vorlage for k, _, w in D)), vorlage)
             werte = {k: (t, w) for k, t, w in d}

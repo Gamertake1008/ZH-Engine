@@ -162,6 +162,7 @@ UpdateSleepTime AutoDepositUpdate::update()
 			return UPDATE_SLEEP_NONE;
 
 		int moneyAmount = modData->m_depositAmount + getUpgradedSupplyBoost();
+		moneyAmount += REAL_TO_INT( moneyAmount * getObject()->getControllingPlayer()->getResearchBonus( RESEARCH_INCOME ) );
 
 		if( modData->m_isActualMoney )
 		{

@@ -32,6 +32,7 @@
 #define DEFINE_VETERANCY_NAMES				// for TheVeterancyNames[]
 
 #include "GameLogic/CrateSystem.h"
+#include "Common/Science.h"
 #include "Common/BitFlagsIO.h"
 
 CrateSystem *TheCrateSystem = nullptr;

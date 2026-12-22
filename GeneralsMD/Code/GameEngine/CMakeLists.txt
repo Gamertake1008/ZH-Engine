@@ -187,6 +187,7 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/HeaderTemplate.h
 #    Include/GameClient/HintSpy.h
 #    Include/GameClient/HotKey.h
+    Include/GameClient/ResearchWindow.h
 #    Include/GameClient/Image.h
 #    Include/GameClient/IMEManager.h
     Include/GameClient/InGameUI.h
@@ -748,6 +749,7 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/MapSelectMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/NetworkDirectConnect.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/OptionsMenu.cpp
+    Source/GameClient/GUI/ResearchWindow.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/UIStyleMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/JudgementTastenMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/PopupCommunicator.cpp

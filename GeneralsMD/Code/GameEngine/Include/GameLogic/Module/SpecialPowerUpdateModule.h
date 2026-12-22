@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include "Common/Science.h"
 #include "Common/Module.h"
 #include "Common/GameType.h"
 

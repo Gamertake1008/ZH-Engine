@@ -35,6 +35,7 @@
 #define DEFINE_WEAPONSLOTTYPE_NAMES
 #define DEFINE_RADIUSCURSOR_NAMES
 
+#include "Common/Science.h"
 #include "Common/ActionManager.h"
 #include "Common/FramePacer.h"
 #include "Common/GameType.h"
@@ -75,6 +76,9 @@
 #include "GameClient/GadgetProgressBar.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetTextEntry.h"
+#if RTS_ZEROHOUR
+#include "GameClient/ResearchWindow.h"
+#endif
 #include "GameClient/InGameUI.h"
 #include "GameClient/WindowVideoManager.h"
 #include "GameClient/ControlBarResizer.h"
@@ -1310,6 +1314,9 @@ void ControlBar::init()
 //-------------------------------------------------------------------------------------------------
 void ControlBar::reset()
 {
+#if RTS_ZEROHOUR
+	ResearchWindow::destroy();
+#endif
 	hideSpecialPowerShortcut();
 	// do not destroy the rally drawable, it will get destroyed with everything else during a reset
 	m_rallyPointDrawableID = INVALID_DRAWABLE_ID;
@@ -2988,6 +2995,15 @@ void ControlBar::updatePurchaseScience()
 
 void ControlBar::showPurchaseScience()
 {
+#if RTS_ZEROHOUR
+	// Judgement: research has its own window
+	if( ResearchWindow::isAvailable() )
+	{
+		m_genStarFlash = FALSE;
+		ResearchWindow::show();
+		return;
+	}
+#endif
 
 	if(TheScriptEngine->isGameEnding())
 		return;
@@ -3005,6 +3021,9 @@ void ControlBar::showPurchaseScience()
 
 void ControlBar::hidePurchaseScience()
 {
+#if RTS_ZEROHOUR
+	ResearchWindow::hide();
+#endif
 	if(m_contextParent[ CP_PURCHASE_SCIENCE ]->winIsHidden())
 		return;
 
@@ -3030,6 +3049,13 @@ void ControlBar::hidePurchaseScience()
 
 void ControlBar::togglePurchaseScience()
 {
+#if RTS_ZEROHOUR
+	if( ResearchWindow::isVisible() )
+	{
+		ResearchWindow::hide();
+		return;
+	}
+#endif
 	if(m_contextParent[ CP_PURCHASE_SCIENCE ]->winIsHidden())
 		showPurchaseScience();
 	else
@@ -3352,7 +3378,8 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 	// populate the button with commands defined
 	Int currentButton = 0;
 	const CommandButton *commandButton;
-	for( i = 0; i < m_currentlyUsedSpecialPowersButtons; i++ )
+	// Judgement: look at the whole set, what the player does not have takes no button
+	for( i = 0; i < MAX_COMMANDS_PER_SET && currentButton < m_currentlyUsedSpecialPowersButtons; i++ )
 	{
 
 		// get command button

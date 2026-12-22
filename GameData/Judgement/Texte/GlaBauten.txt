@@ -1,0 +1,10 @@
+# Label = Deutsch | Englisch   (GLA-Gebäude, gla_bauten.py)
+UPGRADE:JudgementGlaFlickwerk = Flickwerk | Patchwork
+UPGRADE:JudgementGlaGiftschutz = Giftschutz | Toxin Shield
+UPGRADE:JudgementGlaSprengladung = Sprengladung | Demolition Charge
+CONTROLBAR:JudgementGlaFlickwerk = Flickwerk | Patchwork
+CONTROLBAR:JudgementGlaGiftschutz = Giftschutz | Toxin Shield
+CONTROLBAR:JudgementGlaSprengladung = Sprengladung | Demolition Charge
+CONTROLBAR:ToolTipJudgementGlaFlickwerk = Arbeiter flicken dieses Gebäude ständig. Es repariert sich selbst, sobald es vier Sekunden nicht beschossen wird. | Workers keep patching this structure. It repairs itself once it has not been hit for four seconds.
+CONTROLBAR:ToolTipJudgementGlaGiftschutz = Giftrohre rund um dieses Gebäude. Wird es beschossen, tritt Giftnebel aus und verletzt nahe Feinde am Boden. | Toxin pipes all around this structure. When it is hit, a toxic cloud harms nearby enemy ground units.
+CONTROLBAR:ToolTipJudgementGlaSprengladung = Sprengladungen rund um dieses Gebäude. Wird es zerstört, reißt die Explosion nahe Feinde mit. | Explosives all around this structure. When it is destroyed, the blast takes nearby enemies with it.
