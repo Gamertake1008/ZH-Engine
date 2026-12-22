@@ -491,7 +491,6 @@ void ModuleFactory::init()
 	addModule( WeaponBonusUpgrade );
 	addModule( ExperienceScalarUpgrade );
 	addModule( MaxHealthUpgrade );
-	addModule( ShieldUpgrade );
 
 	// create modules
 	addModule( LockWeaponCreate );
@@ -559,6 +558,12 @@ void ModuleFactory::init()
 	addModule( AnimatedParticleSysBoneClientUpdate );
 	addModule( SwayClientUpdate );
 	addModule( BeaconClientUpdate );
+
+	// our own modules, always inside this block so that they do not shift the IDs of the original names
+	{
+		OwnNameKeys ownNameKeys;
+		addModule( ShieldUpgrade );
+	}
 
 }
 
