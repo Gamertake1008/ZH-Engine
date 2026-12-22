@@ -216,7 +216,7 @@ def felder(v):
     return aus
 
 
-PUNKT_ALLE = 120    # Sekunden, bis ein Punkt von selbst kommt (Felder mit POINT_SPEED beschleunigen das)
+PUNKT_ALLE = 180    # Sekunden, bis ein Punkt von selbst kommt (Felder mit POINT_SPEED beschleunigen das)
 MEILENSTEINE = ([('MONEY_EARNED', n, p, f'{n:,} $ verdient'.replace(',', '.')) for n, p in
                  ((5000, 1), (10000, 1), (20000, 1), (35000, 1), (50000, 1), (75000, 1), (100000, 1), (150000, 2), (200000, 2))]
                 + [('UNITS_DESTROYED', n, p, f'{n} Einheiten zerstört') for n, p in ((10, 1), (25, 1), (50, 1), (75, 1), (100, 1), (150, 1), (200, 1), (300, 2))]
