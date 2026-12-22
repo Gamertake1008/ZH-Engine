@@ -692,6 +692,8 @@ private:
 
 public:
 	Int getSkillPoints() const						{ return m_skillPoints; }
+	Bool isBrownOut() const { return m_brownOut; } ///< short of power, as of the last onPowerBrownOutChange
+	UnsignedInt getPowerRestoredFrame() const { return m_powerRestoredFrame; } ///< when the last power shortage ended (0 = there was none)
 	Int getSciencePurchasePoints() const	{ return m_sciencePurchasePoints; }
 	Int getRankLevel() const							{ return m_rankLevel; }
 	Int getSkillPointsLevelUp() const			{ return m_levelUp;	}
@@ -760,6 +762,8 @@ private:
 	Upgrade*										m_upgradeList;								///< list of all upgrades this player has
 	Int													m_radarCount;									///< # of facilities that have a radar under the players control
 	Int													m_disableProofRadarCount;			///< # of disable proof radars.  A disable proof one will be in both refcounts
+	Bool												m_brownOut;										///< short of power (as of the last onPowerBrownOutChange)
+	UnsignedInt									m_powerRestoredFrame;					///< when the last power shortage ended
 	Bool												m_radarDisabled;							///< The radar is disabled regardless of the number of radar objects
 	Int													m_bombardBattlePlans;					///< Number of strategy centers with active bombardment plan
 	Int													m_holdTheLineBattlePlans;			///< Number of strategy centers with active hold the line plan

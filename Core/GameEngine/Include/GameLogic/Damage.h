@@ -319,6 +319,7 @@ public:
 	{
 		m_actualDamageDealt = 0;
 		m_actualDamageClipped = 0;
+		m_shieldAbsorbed = 0;
 		m_noEffect = false;
 	}
 
@@ -337,6 +338,7 @@ public:
 	*/
 	Real m_actualDamageDealt;
 	Real m_actualDamageClipped;			///< (see comment for m_actualDamageDealt)
+	Real m_shieldAbsorbed;					///< what an energy shield took of it, not part of the two above (not saved)
 	Bool m_noEffect;								///< if true, no damage was done at all (generally due to being InactiveBody)
 
 protected:

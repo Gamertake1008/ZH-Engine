@@ -160,6 +160,9 @@ struct W3DEffectShaders
 	std::unique_ptr<rhi::Shader> smudgePixelShader[2];
 	/// The same for pretransformed quads (Smudge.hlsl with SCREEN, with Screen.hlsl): the zoom blur filter.
 	std::unique_ptr<rhi::Shader> smudgeScreenPixelShader[2];
+	/// Energy shields (Shaders/Shield.hlsl): [1 with the glow target].
+	std::unique_ptr<rhi::Shader> shieldVertexShader;
+	std::unique_ptr<rhi::Shader> shieldPixelShader[2];
 	/// The black and white filter (Shaders/Monochrome.hlsl, with Screen.hlsl), MonochromeConstants in b2.
 	std::unique_ptr<rhi::Shader> monochromePixelShader;
 	/// Grayscale 2D (Shaders/Grayscale.hlsl, with the scorch marks' vertex shader).

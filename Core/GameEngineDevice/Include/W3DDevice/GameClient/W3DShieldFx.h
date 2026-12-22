@@ -1,0 +1,73 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// FILE: W3DShieldFx.h ////////////////////////////////////////////////////////////////////////////
+
+#pragma once
+
+#include "GameClient/ShieldEffects.h"
+#include "Lib/BaseType.h"
+#include "Common/GameType.h"
+#include "WWMath/matrix3d.h"
+
+#include <vector>
+
+class RenderInfoClass;
+class DX8IndexBufferClass;
+
+/** Draws the hits on energy shields: a piece of an ellipsoid around the unit for each hit, the whole
+	* of it when the shield breaks. The picture on it comes from Shaders/Shield.hlsl. */
+class W3DShieldFx final : public ShieldEffects
+{
+public:
+	W3DShieldFx();
+	virtual ~W3DShieldFx() override;
+
+	virtual void init() override;
+	virtual void reset() override;
+	virtual void ReleaseResources() override;
+	virtual void ReAcquireResources() override;
+
+	virtual void reportHit( const Object *obj, const Object *attacker, Real strength ) override;
+	virtual void reportBreak( const Object *obj, const Object *attacker ) override;
+	virtual void reportCollapse( const Object *obj ) override;
+
+	void render( RenderInfoClass &rinfo );
+
+private:
+	enum Kind CPP_11(: Int) { KIND_HIT, KIND_BREAK, KIND_COLLAPSE };
+
+	struct Effect
+	{
+		ObjectID object;
+		Kind kind;
+		UnsignedInt startFrame;	///< logic frame, the age goes by the game's time: it stands still in a pause
+		Real strength;					///< 0..1
+		Vector3 direction;			///< of the hit, unit length, in the object's own frame
+		Vector3 radius;					///< of the ellipsoid
+		Real centerHeight;			///< its centre above the object's position
+		Matrix3D transform;			///< the object's, kept for when the object is gone
+	};
+
+	Bool isSeen( const Object *obj ) const;
+	void add( const Object *obj, const Object *attacker, Kind kind, Real strength );
+
+	std::vector<Effect> m_effects;
+	DX8IndexBufferClass *m_capIndices;		///< the piece of a hit
+	DX8IndexBufferClass *m_sphereIndices;	///< the whole shield
+};

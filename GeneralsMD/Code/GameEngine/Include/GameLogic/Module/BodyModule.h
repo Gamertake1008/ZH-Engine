@@ -152,6 +152,11 @@ public:
 
 	virtual Real getPreviousHealth() const = 0;
 
+	// TheSuperHackers @feature Judgement 22/12/2026 Energy shield: a second health bar in front of the health.
+	virtual Real getShield() const = 0;							///< shield strength now, 0 without power, while EMPed or without a shield
+	virtual Real getMaxShield() const = 0;					///< 0 = this object has no shield
+	virtual void collapseShield( UnsignedInt blockedUntilFrame ) = 0;	///< shield to zero, it recharges only after this frame
+
 	virtual UnsignedInt getSubdualDamageHealRate() const = 0;
 	virtual Real getSubdualDamageHealAmount() const = 0;
 	virtual Bool hasAnySubdualDamage() const = 0;
@@ -219,6 +224,10 @@ public:
 
 	virtual Real getMaxHealth() const override {return 0.0f;}  ///< return max health
 	virtual Real getPreviousHealth() const override { return 0.0f; } ///< return previous health
+
+	virtual Real getShield() const override { return 0.0f; }
+	virtual Real getMaxShield() const override { return 0.0f; }
+	virtual void collapseShield( UnsignedInt blockedUntilFrame ) override { }
 
 	virtual UnsignedInt getSubdualDamageHealRate() const override {return 0;}
 	virtual Real getSubdualDamageHealAmount() const override {return 0.0f;}

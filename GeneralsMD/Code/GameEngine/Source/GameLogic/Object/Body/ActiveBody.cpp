@@ -59,10 +59,13 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/DamageModule.h"
 #include "GameLogic/Module/DieModule.h"
+#include "GameClient/ShieldEffects.h"
 
 
 
 #define YELLOW_DAMAGE_PERCENT (0.25f)
+
+constexpr const Real FullShield = 1.0e9f; ///< more than any shield's maximum: full, whatever the maximum becomes
 
 constexpr const UnsignedInt InvalidBodyTimestamp = ~0u; ///< damage or healing timestamp that has not been recorded yet
 
@@ -133,6 +136,9 @@ ActiveBodyModuleData::ActiveBodyModuleData()
 	m_subdualDamageCap = 0;
 	m_subdualDamageHealRate = 0;
 	m_subdualDamageHealAmount = 0;
+	m_shieldPercent = 0;
+	m_shieldRechargeDelay = 0;
+	m_shieldRechargeTime = 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -149,6 +155,10 @@ void ActiveBodyModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "SubdualDamageCap",					INI::parseReal,									nullptr,		offsetof( ActiveBodyModuleData, m_subdualDamageCap ) },
 		{ "SubdualDamageHealRate",		INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_subdualDamageHealRate ) },
 		{ "SubdualDamageHealAmount",	INI::parseReal,									nullptr,		offsetof( ActiveBodyModuleData, m_subdualDamageHealAmount ) },
+
+		{ "ShieldPercent",						INI::parsePercentToReal,				nullptr,		offsetof( ActiveBodyModuleData, m_shieldPercent ) },
+		{ "ShieldRechargeDelay",			INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_shieldRechargeDelay ) },
+		{ "ShieldRechargeTime",				INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_shieldRechargeTime ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
   p.add(dataFieldParse);
@@ -170,6 +180,9 @@ ActiveBody::ActiveBody( Thing *thing, const ModuleData* moduleData ) :
 	m_lastDamageCleared(false),
 	m_particleSystems(nullptr),
 	m_currentSubdualDamage(0),
+	m_shieldLeft(FullShield),
+	m_shieldSetFrame(TheGameLogic->getFrame()),
+	m_shieldRechargeFrame(0),
 	m_indestructible(false)
 {
 	m_currentHealth = getActiveBodyModuleData()->m_initialHealth;
@@ -338,6 +351,123 @@ void ActiveBody::doDamageFX( const DamageInfo *damageInfo )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** TheSuperHackers @feature Judgement 22/12/2026 Energy shield (General Mercer). Any object gets one with
+	* ShieldPercent in its body module. It takes damage before the health does, recharges after a time without
+	* hits, and is off for as long as the owner lacks power or an EMP holds the object. */
+//-------------------------------------------------------------------------------------------------
+Real ActiveBody::getMaxShield() const
+{
+	return m_maxHealth * getActiveBodyModuleData()->m_shieldPercent;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Real ActiveBody::getShield() const
+{
+	const Real maxShield = getMaxShield();
+	if( maxShield <= 0.0f || m_currentHealth <= 0.0f )
+		return 0.0f;
+
+	const Object *obj = getObject();
+	if( obj->isDisabledByType( DISABLED_EMP ) || obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+		return 0.0f;
+
+	Real left = m_shieldLeft;
+	UnsignedInt rechargeFrame = m_shieldRechargeFrame;
+	const ActiveBodyModuleData *data = getActiveBodyModuleData();
+
+	const Player *player = obj->getControllingPlayer();
+	if( player )
+	{
+		// Both: after a sabotage the energy is back a frame before the player notices.
+		if( player->isBrownOut() || !player->getEnergy()->hasSufficientPower() )
+			return 0.0f;
+
+		// The power was out since the last change: empty, and it starts anew from when the power came back.
+		const UnsignedInt restored = player->getPowerRestoredFrame();
+		if( restored > m_shieldSetFrame )
+		{
+			left = 0.0f;
+			rechargeFrame = max( rechargeFrame, restored + data->m_shieldRechargeDelay );
+		}
+	}
+
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if( now > rechargeFrame )
+	{
+		if( data->m_shieldRechargeTime == 0 )
+			return maxShield;
+		left += maxShield * ((Real)(now - rechargeFrame) / (Real)data->m_shieldRechargeTime);
+	}
+	return min( left, maxShield );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void ActiveBody::collapseShield( UnsignedInt blockedUntilFrame )
+{
+	if( getMaxShield() <= 0.0f )
+		return;
+
+	if( getShield() > 0.0f && TheShieldEffects )
+		TheShieldEffects->reportCollapse( getObject() );
+
+	const UnsignedInt now = TheGameLogic->getFrame();
+	m_shieldLeft = 0.0f;
+	m_shieldSetFrame = now;
+	m_shieldRechargeFrame = max( now, blockedUntilFrame ) + getActiveBodyModuleData()->m_shieldRechargeDelay;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Real ActiveBody::absorbWithShield( Real amount, const Object *damager )
+{
+	const Real maxShield = getMaxShield();
+	if( maxShield <= 0.0f || amount <= 0.0f )
+		return 0.0f;
+
+	const Real shield = getShield();
+	const Real absorbed = min( shield, amount );
+	const UnsignedInt now = TheGameLogic->getFrame();
+
+	// Every hit starts the wait anew, also one the empty shield could not stop.
+	m_shieldLeft = shield - absorbed;
+	m_shieldSetFrame = now;
+	m_shieldRechargeFrame = max( m_shieldRechargeFrame, now + getActiveBodyModuleData()->m_shieldRechargeDelay );
+
+	// Drawing only: nothing comes back from there.
+	if( absorbed > 0.0f && TheShieldEffects )
+	{
+		if( m_shieldLeft > 0.0f )
+			TheShieldEffects->reportHit( getObject(), damager, absorbed / maxShield );
+		else
+			TheShieldEffects->reportBreak( getObject(), damager );
+	}
+	return absorbed;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** What a shield does not stop: scripts and the game's own rules, and dangers that are not attacks. */
+//-------------------------------------------------------------------------------------------------
+static Bool damageIgnoresShield( DamageType type )
+{
+	switch( type )
+	{
+		case DAMAGE_UNRESISTABLE:
+		case DAMAGE_WATER:
+		case DAMAGE_PENALTY:
+		case DAMAGE_FALLING:
+		case DAMAGE_DEPLOY:
+		case DAMAGE_SURRENDER:
+		case DAMAGE_DISARM:
+		case DAMAGE_HAZARD_CLEANUP:
+			return TRUE;
+		default:
+			return FALSE;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 {
@@ -353,6 +483,7 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 	// initialize these, just in case we bail out early
 	damageInfo->out.m_actualDamageDealt = 0.0f;
 	damageInfo->out.m_actualDamageClipped = 0.0f;
+	damageInfo->out.m_shieldAbsorbed = 0.0f;
 
 	// we cannot damage again objects that are already dead
 	Object* obj = getObject();
@@ -538,6 +669,13 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 
 		if (!alreadyHandled)
 		{
+			// The energy shield first; the health takes what is left.
+			if( !damageInfo->in.m_kill && !damageIgnoresShield( damageInfo->in.m_damageType ) )
+			{
+				damageInfo->out.m_shieldAbsorbed = absorbWithShield( amount, damager );
+				amount -= damageInfo->out.m_shieldAbsorbed;
+			}
+
 			// do the damage simplistic damage subtraction
 			internalChangeHealth( -amount );
 		}
@@ -678,7 +816,9 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 		}
 	}
 
-	doDamageFX(damageInfo);
+	// A hit the shield stopped whole has the shield's own effect, not the one of a hit on the armor.
+	if( damageInfo->out.m_shieldAbsorbed <= 0.0f || damageInfo->out.m_actualDamageDealt > 0.0f )
+		doDamageFX(damageInfo);
 
 	// Damaged repulsable civilians scare (repulse) other civs.	jba.
 	if( TheAI->getAiData()->m_enableRepulsors )
@@ -1574,13 +1714,14 @@ void ActiveBody::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: TheSuperHackers @feature Judgement 22/12/2026 Energy shield */
 // ------------------------------------------------------------------------------------------------
 void ActiveBody::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1630,6 +1771,14 @@ void ActiveBody::xfer( Xfer *xfer )
 
 	// indestructible
 	xfer->xferBool( &m_indestructible );
+
+	// energy shield
+	if( version >= 2 )
+	{
+		xfer->xferReal( &m_shieldLeft );
+		xfer->xferUnsignedInt( &m_shieldSetFrame );
+		xfer->xferUnsignedInt( &m_shieldRechargeFrame );
+	}
 
 	// particle system count
 	BodyParticleSystem *system;

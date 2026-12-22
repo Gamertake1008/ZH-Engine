@@ -99,6 +99,8 @@
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/VictoryConditions.h"
 
+#include "GameClient/ShieldEffects.h"
+
 #include "GameNetwork/GameInfo.h"
 
 
@@ -317,6 +319,8 @@ Player::Player( Int playerIndex )
 	m_radarCount = 0;
 	m_disableProofRadarCount = 0;
 	m_radarDisabled = FALSE;
+	m_brownOut = FALSE;
+	m_powerRestoredFrame = 0;
 	m_bombardBattlePlans = 0;
 	m_holdTheLineBattlePlans = 0;
 	m_searchAndDestroyBattlePlans = 0;
@@ -365,6 +369,8 @@ void Player::init(const PlayerTemplate* pt)
 	m_radarCount = 0;
 	m_disableProofRadarCount = 0;
 	m_radarDisabled = FALSE;
+	m_brownOut = FALSE;
+	m_powerRestoredFrame = 0;
 
 	m_bombardBattlePlans = 0;
 	m_holdTheLineBattlePlans = 0;
@@ -3513,6 +3519,15 @@ Bool Player::hasRadar() const
 
 //-------------------------------------------------------------------------------------------------
 //------------------------------------------------------------------------------------------------
+/** Drawing only: the shields of all units go out. */
+static void showShieldPowerLoss( Object *obj, void * )
+{
+	if( TheShieldEffects && obj && !obj->isEffectivelyDead() && obj->getBodyModule() && obj->getBodyModule()->getMaxShield() > 0.0f )
+		TheShieldEffects->reportCollapse( obj );
+}
+
+//-------------------------------------------------------------------------------------------------
+//------------------------------------------------------------------------------------------------
 static void doPowerDisable( Object *obj, void *userData )
 {
 	Bool disabling = *((Bool*)userData);
@@ -3534,6 +3549,15 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 		disableRadar();
 	else
 		enableRadar(); //This doesn't give radar necessarily, it just removes the restriction
+
+	// TheSuperHackers @feature Judgement 22/12/2026 This is called on every change of the power, the energy
+	// shields need to know when a shortage starts and ends. They are off while it lasts (ActiveBody::getShield)
+	// and recharge from nothing afterwards.
+	if( brownOut && !m_brownOut )
+		iterateObjects( showShieldPowerLoss, nullptr );
+	else if( !brownOut && m_brownOut )
+		m_powerRestoredFrame = TheGameLogic->getFrame();
+	m_brownOut = brownOut;
 
 	iterateObjects( doPowerDisable, &brownOut );// This function is so cool.
 }
@@ -4282,7 +4306,7 @@ void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 8;
+	const XferVersion currentVersion = 9;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4383,6 +4407,13 @@ void Player::xfer( Xfer *xfer )
 	xfer->xferBool( & m_isPlayerDead );
 	xfer->xferInt( &m_disableProofRadarCount );
 	xfer->xferBool( & m_radarDisabled );
+
+	// power shortages, for the energy shields
+	if (version >= 9)
+	{
+		xfer->xferBool( & m_brownOut );
+		xfer->xferUnsignedInt( & m_powerRestoredFrame );
+	}
 
 	// upgrades in progress
 	xfer->xferUpgradeMask( &m_upgradesInProgress );

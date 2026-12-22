@@ -369,6 +369,13 @@ struct RenderTreeDesc
 
 // ----------------------------------------------------------------------------
 //
+// Energy shields (W3DShieldFx, Renderer::Begin_Shields ... End_Shields): pieces of ellipsoids
+// around units, in world space with the camera's view set. Depth tested but not written, both
+// sides drawn, no texture; the picture is made in Shaders/Shield.hlsl, which also says what the
+// vertices hold. Blended premultiplied (ONE / INV_SRC_ALPHA), glowing when the glow is on.
+//
+// ----------------------------------------------------------------------------
+//
 // Terrain particles (W3DTerrainParticles, particles with IsGroundAligned = Conforming
 // in ParticleSystem.ini; no INI of the game uses it, mods can): the particle's texture
 // laid over the terrain cells under it, uv outside 0..1 where the cells stick out over

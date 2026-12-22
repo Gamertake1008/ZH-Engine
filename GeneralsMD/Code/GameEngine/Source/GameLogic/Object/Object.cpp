@@ -1974,7 +1974,7 @@ void Object::attemptDamage( DamageInfo *damageInfo )
 	// to do radar events for DAMAGE_PENALTY as that damage type is a type of damage
 	// that occurs with explicit player knowledge
 	//
-	if( damageInfo->out.m_actualDamageDealt > 0.0f &&
+	if( damageInfo->out.m_actualDamageDealt + damageInfo->out.m_shieldAbsorbed > 0.0f &&
 			damageInfo->in.m_damageType != DAMAGE_PENALTY &&
 			damageInfo->in.m_damageType != DAMAGE_HEALING &&
 			getControllingPlayer() &&
@@ -2171,6 +2171,10 @@ void Object::setDisabled( DisabledType type )
 void Object::setDisabledUntil( DisabledType type, UnsignedInt frame )
 {
 	Bool edgeCase = !isDisabled();
+
+	// TheSuperHackers @feature Judgement 22/12/2026 An EMP takes the energy shield down, it recharges only afterwards.
+	if( type == DISABLED_EMP && frame > TheGameLogic->getFrame() && getBodyModule() )
+		getBodyModule()->collapseShield( frame );
 
 	if( type < 0 || type >= DISABLED_COUNT )
 	{
@@ -4072,6 +4076,13 @@ void Object::crc( Xfer *xfer )
 
 	Real health = getBodyModule()->getHealth();
 	xfer->xferUser(&health,														sizeof(health));
+
+	// Only objects with an energy shield: the CRC of all others stays as it was.
+	if( getBodyModule()->getMaxShield() > 0.0f )
+	{
+		Real shield = getBodyModule()->getShield();
+		xfer->xferUser(&shield, sizeof(shield));
+	}
 #ifdef DEBUG_CRC
 	if (doLogging)
 	{

@@ -3966,6 +3966,21 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		TheDisplay->drawFillRect( healthBarRegion->lo.x + 1, healthBarRegion->lo.y + 1,
 															(healthBoxWidth - 2) * healthRatio, healthBoxHeight - 2,
 															color );
+
+		// TheSuperHackers @feature Judgement 22/12/2026 The energy shield: a second bar right above the health.
+		// The frame stays while the shield is down, so one sees that the unit has one.
+		const Real maxShield = body->getMaxShield();
+		if( maxShield > 0.0f )
+		{
+			const Real shieldRatio = body->getShield() / maxShield;
+			const Real shieldY = healthBarRegion->lo.y - healthBoxHeight - 1;
+			TheDisplay->drawOpenRect( healthBarRegion->lo.x, shieldY, healthBoxWidth, healthBoxHeight,
+																healthBoxOutlineSize, GameMakeColor( 62, 22, 112, 255 ) );
+			if( shieldRatio > 0.0f )
+				TheDisplay->drawFillRect( healthBarRegion->lo.x + 1, shieldY + 1,
+																	(healthBoxWidth - 2) * shieldRatio, healthBoxHeight - 2,
+																	GameMakeColor( 170, 70, 255, 255 ) );
+		}
 	}
 
 }
