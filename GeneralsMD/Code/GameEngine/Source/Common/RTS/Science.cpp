@@ -152,6 +152,134 @@ const ScienceInfo* ScienceStore::findScienceInfo(ScienceType st) const
 }
 
 //-----------------------------------------------------------------------------
+static Int findName(const char* token, const char* const* names, Int count)
+{
+	for (Int i = 0; i < count; ++i)
+		if (stricmp(token, names[i]) == 0)
+			return i;
+
+	DEBUG_CRASH(("Research: unknown name %s", token));
+	throw INI_INVALID_DATA;
+}
+
+//-----------------------------------------------------------------------------
+/** The rest of the line: KINDOF names, "-NAME" excludes. */
+static void parseResearchKinds(INI* ini, KindOfMaskType& kindOf, KindOfMaskType* kindOfNot)
+{
+	for (const char* token = ini->getNextTokenOrNull(); token; token = ini->getNextTokenOrNull())
+	{
+		const Bool exclude = *token == '-' && kindOfNot != nullptr;
+		const Int bit = KindOfMaskType::getSingleBitFromName(exclude ? token + 1 : token);
+		if (bit < 0)
+		{
+			DEBUG_CRASH(("Research: unknown KindOf %s", token));
+			throw INI_INVALID_DATA;
+		}
+		if (exclude)
+			kindOfNot->set(bit);
+		else
+			kindOf.set(bit);
+	}
+}
+
+//-----------------------------------------------------------------------------
+/** ResearchEffect = <type> <value> [KindOf ...] [-KindOf ...] */
+static void parseResearchEffect(INI* ini, void* /*instance*/, void* store, const void* /*userData*/)
+{
+	static const char* const names[RESEARCH_EFFECT_COUNT] =
+	{
+		"INCOME", "PASSIVE_INCOME", "COST", "BUILD_TIME", "UPGRADE_COST", "DAMAGE", "RANGE", "RATE_OF_FIRE", "ARMOR", "HEAL",
+		"VETERAN", "SALVAGE_RADAR"
+	};
+	ResearchEffect effect;
+	effect.m_type = (ResearchEffectType)findName(ini->getNextToken(), names, RESEARCH_EFFECT_COUNT);
+	const char* value = ini->getNextToken();
+	effect.m_value = strchr(value, '%') ? INI::scanPercentToReal(value) : INI::scanReal(value);
+	parseResearchKinds(ini, effect.m_kindOf, &effect.m_kindOfNot);
+	((ResearchEffectVec*)store)->push_back(effect);
+}
+
+//-----------------------------------------------------------------------------
+/** Milestone = <type> <count> <points> <label> [KindOf ...] */
+static void parseResearchMilestone(INI* ini, void* /*instance*/, void* store, const void* /*userData*/)
+{
+	static const char* const names[MILESTONE_TYPE_COUNT] =
+	{
+		"MONEY_EARNED", "UNITS_DESTROYED", "BUILDINGS_DESTROYED", "UNITS_BUILT", "BUILDINGS_CAPTURED", "OWNS"
+	};
+	ResearchMilestone milestone;
+	milestone.m_type = (ResearchMilestoneType)findName(ini->getNextToken(), names, MILESTONE_TYPE_COUNT);
+	milestone.m_count = INI::scanInt(ini->getNextToken());
+	milestone.m_points = INI::scanInt(ini->getNextToken());
+	milestone.m_label = ini->getNextToken();
+	parseResearchKinds(ini, milestone.m_kindOf, nullptr);
+	std::vector<ResearchMilestone>* milestones = (std::vector<ResearchMilestone>*)store;
+	if (milestones->size() >= MAX_RESEARCH_MILESTONES)
+		throw INI_INVALID_DATA;
+	milestones->push_back(milestone);
+}
+
+//-----------------------------------------------------------------------------
+/*static*/ void ScienceStore::friend_parseResearchTreeDefinition( INI* ini )
+{
+	static const FieldParse myFieldParse[] =
+	{
+		{ "Sides", INI::parseAsciiStringVector, nullptr, offsetof( ResearchTree, m_sides ) },
+		{ "StartPoints", INI::parseInt, nullptr, offsetof( ResearchTree, m_startPoints ) },
+		{ "GrantedSciences", INI::parseScienceVector, nullptr, offsetof( ResearchTree, m_grantedSciences ) },
+		{ "FallbackSciences", INI::parseScienceVector, nullptr, offsetof( ResearchTree, m_fallbackSciences ) },
+		{ "Milestone", parseResearchMilestone, nullptr, offsetof( ResearchTree, m_milestones ) },
+		{ "Background", INI::parseAsciiString, nullptr, offsetof( ResearchTree, m_background ) },
+		{ nullptr, nullptr, nullptr, 0 }
+	};
+	ResearchTree tree;
+	tree.m_name = ini->getNextToken();
+	ini->initFromINI(&tree, myFieldParse);
+	if (TheScienceStore)
+		TheScienceStore->m_researchTrees.push_back(tree);
+}
+
+//-----------------------------------------------------------------------------
+const ScienceResearch* ScienceStore::getResearch(ScienceType st) const
+{
+	const ScienceInfo* si = findScienceInfo(st);
+	return si && si->m_research.m_page >= 0 ? &si->m_research : nullptr;
+}
+
+//-----------------------------------------------------------------------------
+const ScienceVec* ScienceStore::getSciencePrereqs(ScienceType st) const
+{
+	const ScienceInfo* si = findScienceInfo(st);
+	return si ? &si->m_prereqSciences : nullptr;
+}
+
+//-----------------------------------------------------------------------------
+const ResearchTree* ScienceStore::findResearchTree(const AsciiString& side) const
+{
+	for (std::list<ResearchTree>::const_iterator it = m_researchTrees.begin(); it != m_researchTrees.end(); ++it)
+		if (std::find(it->m_sides.begin(), it->m_sides.end(), side) != it->m_sides.end())
+			return &*it;
+
+	return nullptr;
+}
+
+//-----------------------------------------------------------------------------
+/** All sciences of the tree that this side can get, in the order of the INI file. */
+void ScienceStore::getResearchSciences(const ResearchTree* tree, const AsciiString& side, ScienceVec& sciences) const
+{
+	sciences.clear();
+	for (ScienceInfoVec::const_iterator it = m_sciences.begin(); it != m_sciences.end(); ++it)
+	{
+		const ScienceInfo* si = (const ScienceInfo*)(*it)->getFinalOverride();
+		const ScienceResearch& research = si->m_research;
+		if (research.m_page < 0 || research.m_tree != tree->m_name)
+			continue;
+		if (research.m_sides.empty() || std::find(research.m_sides.begin(), research.m_sides.end(), side) != research.m_sides.end())
+			sciences.push_back(si->m_science);
+	}
+}
+
+//-----------------------------------------------------------------------------
 /*static*/ void ScienceStore::friend_parseScienceDefinition( INI* ini )
 {
 	const char* c = ini->getNextToken();
@@ -168,6 +296,18 @@ const ScienceInfo* ScienceStore::findScienceInfo(ScienceType st) const
 			{ "IsGrantable", INI::parseBool, nullptr, offsetof( ScienceInfo, m_grantable ) },
 			{ "DisplayName", INI::parseAndTranslateLabel, nullptr, offsetof( ScienceInfo, m_name) },
 			{ "Description", INI::parseAndTranslateLabel, nullptr, offsetof( ScienceInfo, m_description) },
+			{ "ResearchTree", INI::parseAsciiString, nullptr, offsetof( ScienceInfo, m_research.m_tree ) },
+			{ "ResearchPage", INI::parseInt, nullptr, offsetof( ScienceInfo, m_research.m_page ) },
+			{ "ResearchColumn", INI::parseInt, nullptr, offsetof( ScienceInfo, m_research.m_column ) },
+			{ "ResearchRow", INI::parseInt, nullptr, offsetof( ScienceInfo, m_research.m_row ) },
+			{ "ResearchSides", INI::parseAsciiStringVector, nullptr, offsetof( ScienceInfo, m_research.m_sides ) },
+			{ "ResearchImage", INI::parseAsciiString, nullptr, offsetof( ScienceInfo, m_research.m_image ) },
+			{ "ResearchIsFree", INI::parseBool, nullptr, offsetof( ScienceInfo, m_research.m_isFree ) },
+			{ "PointsSpentRequired", INI::parseInt, nullptr, offsetof( ScienceInfo, m_research.m_pointsSpentRequired ) },
+			{ "ExcludesSciences", INI::parseScienceVector, nullptr, offsetof( ScienceInfo, m_research.m_excludes ) },
+			{ "GrantsSciences", INI::parseScienceVector, nullptr, offsetof( ScienceInfo, m_research.m_grantsSciences ) },
+			{ "GrantsUpgrades", INI::parseAsciiStringVector, nullptr, offsetof( ScienceInfo, m_research.m_grantsUpgrades ) },
+			{ "ResearchEffect", parseResearchEffect, nullptr, offsetof( ScienceInfo, m_research.m_effects ) },
 			{ nullptr, nullptr, nullptr, 0 }
 		};
 
@@ -366,6 +506,12 @@ Bool ScienceStore::isValidScience(ScienceType st) const
 {
 	const ScienceInfo* si = findScienceInfo(st);
 	return si != nullptr;
+}
+
+//-----------------------------------------------------------------------------
+void INI::parseResearchTreeDefinition( INI* ini )
+{
+	ScienceStore::friend_parseResearchTreeDefinition(ini);
 }
 
 //-----------------------------------------------------------------------------

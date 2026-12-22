@@ -614,6 +614,33 @@ void W3DRadar::drawIcons( Int pixelX, Int pixelY, Int width, Int height )
 
 		drawHeroIcon(pixelX, pixelY, width, height, obj->getPosition());
 	}
+
+#if RTS_ZEROHOUR
+	// Judgement: research shows the salvage crates. Looking through all objects twice a second is enough.
+	if (player && player->getResearchBonus(RESEARCH_SALVAGE_RADAR) > 0.0f)
+	{
+		static std::vector<Coord3D> crates;
+		static UnsignedInt lastFrame = 0;
+		const UnsignedInt now = TheGameLogic->getFrame();
+		if (now < lastFrame || now >= lastFrame + LOGICFRAMES_PER_SECOND / 2)
+		{
+			lastFrame = now;
+			crates.clear();
+			for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+				if (obj->isKindOf(KINDOF_CRATE) && !obj->isEffectivelyDead())
+					crates.push_back(*obj->getPosition());
+		}
+		for (size_t i = 0; i < crates.size(); ++i)
+		{
+			ICoord2D radar, screen;
+			radar.x = crates[i].x / (m_mapExtent.width() / RADAR_CELL_WIDTH);
+			radar.y = crates[i].y / (m_mapExtent.height() / RADAR_CELL_HEIGHT);
+			radarToPixel(&radar, &screen, pixelX, pixelY, width, height);
+			TheDisplay->drawFillRect(screen.x - 3, screen.y - 3, 6, 6, GameMakeColor(0, 0, 0, 255));
+			TheDisplay->drawFillRect(screen.x - 2, screen.y - 2, 4, 4, GameMakeColor(255, 200, 40, 255));
+		}
+	}
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

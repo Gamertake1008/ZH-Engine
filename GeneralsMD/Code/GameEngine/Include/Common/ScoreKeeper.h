@@ -84,6 +84,8 @@ public:
 	Int getTotalMoneyEarned() { return m_totalMoneyEarned; }
 	Int getTotalMoneySpent() { return m_totalMoneySpent; }
 	Int getTotalUnitsDestroyed();
+	Int getUnitsDestroyedOf( Int playerIndex ) const { return m_totalUnitsDestroyed[playerIndex]; }
+	Int getBuildingsDestroyedOf( Int playerIndex ) const { return m_totalBuildingsDestroyed[playerIndex]; }
 	Int getTotalUnitsBuilt() { return m_totalUnitsBuilt; }
 	Int getTotalUnitsLost() { return m_totalUnitsLost; }
 	Int getTotalBuildingsDestroyed();

@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/Science.h"
 #include "Common/CRCDebug.h"
 #include "Common/FramePacer.h"
 #include "Common/FrameCapture.h"

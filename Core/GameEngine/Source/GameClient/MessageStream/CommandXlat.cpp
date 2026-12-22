@@ -30,6 +30,7 @@
 
 #include "stdlib.h"				// VC++ wants this here, or gives compile error...
 
+#include "Common/Science.h"
 #include "Common/AudioAffect.h"
 #include "Common/ActionManager.h"
 #include "Common/FramePacer.h"

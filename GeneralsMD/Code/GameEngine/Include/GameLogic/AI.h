@@ -88,7 +88,7 @@ enum
 	// If we want to consider the inner radius, we will specify guard inner. Otherwise, use guard outer.
 	AI_VISIONFACTOR_GUARDINNER = 0x04,
 };
-enum {MAX_AI_UPGRADES = 20};
+enum {MAX_AI_UPGRADES = 64};	// Judgement: was 20, a research tree has more
 
 typedef struct {
 	Int	m_numSkills;

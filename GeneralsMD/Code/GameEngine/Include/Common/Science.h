@@ -31,6 +31,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "Common/Overridable.h"
+#include "Common/KindOf.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/UnicodeString.h"
 
@@ -46,6 +47,86 @@ enum ScienceType CPP_11(: Int)
 typedef std::vector<ScienceType> ScienceVec;
 
 //-------------------------------------------------------------------------------------------------
+// Judgement: research. Players of a side with a ResearchTree get their points from milestones instead of ranks
+// and spend them in a tree of sciences. All of it is data: without a ResearchTree nothing changes.
+enum ResearchEffectType CPP_11(: Int)
+{
+	RESEARCH_INCOME,				///< more money from every delivery (percent)
+	RESEARCH_PASSIVE_INCOME,		///< money every 10 seconds (dollars)
+	RESEARCH_COST,					///< cheaper objects (percent)
+	RESEARCH_BUILD_TIME,			///< objects are built faster (percent)
+	RESEARCH_UPGRADE_COST,			///< cheaper upgrades (percent)
+	RESEARCH_DAMAGE,				///< more weapon damage (percent)
+	RESEARCH_RANGE,					///< more weapon range (percent)
+	RESEARCH_RATE_OF_FIRE,			///< faster fire (percent)
+	RESEARCH_ARMOR,					///< less damage taken (percent)
+	RESEARCH_HEAL,					///< self repair every second (percent of the maximum health)
+	RESEARCH_VETERAN,				///< new units start as veterans (1) or elites (2)
+	RESEARCH_SALVAGE_RADAR,			///< salvage crates show up on the radar
+	RESEARCH_EFFECT_COUNT
+};
+
+struct ResearchEffect
+{
+	ResearchEffectType	m_type;
+	Real				m_value;
+	KindOfMaskType		m_kindOf;		///< any of these; empty means everything
+	KindOfMaskType		m_kindOfNot;	///< none of these
+};
+
+typedef std::vector<ResearchEffect> ResearchEffectVec;
+
+enum ResearchMilestoneType CPP_11(: Int)
+{
+	MILESTONE_MONEY_EARNED,
+	MILESTONE_UNITS_DESTROYED,
+	MILESTONE_BUILDINGS_DESTROYED,
+	MILESTONE_UNITS_BUILT,
+	MILESTONE_BUILDINGS_CAPTURED,
+	MILESTONE_OWNS,						///< owns a finished object of the kind
+	MILESTONE_TYPE_COUNT
+};
+
+struct ResearchMilestone
+{
+	ResearchMilestoneType	m_type;
+	Int						m_count;
+	Int						m_points;
+	KindOfMaskType			m_kindOf;	///< for MILESTONE_OWNS
+	AsciiString				m_label;
+};
+
+enum { MAX_RESEARCH_MILESTONES = 64, MAX_RESEARCH_PAGES = 4 };
+
+struct ResearchTree
+{
+	AsciiString						m_name;
+	std::vector<AsciiString>		m_sides;
+	Int								m_startPoints;
+	ScienceVec						m_grantedSciences;	///< for players with research
+	ScienceVec						m_fallbackSciences;	///< in campaign and challenge, where the ranks stay
+	std::vector<ResearchMilestone>	m_milestones;
+	AsciiString						m_background;
+	ResearchTree() : m_startPoints(0) { }
+};
+
+struct ScienceResearch
+{
+	Int						m_page;				///< 0 = start page, 1..3 = doctrines, -1 = not a research science
+	Int						m_column;
+	Int						m_row;
+	Bool					m_isFree;
+	Int						m_pointsSpentRequired;
+	std::vector<AsciiString>	m_sides;		///< empty: every side of the tree
+	AsciiString				m_tree;
+	ScienceVec				m_excludes;
+	ScienceVec				m_grantsSciences;
+	std::vector<AsciiString>	m_grantsUpgrades;
+	ResearchEffectVec		m_effects;
+	AsciiString				m_image;
+	ScienceResearch() : m_page(-1), m_column(0), m_row(0), m_isFree(FALSE), m_pointsSpentRequired(0) { }
+};
+
 class ScienceInfo : public Overridable
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE( ScienceInfo, "ScienceInfo"  )
@@ -60,6 +141,7 @@ private:
 	ScienceVec						m_prereqSciences;
 	Int										m_sciencePurchasePointCost;
 	Bool									m_grantable;
+	ScienceResearch				m_research;
 
 	ScienceInfo() :
 		m_science(SCIENCE_INVALID),
@@ -103,6 +185,12 @@ public:
 
 	Int getSciencePurchaseCost(ScienceType science) const;
 
+	const ScienceResearch* getResearch(ScienceType science) const;	///< null if this is not a research science
+	const ScienceVec* getSciencePrereqs(ScienceType science) const;
+	const ResearchTree* findResearchTree(const AsciiString& side) const;	///< null if the side has none
+	void getResearchSciences(const ResearchTree* tree, const AsciiString& side, ScienceVec& sciences) const;
+	static void friend_parseResearchTreeDefinition(INI* ini);
+
 	ScienceType getScienceFromInternalName(const AsciiString& name) const;
 	AsciiString getInternalNameForScience(ScienceType science) const;
 
@@ -128,6 +216,7 @@ private:
 
 	typedef std::vector<ScienceInfo*> ScienceInfoVec;
 	ScienceInfoVec m_sciences;
+	std::list<ResearchTree> m_researchTrees;
 };
 
 extern ScienceStore* TheScienceStore;

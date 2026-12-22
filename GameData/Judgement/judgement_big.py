@@ -395,9 +395,11 @@ def main(spielordner, ausgabe):
     dateien.update(gla_infanterie.build_files(ini, dateien))
     import gla_panzer
     dateien.update(gla_panzer.build_files(ini))
+    import gla_forschung
+    dateien.update(gla_forschung.build_files(ini, dateien))
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
-    dateien[ai] = gla_luft_ki.aidata(dateien.get(ai, ini[ai]))
+    dateien[ai] = gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))
     with open(os.path.join(spielordner, 'Data', 'Scripts', 'SkirmishScripts.scb'), 'rb') as f:
         dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = gla_luft_ki.skripte(f.read())
 

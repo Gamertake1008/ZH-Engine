@@ -2332,6 +2332,20 @@ void Weapon::computeBonus(const Object *source, WeaponBonusConditionFlags extraB
 	const WeaponBonusSet* extra = m_template->getExtraBonus();
 	if (extra)
 		extra->appendBonuses(flags, bonus);
+
+	// Judgement: research of the owner
+	const Player *player = source->getControllingPlayer();
+	if (player && player->isResearchActive())
+	{
+		static const struct { ResearchEffectType m_research; WeaponBonus::Field m_field; } fields[] =
+		{
+			{ RESEARCH_DAMAGE, WeaponBonus::DAMAGE },
+			{ RESEARCH_RANGE, WeaponBonus::RANGE },
+			{ RESEARCH_RATE_OF_FIRE, WeaponBonus::RATE_OF_FIRE }
+		};
+		for (size_t i = 0; i < ARRAY_SIZE(fields); ++i)
+			bonus.setField(fields[i].m_field, bonus.getField(fields[i].m_field) * (1.0f + player->getResearchBonus(fields[i].m_research, source->getTemplate())));
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
