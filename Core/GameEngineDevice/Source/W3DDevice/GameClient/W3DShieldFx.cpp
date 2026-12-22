@@ -52,16 +52,18 @@ constexpr const Int CapTriangles = CapRings * Segments * 2;
 constexpr const Int SphereTriangles = SphereRings * Segments * 2;
 constexpr const Real CapAngle = 1.4f;	// the shader fades out before
 
-constexpr const Int MaxPerDraw = 64;	// effects in one draw
+constexpr const Int MaxPerDraw = 24;	// effects in one draw
 constexpr const Int MaxEffects = 512;
 constexpr const Int MaxHitsPerObject = 6;
 
-static_assert(MaxPerDraw * SphereVertices < 0x10000, "vertex index exceeds 16 bits");
+// The buffers count their vertices and indices in 16 bits.
+static_assert(MaxPerDraw * SphereVertices < 0x10000, "too many vertices for a buffer");
+static_assert(MaxPerDraw * SphereTriangles * 3 < 0x10000, "too many indices for a buffer");
 
 // Life in logic frames (30 per second).
-constexpr const Real Lifetime[] = { 17.0f, 32.0f, 36.0f };
+constexpr const Real Lifetime[] = { 20.0f, 34.0f, 36.0f };
 
-constexpr const UnsignedInt ShieldColor = 0x00801AFF; // neon violet. The team colour magenta is FF00FF: this one has half its red.
+constexpr const UnsignedInt ShieldColor = 0x00741AFF; // neon violet. The team colour magenta is FF00FF: this one has less than half its red.
 
 DX8IndexBufferClass *makeIndices(Int rings, Int vertices)
 {
@@ -158,7 +160,7 @@ Bool W3DShieldFx::isSeen( const Object *obj ) const
 //-------------------------------------------------------------------------------------------------
 void W3DShieldFx::reportHit( const Object *obj, const Object *attacker, Real strength )
 {
-	add(obj, attacker, KIND_HIT, clamp(0.25f, 0.25f + strength * 3.0f, 1.0f));
+	add(obj, attacker, KIND_HIT, clamp(0.45f, 0.45f + strength * 3.0f, 1.0f));
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -11,7 +11,7 @@
 // The result is premultiplied (ONE / INV_SRC_ALPHA). It covers a part of what is behind it: added
 // alone, violet on bright sand would turn pink, the colour of a team.
 //
-// GLOW: the same colour goes into the glow target too (Render/PostEffects.h).
+// GLOW: a part of the colour goes into the glow target too, all of it would wash out the combs (Render/PostEffects.h).
 
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
@@ -84,7 +84,7 @@ float4 shield(VSOut pin)
 	const float3 ty = cross(h, tx);
 	const float2 around = float2(dot(n, tx), dot(n, ty));
 	const float2 p = around * (angle / max(length(around), 1.0e-4f));
-	const float cells = 5.5f; // per radian
+	const float cells = 4.0f; // per radian
 	const float3 cell = honeycomb(p * cells);
 	const float cellAngle = length(cell.xy) / cells;
 	const float random = hash(floor(cell.xy * 2.0f + 0.5f) + 17.0f);
@@ -92,7 +92,7 @@ float4 shield(VSOut pin)
 	// How flat one looks onto the shield: its rim is brighter, the far side is dimmer.
 	const float facing = dot(normalize(pin.viewDir), normalize(-pin.viewPos));
 	const float rim = pow(1.0f - abs(facing), 2.0f);
-	const float side = facing > 0.0f ? 1.0f : 0.45f;
+	const float side = facing > 0.0f ? 1.0f : 0.70f;
 
 	const float width = max(fwidth(cell.z), 0.001f);
 	float border = 0.0f; // the lines
@@ -102,16 +102,16 @@ float4 shield(VSOut pin)
 	if (kind < 0.5f)
 	{
 		// A hit: a flash where it lands, a wave running outward from comb to comb, then it fades.
-		const float reach = 0.55f + 0.45f * strength;
-		const float fade = (1.0f - age) * (1.0f - age);
+		const float reach = 0.75f + 0.35f * strength;
+		const float fade = 1.0f - age * age;
 		const float near = exp(-cellAngle * cellAngle / (reach * reach * 0.30f));
 		const float front = age * 1.5f * reach;
-		const float wave = exp(-pow((cellAngle - front) / 0.16f, 2.0f)) * saturate(1.0f - age * 1.15f);
+		const float wave = exp(-pow((cellAngle - front) / 0.20f, 2.0f)) * saturate(1.0f - age * 1.15f);
 		const float lit = saturate(near * fade * (0.55f + 0.45f * random) + wave * 0.9f);
-		const float lineWidth = 0.045f + 0.05f * lit;
+		const float lineWidth = 0.055f + 0.07f * lit;
 		const float hexLine = 1.0f - smoothstep(lineWidth - width, lineWidth + width, cell.z);
-		border = hexLine * lit * 1.25f;
-		inside = lit * lit * 0.34f + exp(-angle * angle / 0.035f) * fade * 0.8f;
+		border = hexLine * lit * 1.5f;
+		inside = lit * lit * 0.32f + exp(-angle * angle / 0.05f) * fade * fade * 0.9f;
 		white = saturate(exp(-angle * angle / 0.018f) * pow(1.0f - age, 4.0f) + wave * hexLine * 0.30f);
 		border *= smoothstep(1.35f, 1.0f, angle); // out before the border of the geometry
 		inside *= smoothstep(1.35f, 1.0f, angle);
@@ -131,16 +131,17 @@ float4 shield(VSOut pin)
 		float flash = failure ? 0.75f * (hash(float2(floor(age * 22.0f), random * 91.0f)) > 0.35f ? 1.0f : 0.35f)
 			: 1.0f + 0.8f * exp(-age * 14.0f);
 		border = hexLine * alive * flash;
-		inside = alive * flash * (0.10f + 0.25f * exp(-age * 9.0f));
+		inside = alive * flash * (0.07f + 0.12f * exp(-age * 9.0f));
 		// A comb that starts to go flashes up once.
 		const float spark = failure ? 0.0f : exp(-pow((gone - 0.18f) / 0.12f, 2.0f));
-		inside += alive * spark * 0.45f;
-		white = saturate((failure ? 0.0f : exp(-age * 16.0f) * 0.7f) + spark * 0.5f);
+		inside += alive * spark * 0.40f;
+		// White only where the hit was.
+		white = saturate((failure ? 0.0f : exp(-age * 16.0f - angle * angle * 1.5f)) + spark * 0.35f);
 	}
 
 	const float light = (border + inside) * (0.70f + 0.90f * rim) * side;
-	const float3 colour = lerp(pin.colour.rgb, float3(0.93f, 0.85f, 1.0f), saturate(white) * 0.85f);
-	const float cover = saturate(light * 0.62f);
+	const float3 colour = lerp(pin.colour.rgb, float3(0.86f, 0.74f, 1.0f), saturate(white) * 0.80f);
+	const float cover = saturate(light * 0.85f);
 	const float3 rgb = saturate(colour * light);
 	// Fog dims it, it does not add the fog's colour.
 	const float fogged = flags.w != 0 ? pin.fog : 1.0f;
@@ -158,7 +159,7 @@ PSOut psMain(VSOut pin)
 {
 	PSOut o;
 	o.colour = shield(pin);
-	o.glow = o.colour;
+	o.glow = float4(o.colour.rgb * 0.55f, o.colour.a);
 	return o;
 }
 #else
