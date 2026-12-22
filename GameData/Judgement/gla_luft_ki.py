@@ -1,4 +1,4 @@
-"""GLA-Luftwaffe für den Computergegner: Bauplatz in AIData.ini, Skripte und Trupps in den Gefecht-Skripten.
+"""GLA-Luftwaffe und neue GLA-Infanterie für den Computergegner: Bauplatz in AIData.ini, Skripte und Trupps in den Gefecht-Skripten.
 
 Die Skripte stehen beim Spieler als lose Datei Data\\Scripts\\SkirmishScripts.scb, und lose Dateien gehen vor. Darum
 entsteht aus ihr beim Bauen Data\\Scripts\\JudgementSkirmishScripts.scb; das Spiel nimmt diese Datei, wenn es sie gibt
@@ -8,6 +8,7 @@ import copy
 import re
 
 import scb
+from gla_infanterie import TRUPPE
 from gla_luft import SPEZIAL, flugzeuge
 
 #          Vorsilbe, Spieler in den Skripten, Side in AIData.ini
@@ -32,7 +33,22 @@ TRUPPS = (
     ('China N 2W Base Guards', 'H 2W Air Quads', '_GLA_2ND_WAVE_H', (('Quadro', 2),), 'GLA Guard Base Outer', None),
     ('China H 4TH Wave Air B', 'H 3W Air Special', '_GLA_3RD_WAVE_H', (('Spezial', 2),), 'GLA Guard Base', 'GLA Attack Sequence Flank'),
     ('China H 4TH Wave Air B', 'H 5W Air Special', '_GLA_5TH_WAVE_H', (('Spezial', 2),), 'GLA Guard Base', 'GLA Attack Sequence Back'),
+    # Infanterie: Inf0 = Truppe, Inf1 = Spezialeinheit, Inf2 = Kommando des Generals (gla_infanterie.py)
+    ('China H 4TH Wave Air B', 'N 2W Inf', '_GLA_2ND_WAVE_N', (('Inf0', 3),), 'GLA Guard Base', 'GLA Attack Sequence Center'),
+    ('China H 4TH Wave Air B', 'N 3W Inf Special', '_GLA_3RD_WAVE_N', (('Inf0', 2), ('Inf1', 2)), 'GLA Guard Base', 'GLA Attack Sequence Flank'),
+    ('China H 4TH Wave Air B', 'N 4W Inf Commando', '_GLA_4TH_WAVE_N', (('Inf2', 1), ('Inf0', 2)), 'GLA Guard Base', 'GLA Attack Sequence Center'),
+    ('China H 4TH Wave Air B', 'H 1W Inf', '_GLA_1ST_WAVE_H', (('Inf0', 3),), 'GLA Guard Base', 'GLA Attack Sequence Center'),
+    ('China H 4TH Wave Air B', 'H 2W Inf Special', '_GLA_2ND_WAVE_H', (('Inf0', 2), ('Inf1', 2)), 'GLA Guard Base', 'GLA Attack Sequence Flank'),
+    ('China H 4TH Wave Air B', 'H 3W Inf Special', '_GLA_3RD_WAVE_H', (('Inf1', 3),), 'GLA Guard Base', 'GLA Attack Sequence Back'),
+    ('China H 4TH Wave Air B', 'H 4W Inf Commando', '_GLA_4TH_WAVE_H', (('Inf2', 1), ('Inf0', 3)), 'GLA Guard Base', 'GLA Attack Sequence Center'),
+    ('China H 4TH Wave Air B', 'H 5W Inf Commando', '_GLA_5TH_WAVE_H', (('Inf2', 1), ('Inf1', 2)), 'GLA Guard Base', 'GLA Attack Sequence Flank'),
 )
+
+
+def name(v, e):
+    if e.startswith('Inf'):
+        return f'{v}JudgementGlaInf{TRUPPE[v][int(e[3])]}'
+    return f'{v}JudgementGla{SPEZIAL[v] if e == "Spezial" else e}'
 
 
 def aidata(text):
@@ -69,19 +85,20 @@ def skripte(daten):
         for k in knoten[3]:
             text_neu(k, tausch)
 
-    for spieler, liste in listen.items():   # jede KI soll die neuen Flugzeuge und Fabriken als solche erkennen
+    for spieler, liste in listen.items():   # jede KI soll die neuen Einheiten und Fabriken als solche erkennen
         for g in liste[3]:
             for s in (g[3] if g[0] == 'ScriptGroup' else [g]):
                 if s[0] != 'Script' or not s[2][0].endswith('Define Object Lists'):
                     continue
                 for art, dazu in (('Aircraft', [f'{v}JudgementGla{e}' for v, *_ in SPIELER for e in flugzeuge(v)]),
+                                  ('Infantry', [f'{v}JudgementGlaInf{e}' for v, *_ in SPIELER for e in TRUPPE[v]]),
                                   ('Base Factories', [f'{v}JudgementGlaFlugplatz' for v, *_ in SPIELER])):
                     i = max(i for i, k in enumerate(s[3]) if k[0] == 'ScriptAction' and k[2][1] == 'OBJECTLIST_ADDOBJECTTYPE'
                             and k[2][2][0][3] == art)
                     neu = []
-                    for name in dazu:
+                    for objekt in dazu:
                         k = copy.deepcopy(s[3][i])
-                        k[2][2][1] = (*k[2][2][1][:3], name)
+                        k[2][2][1] = (*k[2][2][1][:3], objekt)
                         neu.append(k)
                     s[3][i + 1:i + 1] = neu
 
@@ -92,15 +109,15 @@ def skripte(daten):
             s[2][0] = f'GLA Air Field - {kurz}'
             text_neu(s, {'ChinaSupplyCenter': f'{v}GLAArmsDealer', 'ChinaAirfield': f'{v}JudgementGlaFlugplatz'})
             gruppe(spieler, f'GLA Base Building - {stufe}')[3].append(s)
-        for vorlage, name, welle, einheiten, start, angriff in TRUPPS:
+        for vorlage, trupp, welle, einheiten, start, angriff in TRUPPS:
             d = eins((D for D in trupps if any(k == 'teamName' and w == vorlage for k, _, w in D)), vorlage)
             werte = {k: (t, w) for k, t, w in d}
-            werte['teamName'] = (3, f'{spieler[8:]} {name}')
+            werte['teamName'] = (3, f'{spieler[8:]} {trupp}')
             werte['teamOwner'] = (3, spieler)
             werte['teamProductionCondition'] = (3, welle)
             werte['teamOnCreateScript'] = (3, start)
             for i, (e, anzahl) in enumerate(einheiten, 1):
-                werte[f'teamUnitType{i}'] = (3, f'{v}JudgementGla{SPEZIAL[v] if e == "Spezial" else e}')
+                werte[f'teamUnitType{i}'] = (3, name(v, e))
                 werte[f'teamUnitMaxCount{i}'] = (1, anzahl)
                 werte[f'teamUnitMinCount{i}'] = (1, anzahl)
             for k, (t, w) in list(werte.items()):

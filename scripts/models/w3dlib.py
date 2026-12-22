@@ -297,11 +297,13 @@ def vertex_material(name, diffuse=(255, 255, 255), emissive=(0, 0, 0), ambient=(
 
 
 def mesh(container, name, positions, normals, uvs, tris, vmat, shader=SHADER_OPAQUE, texture=None,
-         attrs=0, colors=None, sort=0):
+         attrs=0, colors=None, sort=0, bones=None):
     """One W3D mesh with one vertex material, one shader and at most one texture (all faces).
 
     positions/normals: (x, y, z) per vertex in the mesh's own (bone) space; uvs: (u, v), Direct3D
     orientation (v down); tris: (a, b, c) counter-clockwise seen from the front (W3D convention);
+    bones: optional bone index per vertex, makes the mesh a skin; positions and normals are then in the space
+    of that bone (as in the original infantry models);
     colors: optional (r, g, b, a) 0..255 per vertex, written as DCG (diffuse colour, multiplied).
     """
     nv, nt = len(positions), len(tris)
@@ -311,8 +313,10 @@ def mesh(container, name, positions, normals, uvs, tris, vmat, shader=SHADER_OPA
     mx = tuple(max(p[i] for p in positions) for i in range(3))
     center = tuple((mn[i] + mx[i]) / 2 for i in range(3))
     radius = max(sum((p[i] - center[i]) ** 2 for i in range(3)) for p in positions) ** 0.5
+    if bones is not None:
+        attrs |= MESH_FLAG_GEOMETRY_TYPE_SKIN
     header = struct.pack("<II", 0x40002, attrs) + name_field(name) + name_field(container)
-    header += struct.pack("<IIIIiIIII", nt, nv, 1, 0, sort, 0, 0, 3, 1)
+    header += struct.pack("<IIIIiIIII", nt, nv, 1, 0, sort, 0, 0, 3 if bones is None else 0x13, 1)
     header += vec3(mn) + vec3(mx) + vec3(center) + struct.pack("<f", radius)
     tri_data = b""
     for a, b, c in tris:
@@ -328,6 +332,10 @@ def mesh(container, name, positions, normals, uvs, tris, vmat, shader=SHADER_OPA
         Chunk(VERTICES, b"".join(vec3(p) for p in positions)),
         Chunk(VERTEX_NORMALS, b"".join(vec3(n) for n in normals)),
         Chunk(TRIANGLES, tri_data),
+    ]
+    if bones is not None:
+        children.append(Chunk(VERTEX_INFLUENCES, b"".join(struct.pack("<4H", b, 0, 0, 0) for b in bones)))
+    children += [
         Chunk(VERTEX_SHADE_INDICES, struct.pack(f"<{nv}I", *range(nv))),
         Chunk(MATERIAL_INFO, struct.pack("<4I", 1, 1, 1, 1 if texture else 0)),
         Chunk(VERTEX_MATERIALS, children=[vmat]),

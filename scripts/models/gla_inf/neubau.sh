@@ -1,0 +1,3 @@
+# Engine mit Testeinbau neu bauen: echte Aenderungen vorher einchecken!
+cd /d/ZH-Messung/wt-aa && git diff --quiet HEAD -- Core/GameEngine/Source/GameLogic/Map || { echo "SidesList nicht eingecheckt"; exit 1; }
+git checkout -- GeneralsMD Core && python ../werkzeuge/gla-inf-apply.py . && cmd //c 'D:\ZH-Messung\werkzeuge\build-aa-x64.cmd' > ../gla-inf/bau.txt 2>&1; grep -E "error [CL]|FAILED" ../gla-inf/bau.txt; tail -1 ../gla-inf/bau.txt; grep -q "FAILED\|build stopped" ../gla-inf/bau.txt && { echo "BAU FEHLGESCHLAGEN"; exit 1; }; cp build/win64/GeneralsMD/Release/generalszh.exe /d/ZH-Engine-Test-x64-3b/generalszh-glainf.exe
