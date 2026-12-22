@@ -525,9 +525,6 @@ static void updateOnlineLobby()
 	if (justEntered || LANbuttonPushed || LANisShuttingDown || TheLAN == nullptr || TheLAN->GetMyGame() != nullptr)
 		return;
 
-	if (OnlineLobby::hasSeat() && TheLAN->isIdle())
-		leaveOnlineSeat();	// Joining failed. LANAPI::OnGameJoin has told the player why.
-
 	const OnlineLobby::Status status = OnlineLobby::getStatus();
 	if (status != onlineStatus)
 	{
@@ -569,6 +566,10 @@ static void updateOnlineLobby()
 			TheLAN->RequestGameCreate(L"", FALSE);
 		else
 			TheLAN->RequestGameJoinDirectConnect(hostIP);
+	}
+	else if (OnlineLobby::hasSeat() && TheLAN->isIdle())
+	{
+		leaveOnlineSeat();	// Joining failed. LANAPI::OnGameJoin has told the player why.
 	}
 }
 
