@@ -58,6 +58,7 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/IPEnumeration.h"
+#include "GameNetwork/NetRelay.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
 
@@ -416,7 +417,7 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	}
 
 	// Choose an IP address, then initialize the LAN singleton
-	UnsignedInt IP = TheGlobalData->m_defaultIP;
+	UnsignedInt IP = NetRelay::isActive() ? NetRelay::getLocalIP() : TheGlobalData->m_defaultIP;
 	IPEnumeration IPs;
 	const WideChar* IPSource;
 	if (!IP)

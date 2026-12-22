@@ -90,7 +90,12 @@ protected:
 	User *m_user;
 
 	NetCommandList *m_netCommandList;
-	time_t m_retryTime;						///< The time between sending retry packets for this connection.  Time is in milliseconds.
+	time_t getRetryTime(Int sendCount) const;	///< How long to wait for the ack of a command sent this many times.
+	void updateRetryTime(Real roundTrip);			///< Adjust the retry time to a newly measured round trip.
+
+	time_t m_retryTime;						///< The time until the first retry of a command.  Time is in milliseconds.
+	Real m_roundTrip;							///< Smoothed time from sending a command to its ack, negative before the first ack.
+	Real m_roundTripVariation;		///< Smoothed deviation of the round trip from its average.
 	Real m_averageLatency;			///< The average time between sending a command and receiving an ACK.
 	Real m_latencies[CONNECTION_LATENCY_HISTORY_LENGTH];	///< List of the last 100 latencies.
 

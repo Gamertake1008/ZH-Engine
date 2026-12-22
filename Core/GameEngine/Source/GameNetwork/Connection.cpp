@@ -31,6 +31,12 @@
 
 enum { MaxQuitFlushTime = 30000 }; // wait this many milliseconds at most to retry things before quitting
 
+// A lost command stops the game for everyone until it arrives. The original always waited 2 seconds
+// for the ack before sending it again. Now the wait follows the measured round trip, as in TCP (RFC 6298),
+// and starts with the original value until something was measured.
+static const time_t MaxRetryTime = 2000;
+static const time_t MinRetryTime = 200;	// The ack waits for the next network update of the other player, slow frames included.
+
 /**
  * The constructor.
  */
@@ -38,7 +44,9 @@ Connection::Connection() {
 	m_transport = nullptr;
 	m_user = nullptr;
 	m_netCommandList = nullptr;
-	m_retryTime = 2000; // set retry time to 2 seconds.
+	m_retryTime = MaxRetryTime;
+	m_roundTrip = -1.0f;
+	m_roundTripVariation = 0.0f;
 	m_lastTimeSent = 0;
 	m_frameGrouping = 1;
 	m_isQuitting = false;
@@ -86,6 +94,9 @@ void Connection::init() {
 		m_latencies[i] = 0;
 	}
 	m_averageLatency = 0;
+	m_retryTime = MaxRetryTime;
+	m_roundTrip = -1.0f;
+	m_roundTripVariation = 0.0f;
 	m_isQuitting = FALSE;
 	m_quitTime = 0;
 }
@@ -260,7 +271,7 @@ UnsignedInt Connection::doSend() {
 
 			time_t timeLastSent = msg->getTimeLastSent();
 
-			if (((curtime - timeLastSent) > m_retryTime) || (timeLastSent == -1)) {
+			if (((curtime - timeLastSent) > getRetryTime(msg->getSendCount())) || (timeLastSent == -1)) {
 				notDone = packet.addCommand(msg);
 				if (notDone) {
 					// the msg command was added to the packet.
@@ -348,6 +359,10 @@ NetCommandRef * Connection::processAck(UnsignedShort commandID, UnsignedByte ori
 	m_averageLatency += lat / CONNECTION_LATENCY_HISTORY_LENGTH;
 	m_latencies[index] = lat;
 
+	// The ack of a repeated command may belong to any of its sends, so only those sent once can be measured.
+	if (temp->getSendCount() == 1)
+		updateRetryTime(lat);
+
 #if defined(RTS_DEBUG)
 	if (doDebug == TRUE) {
 		DEBUG_LOG(("Connection::processAck - disconnect frame command %d found, removing from command list.", commandID));
@@ -355,6 +370,29 @@ NetCommandRef * Connection::processAck(UnsignedShort commandID, UnsignedByte ori
 #endif
 	m_netCommandList->removeMessage(temp);
 	return temp;
+}
+
+/**
+ * Every further retry waits twice as long, so a player who does not answer for a while,
+ * for example during a hitch, is not flooded.
+ */
+time_t Connection::getRetryTime(Int sendCount) const {
+	time_t retryTime = m_retryTime;
+	for (Int i = 1; i < sendCount && retryTime < MaxRetryTime; ++i) {
+		retryTime *= 2;
+	}
+	return min(retryTime, MaxRetryTime);
+}
+
+void Connection::updateRetryTime(Real roundTrip) {
+	if (m_roundTrip < 0.0f) {
+		m_roundTrip = roundTrip;
+		m_roundTripVariation = roundTrip / 2;
+	} else {
+		m_roundTripVariation += (fabs(m_roundTrip - roundTrip) - m_roundTripVariation) / 4;
+		m_roundTrip += (roundTrip - m_roundTrip) / 8;
+	}
+	m_retryTime = clamp<time_t>(MinRetryTime, (time_t)(m_roundTrip + 4 * m_roundTripVariation), MaxRetryTime);
 }
 
 void Connection::setFrameGrouping(time_t frameGrouping) {

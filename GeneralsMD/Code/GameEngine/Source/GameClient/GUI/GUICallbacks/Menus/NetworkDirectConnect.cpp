@@ -47,6 +47,7 @@
 #include "GameClient/GameWindowTransitions.h"
 
 #include "GameNetwork/IPEnumeration.h"
+#include "GameNetwork/NetRelay.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
 
@@ -235,7 +236,9 @@ void JoinDirectConnectGame()
 	prefs["UserName"] = UnicodeStringToQuotedPrintable(name);
 	prefs.write();
 
-	UpdateRemoteIPList();
+	// The address of a player in a relay room is worth nothing once the room is gone.
+	if (!NetRelay::isActive())
+		UpdateRemoteIPList();
 	PopulateRemoteIPComboBox();
 
 	name.truncateTo(g_lanPlayerNameLength);
@@ -333,6 +336,9 @@ void NetworkDirectConnectInit( WindowLayout *layout, void *userData )
 
 //			IP = IPlist->getIP();
 //		}
+		if (NetRelay::isActive())
+			IP = NetRelay::getLocalIP();
+
 		TheLAN->init();
 		TheLAN->SetLocalIP(IP);
 	}
