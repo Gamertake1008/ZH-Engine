@@ -624,6 +624,14 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 		TheShell->push("Menus/NetworkDirectConnect.wnd");
 	}
 
+	// TheSuperHackers @feature Open the game the command line asks for (-hostLAN), as the host button does.
+	if (TheGlobalData->m_hostLAN && !justEntered && !LANisShuttingDown && !LANbuttonPushed && TheLAN
+		&& TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
+	{
+		TheWritableGlobalData->m_hostLAN = FALSE;
+		TheLAN->RequestGameCreate( L"", FALSE );
+	}
+
 	if (LANSocketErrorDetected == TRUE) {
 		LANSocketErrorDetected = FALSE;
 		DEBUG_LOG(("SOCKET ERROR!  BAILING!"));

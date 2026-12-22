@@ -181,10 +181,21 @@ Int Channel::write(const unsigned char *msg, UnsignedInt len, UnsignedInt ip, Un
 	else
 		return (Int)len;	// Not in our room. Lost like any packet to an address that does not exist.
 
-	// The other players only listen on the same port. This drops the copy of the game announcement
-	// for the launcher on this computer, too.
+	// The other players only listen on the same port. What goes to another port of ours is the copy of the
+	// game announcement for the launcher on this computer: our made up address does not exist in Windows.
 	if (port != m_port)
+	{
+		if (ip == getLocalIP())
+		{
+			struct sockaddr_in local;
+			memset(&local, 0, sizeof(local));
+			local.sin_family = AF_INET;
+			local.sin_port = htons(port);
+			local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+			sendto(m_socket, (const char *)msg, len, 0, (struct sockaddr *)&local, sizeof(local));
+		}
 		return (Int)len;
+	}
 
 	unsigned char packet[MaxDatagram];
 	if (len > sizeof(packet) - DataHeaderSize)
@@ -250,7 +261,13 @@ Int Channel::read(unsigned char *msg, UnsignedInt len, sockaddr_in *from)
 		int senderSize = sizeof(sender);
 		const Int received = recvfrom(m_socket, (char *)m_buffer, sizeof(m_buffer), 0, (struct sockaddr *)&sender, &senderSize);
 		if (received == SOCKET_ERROR)
+		{
+			// Windows reports here that nobody listened to an earlier packet: no launcher on this computer,
+			// or the relay is restarting. Neither concerns the messages that wait behind it.
+			if (WSAGetLastError() == WSAECONNRESET)
+				continue;
 			return SOCKET_ERROR;
+		}
 
 		// Only the relay may talk to us, whatever else reaches this port is not from a player.
 		if (received < HeaderSize || ntohl(sender.sin_addr.s_addr) != s_relayIP || ntohs(sender.sin_port) != s_relayPort

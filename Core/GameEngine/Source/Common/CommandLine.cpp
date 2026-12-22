@@ -1228,6 +1228,14 @@ Int parseJoinLAN(char *args[], int num)
 	return 1;
 }
 
+Int parseHostLAN(char *args[], int num)
+{
+	TheWritableGlobalData->m_hostLAN = TRUE;
+	TheWritableGlobalData->m_playIntro = FALSE;
+	TheWritableGlobalData->m_playSizzle = FALSE;
+	return 1;
+}
+
 Int parseRelay(char *args[], int num)
 {
 	if (num > 2)
@@ -1789,6 +1797,10 @@ static CommandLineParam paramsForEngineInit[] =
 	// TheSuperHackers @feature Join the network game hosted at this IPv4 address, as with the direct
 	// connect screen. A launcher that lists the games of the network starts the game with it.
 	{ "-joinLAN", parseJoinLAN },
+
+	// TheSuperHackers @feature Open a network game as soon as the menu is up. For a launcher with a list of
+	// online games, together with -relay.
+	{ "-hostLAN", parseHostLAN },
 
 	// TheSuperHackers @feature Play network games through a relay server: address:port and the ticket
 	// for one slot of a room. The LAN lobby then shows the players of the room.

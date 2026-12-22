@@ -872,9 +872,9 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 		doGameStart();
 	}
 
-	// TheSuperHackers @feature Go to the network lobby when the command line names a game to join (-joinLAN).
-	// The lobby goes on to the direct connect screen, which joins the game: the path a player would click.
-	if (TheGlobalData->m_joinLANAddress.isNotEmpty() && !buttonPushed && !isShuttingDown && !startGame
+	// TheSuperHackers @feature Go to the network lobby when the command line names a game to join (-joinLAN)
+	// or asks for a new one (-hostLAN). The lobby goes on from there: the path a player would click.
+	if ((TheGlobalData->m_joinLANAddress.isNotEmpty() || TheGlobalData->m_hostLAN) && !buttonPushed && !isShuttingDown && !startGame
 		&& TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 	{
 		buttonPushed = TRUE;
