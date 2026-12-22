@@ -59,6 +59,8 @@
 #include "meshgeometry.h"
 #include "texture.h"
 #include "damagemarks.h"
+#include "htree.h"
+#include <emmintrin.h>
 
 /*
 ** Global Instance of the DX8MeshRender
@@ -67,8 +69,6 @@ DX8MeshRendererClass TheDX8MeshRenderer;
 bool DX8TextureCategoryClass::m_gForceMultiply = false; // Forces opaque materials to use the multiply blend - pseudo transparent effect.  jba.
 // ----------------------------------------------------------------------------
 
-static DynamicVectorClass<Vector3>				_TempVertexBuffer;
-static DynamicVectorClass<Vector3>				_TempNormalBuffer;
 
 static MultiListClass<MeshModelClass>			_RegisteredMeshList;
 static TextureCategoryList							texture_category_delete_list;
@@ -1241,6 +1241,41 @@ void DX8SkinFVFCategoryContainer::Log(bool only_visible)
 
 // ----------------------------------------------------------------------------
 
+/** Deforms a skin and writes it straight into the vertex buffer. The order of the sums is the one of
+	VectorProcessorClass::Transform. Every vertex hangs on one bone. */
+static void Write_Deformed_Skin(VertexFormatXYZNDUV2 *dst, const Vector3 *loc, const Vector3 *norm, const uint16 *bones,
+	const unsigned *diffuse, const Vector2 *uv0, const Vector2 *uv1, int count, const HTreeClass *htree)
+{
+	static const Vector2 noUV(0.0f, 0.0f);
+	static_assert(sizeof(VertexFormatXYZNDUV2) == 44, "layout of the vertex");
+	for (int v = 0; v < count;)
+	{
+		const int bone = bones[v];
+		const Matrix3D &tm = htree->Get_Transform(bone);
+		const __m128 cx = _mm_setr_ps(tm[0][0], tm[1][0], tm[2][0], 0.0f);
+		const __m128 cy = _mm_setr_ps(tm[0][1], tm[1][1], tm[2][1], 0.0f);
+		const __m128 cz = _mm_setr_ps(tm[0][2], tm[1][2], tm[2][2], 0.0f);
+		const __m128 ct = _mm_setr_ps(tm[0][3], tm[1][3], tm[2][3], 0.0f);
+		for (; v < count && bones[v] == bone; ++v)
+		{
+			const Vector3 &l = loc[v];
+			const Vector3 &n = norm[v];
+			const Vector2 &a = uv0 ? uv0[v] : noUV;
+			const Vector2 &b = uv1 ? uv1[v] : noUV;
+			const __m128 p = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(cx, _mm_set1_ps(l.X)), _mm_mul_ps(cy, _mm_set1_ps(l.Y))), _mm_mul_ps(cz, _mm_set1_ps(l.Z))), ct);
+			const __m128 q = _mm_add_ps(_mm_add_ps(_mm_mul_ps(cx, _mm_set1_ps(n.X)), _mm_mul_ps(cy, _mm_set1_ps(n.Y))), _mm_mul_ps(cz, _mm_set1_ps(n.Z)));
+			const __m128 pq = _mm_shuffle_ps(p, q, _MM_SHUFFLE(0, 0, 2, 2));
+			const __m128 du = _mm_unpacklo_ps(_mm_castsi128_ps(_mm_cvtsi32_si128(diffuse ? (int)diffuse[v] : 0)), _mm_set_ss(a.X));
+			float *out = &dst[v].x;
+			_mm_storeu_ps(out, _mm_shuffle_ps(p, pq, _MM_SHUFFLE(2, 0, 1, 0)));	// x y z nx
+			_mm_storeu_ps(out + 4, _mm_shuffle_ps(q, du, _MM_SHUFFLE(1, 0, 2, 1)));	// ny nz diffuse u1
+			out[8] = a.Y;
+			out[9] = b.X;
+			out[10] = b.Y;
+		}
+	}
+}
+
 void DX8SkinFVFCategoryContainer::Render()
 {
 	SNAPSHOT_SAY(("DX8SkinFVFCategoryContainer::Render()"));
@@ -1299,54 +1334,10 @@ void DX8SkinFVFCategoryContainer::Render()
 		WWASSERT((vertex_offset+mesh_vertex_count)<=VisibleVertexCount);
 			DX8_RECORD_SKIN_RENDER(mesh->Get_Num_Polys(),mesh_vertex_count);
 
-				if (_TempVertexBuffer.Length() < mesh_vertex_count) _TempVertexBuffer.Resize(mesh_vertex_count);
-				if (_TempNormalBuffer.Length() < mesh_vertex_count) _TempNormalBuffer.Resize(mesh_vertex_count);
-
-				Vector3* loc=&(_TempVertexBuffer[0]);
-				Vector3* norm=&(_TempNormalBuffer[0]);
-				const Vector2* uv0=mmc->Get_UV_Array_By_Index(0);
-				const Vector2* uv1=mmc->Get_UV_Array_By_Index(1);
-				const unsigned* diffuse=mmc->Get_Color_Array(0,false);
-
-				VertexFormatXYZNDUV2* verts=dest_verts+vertex_offset;
-
-				mesh->Get_Deformed_Vertices(loc,norm);
-
-				for (int v=0;v<mesh_vertex_count;++v) {
-					verts[v].x=(*loc)[0];
-					verts[v].y=(*loc)[1];
-					verts[v].z=(*loc)[2];
-					verts[v].nx=(*norm)[0];
-					verts[v].ny=(*norm)[1];
-					verts[v].nz=(*norm)[2];
-					if (diffuse) {
-						verts[v].diffuse=*diffuse++;
-					}
-					else {
-						verts[v].diffuse=0;
-					}
-					if (uv0) {
-						verts[v].u1=(*uv0)[0];
-						verts[v].v1=(*uv0)[1];
-						uv0++;
-					}
-					else {
-						verts[v].u1=0.0f;
-						verts[v].v1=0.0f;
-					}
-					if (uv1) {
-						verts[v].u2=(*uv1)[0];
-						verts[v].v2=(*uv1)[1];
-						uv1++;
-					}
-					else {
-						verts[v].u2=0.0f;
-						verts[v].v2=0.0f;
-					}
-
-					loc++;
-					norm++;
-				}
+				WWASSERT(mesh->Get_Container() != nullptr && mesh->Get_Container()->Get_HTree() != nullptr);
+				Write_Deformed_Skin(dest_verts+vertex_offset, mmc->Get_Vertex_Array(), mmc->Get_Vertex_Normal_Array(),
+					mmc->Get_Vertex_Bone_Links(), mmc->Get_Color_Array(0,false), mmc->Get_UV_Array_By_Index(0),
+					mmc->Get_UV_Array_By_Index(1), mesh_vertex_count, mesh->Get_Container()->Get_HTree());
 
 				mesh->Set_Base_Vertex_Offset(vertex_offset);
 				vertex_offset+=mesh_vertex_count;
@@ -1964,8 +1955,6 @@ void DX8MeshRendererClass::Shutdown()
 	visible_decal_meshes = nullptr;
 	Invalidate(true);
 	Clear_Pending_Delete_Lists();
-	_TempVertexBuffer.Clear();	//free memory
-	_TempNormalBuffer.Clear();
 }
 
 // ----------------------------------------------------------------------------
