@@ -382,6 +382,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/PilotFindVehicleUpdate.h
     Include/GameLogic/Module/PointDefenseLaserUpdate.h
     Include/GameLogic/Module/PoisonedBehavior.h
+    Include/GameLogic/Module/PowerIncomeUpdate.h
     Include/GameLogic/Module/PowerPlantUpdate.h
     Include/GameLogic/Module/PowerPlantUpgrade.h
     Include/GameLogic/Module/POWTruckAIUpdate.h
@@ -1021,6 +1022,7 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/PhysicsUpdate.cpp
     Source/GameLogic/Object/Update/PilotFindVehicleUpdate.cpp
     Source/GameLogic/Object/Update/PointDefenseLaserUpdate.cpp
+    Source/GameLogic/Object/Update/PowerIncomeUpdate.cpp
     Source/GameLogic/Object/Update/PowerPlantUpdate.cpp
     Source/GameLogic/Object/Update/ProductionExitUpdate/DefaultProductionExitUpdate.cpp
     Source/GameLogic/Object/Update/ProductionExitUpdate/QueueProductionExitUpdate.cpp

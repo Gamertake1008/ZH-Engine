@@ -187,6 +187,7 @@
 #include "GameLogic/Module/WaveGuideUpdate.h"
 #include "GameLogic/Module/WeaponBonusUpdate.h"
 #include "GameLogic/Module/WorkerAIUpdate.h"
+#include "GameLogic/Module/PowerIncomeUpdate.h"
 #include "GameLogic/Module/PowerPlantUpdate.h"
 #include "GameLogic/Module/CheckpointUpdate.h"
 #include "GameLogic/Module/EMPUpdate.h"
@@ -563,6 +564,11 @@ void ModuleFactory::init()
 	{
 		OwnNameKeys ownNameKeys;
 		addModule( ShieldUpgrade );
+		addModule( PowerIncomeUpdate );
+
+		// Object::findModule asks for the plain names, too. Not only then, in the middle of a game.
+		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate" })
+			TheNameKeyGenerator->nameToKey( name );
 	}
 
 }
