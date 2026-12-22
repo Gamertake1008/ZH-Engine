@@ -156,6 +156,7 @@ public:
 	virtual Real getShield() const = 0;							///< shield strength now, 0 without power, while EMPed or without a shield
 	virtual Real getMaxShield() const = 0;					///< 0 = this object has no shield
 	virtual void collapseShield( UnsignedInt blockedUntilFrame ) = 0;	///< shield to zero, it recharges only after this frame
+	virtual void activateShield() = 0;							///< the shield was bought (ShieldUpgrade)
 
 	virtual UnsignedInt getSubdualDamageHealRate() const = 0;
 	virtual Real getSubdualDamageHealAmount() const = 0;
@@ -228,6 +229,7 @@ public:
 	virtual Real getShield() const override { return 0.0f; }
 	virtual Real getMaxShield() const override { return 0.0f; }
 	virtual void collapseShield( UnsignedInt blockedUntilFrame ) override { }
+	virtual void activateShield() override { }
 
 	virtual UnsignedInt getSubdualDamageHealRate() const override {return 0;}
 	virtual Real getSubdualDamageHealAmount() const override {return 0.0f;}

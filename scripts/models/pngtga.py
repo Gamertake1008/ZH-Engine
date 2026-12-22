@@ -88,3 +88,12 @@ def tga(width, height, rows):
         for r, g, b, _ in row:
             body += bytes((b, g, r))
     return header + bytes(body)
+
+
+def knopfbild(path, size=256):
+    """Button picture for a MappedImage: the PNG (at most size x size) as a square TGA, its last row repeated below."""
+    with open(path, "rb") as f:
+        width, height, rows = read_png(f.read())
+    if width != size or height > size:
+        raise ValueError(f"{path}: {width}x{height}, erwartet {size} breit und hoechstens {size} hoch")
+    return tga(size, size, rows + [rows[-1]] * (size - height))

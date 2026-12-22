@@ -181,6 +181,7 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "ScatterRadiusVsInfantry",	INI::parseReal,													nullptr,							offsetof( WeaponTemplate, m_infantryInaccuracyDist ) },
 	{ "DamageType",								DamageTypeFlags::parseSingleBitFromINI,	nullptr,							offsetof(WeaponTemplate, m_damageType) },
 	{ "DamageStatusType",					ObjectStatusMaskType::parseSingleBitFromINI,	nullptr,				offsetof(WeaponTemplate, m_damageStatusType) },
+	{ "IgnoresShield",						INI::parseBool,													nullptr,							offsetof(WeaponTemplate, m_ignoresShield) },
 	{ "DeathType",								INI::parseIndexList,										TheDeathNames,		offsetof(WeaponTemplate, m_deathType) },
 	{ "WeaponSpeed",							INI::parseVelocityReal,									nullptr,							offsetof(WeaponTemplate, m_weaponSpeed) },
 	{ "MinWeaponSpeed",						INI::parseVelocityReal,									nullptr,							offsetof(WeaponTemplate, m_minWeaponSpeed) },
@@ -323,6 +324,7 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_continueAttackRange						= 0.0f;
 	m_infantryInaccuracyDist				= 0.0f;
 	m_damageStatusType							= OBJECT_STATUS_NONE;
+	m_ignoresShield									= FALSE;
 	m_suspendFXDelay								= 0;
 	m_dieOnDetonate						= FALSE;
 
@@ -1789,6 +1791,7 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 				damageInfo.in.m_sourceID = sourceID;
 				damageInfo.in.m_sourcePlayerMask = 0;
 				damageInfo.in.m_damageStatusType = damageStatusType;
+				damageInfo.in.m_ignoresShield = ignoresShield();
 				damageInfo.in.m_amount = HUGE_DAMAGE_AMOUNT;
 				source->attemptDamage( &damageInfo );
 				return;
@@ -1874,6 +1877,7 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			damageInfo.in.m_sourceID = sourceID;
 			damageInfo.in.m_sourcePlayerMask = 0;
 			damageInfo.in.m_damageStatusType = damageStatusType;
+			damageInfo.in.m_ignoresShield = ignoresShield();
 
 			Coord3D damageDirection;
 			damageDirection.zero();

@@ -139,6 +139,7 @@ ActiveBodyModuleData::ActiveBodyModuleData()
 	m_shieldPercent = 0;
 	m_shieldRechargeDelay = 0;
 	m_shieldRechargeTime = 0;
+	m_shieldNeedsUpgrade = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -159,6 +160,7 @@ void ActiveBodyModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "ShieldPercent",						INI::parsePercentToReal,				nullptr,		offsetof( ActiveBodyModuleData, m_shieldPercent ) },
 		{ "ShieldRechargeDelay",			INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_shieldRechargeDelay ) },
 		{ "ShieldRechargeTime",				INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_shieldRechargeTime ) },
+		{ "ShieldNeedsUpgrade",				INI::parseBool,									nullptr,		offsetof( ActiveBodyModuleData, m_shieldNeedsUpgrade ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
   p.add(dataFieldParse);
@@ -183,8 +185,10 @@ ActiveBody::ActiveBody( Thing *thing, const ModuleData* moduleData ) :
 	m_shieldLeft(FullShield),
 	m_shieldSetFrame(TheGameLogic->getFrame()),
 	m_shieldRechargeFrame(0),
+	m_shieldActive(true),
 	m_indestructible(false)
 {
+	m_shieldActive = !getActiveBodyModuleData()->m_shieldNeedsUpgrade;
 	m_currentHealth = getActiveBodyModuleData()->m_initialHealth;
 	m_prevHealth = getActiveBodyModuleData()->m_initialHealth;
 	m_maxHealth = getActiveBodyModuleData()->m_maxHealth;
@@ -357,7 +361,25 @@ void ActiveBody::doDamageFX( const DamageInfo *damageInfo )
 //-------------------------------------------------------------------------------------------------
 Real ActiveBody::getMaxShield() const
 {
-	return m_maxHealth * getActiveBodyModuleData()->m_shieldPercent;
+	return m_shieldActive ? m_maxHealth * getActiveBodyModuleData()->m_shieldPercent : 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A bought shield starts empty and charges at once, but not under fire: buying it in the middle of a fight
+	* must not work like an instant repair. */
+//-------------------------------------------------------------------------------------------------
+void ActiveBody::activateShield()
+{
+	if( m_shieldActive )
+		return;
+
+	const UnsignedInt now = TheGameLogic->getFrame();
+	m_shieldActive = TRUE;
+	m_shieldLeft = 0.0f;
+	m_shieldSetFrame = now;
+	m_shieldRechargeFrame = now;
+	if( m_lastDamageTimestamp != InvalidBodyTimestamp )
+		m_shieldRechargeFrame = max( now, m_lastDamageTimestamp + getActiveBodyModuleData()->m_shieldRechargeDelay );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -670,7 +692,8 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 		if (!alreadyHandled)
 		{
 			// The energy shield first; the health takes what is left.
-			if( !damageInfo->in.m_kill && !damageIgnoresShield( damageInfo->in.m_damageType ) )
+			// Superweapons go past it: a shield is no second life.
+			if( !damageInfo->in.m_kill && !damageInfo->in.m_ignoresShield && !damageIgnoresShield( damageInfo->in.m_damageType ) )
 			{
 				damageInfo->out.m_shieldAbsorbed = absorbWithShield( amount, damager );
 				amount -= damageInfo->out.m_shieldAbsorbed;
@@ -1778,6 +1801,7 @@ void ActiveBody::xfer( Xfer *xfer )
 		xfer->xferReal( &m_shieldLeft );
 		xfer->xferUnsignedInt( &m_shieldSetFrame );
 		xfer->xferUnsignedInt( &m_shieldRechargeFrame );
+		xfer->xferBool( &m_shieldActive );
 	}
 
 	// particle system count

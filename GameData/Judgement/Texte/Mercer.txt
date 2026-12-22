@@ -1,0 +1,4 @@
+# General Mercer (Plan/General-Mercer im Vault)
+UPGRADE:JudgementMercerSchild = Energieschild | Energy Shield
+CONTROLBAR:JudgementMercerSchild = &Energieschild | &Energy Shield
+CONTROLBAR:ToolTipJudgementMercerSchild = Rüstet die Einheit mit einem Energieschild aus (+50 % ihres Lebens). Er lädt sich nach einigen Sekunden ohne Treffer wieder auf. Ohne Strom oder nach EMP fällt er aus. Superwaffen gehen durch ihn hindurch. | Equips the unit with an energy shield (+50% of its health). It recharges after a few seconds without hits. It fails without power or after an EMP. Superweapons go straight through it.

@@ -30,8 +30,8 @@
 class RenderInfoClass;
 class DX8IndexBufferClass;
 
-/** Draws the hits on energy shields: a piece of an ellipsoid around the unit for each hit, the whole
-	* of it when the shield breaks. The picture on it comes from Shaders/Shield.hlsl. */
+/** Draws the hits on energy shields: for a moment a bent wall of honeycombs in front of the unit, whatever
+	* side the hit came from. The picture on it comes from Shaders/Shield.hlsl. */
 class W3DShieldFx final : public ShieldEffects
 {
 public:
@@ -58,9 +58,13 @@ private:
 		Kind kind;
 		UnsignedInt startFrame;	///< logic frame, the age goes by the game's time: it stands still in a pause
 		Real strength;					///< 0..1
-		Vector3 direction;			///< of the hit, unit length, in the object's own frame
-		Vector3 radius;					///< of the ellipsoid
-		Real centerHeight;			///< its centre above the object's position
+		Bool newest;						///< the last hit of this object: only it draws the whole wall
+		Real reach;							///< of the wall in front of the object's middle
+		Real halfWidth;
+		Real height;
+		Real foot;							///< its lower edge above the object's position
+		Real hitAcross;					///< where the hit landed: -1..1 across the wall
+		Real hitUp;							///< 0..1 from its foot to its top
 		Matrix3D transform;			///< the object's, kept for when the object is gone
 	};
 
@@ -68,6 +72,5 @@ private:
 	void add( const Object *obj, const Object *attacker, Kind kind, Real strength );
 
 	std::vector<Effect> m_effects;
-	DX8IndexBufferClass *m_capIndices;		///< the piece of a hit
-	DX8IndexBufferClass *m_sphereIndices;	///< the whole shield
+	DX8IndexBufferClass *m_indices;
 };

@@ -44,6 +44,9 @@ lädt sie zusätzlich. Inhalt:
 - ui_menue.py          -> Window\\Menus\\JudgementOberflaeche.wnd (Seite „Oberfläche“), OptionsMenu.wnd mit dem Knopf
   dorthin, Art\\Textures\\JGFarbrad.tga (Farbrad).
 
+- Bilder/*.png         -> Art\\Textures\\<Name>.tga und je ein Eintrag in Data\\INI\\MappedImages\\HandCreated\\JudgementBilder.ini:
+  Knopfbilder 256x204 (5:4), unten auf 256x256 aufgefüllt (scripts/models/mercer/schild_icon.py).
+
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
 """
 import os
@@ -377,6 +380,16 @@ def main(spielordner, ausgabe):
             if n.lower().endswith('.wav'):
                 rel = os.path.relpath(os.path.join(wurzel, n), audio).replace('/', '\\')
                 dateien['Data\\Audio\\Sounds\\' + rel] = open(os.path.join(wurzel, n), 'rb').read()
+
+    import pngtga
+    bilder, eintraege = os.path.join(HIER, 'Bilder'), ['; Erzeugt von GameData/Judgement/judgement_big.py aus Bilder/*.png.\n']
+    for n in sorted(os.listdir(bilder)):
+        if n.lower().endswith('.png'):
+            name = n[:-4]
+            dateien[f'Art\\Textures\\{name}.tga'] = pngtga.knopfbild(os.path.join(bilder, n))
+            eintraege.append(f'\nMappedImage {name}\n  Texture = {name}.tga\n  TextureWidth = 256\n  TextureHeight = 256\n'
+                             '  Coords = Left:0 Top:0 Right:255 Bottom:203\n  Status = NONE\nEnd\n')
+    dateien['Data\\INI\\MappedImages\\HandCreated\\JudgementBilder.ini'] = ''.join(eintraege)
 
     import mirv_silo
     import mirv_sound

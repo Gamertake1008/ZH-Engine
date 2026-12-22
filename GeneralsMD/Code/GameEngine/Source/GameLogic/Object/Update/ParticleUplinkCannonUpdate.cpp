@@ -745,6 +745,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				damageInfo.in.m_amount = damagePerPulse;
 				damageInfo.in.m_sourceID = me->getID();
 				damageInfo.in.m_damageType = data->m_damageType;
+				damageInfo.in.m_ignoresShield = TRUE;
 				damageInfo.in.m_deathType = data->m_deathType;
 
 				PartitionFilterAlive filterAlive;

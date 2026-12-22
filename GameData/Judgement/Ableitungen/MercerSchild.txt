@@ -1,0 +1,24 @@
+# Superwaffen gehen am Energieschild vorbei direkt aufs Leben: ein Schild ist kein Extra-Leben (Nutzer 2026-12-22).
+# Atomrakete, MIRV und der Strahl der Partikelkanone können das von sich aus (NeutronMissileSlowDeathUpdate,
+# ParticleUplinkCannonUpdate); hier stehen die Superwaffen, deren Schaden aus einer Waffe kommt.
+Aendere Weapon ScudStormDamageWeapon
+  Nach ^\s*DamageType\s*=    IgnoresShield = Yes
+Ende
+Aendere Weapon ScudStormDamageWeaponUpgraded
+  Nach ^\s*DamageType\s*=    IgnoresShield = Yes
+Ende
+Aendere Weapon Chem_ScudStormDamageWeaponGamma
+  Nach ^\s*DamageType\s*=    IgnoresShield = Yes
+Ende
+Aendere Weapon Demo_ScudStormDamageWeapon
+  Nach ^\s*DamageType\s*=    IgnoresShield = Yes
+Ende
+Aendere Weapon ParticleUplinkCannonBeamTrailRemnantWeapon
+  Nach ^\s*DamageType\s*=    IgnoresShield = Yes
+Ende
+Aendere Weapon DaisyCutterDetonationWeapon
+  Nach ^\s*DamageType\s*=    IgnoresShield = Yes
+Ende
+Aendere Weapon MOABDetonationWeapon
+  Nach ^\s*DamageType\s*=    IgnoresShield = Yes
+Ende

@@ -333,6 +333,7 @@ static PoolSizeRec PoolSizes[] =
 	{ "SubObjectsUpgrade", 128, 128 },
 	{ "ExperienceScalarUpgrade", 256, 128 },
 	{ "MaxHealthUpgrade", 128, 128 },
+	{ "ShieldUpgrade", 128, 128 },
 	{ "WeaponBonusUpgrade", 128, 64 },
 	{ "StickyBombUpdate", 64, 32 },
 	{ "FireOCLAfterWeaponCooldownUpdate", 64, 32 },

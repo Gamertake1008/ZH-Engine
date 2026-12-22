@@ -42,73 +42,33 @@ ShieldEffects *TheShieldEffects = nullptr;
 namespace
 {
 
-// The mesh of an effect: rings around the direction of the hit, all of the same number of vertices.
-constexpr const Int Segments = 24;
-constexpr const Int CapRings = 9;			// without the first, a point
-constexpr const Int SphereRings = 16;
-constexpr const Int CapVertices = (CapRings + 1) * (Segments + 1);
-constexpr const Int SphereVertices = (SphereRings + 1) * (Segments + 1);
-constexpr const Int CapTriangles = CapRings * Segments * 2;
-constexpr const Int SphereTriangles = SphereRings * Segments * 2;
-constexpr const Real CapAngle = 1.4f;	// the shader fades out before
+// The mesh of an effect: a bent wall in front of the unit.
+constexpr const Int Columns = 20;
+constexpr const Int Rows = 6;
+constexpr const Int WallVertices = (Columns + 1) * (Rows + 1);
+constexpr const Int WallTriangles = Columns * Rows * 2;
+constexpr const Real WallAngle = 1.10f;		// the wall reaches this far to each side (radians)
+constexpr const Real CombsAcross = 9.0f;	// on every unit, the combs of a big one are bigger
 
-constexpr const Int MaxPerDraw = 24;	// effects in one draw
+constexpr const Int MaxPerDraw = 64;	// effects in one draw
 constexpr const Int MaxEffects = 512;
-constexpr const Int MaxHitsPerObject = 6;
+constexpr const Int MaxHitsPerObject = 5;
 
 // The buffers count their vertices and indices in 16 bits.
-static_assert(MaxPerDraw * SphereVertices < 0x10000, "too many vertices for a buffer");
-static_assert(MaxPerDraw * SphereTriangles * 3 < 0x10000, "too many indices for a buffer");
+static_assert(MaxPerDraw * WallVertices < 0x10000, "too many vertices for a buffer");
+static_assert(MaxPerDraw * WallTriangles * 3 < 0x10000, "too many indices for a buffer");
 
 // Life in logic frames (30 per second).
 constexpr const Real Lifetime[] = { 20.0f, 34.0f, 36.0f };
 
-constexpr const UnsignedInt ShieldColor = 0x00741AFF; // neon violet. The team colour magenta is FF00FF: this one has less than half its red.
-
-DX8IndexBufferClass *makeIndices(Int rings, Int vertices)
-{
-	DX8IndexBufferClass *buffer = NEW_REF(DX8IndexBufferClass, (MaxPerDraw * rings * Segments * 6));
-	DX8IndexBufferClass::WriteLockClass lock(buffer);
-	UnsignedShort *ib = lock.Get_Index_Array();
-	for (Int e = 0; e < MaxPerDraw; ++e)
-	{
-		for (Int r = 0; r < rings; ++r)
-		{
-			for (Int s = 0; s < Segments; ++s)
-			{
-				const Int a = e * vertices + r * (Segments + 1) + s;
-				const Int b = a + Segments + 1;
-				*ib++ = (UnsignedShort)a;
-				*ib++ = (UnsignedShort)b;
-				*ib++ = (UnsignedShort)(a + 1);
-				*ib++ = (UnsignedShort)(a + 1);
-				*ib++ = (UnsignedShort)b;
-				*ib++ = (UnsignedShort)(b + 1);
-			}
-		}
-	}
-	return buffer;
-}
-
-void toOctahedral(const Vector3& v, Real& x, Real& y)
-{
-	const Real sum = fabs(v.X) + fabs(v.Y) + fabs(v.Z);
-	x = v.X / sum;
-	y = v.Y / sum;
-	if (v.Z < 0.0f)
-	{
-		const Real ox = x;
-		x = (1.0f - fabs(y)) * (ox >= 0.0f ? 1.0f : -1.0f);
-		y = (1.0f - fabs(ox)) * (y >= 0.0f ? 1.0f : -1.0f);
-	}
-}
+// Kinds of the shader beyond W3DShieldFx::Kind.
+constexpr const Real OlderHit = 3.0f;
 
 } // namespace
 
 //-------------------------------------------------------------------------------------------------
 W3DShieldFx::W3DShieldFx() :
-	m_capIndices(nullptr),
-	m_sphereIndices(nullptr)
+	m_indices(nullptr)
 {
 }
 
@@ -133,16 +93,33 @@ void W3DShieldFx::reset()
 //-------------------------------------------------------------------------------------------------
 void W3DShieldFx::ReleaseResources()
 {
-	REF_PTR_RELEASE(m_capIndices);
-	REF_PTR_RELEASE(m_sphereIndices);
+	REF_PTR_RELEASE(m_indices);
 }
 
 //-------------------------------------------------------------------------------------------------
 void W3DShieldFx::ReAcquireResources()
 {
 	ReleaseResources();
-	m_capIndices = makeIndices(CapRings, CapVertices);
-	m_sphereIndices = makeIndices(SphereRings, SphereVertices);
+	m_indices = NEW_REF(DX8IndexBufferClass, (MaxPerDraw * WallTriangles * 3));
+	DX8IndexBufferClass::WriteLockClass lock(m_indices);
+	UnsignedShort *ib = lock.Get_Index_Array();
+	for (Int e = 0; e < MaxPerDraw; ++e)
+	{
+		for (Int r = 0; r < Rows; ++r)
+		{
+			for (Int s = 0; s < Columns; ++s)
+			{
+				const Int a = e * WallVertices + r * (Columns + 1) + s;
+				const Int b = a + Columns + 1;
+				*ib++ = (UnsignedShort)a;
+				*ib++ = (UnsignedShort)b;
+				*ib++ = (UnsignedShort)(a + 1);
+				*ib++ = (UnsignedShort)(a + 1);
+				*ib++ = (UnsignedShort)b;
+				*ib++ = (UnsignedShort)(b + 1);
+			}
+		}
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -191,37 +168,30 @@ void W3DShieldFx::add( const Object *obj, const Object *attacker, Kind kind, Rea
 	effect.kind = kind;
 	effect.startFrame = TheGameLogic->getFrame();
 	effect.strength = strength;
-	// Around the box with room for its corners.
-	effect.radius.Set(extentX * 1.30f + 1.0f, extentY * 1.35f + 1.0f, height * 0.75f + 1.5f);
-	// Not flatter than this: the box of a helicopter is only as wide as its hull.
-	const Real least = max(effect.radius.X, effect.radius.Y) * 0.6f;
-	effect.radius.X = max(effect.radius.X, least);
-	effect.radius.Y = max(effect.radius.Y, least);
-	effect.centerHeight = height * 0.5f;
+	effect.newest = TRUE;
+	// In front of the unit, whatever side the hit came from: the shield protects from all sides, but it is
+	// drawn only here (wish of the player: not all around the unit).
+	effect.reach = extentX * 1.30f + 2.0f;
+	effect.halfWidth = max(extentY * 1.30f + 1.0f, effect.reach * 0.55f);
+	effect.height = height * 1.20f + 2.0f;
+	effect.foot = obj->isAboveTerrain() ? -height * 0.15f : 0.0f;
 	effect.transform = *obj->getDrawable()->getTransformMatrix();
 
-	// Where it lands: on the side of the attacker, a little scattered so that a burst does not draw into
-	// one comb. Client random numbers: the logic does not use these.
-	Vector3 dir(GameClientRandomValueReal(-1.0f, 1.0f), GameClientRandomValueReal(-1.0f, 1.0f), 0.8f);
+	// Where it lands on the wall: on the side of the attacker, a little scattered so that a burst does not
+	// draw into one comb. Client random numbers: the logic does not use these.
+	effect.hitAcross = GameClientRandomValueReal(-0.35f, 0.35f);
+	effect.hitUp = GameClientRandomValueReal(0.30f, 0.65f);
 	if (attacker != nullptr && attacker != obj)
 	{
-		Vector3 from(attacker->getPosition()->x - obj->getPosition()->x,
-			attacker->getPosition()->y - obj->getPosition()->y,
-			attacker->getPosition()->z - obj->getPosition()->z);
+		const Vector3 from(attacker->getPosition()->x - obj->getPosition()->x,
+			attacker->getPosition()->y - obj->getPosition()->y, 0.0f);
 		if (from.Length2() > 1.0f)
 		{
-			from.Normalize();
 			Vector3 local;
 			Matrix3D::Inverse_Rotate_Vector(effect.transform, from, &local);
-			dir = local;
-			dir.Z = max(dir.Z, 0.0f) + 0.15f; // above the ground
-			dir.X += GameClientRandomValueReal(-0.28f, 0.28f);
-			dir.Y += GameClientRandomValueReal(-0.28f, 0.28f);
-			dir.Z += GameClientRandomValueReal(-0.10f, 0.28f);
+			effect.hitAcross += clamp(-0.55f, atan2f(local.Y, local.X) / WallAngle, 0.55f);
 		}
 	}
-	dir.Normalize();
-	effect.direction = dir;
 
 	if (kind == KIND_HIT)
 	{
@@ -234,13 +204,14 @@ void W3DShieldFx::add( const Object *obj, const Object *attacker, Kind kind, Rea
 			Effect& other = m_effects[i];
 			if (other.object != effect.object || other.kind != KIND_HIT)
 				continue;
-			if (effect.startFrame - other.startFrame <= 2 && Vector3::Dot_Product(other.direction, dir) > 0.7f)
+			if (effect.startFrame - other.startFrame <= 2 && fabs(other.hitAcross - effect.hitAcross) < 0.3f)
 			{
 				other.strength = min(other.strength + strength * 0.3f, 1.0f);
 				return;
 			}
 			if (count++ == 0)
 				oldest = i;
+			other.newest = FALSE;	// the faint wall behind the hit only once
 		}
 		if (count >= MaxHitsPerObject)
 			m_effects.erase(m_effects.begin() + oldest);
@@ -263,7 +234,7 @@ void W3DShieldFx::add( const Object *obj, const Object *attacker, Kind kind, Rea
 //-------------------------------------------------------------------------------------------------
 void W3DShieldFx::render( RenderInfoClass &rinfo )
 {
-	if (m_effects.empty() || m_capIndices == nullptr || m_sphereIndices == nullptr)
+	if (m_effects.empty() || m_indices == nullptr)
 		return;
 
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -299,91 +270,76 @@ void W3DShieldFx::render( RenderInfoClass &rinfo )
 	Renderer::Set_Transform(RenderTransform_World, identity);
 	Renderer::Set_Transform(RenderTransform_View, view);
 
-	for (Int pass = 0; pass < 2; ++pass)
+	size_t next = 0;
+	while (next < m_effects.size())
 	{
-		const Bool cap = pass == 0;
-		const Int rings = cap ? CapRings : SphereRings;
-		const Int vertices = cap ? CapVertices : SphereVertices;
-		const Int triangles = cap ? CapTriangles : SphereTriangles;
-		const Real angleStep = (cap ? CapAngle : PI) / rings;
-
-		size_t next = 0;
-		while (next < m_effects.size())
+		// The effects of this draw.
+		const Effect *batch[MaxPerDraw];
+		Int count = 0;
+		for (; next < m_effects.size() && count < MaxPerDraw; ++next)
 		{
-			// The effects of this draw.
-			const Effect *batch[MaxPerDraw];
-			Int count = 0;
-			for (; next < m_effects.size() && count < MaxPerDraw; ++next)
-			{
-				const Effect& effect = m_effects[next];
-				if ((effect.kind == KIND_HIT) != cap)
-					continue;
-				if (rinfo.Camera.Cull_Sphere(SphereClass(effect.transform.Get_Translation(), effect.radius.Length() * 1.5f + effect.centerHeight)))
-					continue;
-				batch[count++] = &effect;
-			}
-			if (count == 0)
+			const Effect& effect = m_effects[next];
+			if (rinfo.Camera.Cull_Sphere(SphereClass(effect.transform.Get_Translation(), (effect.reach + effect.halfWidth + effect.height) * 1.5f)))
 				continue;
+			batch[count++] = &effect;
+		}
+		if (count == 0)
+			continue;
 
-			DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DX8, dynamic_vertex_format, count * vertices);
+		DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DX8, dynamic_vertex_format, count * WallVertices);
+		{
+			DynamicVBAccessClass::WriteLockClass lock(&vb);
+			VertexFormatXYZNDUV2 *v = lock.Get_Formatted_Vertex_Array();
+			for (Int e = 0; e < count; ++e)
 			{
-				DynamicVBAccessClass::WriteLockClass lock(&vb);
-				VertexFormatXYZNDUV2 *v = lock.Get_Formatted_Vertex_Array();
-				for (Int e = 0; e < count; ++e)
+				const Effect& effect = *batch[e];
+				const Real age = ((Real)(frame - effect.startFrame) + phase) / Lifetime[effect.kind];
+				// Broken combs fly apart, fast at first.
+				const Real scale = effect.kind == KIND_BREAK ? 1.0f + 0.30f * (1.0f - (1.0f - age) * (1.0f - age)) : 1.0f;
+				const Real kind = effect.kind == KIND_HIT && !effect.newest ? OlderHit : (Real)effect.kind;
+
+				// The wall in combs: as wide as it is long along its bend, about.
+				const Real halfCombs = CombsAcross * 0.5f;
+				const Real comb = effect.halfWidth * WallAngle / halfCombs;
+				const Real upCombs = min(effect.height / comb, 25.0f);
+
+				for (Int r = 0; r <= Rows; ++r)
 				{
-					const Effect& effect = *batch[e];
-					const Real age = ((Real)(frame - effect.startFrame) + phase) / Lifetime[effect.kind];
-					// Broken combs fly apart, fast at first.
-					const Real scale = effect.kind == KIND_BREAK ? 1.0f + 0.35f * (1.0f - (1.0f - age) * (1.0f - age)) : 1.0f;
-					const Vector3 radius = effect.radius * scale;
-
-					Vector3 hitWorld;
-					Matrix3D::Rotate_Vector(effect.transform, effect.direction, &hitWorld);
-					Real hitX, hitY;
-					toOctahedral(hitWorld, hitX, hitY);
-					const UnsignedInt color = ((UnsignedInt)(effect.strength * 255.0f) << 24) | ShieldColor;
-
-					const Vector3& z = effect.direction;
-					const Vector3 up = fabs(z.Z) > 0.95f ? Vector3(1.0f, 0.0f, 0.0f) : Vector3(0.0f, 0.0f, 1.0f);
-					Vector3 x, y;
-					Vector3::Cross_Product(up, z, &x);
-					x.Normalize();
-					Vector3::Cross_Product(z, x, &y);
-
-					for (Int r = 0; r <= rings; ++r)
+					const Real up = (Real)r / Rows;
+					const Real lean = cosf(up * 0.60f);	// the top bends back towards the unit
+					for (Int s = 0; s <= Columns; ++s)
 					{
-						const Real away = sinf(r * angleStep);
-						const Real along = cosf(r * angleStep);
-						for (Int s = 0; s <= Segments; ++s)
-						{
-							const Real around = (s % Segments) * (2.0f * PI / Segments);
-							const Vector3 dir = z * along + x * (away * cosf(around)) + y * (away * sinf(around));
-							const Vector3 local(dir.X * radius.X, dir.Y * radius.Y, dir.Z * radius.Z + effect.centerHeight);
-							Vector3 pos, normal;
-							Matrix3D::Transform_Vector(effect.transform, local, &pos);
-							Matrix3D::Rotate_Vector(effect.transform, dir, &normal);
-							v->x = pos.X;
-							v->y = pos.Y;
-							v->z = pos.Z;
-							v->nx = normal.X;
-							v->ny = normal.Y;
-							v->nz = normal.Z;
-							v->diffuse = color;
-							v->u1 = hitX;
-							v->v1 = hitY;
-							v->u2 = age;
-							v->v2 = (Real)effect.kind;
-							++v;
-						}
+						const Real across = (Real)s / Columns * 2.0f - 1.0f;
+						const Real angle = across * WallAngle;
+						const Vector3 local(effect.reach * cosf(angle) * lean * scale,
+							effect.halfWidth * 1.12f * sinf(angle) * lean * scale,
+							effect.foot + effect.height * up * scale);
+						Vector3 pos;
+						Matrix3D::Transform_Vector(effect.transform, local, &pos);
+						v->x = pos.X;
+						v->y = pos.Y;
+						v->z = pos.Z;
+						v->nx = effect.hitAcross * halfCombs;
+						v->ny = effect.hitUp * upCombs;
+						v->nz = halfCombs;
+						v->diffuse = ((UnsignedInt)(effect.strength * 255.0f) << 24)
+							| ((UnsignedInt)((across * 0.5f + 0.5f) * 255.0f) << 16)
+							| ((UnsignedInt)(up * 255.0f) << 8)
+							| (UnsignedInt)(upCombs * 10.0f + 0.5f);
+						v->u1 = across * halfCombs;
+						v->v1 = up * upCombs;
+						v->u2 = age;
+						v->v2 = kind;
+						++v;
 					}
 				}
 			}
-
-			Renderer::Set_Index_Buffer(cap ? m_capIndices : m_sphereIndices, 0);
-			Renderer::Set_Vertex_Buffer(vb);
-			Renderer::Begin_Shields();
-			Renderer::Draw_Triangles(0, count * triangles, 0, count * vertices);
-			Renderer::End_Shields();
 		}
+
+		Renderer::Set_Index_Buffer(m_indices, 0);
+		Renderer::Set_Vertex_Buffer(vb);
+		Renderer::Begin_Shields();
+		Renderer::Draw_Triangles(0, count * WallTriangles, 0, count * WallVertices);
+		Renderer::End_Shields();
 	}
 }

@@ -347,6 +347,7 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 	damageInfo.in.m_damageType = DAMAGE_EXPLOSION;
 	damageInfo.in.m_deathType = DEATH_EXPLODED;
 	damageInfo.in.m_sourceID = missile->getID();
+	damageInfo.in.m_ignoresShield = TRUE;
 	damageInfo.in.m_amount = blastInfo->minDamage;
 
 	// scan objects around us and do damage to objects we have "passed over" and are behind us

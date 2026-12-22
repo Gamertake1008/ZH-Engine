@@ -58,6 +58,7 @@ public:
 	Real m_shieldPercent;										///< Energy shield: its strength as a part of the max health (0 = none)
 	UnsignedInt m_shieldRechargeDelay;			///< frames without a hit before it recharges
 	UnsignedInt m_shieldRechargeTime;				///< frames from empty to full
+	Bool m_shieldNeedsUpgrade;							///< no shield until a ShieldUpgrade module activates it
 
 	ActiveBodyModuleData();
 
@@ -119,6 +120,7 @@ public:
 	virtual Real getShield() const override;
 	virtual Real getMaxShield() const override;
 	virtual void collapseShield( UnsignedInt blockedUntilFrame ) override;
+	virtual void activateShield() override;
 
 	virtual void setIndestructible( Bool indestructible ) override;
 	virtual Bool isIndestructible() const override { return m_indestructible; }
@@ -163,6 +165,7 @@ private:
 	Real									m_shieldLeft;						///< strength at m_shieldSetFrame (may be above the maximum: full)
 	UnsignedInt						m_shieldSetFrame;				///< frame of the last change
 	UnsignedInt						m_shieldRechargeFrame;	///< recharges from this frame on
+	Bool									m_shieldActive;					///< has its shield: from the start, or since it was bought
 
 	BodyDamageType				m_curDamageState;				///< last known damage state
 	UnsignedInt						m_nextDamageFXTime;

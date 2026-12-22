@@ -435,6 +435,7 @@ public:
 	Real getRadiusDamageAngle() const { return m_radiusDamageAngle; }
 	DamageType getDamageType() const { return m_damageType; }
 	ObjectStatusTypes getDamageStatusType() const { return m_damageStatusType; }
+	Bool ignoresShield() const { return m_ignoresShield; }
 	DeathType getDeathType() const { return m_deathType; }
 	Real getContinueAttackRange() const { return m_continueAttackRange; }
 	Real getInfantryInaccuracyDist() const { return m_infantryInaccuracyDist; }
@@ -569,6 +570,7 @@ private:
 	Real m_continueAttackRange;							///< if nonzero: when you destroy something, look for a similar obj controlled by same player to attack (used mainly for mine-clearing)
 	Real m_infantryInaccuracyDist;					///< When this weapon is used against infantry, it can randomly miss by as much as this distance.
 	ObjectStatusTypes m_damageStatusType;		///< If our damage is Status damage, the status we apply
+	Bool m_ignoresShield;										///< superweapons: the damage goes past energy shields
 	UnsignedInt m_suspendFXDelay;						///< The fx can be suspended for any delay, in frames, then they will execute as normal
 	Bool m_dieOnDetonate;
 
