@@ -437,7 +437,7 @@ static void showOnlineGames()
 	{
 		const OnlineLobby::Game &game = games[i];
 		const Int taken = (Int)game.m_players.size() + game.m_computers;
-		const Bool canJoin = game.m_isSameVersion && !game.m_isRunning;
+		const Bool canJoin = game.m_isSameVersion && !game.m_isRunning && game.m_openSlots > 0;
 		UnicodeString text;
 		text.format(game.m_isRunning ? L"[%ls]  %d/%d" : L"%ls  %d/%d", game.m_players[0].str(), taken, taken + game.m_openSlots);
 		GadgetListBoxAddEntryText(listboxGames, text, canJoin ? gameColor : gameInProgressColor, -1, -1);
@@ -456,9 +456,9 @@ static void joinSelectedOnlineGame()
 	{
 		GadgetListBoxAddEntryText(listboxChatWindow, TheGameText->fetch("LAN:ErrorNoGameSelected"), chatSystemColor, -1, -1);
 	}
-	else if (game->m_isSameVersion && !game->m_isRunning)	// otherwise the info next to the list tells why not
+	else
 	{
-		OnlineLobby::requestJoin(game->m_room);
+		OnlineLobby::requestJoin(game->m_room);	// refuseOnline tells why not
 	}
 }
 
