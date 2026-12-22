@@ -517,7 +517,11 @@ void SidesList::prepareForMP_or_Skirmish()
 		}
 	}
 	if (!gotScripts) {
-		AsciiString path = "data\\Scripts\\SkirmishScripts.scb";
+		// The original scripts are a loose file, which a .big file can not override. So the scripts that
+		// also know the units of our own game data have their own name.
+		AsciiString path = "data\\Scripts\\JudgementSkirmishScripts.scb";
+		if (!TheFileSystem->doesFileExist(path.str()))
+			path = "data\\Scripts\\SkirmishScripts.scb";
 		DEBUG_LOG(("Skirmish map using standard scripts"));
 		m_skirmishTeamrec.clear();
 		CachedFileInputStream theInputStream;

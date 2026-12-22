@@ -226,10 +226,8 @@ def wende_an(block, befehle, wo):
     return block
 
 
-def ableitungen(spielordner, dateien):
-    ordner = os.path.join(HIER, 'Ableitungen')
-    if not os.path.isdir(ordner):
-        return
+def original_inis(spielordner):
+    """Alle INIs aus INIZH.big: Name -> Text."""
     big = os.path.join(spielordner, 'INIZH.big')
     ini = {}
     with open(big, 'rb') as f:
@@ -237,6 +235,14 @@ def ableitungen(spielordner, dateien):
             if n.lower().endswith('.ini') and n.lower().startswith('data\\ini\\'):
                 f.seek(off)
                 ini[n] = f.read(size).decode('latin-1').replace('\r\n', '\n')
+    return ini
+
+
+def ableitungen(spielordner, dateien):
+    ordner = os.path.join(HIER, 'Ableitungen')
+    if not os.path.isdir(ordner):
+        return
+    ini = original_inis(spielordner)
     kopien = {}
     geaendert = dict(ini)   # Aendere wirkt hier nacheinander; Kopie liest das Original (ini)
     for quelle in sorted(n for n in os.listdir(ordner) if n.lower().endswith('.txt')):
@@ -381,6 +387,15 @@ def main(spielordner, ausgabe):
     dateien.update(ui_stile.build_files())
     import ui_menue
     dateien.update(ui_menue.build_files(lies_aus_big, spielordner))
+    import gla_luft
+    import gla_luft_ki
+    ini = original_inis(spielordner)
+    dateien.update(gla_luft.build_files(ini))
+    ai = 'Data\\INI\\Default\\AIData.ini'
+    ai = next(n for n in ini if n.lower() == ai.lower())
+    dateien[ai] = gla_luft_ki.aidata(dateien.get(ai, ini[ai]))
+    with open(os.path.join(spielordner, 'Data', 'Scripts', 'SkirmishScripts.scb'), 'rb') as f:
+        dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = gla_luft_ki.skripte(f.read())
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]

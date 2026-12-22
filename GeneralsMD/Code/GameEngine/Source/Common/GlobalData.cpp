@@ -1387,6 +1387,18 @@ UnsignedInt GlobalData::generateExeCRC()
 		fp->close();
 		fp = nullptr;
 	}
+	// Replaces the skirmish scripts if present, see SidesList::prepareForMP_or_Skirmish
+	fp = TheFileSystem->openFile("Data\\Scripts\\JudgementSkirmishScripts.scb", File::READ | File::BINARY);
+	if (fp != nullptr) {
+		unsigned char crcBlock[blockSize];
+		Int amtRead = 0;
+		while ( (amtRead=fp->read(crcBlock, blockSize)) > 0 )
+		{
+			exeCRC.computeCRC(crcBlock, amtRead);
+		}
+		fp->close();
+		fp = nullptr;
+	}
 	fp = TheFileSystem->openFile("Data\\Scripts\\MultiplayerScripts.scb", File::READ | File::BINARY);
 	if (fp != nullptr) {
 		unsigned char crcBlock[blockSize];

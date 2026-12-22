@@ -1,0 +1,17 @@
+# GLA-Luftwaffe: Flugplatz-Knopf (Platz 12) für die Arbeiter. Platz 11 ist beim Sprengstoff-General belegt.
+# Die Einheiten selbst schreibt gla_luft.py. Die Figuren der Herausforderung (GC_...) bleiben unverändert.
+Aendere CommandSet GLAWorkerCommandSet
+Nach 10\s*= 12 = Command_JudgementBaueGlaFlugplatz
+Ende
+Aendere CommandSet Chem_GLAWorkerCommandSet
+Nach 10\s*= 12 = Chem_Command_JudgementBaueGlaFlugplatz
+Ende
+Aendere CommandSet Slth_GLAWorkerCommandSet
+Nach 10\s*= 12 = Slth_Command_JudgementBaueGlaFlugplatz
+Ende
+Aendere CommandSet Demo_GLAWorkerCommandSet
+Nach 11\s*= 12 = Demo_Command_JudgementBaueGlaFlugplatz
+Ende
+Aendere CommandSet Demo_GLAWorkerCommandSetUpgrade
+Nach 11\s*= 12 = Demo_Command_JudgementBaueGlaFlugplatz
+Ende
