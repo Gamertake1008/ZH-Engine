@@ -212,7 +212,7 @@ def leisten(text, name, knopf, objekt, tausch=True):
 def waffen():
     aus = ''
     for klein, r in (('', 115), ('Klein', 65)):
-        aus += waffe(f'{W}Gift{klein}', PrimaryDamage='14.0', PrimaryDamageRadius=f'{r}.0', AttackRange='15.0', DamageType='POISON', DeathType='POISONED_BETA',
+        aus += waffe(f'{W}Gift{klein}', PrimaryDamage='5.0', PrimaryDamageRadius=f'{r}.0', AttackRange='15.0', DamageType='POISON', DeathType='POISONED_BETA',
                      WeaponSpeed='600', FireFX='WeaponFX_' + ('Medium' if klein else 'Large') + 'PoisonFieldWeapon',
                      RadiusDamageAffects='ENEMIES NOT_AIRBORNE', DelayBetweenShots='1500', ClipSize='0', DamageDealtAtSelfPosition='Yes')
         aus += waffe(f'{W}Sprengung{klein}', PrimaryDamage='300.0' if klein else '600.0', PrimaryDamageRadius=f'{r * .6:.1f}', SecondaryDamage='120.0' if klein else '250.0',
