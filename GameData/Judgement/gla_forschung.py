@@ -271,11 +271,11 @@ def texte():
             ('CostLabel', 'Kosten:', 'Cost:'), ('Owned', 'Erforscht', 'Researched'), ('Excluded', 'Nicht mehr möglich', 'No longer available'),
             ('ClickToBuy', 'Anklicken zum Erforschen', 'Click to research'), ('Needs', 'Braucht: %s', 'Requires: %s'),
             ('NoPoints', 'Zu wenig Forschungspunkte', 'Not enough research points'), ('Choose', 'Wählen – kostenlos', 'Choose – free'),
-            ('ChooseConfirm', 'Nochmal klicken: gilt für das ganze Spiel!', 'Click again: this is for the whole game!'),
+            ('ChooseConfirm', 'Nochmal klicken: gilt für das ganze Spiel, die Grundlagen schließen!', 'Click again: for the whole game, the basics close!'),
             ('ChooseLater', 'Erst noch %d Punkte ausgeben', 'Spend %d more points first'),
             ('Hint', 'Punkte gibt es für die Meilensteine unten. Mit der Maus auf ein Feld zeigen: hier steht, was es bringt.',
              'The milestones below give points. Point at a card to see here what it does.'),
-            ('MilestoneReached', 'Meilenstein: %s (+%d Forschungspunkte)', 'Milestone: %s (+%d research points)')):
+            ('MilestoneReached', 'Meilenstein: %s (Forschung +%d)', 'Milestone: %s (research +%d)')):
         z.append(f'RESEARCH:{l} = {de} | {en}')
     for i, (_, n, _, t, *_) in enumerate(MEILENSTEINE):
         en = next(e for d, e in MEILE_EN.items() if t == d) if t in MEILE_EN else next(e for d, e in MEILE_EN.items() if t.endswith(d)).format(f'{n:,}')

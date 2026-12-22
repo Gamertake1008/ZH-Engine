@@ -439,7 +439,7 @@ void drawTabs(const Painter& paint, const Player* player)
 	for (Int tab = 0; tab <= MAX_RESEARCH_PAGES; ++tab)
 	{
 		const Int page = tab - 1, x = TAB_X + tab * TAB_W;
-		const Bool active = page == s_page, closed = chosen != 0 && page > 0 && page != chosen;
+		const Bool active = page == s_page, closed = chosen != 0 && page >= 0 && page != chosen;
 		const Color color = page < 0 ? GameMakeColor(166, 128, 66, 255) : closed ? GameMakeColor(80, 72, 58, 255) : pageColor(page);
 		if (active)
 			paint.fill(x, TAB_Y, TAB_W - 6, TAB_H, page < 0 ? GameMakeColor(78, 60, 32, 255) : pageColor(page, 255, 0.42f));

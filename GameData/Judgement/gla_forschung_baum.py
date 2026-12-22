@@ -86,7 +86,7 @@ KNOTEN = {
     'Platten': ('Panzerplatten', 'Fahrzeuge nehmen 10 % weniger Schaden.', 'SSCompositeArmor', {'wirkt': [('ARMOR', '10%', 'VEHICLE')]}),
     'Zinsen': ('Zinsgeschäfte', '+10 % Geld aus jeder Lieferung.', 'SSCashHack3', {'wirkt': [('INCOME', '10%')]}),
 }
-DOKTRINEN = {1: ('Offensiv', 'Hinterhalte, Artillerie, starke Truppen und Fahrzeuge. Gilt für das ganze Spiel.', 'SSRocketAttack'),
+DOKTRINEN = {1: ('Offensiv', 'Hinterhalte, Artillerie, starke Truppen und Fahrzeuge. Gilt für das ganze Spiel.', 'SUScudStorm'),
              2: ('Defensiv', 'Reparatur, Festungen, Sprengfallen und Tarnung. Gilt für das ganze Spiel.', 'SUStinger'),
              3: ('Passiv', 'Mehr Geld, billiger und schneller bauen. Gilt für das ganze Spiel.', 'SUBlackMarket')}
 
