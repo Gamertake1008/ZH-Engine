@@ -80,9 +80,9 @@ float2 beamLight(VSOut pin)
 	const float shine = exp(-abs(away) / (width * 1.15f)) * hot * hot * 0.75f;
 
 	// Two strands around it, half a turn apart. They open and turn on; what is in front is brighter.
-	const float open = width * (0.55f + 1.95f * (1.0f - exp(-t * 3.4f)));
+	const float open = width * (0.60f + 2.30f * (1.0f - exp(-t * 3.2f)));
 	const float turns = 6.2831853f / (width * 9.0f);
-	const float fade = pow(saturate(1.0f - pin.state.x), 1.6f);
+	const float fade = saturate(1.0f - pin.state.x);
 	float strands = 0.0f;
 	[unroll] for (int i = 0; i < 2; ++i)
 	{
@@ -91,22 +91,22 @@ float2 beamLight(VSOut pin)
 		const float off = (away - open * sin(angle)) / sqrt(1.0f + bend * bend);
 		// It does not fade evenly: it breaks up into pieces.
 		const float piece = noise(way / (width * 3.2f) + i * 57.0f + pin.beam.y * 91.0f);
-		const float there = smoothstep(pin.state.x * 1.15f - 0.30f, pin.state.x * 1.15f, piece);
-		const float thread = softLine(off, width * (0.17f + 0.10f * pin.state.x), pixel)
-			+ 0.30f * exp(-abs(off) / (width * 0.55f));
+		const float there = smoothstep(pin.state.x * 1.25f - 0.45f, pin.state.x * 1.25f - 0.15f, piece);
+		const float thread = softLine(off, width * (0.25f + 0.12f * pin.state.x), pixel)
+			+ 0.38f * exp(-abs(off) / (width * 0.60f));
 		strands += thread * (0.62f + 0.38f * cos(angle)) * there;
 	}
 	strands *= fade;
 
 	// A thin haze where the beam was.
-	const float haze = exp(-away * away / (open * open * 0.55f)) * 0.17f * fade
+	const float haze = exp(-away * away / (open * open * 0.55f)) * 0.22f * fade
 		* (0.35f + 0.65f * noise(way / (width * 5.0f) - t * 1.5f + pin.beam.y * 37.0f));
 
 	// It begins and ends softly.
 	const float begin = saturate(way / (width * 1.5f));
 	const float rest = total - way;
 	const float end = pin.beam.z < 0.0f ? smoothstep(0.0f, min(total * 0.4f, 45.0f), rest) : saturate(rest / (width * 0.6f));
-	const float light = (core * 1.6f + shine + strands * 0.95f + haze) * begin * end;
+	const float light = (core * 1.6f + shine + strands * 1.25f + haze) * begin * end;
 	return float2(light, saturate(core * 1.5f + shine * hot * 0.35f));
 }
 

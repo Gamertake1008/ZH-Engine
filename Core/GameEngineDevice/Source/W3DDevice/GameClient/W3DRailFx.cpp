@@ -59,13 +59,15 @@ static_assert(MaxQuadsPerDraw * 4 < 0x10000, "too many vertices for a buffer");
 
 inline Vector3 toVector3( const Coord3D& pos ) { return Vector3(pos.x, pos.y, pos.z); }
 
-/// Two directions across a third one, all at right angles.
-void getAcross( const Vector3& direction, Vector3& right, Vector3& up )
+/// The plane of a ring around the beam. It leans towards the camera: from the side one would only see its edge.
+void getRingPlane( const Vector3& direction, const Vector3& toEye, Vector3& right, Vector3& up )
 {
-	const Vector3 helper = fabs(direction.Z) < 0.9f ? Vector3(0.0f, 0.0f, 1.0f) : Vector3(1.0f, 0.0f, 0.0f);
-	Vector3::Cross_Product(direction, helper, &right);
+	Vector3 normal = direction * (Vector3::Dot_Product(direction, toEye) < 0.0f ? -1.0f : 1.0f) + toEye * 0.55f;
+	normal.Normalize();
+	const Vector3 helper = fabs(normal.Z) < 0.9f ? Vector3(0.0f, 0.0f, 1.0f) : Vector3(1.0f, 0.0f, 0.0f);
+	Vector3::Cross_Product(normal, helper, &right);
 	right.Normalize();
-	Vector3::Cross_Product(right, direction, &up);
+	Vector3::Cross_Product(right, normal, &up);
 }
 
 } // namespace
@@ -150,7 +152,8 @@ void W3DRailFx::reportShot( const RailShot& shot )
 	m_beams.push_back(beam);
 
 	// It lights up what is around it, for a moment.
-	const RGBColor light = { 0.62f, 0.22f, 1.0f };
+	// Less red than the beam: on sand and earth the light would look pink.
+	const RGBColor light = { 0.17f, 0.08f, 0.62f };
 	for (Int i = 0; i < beam.markCount; ++i)
 	{
 		Coord3D pos;
@@ -294,16 +297,16 @@ void W3DRailFx::render( RenderInfoClass &rinfo )
 		if (direction.Length2() < 0.01f)
 			continue;
 		direction.Normalize();
-		Vector3 ringRight, ringUp;
-		getAcross(direction, ringRight, ringUp);
 		for (Int k = 0; k < beam.markCount; ++k)
 		{
 			const Mark& mark = beam.marks[k];
 			const Real size = beam.width * (4.0f + 6.0f * mark.strength);
-			addQuad(mark.pos, ringRight * size, ringUp * size, KindRing, age, mark.strength, beam.turn + 0.37f * k);
-			// A little towards the camera, or the hull it hit would cover it.
 			Vector3 toEye = eye - mark.pos;
 			toEye.Normalize();
+			Vector3 ringRight, ringUp;
+			getRingPlane(direction, toEye, ringRight, ringUp);
+			addQuad(mark.pos, ringRight * size * 1.3f, ringUp * size * 1.3f, KindRing, age, mark.strength, beam.turn + 0.37f * k);
+			// A little towards the camera, or the hull it hit would cover it.
 			addQuad(mark.pos + toEye * (k == 0 ? 2.0f : 9.0f), right * size, up * size, KindFlash, age, mark.strength, beam.turn + 0.37f * k);
 		}
 	}
