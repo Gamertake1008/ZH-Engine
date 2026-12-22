@@ -136,6 +136,9 @@ static const BlockParse theTypeTable[] =
 	{ "PlayerTemplate",                 INI::parsePlayerTemplateDefinition },
 	{ "Rank",                           INI::parseRankDefinition },
 	{ "ReallyLowMHz",                   parseReallyLowMHz },
+#if RTS_ZEROHOUR
+	{ "ResearchTree",                   INI::parseResearchTreeDefinition },
+#endif
 	{ "Road",                           INI::parseTerrainRoadDefinition },
 	{ "Science",                        INI::parseScienceDefinition },
 	{ "ScriptAction",                   ScriptEngine::parseScriptAction },

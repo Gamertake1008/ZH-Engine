@@ -119,6 +119,8 @@ Bool SupplyCenterDockUpdate::action( Object* docker, Object *drone )
 	while( supplyTruckAI->loseOneBox() )
 		value += ownerPlayer->getSupplyBoxValue();
 
+	value += REAL_TO_INT( value * ownerPlayer->getResearchBonus( RESEARCH_INCOME ) );
+
 	if( value > 0)
 	{
 		Money *ownerPlayerMoney = ownerPlayer->getMoney();

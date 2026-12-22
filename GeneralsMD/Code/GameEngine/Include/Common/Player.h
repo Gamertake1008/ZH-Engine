@@ -724,6 +724,16 @@ public:
 	*/
 	Bool attemptToPurchaseScience(ScienceType science);
 
+	// Judgement: research (Science.h)
+	Bool isResearchActive() const { return m_researchActive; }
+	const ResearchTree* getResearchTree() const;						///< the tree if research is active, else null
+	Real getResearchBonus(ResearchEffectType type, const ThingTemplate* object = nullptr) const;	///< sum of the bonuses for this object
+	Bool isResearchMilestoneDone(Int index) const { return (m_researchMilestones[index / 32] & (1u << (index % 32))) != 0; }
+	Int getResearchMilestoneProgress(const ResearchMilestone& milestone) const;
+	Int getResearchPointsSpent() const { return m_researchPointsSpent; }
+	Int getSecondsToResearchPoint() const;									///< until the next point comes by itself, -1 = never
+	Bool isResearchExcluded(ScienceType science) const;					///< another choice rules this science out for good
+
 	/**
 		grant the science, ignore prereqs & charge no points,
 		but still restrict you to purchasable sciences (ie, intrinsic and rank sciences
@@ -790,6 +800,16 @@ private:
 
 	ScienceVec						m_sciences;					///< (SAVE) sciences that we know (either intrinsically or via later purchases)
 	ScienceVec						m_sciencesDisabled;	///< (SAVE) sciences that we are not permitted to purchase "yet". Controlled by mission scripts.
+	Bool									m_researchChecked;			///< (SAVE) the decision between research and ranks is made
+	Bool									m_researchActive;			///< (SAVE)
+	Int										m_researchPointsSpent;		///< (SAVE)
+	Int										m_researchPointWork;			///< (SAVE) grows every second, a full interval is a point
+	UnsignedInt						m_researchMilestones[2];	///< (SAVE) one bit for each milestone reached
+	ResearchEffectVec			m_researchEffects;			///< from m_sciences, not saved
+	void resetResearch();
+	void startResearch();
+	void updateResearch();
+	void rebuildResearchEffects();
 	ScienceVec						m_sciencesHidden;		///< (SAVE) sciences that aren't shown. Controlled by mission scripts.
 
 	Int										m_rankLevel;			///< (SAVE) our RankLevel, 1...n

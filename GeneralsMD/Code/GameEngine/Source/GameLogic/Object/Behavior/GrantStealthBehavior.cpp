@@ -176,7 +176,7 @@ void GrantStealthBehavior::grantStealthToObject( Object *obj )
   StealthUpdate* stealth = obj->getStealth();
 	if( stealth )
 	{
-		stealth->receiveGrant();
+		stealth->receiveGrant( TRUE, getGrantStealthBehaviorModuleData()->m_stealthTime );
     Drawable *draw = obj->getDrawable();
     if ( draw )
     {

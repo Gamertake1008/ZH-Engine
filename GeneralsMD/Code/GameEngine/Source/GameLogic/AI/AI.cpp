@@ -27,6 +27,7 @@
 // Author: Michael S. Booth, November 2000
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/Science.h"
 #include "Common/CRCDebug.h"
 #include "Common/GameState.h"
 #include "Common/PerfTimer.h"
@@ -264,7 +265,9 @@ void AI::parseScience(INI *ini, void *instance, void* /*store*/, const void* /*u
 	INI::parseScience(ini, instance, skillset->m_skills+skillset->m_numSkills, nullptr);
 	ScienceType science = skillset->m_skills[skillset->m_numSkills];
 	if (science != SCIENCE_INVALID) {
-		if (TheScienceStore->getSciencePurchaseCost(science)==0) {
+		// Judgement: the choice of a doctrine is free
+		const ScienceResearch* research = TheScienceStore->getResearch(science);
+		if (TheScienceStore->getSciencePurchaseCost(science)==0 && !(research && research->m_isFree)) {
 			DEBUG_CRASH(("Science %s is not purchaseable, can't be bought.",
 				TheScienceStore->getInternalNameForScience(science).str()));
 			return;

@@ -46,6 +46,7 @@
 
 #define DEFINE_SCIENCE_AVAILABILITY_NAMES
 
+#include "Common/Science.h"
 #include "Common/ActionManager.h"
 #include "Common/BuildAssistant.h"
 #include "Common/CRCDebug.h"
@@ -60,6 +61,7 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/ProductionPrerequisite.h"
 #include "Common/Radar.h"
+#include "Common/Recorder.h"
 #include "Common/ResourceGatheringManager.h"
 #include "Common/Team.h"
 #include "Common/ThingFactory.h"
@@ -76,6 +78,7 @@
 #include "GameClient/Eva.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
+#include "GameClient/InGameUI.h"
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
@@ -490,6 +493,7 @@ void Player::init(const PlayerTemplate* pt)
 	resetRank();
 	m_sciencesDisabled.clear();
 	m_sciencesHidden.clear();
+	resetResearch();
 	m_specialPowerReadyTimerList.clear();
 
 	KindOfPercentProductionChangeListIt it = m_kindOfPercentProductionChangeList.begin();
@@ -699,6 +703,8 @@ void Player::update()
 		m_energy.setPowerSabotagedTillFrame( 0 ); //Tells us we're no longer sabotaged for above check.
 		onPowerBrownOutChange( !m_energy.hasSufficientPower() );
 	}
+
+	updateResearch();
 
 	//Update the academy stats (this only checks applicable things that require a polling method)
 	getAcademyStats()->update();
@@ -1791,6 +1797,11 @@ void Player::onUnitCreated( Object *factory, Object *unit )
 	// increment our scorekeeper
 	m_scoreKeeper.addObjectBuilt(unit);
 
+	// Judgement: research can train new units
+	const Int veterancy = REAL_TO_INT(getResearchBonus(RESEARCH_VETERAN, unit->getTemplate()));
+	if( veterancy > 0 && unit->getExperienceTracker() )
+		unit->getExperienceTracker()->setMinVeterancyLevel( (VeterancyLevel)min( veterancy, (Int)LEVEL_ELITE ) );
+
 	// ai notification callback
 	if( m_ai )
 		m_ai->onUnitProduced( factory, unit );
@@ -2734,6 +2745,10 @@ Bool Player::hasPrereqsForScience(ScienceType t) const
 /// returns TRUE if the player gained/lost levels as a result.
 Bool Player::addSkillPoints(Int delta)
 {
+	// Judgement: with research there are no ranks
+	if( m_researchActive )
+		return false;
+
 	delta = REAL_TO_INT_CEIL(m_skillPointsModifier * INT_TO_REAL(delta));
 
 	if( delta == 0 )
@@ -2876,6 +2891,20 @@ Bool Player::attemptToPurchaseScience(ScienceType science)
 	addSciencePurchasePoints(-cost);
 	addScience(science);
 
+	if (const ScienceResearch* research = TheScienceStore->getResearch(science))
+	{
+		m_researchPointsSpent += cost;
+		for (ScienceVec::const_iterator it = research->m_grantsSciences.begin(); it != research->m_grantsSciences.end(); ++it)
+			addScience(*it);
+		for (std::vector<AsciiString>::const_iterator it = research->m_grantsUpgrades.begin(); it != research->m_grantsUpgrades.end(); ++it)
+		{
+			const UpgradeTemplate* upgrade = TheUpgradeCenter->findUpgrade(*it);
+			if (upgrade && !hasUpgradeComplete(upgrade))
+				addUpgrade(upgrade, UPGRADE_STATUS_COMPLETE);
+		}
+		rebuildResearchEffects();
+	}
+
 	getAcademyStats()->recordGeneralsPointsSpent( cost );
 
 	if( ThePlayerList->getLocalPlayer() == this )
@@ -2921,9 +2950,21 @@ Bool Player::isCapableOfPurchasingScience(ScienceType science) const
 		return false;
 	}
 
+	const ScienceResearch* research = TheScienceStore->getResearch(science);
+	if (m_researchActive != (research != nullptr))
+	{
+		// Judgement: with research only the tree counts, without it only the ranks
+		return false;
+	}
+
+	if (research && (m_researchPointsSpent < research->m_pointsSpentRequired || isResearchExcluded(science)))
+	{
+		return false;
+	}
+
 	Int cost = TheScienceStore->getSciencePurchaseCost(science);
 	// purchase cost of zero means "not purchasable!"
-	if (cost == 0 || cost > getSciencePurchasePoints())
+	if ((cost == 0 && !(research && research->m_isFree)) || cost > getSciencePurchasePoints())
 	{
 		return false;
 	}
@@ -3021,6 +3062,212 @@ Bool Player::setRankLevel(Int newLevel)
 	}
 
 	return true;
+}
+
+//=============================================================================
+void Player::resetResearch()
+{
+	m_researchChecked = FALSE;
+	m_researchActive = FALSE;
+	m_researchPointsSpent = 0;
+	m_researchPointWork = 0;
+	m_researchMilestones[0] = m_researchMilestones[1] = 0;
+	m_researchEffects.clear();
+}
+
+//=============================================================================
+const ResearchTree* Player::getResearchTree() const
+{
+	return m_researchActive ? TheScienceStore->findResearchTree(getSide()) : nullptr;
+}
+
+//=============================================================================
+void Player::rebuildResearchEffects()
+{
+	m_researchEffects.clear();
+	if (!m_researchActive)
+		return;
+	for (ScienceVec::const_iterator it = m_sciences.begin(); it != m_sciences.end(); ++it)
+		if (const ScienceResearch* research = TheScienceStore->getResearch(*it))
+			m_researchEffects.insert(m_researchEffects.end(), research->m_effects.begin(), research->m_effects.end());
+}
+
+//=============================================================================
+Real Player::getResearchBonus(ResearchEffectType type, const ThingTemplate* object) const
+{
+	Real bonus = 0.0f;
+	for (ResearchEffectVec::const_iterator it = m_researchEffects.begin(); it != m_researchEffects.end(); ++it)
+	{
+		if (it->m_type != type)
+			continue;
+		if (object && it->m_kindOf.any() && !object->isAnyKindOf(it->m_kindOf))
+			continue;
+		if (object && it->m_kindOfNot.any() && object->isAnyKindOf(it->m_kindOfNot))
+			continue;
+		bonus += it->m_value;
+	}
+	return bonus;
+}
+
+//=============================================================================
+Bool Player::isResearchExcluded(ScienceType science) const
+{
+	const ScienceResearch* research = TheScienceStore->getResearch(science);
+	const ResearchTree* tree = getResearchTree();
+	if (!research || !tree || research->m_tree != tree->m_name)
+		return true;
+
+	if (!research->m_sides.empty() && std::find(research->m_sides.begin(), research->m_sides.end(), getSide()) == research->m_sides.end())
+		return true;
+
+	for (ScienceVec::const_iterator it = research->m_excludes.begin(); it != research->m_excludes.end(); ++it)
+		if (hasScience(*it))
+			return true;
+
+	return false;
+}
+
+//=============================================================================
+static void countFinishedOfKind( Object *obj, void *userData )
+{
+	std::pair<const KindOfMaskType*, Int>* count = (std::pair<const KindOfMaskType*, Int>*)userData;
+	if (obj->isAnyKindOf(*count->first) && !obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) && !obj->isEffectivelyDead())
+		++count->second;
+}
+
+//=============================================================================
+Int Player::getResearchMilestoneProgress(const ResearchMilestone& milestone) const
+{
+	ScoreKeeper* score = const_cast<ScoreKeeper*>(&m_scoreKeeper);
+	switch (milestone.m_type)
+	{
+		case MILESTONE_MONEY_EARNED:		return score->getTotalMoneyEarned();
+		case MILESTONE_UNITS_DESTROYED:
+		case MILESTONE_BUILDINGS_DESTROYED:
+		{
+			// only what belonged to an enemy, so that nobody shoots at their own things for points
+			Int count = 0;
+			for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+			{
+				const Player* other = ThePlayerList->getNthPlayer(i);
+				if (other == this || !other->getDefaultTeam() || getRelationship(other->getDefaultTeam()) != ENEMIES)
+					continue;
+				count += milestone.m_type == MILESTONE_UNITS_DESTROYED ? score->getUnitsDestroyedOf(i) : score->getBuildingsDestroyedOf(i);
+			}
+			return count;
+		}
+		case MILESTONE_UNITS_BUILT:			return score->getTotalUnitsBuilt();
+		case MILESTONE_BUILDINGS_CAPTURED:	return score->getTotalTechBuildingsCaptured() + score->getTotalFactionBuildingsCaptured();
+		case MILESTONE_OWNS:
+		{
+			std::pair<const KindOfMaskType*, Int> count(&milestone.m_kindOf, 0);
+			iterateObjects(countFinishedOfKind, &count);
+			return count.second;
+		}
+		default:							return 0;
+	}
+}
+
+//=============================================================================
+/** Once per game: players of a side with a tree research, except in the campaign and the challenge, which count on ranks. */
+void Player::startResearch()
+{
+	m_researchChecked = TRUE;
+	const ResearchTree* tree = TheScienceStore->findResearchTree(getSide());
+	if (!tree)
+		return;
+
+	const Bool playback = TheRecorder && TheRecorder->isPlaybackMode();
+	m_researchActive = !rts::isSinglePlayerGame(playback ? TheRecorder->getGameMode() : TheGameLogic->getGameMode());
+	const ScienceVec& sciences = m_researchActive ? tree->m_grantedSciences : tree->m_fallbackSciences;
+	for (ScienceVec::const_iterator it = sciences.begin(); it != sciences.end(); ++it)
+		addScience(*it);
+
+	if (m_researchActive)
+		addSciencePurchasePoints(tree->m_startPoints - m_sciencePurchasePoints);
+}
+
+//=============================================================================
+static void researchHeal( Object *obj, void *userData )
+{
+	const Real percent = ((const Player*)userData)->getResearchBonus(RESEARCH_HEAL, obj->getTemplate());
+	if (percent <= 0.0f || obj->isEffectivelyDead() || obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) || obj->testStatus(OBJECT_STATUS_SOLD))
+		return;
+
+	BodyModuleInterface* body = obj->getBodyModule();
+	if (body && body->getHealth() < body->getMaxHealth())
+		obj->attemptHealing(body->getMaxHealth() * percent, obj);
+}
+
+//=============================================================================
+enum { RESEARCH_WORK_PER_SECOND = 100 };	///< without a bonus
+
+static Int getResearchWork( const Player *player )
+{
+	return RESEARCH_WORK_PER_SECOND + REAL_TO_INT(RESEARCH_WORK_PER_SECOND * player->getResearchBonus(RESEARCH_POINT_SPEED) + 0.5f);
+}
+
+//=============================================================================
+Int Player::getSecondsToResearchPoint() const
+{
+	const ResearchTree* tree = getResearchTree();
+	if (!tree || tree->m_pointInterval <= 0)
+		return -1;
+	const Int work = max(1, getResearchWork(this));
+	return max(0, (tree->m_pointInterval * RESEARCH_WORK_PER_SECOND - m_researchPointWork + work - 1) / work);
+}
+
+//=============================================================================
+void Player::updateResearch()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (!m_researchChecked && now > 0)
+		startResearch();
+
+	if (!m_researchActive || now % LOGICFRAMES_PER_SECOND != 0 || !isPlayerActive())
+		return;
+
+	const ResearchTree* tree = getResearchTree();
+	if (!tree)
+		return;
+
+	for (size_t i = 0; i < tree->m_milestones.size(); ++i)
+	{
+		const ResearchMilestone& milestone = tree->m_milestones[i];
+		if (isResearchMilestoneDone(i) || getResearchMilestoneProgress(milestone) < milestone.m_count)
+			continue;
+
+		m_researchMilestones[i / 32] |= 1u << (i % 32);
+		addSciencePurchasePoints(milestone.m_points);
+		if (isLocalPlayer())
+		{
+			UnicodeString text;
+			text.format(TheGameText->fetch("RESEARCH:MilestoneReached"), TheGameText->fetch(milestone.m_label).str(), milestone.m_points);
+			TheInGameUI->message(text);
+			TheEva->setShouldPlay(EVA_GeneralLevelUp);
+		}
+	}
+
+	if (tree->m_pointInterval > 0)
+	{
+		const Int full = tree->m_pointInterval * RESEARCH_WORK_PER_SECOND;
+		m_researchPointWork += getResearchWork(this);
+		if (m_researchPointWork >= full)
+		{
+			m_researchPointWork -= full;
+			addSciencePurchasePoints(1);
+		}
+	}
+
+	const Int income = REAL_TO_INT(getResearchBonus(RESEARCH_PASSIVE_INCOME));
+	if (income > 0 && now % (10 * LOGICFRAMES_PER_SECOND) == 0)
+	{
+		m_money.deposit(income);
+		m_scoreKeeper.addMoneyEarned(income);
+	}
+
+	if (getResearchBonus(RESEARCH_HEAL) > 0.0f)
+		iterateObjects(researchHeal, this);
 }
 
 //=============================================================================
@@ -4263,6 +4510,14 @@ void Player::crc( Xfer *xfer )
 	xfer->xferInt( &m_skillPoints );
 	xfer->xferInt( &m_sciencePurchasePoints );
 
+	// only with research, so that games without it keep their checksums
+	if( m_researchActive )
+	{
+		xfer->xferInt( &m_researchPointsSpent );
+		xfer->xferUser( m_researchMilestones, sizeof( m_researchMilestones ) );
+		xfer->xferInt( &m_researchPointWork );
+	}
+
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -4276,13 +4531,15 @@ void Player::crc( Xfer *xfer )
 	* 6: Store m_unitsShouldHunt, set to true after the script "Tell player to hunt" is called.
 	* 7: added Preorder flag
 	* 8: Save m_disabledSciences & m_hiddenSciences. jba.
+	* 9: Judgement: research
+	* 10: Judgement: research points that come by themselves
 	*/
 // ------------------------------------------------------------------------------------------------
 void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 8;
+	const XferVersion currentVersion = 10;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4644,6 +4901,24 @@ void Player::xfer( Xfer *xfer )
 	// attacked by
 	xfer->xferUser( m_attackedBy, sizeof( Bool ) * MAX_PLAYER_COUNT );
 
+	if (version >= 9)
+	{
+		xfer->xferBool( &m_researchChecked );
+		xfer->xferBool( &m_researchActive );
+		xfer->xferInt( &m_researchPointsSpent );
+		xfer->xferUser( m_researchMilestones, sizeof( m_researchMilestones ) );
+		if (version >= 10)
+			xfer->xferInt( &m_researchPointWork );
+		else
+			m_researchPointWork = 0;
+	}
+	else
+	{
+		// an older game goes on with its ranks
+		resetResearch();
+		m_researchChecked = TRUE;
+	}
+
 	// cash bounty percent
 	xfer->xferReal( &m_cashBountyPercent );
 
@@ -4843,6 +5118,7 @@ void Player::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void Player::loadPostProcess()
 {
+	rebuildResearchEffects();
 
 }
 

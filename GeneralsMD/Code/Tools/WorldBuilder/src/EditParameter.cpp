@@ -35,6 +35,7 @@
 #include "EditObjectParameter.h"
 
 
+#include "Common/Science.h"
 #include "Common/AudioEventInfo.h"
 #include "Common/BorderColors.h"
 #include "Common/file.h"
