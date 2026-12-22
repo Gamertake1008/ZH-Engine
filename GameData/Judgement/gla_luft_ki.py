@@ -8,6 +8,7 @@ import copy
 import re
 
 import scb
+from gla_luft import SPEZIAL, flugzeuge
 
 #          Vorsilbe, Spieler in den Skripten, Side in AIData.ini
 SPIELER = (('', 'SkirmishGLA', 'GLA'), ('Demo_', 'SkirmishGLADemolitionGeneral', 'GLADemolitionGeneral'),
@@ -25,6 +26,12 @@ TRUPPS = (
      'GLA Attack Sequence Center'),
     ('China H 4TH Wave Air B', 'H 4W Air Drones', '_GLA_4TH_WAVE_H', (('Drohne', 2),), 'GLA Guard Base', 'GLA Attack Sequence Back'),
     ('China H 4TH Wave Air B', 'H 5W Air Bomber', '_GLA_5TH_WAVE_H', (('Bomber', 2),), 'GLA Guard Base', 'GLA Attack Sequence Flank'),
+    # 'Spezial' steht für das Flugzeug, das nur dieser General hat
+    ('China H 4TH Wave Air B', 'N 4W Air Special', '_GLA_4TH_WAVE_N', (('Spezial', 1),), 'GLA Guard Base', 'GLA Attack Sequence Center'),
+    ('China N 2W Base Guards', 'N 3W Air Quads', '_GLA_3RD_WAVE_N', (('Quadro', 2),), 'GLA Guard Base Outer', None),
+    ('China N 2W Base Guards', 'H 2W Air Quads', '_GLA_2ND_WAVE_H', (('Quadro', 2),), 'GLA Guard Base Outer', None),
+    ('China H 4TH Wave Air B', 'H 3W Air Special', '_GLA_3RD_WAVE_H', (('Spezial', 2),), 'GLA Guard Base', 'GLA Attack Sequence Flank'),
+    ('China H 4TH Wave Air B', 'H 5W Air Special', '_GLA_5TH_WAVE_H', (('Spezial', 2),), 'GLA Guard Base', 'GLA Attack Sequence Back'),
 )
 
 
@@ -62,14 +69,13 @@ def skripte(daten):
         for k in knoten[3]:
             text_neu(k, tausch)
 
-    alle = [f'{v}JudgementGla' for v, *_ in SPIELER]
     for spieler, liste in listen.items():   # jede KI soll die neuen Flugzeuge und Fabriken als solche erkennen
         for g in liste[3]:
             for s in (g[3] if g[0] == 'ScriptGroup' else [g]):
                 if s[0] != 'Script' or not s[2][0].endswith('Define Object Lists'):
                     continue
-                for art, dazu in (('Aircraft', [a + e for a in alle for e in ('Jaeger', 'Bomber', 'Drohne', 'Heli')]),
-                                  ('Base Factories', [a + 'Flugplatz' for a in alle])):
+                for art, dazu in (('Aircraft', [f'{v}JudgementGla{e}' for v, *_ in SPIELER for e in flugzeuge(v)]),
+                                  ('Base Factories', [f'{v}JudgementGlaFlugplatz' for v, *_ in SPIELER])):
                     i = max(i for i, k in enumerate(s[3]) if k[0] == 'ScriptAction' and k[2][1] == 'OBJECTLIST_ADDOBJECTTYPE'
                             and k[2][2][0][3] == art)
                     neu = []
@@ -94,7 +100,7 @@ def skripte(daten):
             werte['teamProductionCondition'] = (3, welle)
             werte['teamOnCreateScript'] = (3, start)
             for i, (e, anzahl) in enumerate(einheiten, 1):
-                werte[f'teamUnitType{i}'] = (3, f'{v}JudgementGla{e}')
+                werte[f'teamUnitType{i}'] = (3, f'{v}JudgementGla{SPEZIAL[v] if e == "Spezial" else e}')
                 werte[f'teamUnitMaxCount{i}'] = (1, anzahl)
                 werte[f'teamUnitMinCount{i}'] = (1, anzahl)
             for k, (t, w) in list(werte.items()):

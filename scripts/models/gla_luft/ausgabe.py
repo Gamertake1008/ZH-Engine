@@ -1,10 +1,15 @@
 """Schreibt die Modelle ins Spielformat: python ausgabe.py <Ordner>  -> Art/W3D/*.w3d, Art/Textures/*"""
 import sys,os,struct; from form import *; from zeige import fertig
 sys.path.append('D:/ZH-Messung/modelle-hd'); from bcenc_fast import encode; from terrainhd import down2
-GROSS=dict(jaeger=1024,bomber=2048,drohne=512,heli=1024,fass_rot=128,fass_gift=128)
-MASS=dict(bomber=.68)   # Bomber verkleinert, damit vier auf dem Platz stehen koennen
-NAME=dict(jaeger='JGGJET',bomber='JGGBOMB',drohne='JGGDRONE',heli='JGGHELI',fass_rot='JGGFASS',fass_gift='JGGFASST')
-ACHSE=dict(PROP01=(1,0,0),PROP02=(1,0,0),ROTOR01=(0,0,1),ROTOR02=(0,1,0))
+GROSS=dict(jaeger=1024,bomber=2048,drohne=512,heli=1024,fass_rot=128,fass_gift=128,granate=128,gyro=1024)
+GROSS.update({f'{n}+{f}':GROSS[n] for f in('gift','tarn','bombe') for n in('jaeger','bomber','drohne','heli')}); GROSS.update({f'quadro+{f}':512 for f in('grund','gift','tarn','bombe')}); GROSS.update({'sprueher+gift':1024,'segler+tarn':1024,'fliegbombe+bombe':1024})
+MASS=dict(bomber=.68,fliegbombe=.80,sprueher=.88,segler=.80,quadro=1.15)   # Bomber verkleinert, damit vier auf dem Platz stehen koennen
+NAME=dict(jaeger='JGGJET',bomber='JGGBOMB',drohne='JGGDRONE',heli='JGGHELI',fass_rot='JGGFASS',fass_gift='JGGFASST',granate='JGGGRAN',gyro='JGGGYRO')
+NAME.update({f'{n}+{f}':NAME[n]+e for f,e in(('gift','T'),('tarn','S'),('bombe','D')) for n in('jaeger','bomber','drohne','heli')}); NAME.update({'quadro+grund':'JGGQUADG','quadro+gift':'JGGQUADT','quadro+tarn':'JGGQUADS','quadro+bombe':'JGGQUADD','sprueher+gift':'JGGSPRAY','segler+tarn':'JGGSEGL','fliegbombe+bombe':'JGGFBOMB'})
+def farbname(art):
+    """Fassungen teilen sich das Bild der Spielerfarbe mit ihrem Grundmodell"""
+    n,_,f=art.partition('+'); return NAME['quadro+grund'] if n=='quadro' else NAME[n] if f and n in NAME else NAME.get(art)
+ACHSE=dict(PROP01=(1,0,0),PROP02=(1,0,0),ROTOR01=(0,0,1),ROTOR02=(0,1,0),ROTOR03=(0,0,1),ROTOR04=(0,0,-1),ROTOR05=(0,0,-1),ROTOR06=(0,0,1))
 def dds(bild):
     a=bild.astype(np.float32); L=[]
     while a.shape[0]>=4: L.append(np.ascontiguousarray(np.clip(np.rint(a),0,255).astype(np.uint8))); a=down2(a) if a.shape[0]>4 else a[:0]
@@ -25,7 +30,7 @@ def modell(art,schaden=0,name=None,anim=None,schnee=0,nacht=0,texturen=True):
     if (art,s_,schnee) not in _c:
         if platz_: import zeigeplatz; _c[art,s_,schnee]=zeigeplatz.fertig(art,1024 if schnee else 2048,s_*.8,schnee)
         else: _c[art,s_,schnee]=fertig(art,GROSS[art],s_)
-    a,b,A,B,D,K=_c[art,s_,schnee]; mg=MASS.get(art,1.); K={k:tuple(q*mg for q in v) for k,v in K.items()}; e=['','D','E'][schaden]+'N'*nacht+'S'*schnee; e='_'+e if e else ''; T=(PLATZ if platz_ else NAME)[art]; N=(name or T+e).upper(); T+=('_' if s_ or schnee else '')+'D'*bool(s_)+'S'*schnee; kn_='PLATZ' if platz_ else 'CHASSIS'; bieg=verfall if schaden==2 else (lambda V:V)
+    a,b,A,B,D,K=_c[art,s_,schnee]; mg=MASS.get(art.split('+')[0],1.); K={k:tuple(q*mg for q in v) for k,v in K.items()}; e=['','D','E'][schaden]+'N'*nacht+'S'*schnee; e='_'+e if e else ''; T=(PLATZ if platz_ else NAME)[art]; N=(name or T+e).upper(); T+=('_' if s_ or schnee else '')+'D'*bool(s_)+'S'*schnee; kn_='PLATZ' if platz_ else 'CHASSIS'; Tg=T if platz_ else T.replace(NAME[art],farbname(art),1); bieg=verfall if schaden==2 else (lambda V:V)
     piv=[('ROOTTRANSFORM',-1,(0,0,0),(0,0,0,1)),(kn_,0,(0,0,0),(0,0,0,1)),('HOUSECOLOR01',1,(0,0,0),(0,0,0,1))]+[(k,1,v,(0,0,0,1)) for k,v in K.items()]; idx={p[0]:i for i,p in enumerate(piv)}; M=[]; H=[]
     def dazu(kn,S,mat,tex,schatten):
         V,No,U,F=netz(S); U=U*(1,-1)+(0,1); V=bieg(V*mg)-np.array(piv[idx[kn if kn in idx else kn_]][2]); assert len(V)<65536
@@ -36,7 +41,7 @@ def modell(art,schaden=0,name=None,anim=None,schnee=0,nacht=0,texturen=True):
         dazu('BODEN',[s for s in a if flach(s)],'blech',T+'.tga',False); dazu(kn_,[s for s in a if not flach(s)],'blech',T+'.tga',True)
     else:
         for kn in dict.fromkeys(s.knochen for s in a): dazu(kn,[s for s in a if s.knochen==kn],'blech',T+'.tga',True)
-    if not nacht: dazu('HOUSECOLOR01',b,'farbe',T+'g.tga',False)
+    if not nacht: dazu('HOUSECOLOR01',b,'farbe',Tg+'g.tga',False)
     if nacht:   # Fenster und Feuertonnen leuchten, additive Lichtscheine am Boden
         import platz; F,O=platz.lichter(a); V,No,U,Fl=netz(F); V=bieg(V)+No*.07
         idx['LICHT']=len(piv); piv.append(('LICHT',1,(0,0,0),(0,0,0,1))); idx['SCHEIN']=len(piv); piv.append(('SCHEIN',1,(0,0,0),(0,0,0,1)))
@@ -52,10 +57,10 @@ def modell(art,schaden=0,name=None,anim=None,schnee=0,nacht=0,texturen=True):
     an=[]
     dr=[k for k in K if k in ACHSE]
     if dr:
-        n=24; an=[w.animation(anim or N,N,n,30,[(idx[k],w.ANIM_CHANNEL_Q,[tuple(math.sin(math.pi*i*f/n)*c for c in ACHSE[k])+(math.cos(math.pi*i*f/n),) for i in range(n)]) for k in dr for f in((2 if k[:4]=='PROP' or k=='ROTOR02' else 1),)])]
+        n=24; an=[w.animation(anim or N,N,n,30,[(idx[k],w.ANIM_CHANNEL_Q,[tuple(math.sin(math.pi*i*f/n)*c for c in ACHSE[k])+(math.cos(math.pi*i*f/n),) for i in range(n)]) for k in dr for f in((2 if k[:4]=='PROP' or k!='ROTOR01' else 1),)])]
     x=B.astype(float); x=np.clip(x*255/max(1,np.percentile(x,99.5)),0,255).astype(np.uint8)
     W3={f'Art/W3D/{N}.W3D':w.write([w.hierarchy(N,piv)]+an+M+[w.hlod(N,N,H)])}
-    return W3 if not texturen else {**W3,f"Art/Textures/{T}.dds":dds(np.clip(255*(A/255.)**.92*1.17,0,255)),f'Art/Textures/{T}g.tga':tga(x)}
+    return W3 if not texturen else {**W3,f"Art/Textures/{T}.dds":dds(np.clip(255*(A/255.)**.92*1.17,0,255)),**({f'Art/Textures/{T}g.tga':tga(x)} if Tg==T else {})}
 def schein():
     y,x=np.mgrid[:64,:64]; r=np.hypot(x-31.5,y-31.5)/31.5; g=np.clip(1-r,0,1)**1.7*255; return tga(np.dstack([g]*3).astype(np.uint8))
 def big(dateien,ziel):
@@ -68,7 +73,7 @@ def _teil_(q):
     """ein Flugplatz bei einem Wetter: heil, angeschlagen, fast zerstoert, je Tag und Nacht"""
     P={}
     if q[0]=='luft':
-        n=q[1]; P.update(modell(n)); P.update(modell(n,1)) if 'fass' not in n else 0
+        n=q[1]; P.update(modell(n)); P.update(modell(n,1)) if 'fass' not in n and n!='granate' else 0
         return P
     if q[0]=='symbole': import symbole; return symbole.bau()
     art,s=q

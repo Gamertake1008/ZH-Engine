@@ -152,16 +152,16 @@ def male(st,H,B,D,pos,nor,maske,rng,schaden=0):
         for q in st.k.get('laengs',()): y=int(q*(H-1)); e=max(2,int(D*.10)); a=slice(max(0,y-e),y+e); I[a]=c(F['sand'])*(.75+.4*n2[a]); I[max(0,y-e)]*=.3; I[min(H-1,y+e-1)]*=.3
         for _ in range(st.k.get('loecher',2)):
             y,x=rng.integers(3,max(4,H-3)),rng.integers(3,max(4,B-3)); yy,xx=np.ogrid[:H,:B]; r=np.hypot(yy-y,xx-x); I=np.where((r<D*.09)[...,None],8,I); I+=(70*np.exp(-((r-D*.15)/(D*.05))**2))[...,None]
-    elif stil in('fass','fassrot','fassgruen','fassblau'):
-        I=np.ones((H,B,3))*c(dict(fass=(150,120,60),fassrot=(150,42,26),fassgruen=(74,100,56),fassblau=(60,84,110))[stil]); I*=.7+.5*n2; rost=np.clip((n1-.42)*4,0,1)*.75; I=I*(1-rost)+c((98,54,26))*rost
+    elif stil in('fass','fassrot','fassgruen','fassblau','fassdunkel'):
+        I=np.ones((H,B,3))*c(dict(fass=(150,120,60),fassrot=(150,42,26),fassgruen=(74,100,56),fassblau=(60,84,110),fassdunkel=(62,64,52))[stil]); I*=.7+.5*n2; rost=np.clip((n1-.42)*4,0,1)*.75; I=I*(1-rost)+c((98,54,26))*rost
         for q in(.05,.33,.67,.95): x=int(q*B); I[:,max(0,x-2):x+2]*=1.5; I[:,x+2:x+5]*=.4
-        if st.k.get('zeichen',1): a=slice(int(.40*B),int(.60*B)); t=(np.arange(H)[:,None]+np.arange(B)[None])//max(3,int(D*.22))%2; I[:,a]=np.where(t[:,a,None],c((214,180,40)),c((26,24,20)))*(.7+.4*n2[:,a])
+        if st.k.get('zeichen',1): a=slice(int(.40*B),int(.60*B)); t=(np.arange(H)[:,None]+np.arange(B)[None])//max(3,int(D*.22))%2; I[:,a]=np.where(t[:,a,None],c((214,180,40) if stil!='fassdunkel' else (84,84,66)),c((26,24,20)))*(.7+.4*n2[:,a])
     elif stil=='fassdeckel': I=np.ones((H,B,3))*c((112,84,52))*(.6+.6*n2); I[:,int(B*.82):int(B*.9)]*=.4
     elif stil=='reifen':
         I=np.ones((H,B,3))*c((40,38,36)); I*=(.6+.7*(np.arange(H)%max(4,int(D*.3))<max(2,int(D*.17))))[:,None,None]; I*=.8+.4*n2; I+=c((40,30,16))*np.clip((n1-.5)*3,0,1)
     elif stil=='felge': x=np.arange(B)/max(1,B-1); I=np.where((x<.5)[None,:,None],c((168,150,110)),c((38,36,34)))*(.7+.5*n2); I[:,int(.46*B):int(.54*B)]*=.35; I=np.where(((np.arange(H)*10//H)%2==0)[:,None,None]&((x>.2)&(x<.36))[None,:,None],I*.25,I)
-    elif stil=='sprengkopf':
-        x=np.arange(B)/max(1,B-1); I=np.where((x<.55)[None,:,None],c((166,40,24)),c((206,196,170)))*(.65+.55*n2); I[:,int(.53*B):int(.57*B)]*=.3; rost=np.clip((n1-.5)*4,0,1)*.6; I=I*(1-rost)+c((90,48,24))*rost
+    elif stil in('sprengkopf','giftkopf','nachtkopf'):
+        x=np.arange(B)/max(1,B-1); I=np.where((x<.55)[None,:,None],*map(c,dict(sprengkopf=((166,40,24),(206,196,170)),giftkopf=((74,176,40),(190,196,120)),nachtkopf=((46,48,42),(104,102,88)))[stil]))*(.65+.55*n2); I[:,int(.53*B):int(.57*B)]*=.3; rost=np.clip((n1-.5)*4,0,1)*.6; I=I*(1-rost)+c((90,48,24))*rost
     elif stil=='rakete':
         x=np.arange(B)/max(1,B-1); I=np.ones((H,B,3))*c((150,156,132)); I[:,x>.86]=c((160,44,28)); I[:,(x>.60)&(x<.66)]=c((210,178,50)); I*=.7+.45*n2; I[:,int(.85*B):int(.87*B)]*=.3; I[:,int(.3*B):int(.3*B)+2]*=.3
     elif stil=='blatt': I=np.ones((H,B,3))*c((62,58,52))*(.7+.6*n2); x=np.arange(B)/max(1,B-1); I[:,x>.9]=c((206,170,40))
