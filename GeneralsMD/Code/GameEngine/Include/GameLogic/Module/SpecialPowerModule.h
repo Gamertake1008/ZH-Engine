@@ -66,6 +66,8 @@ public:
 	// main target, and how far from it they may be.
 	virtual Int getExtraTargetCount() const { return 0; }
 	virtual Real getExtraTargetRadius() const { return 0.0f; }
+	/// Judgement 23/12/2026: may it be used here? (DomeSpecialPower: not close to an enemy command center.)
+	virtual Bool isLocationAllowed( const Coord3D *loc ) const { return TRUE; }
 	virtual Real getExtraTargetMarkRadius() const { return 0.0f; }	///< aiming circle of one extra target (0 = default)
 	virtual void doSpecialPowerUsingWaypoints( const Waypoint *way, UnsignedInt commandOptions ) = 0;
 	virtual void markSpecialPowerTriggered( const Coord3D *location ) = 0;

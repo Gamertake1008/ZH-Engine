@@ -100,7 +100,10 @@
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameLogic/Module/BattlePlanUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/VictoryConditions.h"
+
+#include "GameClient/ShieldEffects.h"
 
 #include "GameNetwork/GameInfo.h"
 
@@ -320,6 +323,8 @@ Player::Player( Int playerIndex )
 	m_radarCount = 0;
 	m_disableProofRadarCount = 0;
 	m_radarDisabled = FALSE;
+	m_brownOut = FALSE;
+	m_powerRestoredFrame = 0;
 	m_bombardBattlePlans = 0;
 	m_holdTheLineBattlePlans = 0;
 	m_searchAndDestroyBattlePlans = 0;
@@ -368,6 +373,8 @@ void Player::init(const PlayerTemplate* pt)
 	m_radarCount = 0;
 	m_disableProofRadarCount = 0;
 	m_radarDisabled = FALSE;
+	m_brownOut = FALSE;
+	m_powerRestoredFrame = 0;
 
 	m_bombardBattlePlans = 0;
 	m_holdTheLineBattlePlans = 0;
@@ -2096,7 +2103,7 @@ Bool Player::hasAnyBuildings() const
 			return true;
 		}
 	}
-	return false;
+	return TheTakeovers->hasLent( this, MAKE_KINDOF_MASK( KINDOF_STRUCTURE ), KINDOFMASK_NONE );
 }
 
 //=============================================================================
@@ -2109,7 +2116,8 @@ Bool Player::hasAnyBuildings(KindOfMaskType kindOf) const
 			return true;
 		}
 	}
-	return false;
+	kindOf.set(KINDOF_STRUCTURE);
+	return TheTakeovers->hasLent( this, kindOf, KINDOFMASK_NONE );
 }
 
 //=============================================================================
@@ -2122,7 +2130,7 @@ Bool Player::hasAnyUnits() const
 			return true;
 		}
 	}
-	return false;
+	return TheTakeovers->hasLent( this, KINDOFMASK_NONE, MAKE_KINDOF_MASK( KINDOF_STRUCTURE ) );
 }
 
 //=============================================================================
@@ -2135,7 +2143,7 @@ Bool Player::hasAnyObjects() const
 			return true;
 		}
 	}
-	return false;
+	return TheTakeovers->hasLent( this, KINDOFMASK_NONE, KINDOFMASK_NONE );
 }
 
 //=============================================================================
@@ -2277,6 +2285,9 @@ void Player::setUnitsShouldHunt(Bool unitsShouldHunt, CommandSourceType source)
 //=============================================================================
 void Player::killPlayer()
 {
+	// What he controls only for some seconds is not his, and what others have borrowed is.
+	TheTakeovers->endAllOf( this );
+
 	PlayerTeamList::iterator it = m_playerTeamPrototypes.begin();
 	for (; it != m_playerTeamPrototypes.end(); ++it) {
 		for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
@@ -2393,6 +2404,8 @@ void Player::transferAssetsFromThat(Player *that)
 	if (!defaultTeam) {
 		return;
 	}
+
+	TheTakeovers->endAllOf( that );
 
 #if !RETAIL_COMPATIBLE_CRC
 	// TheSuperHackers @bugfix Stubbjax 03/02/2026 Cancel any in-progress player upgrades 'that'
@@ -2803,6 +2816,7 @@ Bool Player::addSkillPointsForKill(const Object* killer, const Object* victim)
 //=============================================================================
 void Player::resetSciences()
 {
+	settleShields();
 	m_sciences.clear();
 
 	if (getPlayerTemplate())
@@ -2819,6 +2833,7 @@ void Player::resetSciences()
 			}
 		}
 	}
+	rebuildResearchEffects();
 
 	for (ScienceVec::const_iterator it = m_sciences.begin(); it != m_sciences.end(); ++it)
 		TheScriptEngine->notifyOfAcquiredScience(getPlayerIndex(), *it);
@@ -2833,7 +2848,14 @@ Bool Player::addScience(ScienceType science)
 
 	//DEBUG_LOG(("Adding Science %s",TheScienceStore->getInternalNameForScience(science).str()));
 
+	// Judgement: a science of the ranks works at once, those of a tree when they are bought (attemptToPurchaseScience)
+	const ResearchEffectVec* effects = TheScienceStore->getEffects(science);
+	const Bool hasEffect = effects && !effects->empty();
+	if (hasEffect)
+		settleShields();
 	m_sciences.push_back(science);
+	if (hasEffect && !TheScienceStore->getResearch(science))
+		rebuildResearchEffects();
 
 	// 'wake up' any special powers controlled by, well, stuff
 	for (PlayerTeamList::iterator it = m_playerTeamPrototypes.begin();
@@ -3098,11 +3120,27 @@ const ResearchTree* Player::getResearchTree() const
 void Player::rebuildResearchEffects()
 {
 	m_researchEffects.clear();
-	if (!m_researchActive)
-		return;
 	for (ScienceVec::const_iterator it = m_sciences.begin(); it != m_sciences.end(); ++it)
-		if (const ScienceResearch* research = TheScienceStore->getResearch(*it))
-			m_researchEffects.insert(m_researchEffects.end(), research->m_effects.begin(), research->m_effects.end());
+	{
+		// Those of a tree only count in a game with research.
+		if (!m_researchActive && TheScienceStore->getResearch(*it))
+			continue;
+		if (const ResearchEffectVec* effects = TheScienceStore->getEffects(*it))
+			m_researchEffects.insert(m_researchEffects.end(), effects->begin(), effects->end());
+	}
+}
+
+//=============================================================================
+static void settleShieldOf( Object *obj, void * )
+{
+	if( BodyModuleInterface *body = obj ? obj->getBodyModule() : nullptr )
+		body->settleShield( obj->getControllingPlayer() );
+}
+
+//=============================================================================
+void Player::settleShields()
+{
+	iterateObjects( settleShieldOf, nullptr );
 }
 
 //=============================================================================
@@ -3773,6 +3811,15 @@ Bool Player::hasRadar() const
 
 //-------------------------------------------------------------------------------------------------
 //------------------------------------------------------------------------------------------------
+/** Drawing only: the shields of all units go out. */
+static void showShieldPowerLoss( Object *obj, void * )
+{
+	if( TheShieldEffects && obj && !obj->isEffectivelyDead() && obj->getBodyModule() && obj->getBodyModule()->getMaxShield() > 0.0f )
+		TheShieldEffects->reportCollapse( obj );
+}
+
+//-------------------------------------------------------------------------------------------------
+//------------------------------------------------------------------------------------------------
 static void doPowerDisable( Object *obj, void *userData )
 {
 	Bool disabling = *((Bool*)userData);
@@ -3794,6 +3841,15 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 		disableRadar();
 	else
 		enableRadar(); //This doesn't give radar necessarily, it just removes the restriction
+
+	// TheSuperHackers @feature Judgement 22/12/2026 This is called on every change of the power, the energy
+	// shields need to know when a shortage starts and ends. They are off while it lasts (ActiveBody::getShield)
+	// and recharge from nothing afterwards.
+	if( brownOut && !m_brownOut )
+		iterateObjects( showShieldPowerLoss, nullptr );
+	else if( !brownOut && m_brownOut )
+		m_powerRestoredFrame = TheGameLogic->getFrame();
+	m_brownOut = brownOut;
 
 	iterateObjects( doPowerDisable, &brownOut );// This function is so cool.
 }
@@ -4546,13 +4602,14 @@ void Player::crc( Xfer *xfer )
 	* 8: Save m_disabledSciences & m_hiddenSciences. jba.
 	* 9: Judgement: research
 	* 10: Judgement: research points that come by themselves
+	* 11: Judgement: energy shields of the player are without power
 	*/
 // ------------------------------------------------------------------------------------------------
 void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 10;
+	const XferVersion currentVersion = 11;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4653,6 +4710,13 @@ void Player::xfer( Xfer *xfer )
 	xfer->xferBool( & m_isPlayerDead );
 	xfer->xferInt( &m_disableProofRadarCount );
 	xfer->xferBool( & m_radarDisabled );
+
+	// power shortages, for the energy shields
+	if (version >= 11)
+	{
+		xfer->xferBool( & m_brownOut );
+		xfer->xferUnsignedInt( & m_powerRestoredFrame );
+	}
 
 	// upgrades in progress
 	xfer->xferUpgradeMask( &m_upgradesInProgress );

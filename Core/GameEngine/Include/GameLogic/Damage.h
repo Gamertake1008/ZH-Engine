@@ -272,6 +272,7 @@ public:
 		m_deathType = DEATH_NORMAL;
 		m_amount = 0;
 		m_kill = FALSE;
+		m_ignoresShield = FALSE;
 
     m_shockWaveVector.zero();
     m_shockWaveAmount   = 0.0f;
@@ -288,6 +289,7 @@ public:
 	DeathType			 m_deathType;						///< if this kills us, death type to be used
 	Real					 m_amount;								///< # value of how much damage to inflict
 	Bool						m_kill;									///< will always cause object to die regardless of damage.
+	Bool						m_ignoresShield;					///< superweapons: goes past an energy shield straight to the health
 
 	// These are used for damage causing shockwave, forcing units affected to be pushed around
 	Coord3D				 m_shockWaveVector;				///< This represents the incoming damage vector
@@ -319,6 +321,7 @@ public:
 	{
 		m_actualDamageDealt = 0;
 		m_actualDamageClipped = 0;
+		m_shieldAbsorbed = 0;
 		m_noEffect = false;
 	}
 
@@ -337,6 +340,7 @@ public:
 	*/
 	Real m_actualDamageDealt;
 	Real m_actualDamageClipped;			///< (see comment for m_actualDamageDealt)
+	Real m_shieldAbsorbed;					///< what an energy shield took of it, not part of the two above (not saved)
 	Bool m_noEffect;								///< if true, no damage was done at all (generally due to being InactiveBody)
 
 protected:

@@ -160,6 +160,11 @@ struct W3DEffectShaders
 	std::unique_ptr<rhi::Shader> smudgePixelShader[2];
 	/// The same for pretransformed quads (Smudge.hlsl with SCREEN, with Screen.hlsl): the zoom blur filter.
 	std::unique_ptr<rhi::Shader> smudgeScreenPixelShader[2];
+	/// The effects of energy, in the order of Renderer::EnergyEffect: Shaders/Shield.hlsl, Rail.hlsl, Dome.hlsl,
+	/// Ground.hlsl. The pixel shaders: [1 with the glow target].
+	static constexpr const int ENERGY_EFFECTS = 4;
+	std::unique_ptr<rhi::Shader> energyVertexShader[ENERGY_EFFECTS];
+	std::unique_ptr<rhi::Shader> energyPixelShader[ENERGY_EFFECTS][2];
 	/// The black and white filter (Shaders/Monochrome.hlsl, with Screen.hlsl), MonochromeConstants in b2.
 	std::unique_ptr<rhi::Shader> monochromePixelShader;
 	/// Grayscale 2D (Shaders/Grayscale.hlsl, with the scorch marks' vertex shader).

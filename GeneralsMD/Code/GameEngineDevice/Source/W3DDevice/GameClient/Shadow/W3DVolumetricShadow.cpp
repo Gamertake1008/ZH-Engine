@@ -56,6 +56,9 @@
 #include "GameLogic/TerrainLogic.h"
 #include "GameClient/Drawable.h"
 
+#include <array>
+#include <unordered_map>
+
 
 // Global Variables and Functions /////////////////////////////////////////////
 
@@ -377,6 +380,29 @@ class W3DShadowGeometry : public RefCountClass, public	HashableClass
 
 #define MAX_SHADOW_VOLUME_VERTS 16384
 
+// Points every vertex at the first one with the same position and returns the number of different positions.
+// Looks positions up in a table: comparing every pair stalls the game when a detailed model casts its first shadow.
+static Int findParentVerts(const Vector3 *verts, Int numVerts, UnsignedShort *vertParent)
+{
+	struct PositionHash
+	{
+		size_t operator()(const std::array<float, 3> &p) const
+		{
+			UnsignedInt bits[3];
+			memcpy(bits, p.data(), sizeof(bits));
+			return (size_t)(bits[0] * 73856093u ^ bits[1] * 19349663u ^ bits[2] * 83492791u);
+		}
+	};
+	std::unordered_map<std::array<float, 3>, UnsignedShort, PositionHash> first;
+	first.reserve(numVerts);
+	for (Int i = 0; i < numVerts; ++i)
+	{
+		const std::array<float, 3> p = { verts[i].X + 0.0f, verts[i].Y + 0.0f, verts[i].Z + 0.0f };	// + 0 makes -0 equal to 0
+		vertParent[i] = first.emplace(p, (UnsignedShort)i).first->second;
+	}
+	return (Int)first.size();
+}
+
 Int W3DShadowGeometry::initFromHLOD(RenderObjClass *robj)
 {
 	HLodClass *hlod=(HLodClass *)robj;
@@ -384,7 +410,7 @@ Int W3DShadowGeometry::initFromHLOD(RenderObjClass *robj)
 	//vertices are removed.
 	UnsignedShort vertParent[MAX_SHADOW_VOLUME_VERTS];
 
-	Int i,j,k,newVertexCount;
+	Int i,newVertexCount;
 
 	Int top = hlod->Get_LOD_Count()-1;
 	W3DShadowGeometryMesh *geomMesh=&m_meshList[m_meshCount];
@@ -408,6 +434,11 @@ Int W3DShadowGeometry::initFromHLOD(RenderObjClass *robj)
 			// CNC3 (gth) skin meshes should never cast a volumetric shadow
 			if (geomMesh->m_mesh->Peek_Model()->Get_Flag(MeshGeometryClass::SKIN))
 				continue;
+			// Small parts of detailed models (rivets, grilles, handles) are meshes named DETAIL*. Their shadow falls within that of
+			// the hull, but every silhouette edge would cost CPU time each frame.
+			const char *partName = strchr(geomMesh->m_mesh->Get_Name(), '.');
+			if (partName != nullptr && strnicmp(partName + 1, "DETAIL", 6) == 0)
+				continue;
 
 			MeshModelClass *mm = geomMesh->m_mesh->Peek_Model();
 			geomMesh->m_numVerts=mm->Get_Vertex_Count();
@@ -419,29 +450,8 @@ Int W3DShadowGeometry::initFromHLOD(RenderObjClass *robj)
 			if (geomMesh->m_numVerts > MAX_SHADOW_VOLUME_VERTS)
 				return FALSE;	//too many vertices to process
 
-			//reset index of all vertices
-			memset(vertParent,0xffffffff,sizeof(vertParent));
-			newVertexCount=geomMesh->m_numVerts;
 			//Find all duplicated vertices.
-			for (j=0; j<geomMesh->m_numVerts; j++)
-			{
-				if (vertParent[j] != 0xffff)
-					continue;	//this vertex has already been processed
-
-				const Vector3 *v_curr=&geomMesh->m_verts[j];
-
-				for (k=j+1; k<geomMesh->m_numVerts; k++)
-				{
-					Vector3 len(*v_curr - geomMesh->m_verts[k]);
-					if (len.Length2() == 0)
-					{
-						//found duplicate vertex
-						vertParent[k]=j;
-						newVertexCount--;	//decrease total vertices since duplicate found.
-					}
-				}
-				vertParent[j]=j;	//first instance of new vertex
-			}
+			newVertexCount = findParentVerts(geomMesh->m_verts, geomMesh->m_numVerts, vertParent);
 			geomMesh->m_parentVerts = NEW UnsignedShort[geomMesh->m_numVerts];
 			memcpy(geomMesh->m_parentVerts,vertParent,sizeof(UnsignedShort)*geomMesh->m_numVerts);
 			geomMesh->m_numVerts=newVertexCount;	//adjust actual vertex count to ignore duplicates
@@ -472,7 +482,7 @@ Int W3DShadowGeometry::initFromMesh(RenderObjClass *robj)
 	//vertices are removed.
 	UnsignedShort vertParent[MAX_SHADOW_VOLUME_VERTS];
 
-	Int j,k,newVertexCount;
+	Int newVertexCount;
 	W3DShadowGeometryMesh *geomMesh=&m_meshList[m_meshCount];
 
 	assert (m_meshCount < MAX_SHADOW_CASTER_MESHES);
@@ -492,29 +502,8 @@ Int W3DShadowGeometry::initFromMesh(RenderObjClass *robj)
 	if (geomMesh->m_numVerts > MAX_SHADOW_VOLUME_VERTS)
 		return FALSE;	//too many vertices to process
 
-	//reset index of all vertices
-	memset(vertParent,0xffffffff,sizeof(vertParent));
-	newVertexCount=geomMesh->m_numVerts;
 	//Find all duplicated vertices.
-	for (j=0; j<geomMesh->m_numVerts; j++)
-	{
-		if (vertParent[j] != 0xffff)
-			continue;	//this vertex has already been processed
-
-		const Vector3 *v_curr=&geomMesh->m_verts[j];
-
-		for (k=j+1; k<geomMesh->m_numVerts; k++)
-		{
-			Vector3 len(*v_curr - geomMesh->m_verts[k]);
-			if (len.Length2() == 0)
-			{
-				//found duplicate vertex
-				vertParent[k]=j;
-				newVertexCount--;	//decrease total vertices since duplicate found.
-			}
-		}
-		vertParent[j]=j;	//first instance of new vertex
-	}
+	newVertexCount = findParentVerts(geomMesh->m_verts, geomMesh->m_numVerts, vertParent);
 
 	geomMesh->m_parentVerts = NEW UnsignedShort[geomMesh->m_numVerts];
 	memcpy(geomMesh->m_parentVerts,vertParent,sizeof(UnsignedShort)*geomMesh->m_numVerts);

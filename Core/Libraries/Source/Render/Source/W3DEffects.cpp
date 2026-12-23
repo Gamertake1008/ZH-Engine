@@ -67,6 +67,18 @@ using BYTE = unsigned char;
 #include "g_Smudge_PS_Screen.h"
 #include "g_Smudge_PS_Screen_AlphaTest.h"
 #include "g_Monochrome_PS.h"
+#include "g_Shield_VS.h"
+#include "g_Shield_PS.h"
+#include "g_Shield_PS_Glow.h"
+#include "g_Rail_VS.h"
+#include "g_Rail_PS.h"
+#include "g_Rail_PS_Glow.h"
+#include "g_Dome_VS.h"
+#include "g_Dome_PS.h"
+#include "g_Dome_PS_Glow.h"
+#include "g_Ground_VS.h"
+#include "g_Ground_PS.h"
+#include "g_Ground_PS_Glow.h"
 #include "g_Trees_VS.h"
 #include "g_Trees_PS.h"
 #include "g_Trees_PS_AlphaTest.h"
@@ -132,6 +144,15 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	out.smudgePixelShader[1] = pixelShader(device, g_Smudge_PS_AlphaTest, sizeof(g_Smudge_PS_AlphaTest), "Smudge_PS_AlphaTest");
 	out.smudgeScreenPixelShader[0] = pixelShader(device, g_Smudge_PS_Screen, sizeof(g_Smudge_PS_Screen), "Smudge_PS_Screen");
 	out.smudgeScreenPixelShader[1] = pixelShader(device, g_Smudge_PS_Screen_AlphaTest, sizeof(g_Smudge_PS_Screen_AlphaTest), "Smudge_PS_Screen_AlphaTest");
+#define ENERGY_EFFECT(index, name) \
+	out.energyVertexShader[index] = device.createShader({ rhi::ShaderStage::Vertex, { g_##name##_VS, sizeof(g_##name##_VS) }, #name "_VS" }); \
+	out.energyPixelShader[index][0] = pixelShader(device, g_##name##_PS, sizeof(g_##name##_PS), #name "_PS"); \
+	out.energyPixelShader[index][1] = pixelShader(device, g_##name##_PS_Glow, sizeof(g_##name##_PS_Glow), #name "_PS_Glow");
+	ENERGY_EFFECT(0, Shield)
+	ENERGY_EFFECT(1, Rail)
+	ENERGY_EFFECT(2, Dome)
+	ENERGY_EFFECT(3, Ground)
+#undef ENERGY_EFFECT
 	out.monochromePixelShader = pixelShader(device, g_Monochrome_PS, sizeof(g_Monochrome_PS), "Monochrome_PS");
 	out.pointSpriteVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_PointSprite_VS, sizeof(g_PointSprite_VS) }, "PointSprite_VS" });
 	out.grayscalePixelShader = pixelShader(device, g_Grayscale_PS, sizeof(g_Grayscale_PS), "Grayscale_PS");
@@ -152,6 +173,9 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 		|| !out.waterVertexShader[0] || !out.waterVertexShader[1] || !out.waterPixelShader[0][0] || !out.waterPixelShader[0][1]
 		|| !out.waterPixelShader[1][0] || !out.waterPixelShader[1][1])
 		return false;
+	for (int effect = 0; effect < W3DEffectShaders::ENERGY_EFFECTS; ++effect)
+		if (!out.energyVertexShader[effect] || !out.energyPixelShader[effect][0] || !out.energyPixelShader[effect][1])
+			return false;
 	for (const auto& layers : out.terrainPixelShader)
 		for (const auto& variants : layers)
 			for (const auto& shader : variants)

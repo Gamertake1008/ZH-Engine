@@ -38,6 +38,8 @@ NameKeyGenerator::NameKeyGenerator()
 {
 
 	m_nextID = (UnsignedInt)NAMEKEY_INVALID;  // uninitialized system
+	m_nextOwnID = (UnsignedInt)NAMEKEY_OWN_FIRST;
+	m_ownNames = FALSE;
 
 	for (Int i = 0; i < SOCKET_COUNT; ++i)
 		m_sockets[i] = nullptr;
@@ -61,6 +63,7 @@ void NameKeyGenerator::init()
 	// start keys at the beginning again
 	freeSockets();
 	m_nextID = 1;
+	m_nextOwnID = (UnsignedInt)NAMEKEY_OWN_FIRST;
 
 }
 
@@ -69,6 +72,7 @@ void NameKeyGenerator::reset()
 {
 	freeSockets();
 	m_nextID = 1;
+	m_nextOwnID = (UnsignedInt)NAMEKEY_OWN_FIRST;
 
 }
 
@@ -224,7 +228,8 @@ NameKeyType NameKeyGenerator::nameToLowercaseKey(const char *name)
 NameKeyType NameKeyGenerator::createNameKey(UnsignedInt hash, const AsciiString& name)
 {
 	Bucket *b = newInstance(Bucket);
-	b->m_key = (NameKeyType)m_nextID++;
+	b->m_key = (NameKeyType)(m_ownNames ? m_nextOwnID++ : m_nextID++);
+	DEBUG_ASSERTCRASH(m_nextID <= (UnsignedInt)NAMEKEY_OWN_FIRST && m_nextOwnID <= (UnsignedInt)NAMEKEY_MAX, ("NameKeyGenerator ran out of IDs"));
 	b->m_nameString = name;
 	b->m_nextInSocket = m_sockets[hash];
 	m_sockets[hash] = b;

@@ -32,6 +32,10 @@
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/HeightMap.h"
+#include "W3DDevice/GameClient/W3DRailFx.h"
+#include "W3DDevice/GameClient/W3DDomeFx.h"
+#include "W3DDevice/GameClient/W3DGroundFx.h"
+#include "W3DDevice/GameClient/W3DShieldFx.h"
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/W3DSnow.h"
 #include "W3DDevice/GameClient/W3DTerrainParticles.h"
@@ -472,6 +476,16 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	{
 		((W3DSmudgeManager *)TheSmudgeManager)->render(rinfo);
 	}
+
+	// Energy shields: over the smudges, which copy the picture behind them.
+	if (TheW3DGroundFx)
+		TheW3DGroundFx->render(rinfo);
+	if (TheDomeEffects)
+		((W3DDomeFx *)TheDomeEffects)->render(rinfo);
+	if (TheShieldEffects)
+		((W3DShieldFx *)TheShieldEffects)->render(rinfo);
+	if (TheRailEffects)
+		((W3DRailFx *)TheRailEffects)->render(rinfo);
 }
 
 Bool W3DParticleSystemManager::finishedBatch(const ParticleSystem& system, const RefCountPtr<TextureClass>& texture, const ShaderClass& shader)

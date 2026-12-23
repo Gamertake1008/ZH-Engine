@@ -43,6 +43,9 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
+#if RTS_ZEROHOUR
+#include "GameLogic/Dome.h"
+#endif
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/AIUpdate.h"
@@ -1337,6 +1340,11 @@ Bool Pathfinder::checkDestination(const Object *obj, Int cellX, Int cellY, Pathf
 		checkForAircraft = obj->getAI()->isAircraftThatAdjustsDestination();
 		objID = obj->getID();
 	}
+#if RTS_ZEROHOUR
+	if (obj && !checkForAircraft && TheDomes && TheDomes->keepsOut(obj, (cellX + 0.5f) * PATHFIND_CELL_SIZE_F, (cellY + 0.5f) * PATHFIND_CELL_SIZE_F)) {
+		return false; // the hull of a dome is a wall for him.
+	}
+#endif
 	for (i=cellX-iRadius; i<cellX+numCellsAbove; i++) {
 		for (j=cellY-iRadius; j<cellY+numCellsAbove; j++) {
 			PathfindCell	*cell = getCell(layer, i, j);
@@ -1458,6 +1466,12 @@ Bool Pathfinder::computeCheckForMovement(const Object *obj, TCheckMovementInfo &
 	if (!obj) {
 		return true; // not object can move there.
 	}
+
+#if RTS_ZEROHOUR
+	if (TheDomes && TheDomes->keepsOut(obj, (info.cell.x + 0.5f) * PATHFIND_CELL_SIZE_F, (info.cell.y + 0.5f) * PATHFIND_CELL_SIZE_F)) {
+		return false; // the hull of a dome is a wall for him.
+	}
+#endif
 
 	ObjectID ignoreId = INVALID_ID;
 	if (obj->getAIUpdateInterface()) {
@@ -1816,6 +1830,12 @@ Bool Pathfinder::adjustDestination(Object *obj, const LocomotorSet& locomotorSet
 	{
 		return true; // missiles can go wherever they want to. jba.
 	}
+
+#if RTS_ZEROHOUR
+	if (TheDomes) {
+		TheDomes->moveGoalOutside(obj, dest);
+	}
+#endif
 
 	Bool isHuman = true;
 	if (obj && obj->getControllingPlayer() && (obj->getControllingPlayer()->getPlayerType()==PLAYER_COMPUTER)) {
@@ -2949,6 +2969,11 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 	search().clearPassableFlags();
 	Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 	if (hPat) {
+#if RTS_ZEROHOUR
+		if (TheDomes && TheDomes->keepsOut(obj, hPat)) {
+			search().setAllPassable(); // the zones know nothing of domes.
+		}
+#endif
 		deleteInstance(hPat);
 	}	else {
 		search().setAllPassable();
@@ -5295,6 +5320,11 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 		search().clearPassableFlags();
 		Path *hPat = findClosestHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 		if (hPat) {
+#if RTS_ZEROHOUR
+			if (TheDomes && TheDomes->keepsOut(obj, hPat)) {
+				search().setAllPassable(); // the zones know nothing of domes.
+			}
+#endif
 			deleteInstance(hPat);
 			gotHierarchicalPath = true;
 		}	else {
@@ -7459,6 +7489,11 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	search().clearPassableFlags();
 	Path *hPat = findClosestHierarchicalPath(isHuman, locomotorSet, from, victimPos, isCrusher);
 	if (hPat) {
+#if RTS_ZEROHOUR
+		if (TheDomes && TheDomes->keepsOut(obj, hPat)) {
+			search().setAllPassable(); // the zones know nothing of domes.
+		}
+#endif
 		deleteInstance(hPat);
 	}	else {
 		search().setAllPassable();

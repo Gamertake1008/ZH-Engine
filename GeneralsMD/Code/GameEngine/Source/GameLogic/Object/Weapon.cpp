@@ -55,8 +55,10 @@
 #include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/RailEffects.h"
 
 #include "GameLogic/Damage.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/AIPathfind.h"
@@ -67,6 +69,8 @@
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/Module/SpecialPowerCompletionDie.h"
 #include "GameLogic/Module/AssaultTransportAIUpdate.h"
+#include "GameLogic/Module/LifetimeUpdate.h"
+#include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/PartitionManager.h"
@@ -181,6 +185,17 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "ScatterRadiusVsInfantry",	INI::parseReal,													nullptr,							offsetof( WeaponTemplate, m_infantryInaccuracyDist ) },
 	{ "DamageType",								DamageTypeFlags::parseSingleBitFromINI,	nullptr,							offsetof(WeaponTemplate, m_damageType) },
 	{ "DamageStatusType",					ObjectStatusMaskType::parseSingleBitFromINI,	nullptr,				offsetof(WeaponTemplate, m_damageStatusType) },
+	{ "IgnoresShield",						INI::parseBool,													nullptr,							offsetof(WeaponTemplate, m_ignoresShield) },
+	{ "PierceTargets",						INI::parseUnsignedInt,									nullptr,							offsetof(WeaponTemplate, m_pierceTargets) },
+	{ "PierceDamage",							INI::parsePercentToReal,								nullptr,							offsetof(WeaponTemplate, m_pierceDamage) },
+	{ "PierceDistance",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceDistance) },
+	{ "PierceWidth",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceWidth) },
+	{ "PierceFX",									INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_pierceFX) },
+	{ "JamTime",									INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_jamFrames) },
+	{ "JamMinRange",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_jamMinRange) },
+	{ "LatchObject",							INI::parseAsciiString,									nullptr,							offsetof(WeaponTemplate, m_latchName) },
+	{ "LatchTime",								INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_latchFrames) },
+	{ "RailBeamWidth",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_railBeamWidth) },
 	{ "DeathType",								INI::parseIndexList,										TheDeathNames,		offsetof(WeaponTemplate, m_deathType) },
 	{ "WeaponSpeed",							INI::parseVelocityReal,									nullptr,							offsetof(WeaponTemplate, m_weaponSpeed) },
 	{ "MinWeaponSpeed",						INI::parseVelocityReal,									nullptr,							offsetof(WeaponTemplate, m_minWeaponSpeed) },
@@ -323,6 +338,17 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_continueAttackRange						= 0.0f;
 	m_infantryInaccuracyDist				= 0.0f;
 	m_damageStatusType							= OBJECT_STATUS_NONE;
+	m_ignoresShield									= FALSE;
+	m_pierceTargets									= 0;
+	m_pierceDamage									= 0.6f;
+	m_pierceDistance								= 0.0f;
+	m_pierceWidth										= 4.0f;
+	m_pierceFX											= nullptr;
+	m_jamFrames											= 0;
+	m_jamMinRange										= 0.0f;
+	m_latchName.clear();
+	m_latchFrames										= 0;
+	m_railBeamWidth									= 0.0f;
 	m_suspendFXDelay								= 0;
 	m_dieOnDetonate						= FALSE;
 
@@ -591,6 +617,9 @@ Real WeaponTemplate::estimateWeaponTemplateDamage(
 		return damageAmount;
 	}
 
+	if (m_latchName.isNotEmpty())
+		return canLatchOnto(sourceObj, victimObj) ? 1.0f : 0.0f;		// nonzero: a target
+
 	DamageType damageType = getDamageType();
 	DeathType deathType = getDeathType();
 
@@ -676,6 +705,10 @@ Bool WeaponTemplate::shouldProjectileCollideWith(
 {
  	if (!projectile || !thingWeCollidedWith)
  		return false;
+
+	// Between them is a dome, which will stop it.
+	if (TheDomes && TheDomes->separates(projectile, thingWeCollidedWith, TRUE))
+		return false;
 
 	// if it's our intended victim, we want to collide with it, regardless of any other considerations.
 	if (intendedVictimID == thingWeCollidedWith->getID())
@@ -914,6 +947,26 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		}
 	}
 
+	// A shot that hits at once ends at the hull of a dome. Shells and missiles are stopped there when they arrive.
+	Coord3D domeHit;
+	Bool stoppedByDome = FALSE;
+	if (TheDomes && !TheDomes->getDomes().empty() && !isProjectileDetonation && getProjectileTemplate() == nullptr
+		&& !isRailgun() && !getDamageDealtAtSelfPosition())
+	{
+		Coord3D from, to = *victimPos;
+		sourceObj->getGeometryInfo().getCenterPosition(*sourceObj->getPosition(), from);
+		if (victimObj)
+			victimObj->getGeometryInfo().getCenterPosition(*victimObj->getPosition(), to);
+		if (TheDomes->blocksShot(sourceObj, &from, victimObj, &to, ignoresShield(), getPrimaryDamage(bonus), &domeHit))
+		{
+			stoppedByDome = TRUE;
+			victimPos = &domeHit;
+			victimObj = nullptr;
+			victimID = INVALID_ID;
+			inflictDamage = FALSE;
+		}
+	}
+
 	// call this even if FXList is null, because this also handles stuff like Gun Barrel Recoil
 	if (sourceObj && sourceObj->getDrawable())
 	{
@@ -984,7 +1037,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 
 	Coord3D projectileDestination = *victimPos; //Need to copy this, as we have a pointer to their actual position
 	Real scatterRadius = 0.0f;
-	if( m_scatterRadius > 0.0f || (m_infantryInaccuracyDist > 0.0f && victimObj && victimObj->isKindOf( KINDOF_INFANTRY )) )
+	if( !stoppedByDome && (m_scatterRadius > 0.0f || (m_infantryInaccuracyDist > 0.0f && victimObj && victimObj->isKindOf( KINDOF_INFANTRY )) ))
 	{
 		// This weapon scatters, so clear the victimObj, as we are no longer shooting it directly,
 		// and find a random point within the radius to shoot at as victimPos
@@ -1026,6 +1079,12 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		//we expect!
 		// srj sez: we should actually fire at the layer the victim is on, if possible, in case it is on a bridge...
 		projectileDestination.z = TheTerrainLogic->getLayerHeight( projectileDestination.x, projectileDestination.y, targetLayer );
+	}
+
+	if (isRailgun() && getProjectileTemplate() == nullptr && !isProjectileDetonation)
+	{
+		fireRailShot(sourceObj, wslot, specificBarrelToUse, victimObj, victimPos, bonus, inflictDamage);
+		return TheGameLogic->getFrame();
 	}
 
 	if (getProjectileTemplate() == nullptr || isProjectileDetonation)
@@ -1729,6 +1788,276 @@ static void reportDamageMark(const Object *victim, const Object *source, const C
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+/** TheSuperHackers @feature Judgement 23/12/2026 Railguns (General Mercer): the shot goes through its target
+	* and flies on. In one line it hits up to m_pierceTargets enemies, never friends or neutrals. The target
+	* gets the full damage, every other one m_pierceDamage of the one before, in the order along the shot.
+	* The target always gets its hit, even with many others in front of it. It arrives at once.
+	* Everything here follows from the logic alone; the beam is only reported (TheRailEffects, null headless). */
+//-------------------------------------------------------------------------------------------------
+void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, Int specificBarrelToUse,
+	const Object *victim, const Coord3D *victimPos, const WeaponBonus& bonus, Bool inflictDamage) const
+{
+	const ObjectID sourceID = source->getID();
+	const ObjectID victimID = victim ? victim->getID() : INVALID_ID;
+
+	Coord3D start;
+	source->getGeometryInfo().getCenterPosition(*source->getPosition(), start);
+	Coord3D aim = *victimPos;
+	if (victim)
+		victim->getGeometryInfo().getCenterPosition(*victim->getPosition(), aim);
+	else
+		aim.z += min(start.z - source->getPosition()->z, 5.0f);	// not into the ground right away
+
+	Coord3D direction;
+	direction.set(aim.x - start.x, aim.y - start.y, 0.0f);
+	const Real toAim = WWMath::Sqrtf(sqr(direction.x) + sqr(direction.y));
+	const Bool hasLine = toAim > 1.0f;
+	Real behind = 0.0f;				// how far it flies on
+	Real slope = 0.0f;				// up or down, per unit
+	Bool stopped = !hasLine || m_pierceDistance <= 0.0f;
+
+	if (hasLine)
+	{
+		direction.x /= toAim;
+		direction.y /= toAim;
+		slope = (aim.z - start.z) / toAim;
+	}
+
+	if (hasLine && m_pierceDistance > 0.0f)
+	{
+		// Over the ground it keeps its height above it, but only on gentle slopes: from a higher gun it would
+		// otherwise end right behind the target. At something in the air or on a bridge it flies on straight.
+		const Bool overGround = victim == nullptr || (!victim->isAboveTerrain() && victim->getLayer() == LAYER_GROUND);
+		if (overGround)
+		{
+			const Real aimHeight = aim.z - TheTerrainLogic->getGroundHeight(aim.x, aim.y);
+			const Real endGround = TheTerrainLogic->getGroundHeight(aim.x + direction.x * m_pierceDistance, aim.y + direction.y * m_pierceDistance);
+			slope = clamp(-0.2f, (endGround + aimHeight - aim.z) / m_pierceDistance, 0.2f);
+		}
+
+		// It ends where the ground is in its way.
+		constexpr const Real Step = 10.0f;
+		behind = m_pierceDistance;
+		for (Real way = Step; way <= m_pierceDistance; way += Step)
+		{
+			if (TheTerrainLogic->getGroundHeight(aim.x + direction.x * way, aim.y + direction.y * way) > aim.z + slope * way + 1.0f)
+			{
+				behind = way - Step;
+				stopped = TRUE;
+				break;
+			}
+		}
+	}
+
+	// The hull of a dome ends it, before or behind the target.
+	Real length = toAim + behind;
+	Bool stoppedByDome = FALSE;
+	if (TheDomes && !TheDomes->getDomes().empty())
+	{
+		Coord3D last, hit;
+		last.set(aim.x + direction.x * behind, aim.y + direction.y * behind, aim.z + slope * behind);
+		stoppedByDome = TheDomes->blocksShot(source, &start, victim, &aim, ignoresShield(), getPrimaryDamage(bonus), &hit)
+			|| (behind > 0.0f && TheDomes->blocksShot(source, &aim, nullptr, &last, ignoresShield(), getPrimaryDamage(bonus), &hit));
+		if (stoppedByDome)
+		{
+			length = min(length, WWMath::Sqrtf(sqr(hit.x - start.x) + sqr(hit.y - start.y)));
+			stopped = TRUE;
+		}
+	}
+
+	struct RailTarget
+	{
+		ObjectID id;
+		Real way;		///< from the gun, along the shot
+	};
+	std::vector<RailTarget> targets;
+	const Bool reachesVictim = victim && !(stoppedByDome && length <= toAim);
+	if (reachesVictim)
+		targets.push_back({ victimID, toAim });
+
+	if (hasLine && m_pierceTargets > 1)
+	{
+		Coord3D middle;
+		middle.set(start.x + direction.x * length * 0.5f, start.y + direction.y * length * 0.5f, start.z);
+		PartitionFilterRelationship filterEnemies(source, PartitionFilterRelationship::ALLOW_ENEMIES);
+		PartitionFilterAlive filterAlive;
+		PartitionFilterSameMapStatus filterMapStatus(source);
+		PartitionFilter *filters[] = { &filterEnemies, &filterAlive, &filterMapStatus, nullptr };
+		SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange(&middle, length * 0.5f + m_pierceWidth, FROM_BOUNDINGSPHERE_2D, filters);
+		MemoryPoolObjectHolder hold(iter);
+		for (Object *obj = iter->first(); obj; obj = iter->next())
+		{
+			if (obj == victim || obj == source || obj->isKindOf(KINDOF_MINE) || obj->isKindOf(KINDOF_PROJECTILE)
+				|| obj->isKindOf(KINDOF_UNATTACKABLE) || obj->testStatus(OBJECT_STATUS_MASKED))
+				continue;
+
+			const Coord3D *pos = obj->getPosition();
+			const GeometryInfo& geom = obj->getGeometryInfo();
+
+			// Along the shot and across it. PartitionManager::geomCollidesWithGeom does not help: it only finds
+			// corners that lie in the other box, and a long line through a tank has none there.
+			const Real along = (pos->x - start.x) * direction.x + (pos->y - start.y) * direction.y;
+			const Real across = (pos->y - start.y) * direction.x - (pos->x - start.x) * direction.y;
+			Real halfLength = geom.getMajorRadius();
+			Real halfWidth = halfLength;
+			if (geom.getGeomType() == GEOMETRY_BOX)
+			{
+				// How far the turned box reaches in these two directions.
+				const Coord3D *front = obj->getUnitDirectionVector2D();
+				const Real same = WWMath::Fabs(front->x * direction.x + front->y * direction.y);
+				const Real turned = WWMath::Fabs(front->y * direction.x - front->x * direction.y);
+				halfLength = geom.getMajorRadius() * same + geom.getMinorRadius() * turned;
+				halfWidth = geom.getMajorRadius() * turned + geom.getMinorRadius() * same;
+			}
+			if (stoppedByDome && TheDomes->separates(source, obj, TRUE))
+				continue;
+			if (along <= 0.0f || along > length + halfLength || WWMath::Fabs(across) > halfWidth + m_pierceWidth * 0.5f)
+				continue;
+
+			const Real way = min(along, length);
+			const Real height = way <= toAim ? start.z + (aim.z - start.z) * way / toAim : aim.z + slope * (way - toAim);
+			constexpr const Real Tolerance = 4.0f;
+			if (height < pos->z - Tolerance || height > pos->z + geom.getMaxHeightAbovePosition() + Tolerance)
+				continue;
+
+			targets.push_back({ obj->getID(), way });
+		}
+
+		// The same order on all computers.
+		std::sort(targets.begin(), targets.end(), [](const RailTarget& a, const RailTarget& b)
+			{ return a.way != b.way ? a.way < b.way : a.id < b.id; });
+
+		// Only so many, and the target is always one of them.
+		size_t kept = 0;
+		Bool hasVictim = !reachesVictim;
+		for (size_t i = 0; i < targets.size() && kept < m_pierceTargets; ++i)
+		{
+			if (targets[i].id == victimID)
+				hasVictim = TRUE;
+			else if (!hasVictim && kept + 1 == m_pierceTargets)
+				continue;
+			targets[kept++] = targets[i];
+		}
+		targets.resize(kept);
+	}
+
+	// The last one it can go through stops it.
+	Real end = length;
+	if (!targets.empty() && targets.size() >= max(m_pierceTargets, 1u))
+	{
+		end = targets.back().way;
+		stopped = TRUE;
+	}
+
+	RailShot shot;
+	shot.hitCount = 0;
+
+	Real part = reachesVictim ? m_pierceDamage : 1.0f;	// for the next one that is not the target
+	for (size_t i = 0; i < targets.size(); ++i)
+	{
+		const RailTarget& target = targets[i];
+		Real damage = 1.0f;
+		if (target.id != victimID)
+		{
+			damage = part;
+			part *= m_pierceDamage;
+		}
+
+		Coord3D pos;
+		pos.x = start.x + direction.x * target.way;
+		pos.y = start.y + direction.y * target.way;
+		pos.z = target.way <= toAim ? start.z + (aim.z - start.z) * (toAim > 0.0f ? target.way / toAim : 1.0f) : aim.z + slope * (target.way - toAim);
+		if (shot.hitCount < RailShot::MaxHits)
+		{
+			shot.hits[shot.hitCount] = pos;
+			shot.strengths[shot.hitCount] = damage;
+			++shot.hitCount;
+		}
+		FXList::doFXPos(m_pierceFX, &pos, source->getTransformMatrix());
+
+		if (inflictDamage)
+		{
+			WeaponBonus targetBonus = bonus;
+			targetBonus.setField(WeaponBonus::DAMAGE, bonus.getField(WeaponBonus::DAMAGE) * damage);
+			dealDamageInternal(sourceID, target.id, &pos, targetBonus, FALSE);
+		}
+	}
+	if (targets.empty() && inflictDamage && !stoppedByDome)
+		dealDamageInternal(sourceID, INVALID_ID, victimPos, bonus, FALSE);	// at the ground, if it has a radius
+
+	if (TheRailEffects && m_railBeamWidth > 0.0f)
+	{
+		Matrix3D muzzle;
+		Weapon::calcProjectileLaunchPosition(source, wslot, specificBarrelToUse, muzzle, shot.muzzle);
+		shot.shooter = source;
+		shot.width = m_railBeamWidth;
+		shot.stopped = stopped;
+		shot.aim = aim;
+		shot.end.x = start.x + direction.x * end;
+		shot.end.y = start.y + direction.y * end;
+		shot.end.z = end <= toAim ? start.z + (aim.z - start.z) * (toAim > 0.0f ? end / toAim : 1.0f) : aim.z + slope * (end - toAim);
+		if (end <= toAim)
+			shot.aim = shot.end;
+		TheRailEffects->reportShot(shot);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Judgement 23/12/2026: ion missiles (General Mercer: Ionen-Raptor). It keeps its orders and its target,
+	* moves and turns, and shoots again when the time is over. */
+//-------------------------------------------------------------------------------------------------
+void WeaponTemplate::jamWeapons(const Object *source, Object *victim) const
+{
+	if (source == nullptr || victim->isEffectivelyDead() || victim->getRelationship(source) != ENEMIES
+		|| !victim->isKindOf(KINDOF_VEHICLE) || victim->isKindOf(KINDOF_AIRCRAFT) || victim->isKindOf(KINDOF_STRUCTURE))
+		return;
+
+	Bool artillery = FALSE;
+	for (Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot)
+	{
+		const Weapon *weapon = victim->getWeaponInWeaponSlot((WeaponSlotType)slot);
+		if (weapon && (weapon->getAntiMask() & WEAPON_ANTI_GROUND) && weapon->getAttackRange(victim) >= m_jamMinRange)
+			artillery = TRUE;
+	}
+	if (artillery)
+		victim->jamWeaponsUntil(TheGameLogic->getFrame() + m_jamFrames);
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Judgement 23/12/2026: General Mercer's EMP tick. Not a second one as long as the vehicle is paralysed. */
+//-------------------------------------------------------------------------------------------------
+Bool WeaponTemplate::canLatchOnto(const Object *source, const Object *victim) const
+{
+	return victim->isKindOf(KINDOF_VEHICLE) && !victim->isKindOf(KINDOF_AIRCRAFT) && !victim->isKindOf(KINDOF_STRUCTURE)
+		&& !victim->isEffectivelyDead() && !victim->isDisabledByType(DISABLED_EMP) && victim->getRelationship(source) == ENEMIES;
+}
+
+//-------------------------------------------------------------------------------------------------
+void WeaponTemplate::latchOnto(Object *source, Object *victim) const
+{
+	if (source == nullptr || source->isEffectivelyDead() || !canLatchOnto(source, victim))
+		return;
+
+	const ThingTemplate *latch = TheThingFactory->findTemplate(m_latchName);
+	Object *object = latch ? TheThingFactory->newObject(latch, source->getTeam()) : nullptr;
+	if (object == nullptr)
+		return;
+	static NameKeyType key_LifetimeUpdate = NAMEKEY("LifetimeUpdate");
+	static NameKeyType key_StickyBombUpdate = NAMEKEY("StickyBombUpdate");
+	LifetimeUpdate *lifetime = (LifetimeUpdate *)object->findUpdateModule(key_LifetimeUpdate);
+	StickyBombUpdate *sticky = (StickyBombUpdate *)object->findUpdateModule(key_StickyBombUpdate);
+	if (lifetime)
+		lifetime->setLifetimeRange(m_latchFrames, m_latchFrames);
+	object->setOrientation(source->getOrientation());
+	if (sticky)
+		sticky->initStickyBomb(victim, source);
+
+	victim->setDisabledUntil(DISABLED_EMP, TheGameLogic->getFrame() + m_latchFrames);
+	TheGameLogic->destroyObject(source);
+}
+
+//-------------------------------------------------------------------------------------------------
 void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, const Coord3D *pos, const WeaponBonus& bonus, Bool isProjectileDetonation) const
 {
 	if (sourceID == 0)	// must have a source
@@ -1795,6 +2124,7 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 				damageInfo.in.m_sourceID = sourceID;
 				damageInfo.in.m_sourcePlayerMask = 0;
 				damageInfo.in.m_damageStatusType = damageStatusType;
+				damageInfo.in.m_ignoresShield = ignoresShield();
 				damageInfo.in.m_amount = HUGE_DAMAGE_AMOUNT;
 				source->attemptDamage( &damageInfo );
 				return;
@@ -1804,6 +2134,9 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 
 		for (; curVictim != nullptr; curVictim = iter ? iter->nextWithNumeric(&curVictimDistSqr) : nullptr)
 		{
+			if (TheDomes && TheDomes->blocksDamage(source, curVictim, ignoresShield(), curVictimDistSqr <= primaryRadiusSqr ? primaryDamage : secondaryDamage))
+				continue;
+
 			Bool killSelf = false;
 			if (source != nullptr)
 			{
@@ -1880,6 +2213,7 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			damageInfo.in.m_sourceID = sourceID;
 			damageInfo.in.m_sourcePlayerMask = 0;
 			damageInfo.in.m_damageStatusType = damageStatusType;
+			damageInfo.in.m_ignoresShield = ignoresShield();
 
 			Coord3D damageDirection;
 			damageDirection.zero();
@@ -1967,6 +2301,11 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			}
 
 			curVictim->attemptDamage(&damageInfo);
+
+			if (m_jamFrames > 0)
+				jamWeapons(source, curVictim);
+			if (m_latchName.isNotEmpty() && curVictim == primaryVictim)
+				latchOnto(source, curVictim);
 
 			// TheSuperHackers @feature Judgement 16/12/2026 Damage marks on buildings, drawing only (see reportDamageMark).
 			if ((TheGlobalData->m_useDamageMarks || TheGlobalData->m_useDamageDebris || TheGlobalData->m_useSmolder) && damageInfo.out.m_actualDamageDealt > 0.0f
@@ -2256,6 +2595,7 @@ Weapon::Weapon(const WeaponTemplate* tmpl, WeaponSlotType wslot)
 	m_whenWeCanFireAgain = 0;
 	m_whenPreAttackFinished = 0;
 	m_whenLastReloadStarted = 0;
+	m_jammedUntil = 0;
 	m_projectileStreamID = INVALID_ID;
 	m_leechWeaponRangeActive = false;
 	m_pitchLimited = (m_template->getMinTargetPitch() > -PI || m_template->getMaxTargetPitch() < PI);
@@ -2277,6 +2617,7 @@ Weapon::Weapon(const Weapon& that)
 	this->m_whenPreAttackFinished = 0;
 	this->m_whenLastReloadStarted = 0;
 	this->m_whenWeCanFireAgain = 0;
+	this->m_jammedUntil = 0;
 	this->m_projectileStreamID = INVALID_ID;
 	this->m_leechWeaponRangeActive = false;
 	this->m_pitchLimited = (m_template->getMinTargetPitch() > -PI || m_template->getMaxTargetPitch() < PI);
@@ -2300,6 +2641,7 @@ Weapon& Weapon::operator=(const Weapon& that)
 		this->m_whenPreAttackFinished = 0;
 		this->m_whenLastReloadStarted = 0;
 		this->m_whenWeCanFireAgain = 0;
+		this->m_jammedUntil = 0;
 		this->m_leechWeaponRangeActive = false;
 		this->m_pitchLimited = (m_template->getMinTargetPitch() > -PI || m_template->getMaxTargetPitch() < PI);
 		this->m_maxShotCount = NO_MAX_SHOTS_LIMIT;
@@ -2341,7 +2683,7 @@ void Weapon::computeBonus(const Object *source, WeaponBonusConditionFlags extraB
 
 	// Judgement: research of the owner
 	const Player *player = source->getControllingPlayer();
-	if (player && player->isResearchActive())
+	if (player && player->hasResearchEffects())
 	{
 		static const struct { ResearchEffectType m_research; WeaponBonus::Field m_field; } fields[] =
 		{
@@ -2480,12 +2822,12 @@ void Weapon::onWeaponBonusChange(const Object *source)
 	Int newDelay;
 	Bool needUpdate = FALSE;
 
-	if( getStatus() == RELOADING_CLIP )
+	if( getStatusIgnoringJam() == RELOADING_CLIP )
 	{
 		newDelay = m_template->getClipReloadTime(bonus);
 		needUpdate = TRUE;
 	}
-	else if( getStatus() == BETWEEN_FIRING_SHOTS )
+	else if( getStatusIgnoringJam() == BETWEEN_FIRING_SHOTS )
 	{
 		newDelay = m_template->getDelayBetweenShots(bonus);
 		needUpdate = TRUE;
@@ -2828,7 +3170,7 @@ Bool Weapon::isGoalPosWithinAttackRange(const Object *source, const Coord3D* goa
 //-------------------------------------------------------------------------------------------------
 Real Weapon::getPercentReadyToFire() const
 {
-	switch (getStatus())
+	switch (getStatusIgnoringJam())
 	{
 		case OUT_OF_AMMO:
 		case PRE_ATTACK:
@@ -3275,6 +3617,17 @@ Object* Weapon::forceFireWeapon( const Object *source, const Coord3D *pos)
 //-------------------------------------------------------------------------------------------------
 WeaponStatus Weapon::getStatus() const
 {
+	const WeaponStatus status = getStatusIgnoringJam();
+	if( (status == READY_TO_FIRE || status == BETWEEN_FIRING_SHOTS) && TheGameLogic->getFrame() < m_jammedUntil )
+	{
+		return RELOADING_CLIP;
+	}
+	return status;
+}
+
+//-------------------------------------------------------------------------------------------------
+WeaponStatus Weapon::getStatusIgnoringJam() const
+{
 	UnsignedInt now = TheGameLogic->getFrame();
 	if( now < m_whenPreAttackFinished )
 	{
@@ -3668,7 +4021,8 @@ void Weapon::transferNextShotStatsFrom( const Weapon &weapon )
 {
 	m_whenWeCanFireAgain = weapon.getPossibleNextShotFrame();
 	m_whenLastReloadStarted = weapon.getLastReloadStartedFrame();
-	m_status = weapon.getStatus();
+	m_jammedUntil = weapon.getJammedUntil();
+	m_status = weapon.getStatusIgnoringJam();
 }
 
 
@@ -3689,6 +4043,10 @@ void Weapon::crc( Xfer *xfer )
 
 	AsciiString tmplName = m_template->getName();
 	xfer->xferAsciiString(&tmplName);
+
+	// only once it was jammed: without that the sums stay what they were
+	if( m_jammedUntil != 0 )
+		xfer->xferUnsignedInt( &m_jammedUntil );
 
 	// slot
 	xfer->xferUser( &m_wslot, sizeof( WeaponSlotType ) );
@@ -3881,7 +4239,7 @@ void Weapon::crc( Xfer *xfer )
 void Weapon::xfer( Xfer *xfer )
 {
 	// version
-	const XferVersion currentVersion = 3;
+	const XferVersion currentVersion = 4;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -3923,6 +4281,11 @@ void Weapon::xfer( Xfer *xfer )
 		xfer->xferUnsignedInt( &m_suspendFXFrame );
 	else
 		m_suspendFXFrame = 0;
+
+	if( version >= 4 )
+		xfer->xferUnsignedInt( &m_jammedUntil );
+	else
+		m_jammedUntil = 0;
 
 	// projectile stream object
 	xfer->xferObjectID( &m_projectileStreamID );
@@ -4028,6 +4391,18 @@ void WeaponBonusSet::parseWeaponBonusSet(INI* ini)
 	WeaponBonusConditionType wb = (WeaponBonusConditionType)INI::scanIndexList(ini->getNextToken(), TheWeaponBonusNames);
 	WeaponBonus::Field wf = (WeaponBonus::Field)INI::scanIndexList(ini->getNextToken(), TheWeaponBonusFieldNames);
 	m_bonus[wb].setField(wf, INI::scanPercentToReal(ini->getNextToken()));
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Judgement 23/12/2026: what a projectile with this weapon would do to its target, for what stops it (DomeManager). */
+Real WeaponTemplate::getDetonationDamage(WeaponBonusConditionFlags flags) const
+{
+	WeaponBonus bonus;
+	if (TheGlobalData->m_weaponBonusSet)
+		TheGlobalData->m_weaponBonusSet->appendBonuses(flags, bonus);
+	if (getExtraBonus())
+		getExtraBonus()->appendBonuses(flags, bonus);
+	return getPrimaryDamage(bonus);
 }
 
 //-------------------------------------------------------------------------------------------------

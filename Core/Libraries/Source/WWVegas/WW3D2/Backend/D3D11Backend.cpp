@@ -524,11 +524,13 @@ enum class DrawEffect : uint8_t
     Trees,    // the tree shader's vertex part, the material's pixel shader
     VertexAlpha, // stage 0's alpha from the vertex colour (smudges, zoom blur): until End_Smudges
                  // or the stage operations are set again (Apply_Shader)
+    Energy,      // an effect of energy (ActiveEnergy): until End_Energy
     Monochrome,  // the black and white filter's pixel shader (Draw_Monochrome)
     Grayscale, // until the stage operations are set again (Apply_Shader after ShaderClass::Invalidate)
     Water,    // during a draw of Draw_Water / Draw_Water_Grid (WaterKind)
 };
 static DrawEffect ActiveEffect = DrawEffect::Material;
+static unsigned ActiveEnergy = 0;                       // Renderer::EnergyEffect
 static unsigned EffectLayers = 0;                       // projected layers in use (0 to 2)
 static unsigned FlatLayers = 0;                         // of the flat terrain: 0 to 3, on stages 0, 2, 3
 static render::ProjectedLayerConstants LayerEffect;     // their matrices, of the effect begun last
@@ -3227,6 +3229,12 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0x600 | alpha_test;
         shaders.name = "Smudge";
         break;
+    case DrawEffect::Energy:
+        shaders.vertexShader = EffectShaders.energyVertexShader[ActiveEnergy].get();
+        shaders.pixelShader = EffectShaders.energyPixelShader[ActiveEnergy][0].get();
+        shaders.id = 0xD00 | ActiveEnergy;
+        shaders.name = "Energy";
+        break;
     case DrawEffect::Grayscale:
         // The opaque preset has no alpha test; ALPHATESTENABLE does not change the grayscale.
         shaders.vertexShader = EffectShaders.scorchVertexShader.get();
@@ -3256,16 +3264,21 @@ static DrawShaders Draw_Shaders(uint32_t bits)
 // Which glow shader a material draw takes while the glow is collected: emit for additive
 // draws, block for the usual alpha blend; nullptr for every other draw (not into the back
 // buffer, other blends), which then leaves the glow target alone.
-static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, bool lit)
+static bool Glow_Collects()
 {
-    id_flag = 0;
     if (!GlowCapture || Bound.texture != nullptr || Bound.proxied != nullptr || !DrawDevice.blendEnable
         || DrawDevice.blendOp != rhi::BlendOp::Add || !GlowSource)
     {
-        return nullptr;
+        return false;
     }
     const uint32_t samples = Bound.color != nullptr ? Bound.color->desc().sampleCount : 1;
-    if (GlowSource->desc().sampleCount != samples)
+    return GlowSource->desc().sampleCount == samples;
+}
+
+static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, bool lit)
+{
+    id_flag = 0;
+    if (!Glow_Collects())
     {
         return nullptr;
     }
@@ -3311,6 +3324,16 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, 
 // glow target must then be bound for the draw).
 static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
 {
+    if (ActiveEffect == DrawEffect::Energy)
+    {
+        if (!Glow_Collects())
+        {
+            return false;
+        }
+        shaders.pixelShader = EffectShaders.energyPixelShader[ActiveEnergy][1].get();
+        shaders.id |= 0x1000;
+        return true;
+    }
     const unsigned alpha_test = (bits & render::w3d::MASK_ALPHATEST) ? 1 : 0;
     const bool lit = shaders.pixelShader == MaterialShaders.pixelShaderLit[alpha_test].get();
     if (shaders.pixelShader != MaterialShaders.pixelShaderFor(bits) && !lit)
@@ -5232,6 +5255,35 @@ void Renderer::End_Smudges()
 {
     // COLOROP and ALPHAOP of stage 0 back to MODULATE: the alpha preset's own.
     if (ActiveEffect == DrawEffect::VertexAlpha)
+    {
+        ActiveEffect = DrawEffect::Material;
+    }
+}
+
+// W3DShieldFx, W3DRailFx, W3DDomeFx, W3DGroundFx: premultiplied, no texture, both sides.
+void Renderer::Begin_Energy(EnergyEffect effect)
+{
+    ShaderClass shader = ShaderClass::_PresetAlphaShader;
+    shader.Set_Src_Blend_Func(ShaderClass::SRCBLEND_ONE);
+    shader.Set_Dst_Blend_Func(ShaderClass::DSTBLEND_ONE_MINUS_SRC_ALPHA);
+    shader.Set_Alpha_Test(ShaderClass::ALPHATEST_DISABLE);
+    shader.Set_Cull_Mode(ShaderClass::CULL_MODE_DISABLE);
+    shader.Set_Texturing(ShaderClass::TEXTURING_DISABLE);
+    Renderer::Set_Shader(shader);
+    Renderer::Set_Texture(0, nullptr);
+    VertexMaterialClass * vmat = VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
+    Renderer::Set_Material(vmat);
+    REF_PTR_RELEASE(vmat);
+    Renderer::Apply_Render_State_Changes();
+
+    static_assert(static_cast<int>(EnergyEffect::Count) == render::W3DEffectShaders::ENERGY_EFFECTS, "a shader for each effect");
+    ActiveEffect = DrawEffect::Energy;
+    ActiveEnergy = static_cast<unsigned>(effect);
+}
+
+void Renderer::End_Energy()
+{
+    if (ActiveEffect == DrawEffect::Energy)
     {
         ActiveEffect = DrawEffect::Material;
     }

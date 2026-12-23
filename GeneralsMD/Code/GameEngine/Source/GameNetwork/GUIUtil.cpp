@@ -233,7 +233,6 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 
 void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers)
 {
-	Int numPlayerTemplates = ThePlayerTemplateStore->getPlayerTemplateCount();
 	UnicodeString playerTemplateName;
 
 	GadgetComboBoxReset(comboArray[comboBox]);
@@ -244,7 +243,14 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 
 	std::set<AsciiString> seenSides;
 
-	for (Int c=0; c<numPlayerTemplates; ++c)
+	// TheSuperHackers @feature Judgement 23/12/2026 No general that the computer can not play in the list of a computer
+	// opponent. In a skirmish that is every slot but the first one. In a network game only the host fills the list again when
+	// a slot changes to or from the computer, so the others keep the full list; they only see there what the host picked.
+	const GameSlot *listSlot = myGame->getConstSlot(comboBox);
+	const Bool forComputer = myGame == TheSkirmishGameInfo ? comboBox > 0
+		: listSlot && listSlot->isAI() && myGame->amIHost();
+
+	for (const Int c : ThePlayerTemplateStore->getDisplayOrder())
 	{
 		const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(c);
 		if (!fac)
@@ -255,6 +261,9 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 
 		if ( myGame->oldFactionsOnly() && !fac->isOldFaction() )
 		  continue;
+
+		if (forComputer && !fac->canComputerPlay())
+			continue;
 
 		// Prevent players from selecting the disabled Generals for use.
 		// This is also enforced at game loading (GameLogic.cpp and UserPreferences.cpp).

@@ -954,6 +954,17 @@ void ParticleSystemInfo::tintAllColors( Color tintColor )
 
 }
 
+//-------------------------------------------------------------------------------------------------
+void ParticleSystemInfo::scaleAllColors( const RGBColor& scale )
+{
+	for (RGBColorKeyframe& key : m_colorKey)
+	{
+		key.color.red *= scale.red;
+		key.color.green *= scale.green;
+		key.color.blue *= scale.blue;
+	}
+}
+
 
 // ------------------------------------------------------------------------------------------------
 /** CRC */

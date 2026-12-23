@@ -49,6 +49,8 @@
 #include "GameClient/GameText.h"
 
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/Dome.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -304,6 +306,7 @@ UpdateSleepTime SpecialAbilityUpdate::update()
           FALLTHROUGH; //deliberately falling through
         }
         case SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK:
+        case SPECIAL_TAKEOVER_TURRET:
         {
           if ( target->testStatus( OBJECT_STATUS_STEALTHED ) && (target->testStatus( OBJECT_STATUS_DETECTED ) == FALSE ) )
           {
@@ -1039,6 +1042,23 @@ void SpecialAbilityUpdate::startPreparation()
       break;
     }
 
+    case SPECIAL_TAKEOVER_TURRET:
+    {
+      // The victim only hears of it when it has happened.
+      Object *target = TheGameLogic->findObjectByID( m_targetID );
+      if( target && TheTakeovers->canTakeOver( target, getObject()->getControllingPlayer() ) )
+      {
+        if( Object *specialObject = createSpecialObject() )
+        {
+          if( !initLaser( specialObject, target ) )
+            return;
+          getObject()->clearAndSetModelConditionFlags( MAKE_MODELCONDITION_MASK( MODELCONDITION_UNPACKING ),
+                                                       MAKE_MODELCONDITION_MASK( MODELCONDITION_FIRING_A ) );
+        }
+      }
+      break;
+    }
+
     case SPECIAL_HACKER_DISABLE_BUILDING:
     case SPECIAL_BLACKLOTUS_CAPTURE_BUILDING:
     case SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK:
@@ -1145,6 +1165,16 @@ Bool SpecialAbilityUpdate::continuePreparation()
   const SpecialAbilityUpdateModuleData* data = getSpecialAbilityUpdateModuleData();
   const SpecialPowerTemplate *spTemplate = data->m_specialPowerTemplate;
 
+  // nothing gets through the hull of a dome
+  if( TheDomes && m_targetID != INVALID_ID )
+  {
+    const Object *covered = TheGameLogic->findObjectByID( m_targetID );
+    if( covered && TheDomes->separates( getObject(), covered ) )
+    {
+      return false;
+    }
+  }
+
   //Check if we are within the abort distance, otherwise abort!
   if( data->m_abilityAbortRange < SPECIAL_ABILITY_HUGE_DISTANCE )
   {
@@ -1158,12 +1188,19 @@ Bool SpecialAbilityUpdate::continuePreparation()
   {
     case SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES:
     case SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK:
+    case SPECIAL_TAKEOVER_TURRET:
     {
       Object *target = TheGameLogic->findObjectByID( m_targetID );
 
       if( !target )
       {
         //Target is dead, stop.
+        return false;
+      }
+
+      if( spTemplate->getSpecialPowerType() == SPECIAL_TAKEOVER_TURRET && !TheTakeovers->canTakeOver( target, getObject()->getControllingPlayer() ) )
+      {
+        //Someone else was faster, or it is being sold.
         return false;
       }
 
@@ -1363,6 +1400,15 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
         update->initStickyBomb( target, object );
 
 
+      }
+      break;
+    }
+    case SPECIAL_TAKEOVER_TURRET:
+    {
+      Object *target = TheGameLogic->findObjectByID( m_targetID );
+      if( !target || !TheTakeovers->takeOver( target, object->getControllingPlayer(), data->m_effectDuration ) )
+      {
+        return;
       }
       break;
     }
@@ -1990,6 +2036,7 @@ void SpecialAbilityUpdate::endPreparation()
 		case SPECIAL_BLACKLOTUS_CAPTURE_BUILDING:
 		case SPECIAL_BLACKLOTUS_STEAL_CASH_HACK:
 		case SPECIAL_INFANTRY_CAPTURE_BUILDING:
+		case SPECIAL_TAKEOVER_TURRET:
 			killSpecialObjects();
 			break;
 

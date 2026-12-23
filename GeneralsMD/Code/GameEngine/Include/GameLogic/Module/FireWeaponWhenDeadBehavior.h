@@ -85,6 +85,8 @@ public:
 	// module methods
 	static Int getInterfaceMask() { return BehaviorModule::getInterfaceMask() | (MODULEINTERFACE_UPGRADE) | (MODULEINTERFACE_DIE); }
 
+	const WeaponTemplate *getDeathWeapon() const { return getFireWeaponWhenDeadBehaviorModuleData()->m_deathWeapon; }
+
 	// BehaviorModule
 	virtual UpgradeModuleInterface* getUpgrade() override { return this; }
 	virtual DieModuleInterface* getDie() override { return this; }

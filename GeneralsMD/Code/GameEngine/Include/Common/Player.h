@@ -692,6 +692,8 @@ private:
 
 public:
 	Int getSkillPoints() const						{ return m_skillPoints; }
+	Bool isBrownOut() const { return m_brownOut; } ///< short of power, as of the last onPowerBrownOutChange
+	UnsignedInt getPowerRestoredFrame() const { return m_powerRestoredFrame; } ///< when the last power shortage ended (0 = there was none)
 	Int getSciencePurchasePoints() const	{ return m_sciencePurchasePoints; }
 	Int getRankLevel() const							{ return m_rankLevel; }
 	Int getSkillPointsLevelUp() const			{ return m_levelUp;	}
@@ -726,6 +728,7 @@ public:
 
 	// Judgement: research (Science.h)
 	Bool isResearchActive() const { return m_researchActive; }
+	Bool hasResearchEffects() const { return !m_researchEffects.empty(); }
 	const ResearchTree* getResearchTree() const;						///< the tree if research is active, else null
 	Real getResearchBonus(ResearchEffectType type, const ThingTemplate* object = nullptr) const;	///< sum of the bonuses for this object
 	Bool isResearchMilestoneDone(Int index) const { return (m_researchMilestones[index / 32] & (1u << (index % 32))) != 0; }
@@ -770,6 +773,8 @@ private:
 	Upgrade*										m_upgradeList;								///< list of all upgrades this player has
 	Int													m_radarCount;									///< # of facilities that have a radar under the players control
 	Int													m_disableProofRadarCount;			///< # of disable proof radars.  A disable proof one will be in both refcounts
+	Bool												m_brownOut;										///< short of power (as of the last onPowerBrownOutChange)
+	UnsignedInt									m_powerRestoredFrame;					///< when the last power shortage ended
 	Bool												m_radarDisabled;							///< The radar is disabled regardless of the number of radar objects
 	Int													m_bombardBattlePlans;					///< Number of strategy centers with active bombardment plan
 	Int													m_holdTheLineBattlePlans;			///< Number of strategy centers with active hold the line plan
@@ -810,6 +815,7 @@ private:
 	void startResearch();
 	void updateResearch();
 	void rebuildResearchEffects();
+	void settleShields();				///< before the shields of this player get stronger or recharge faster
 	ScienceVec						m_sciencesHidden;		///< (SAVE) sciences that aren't shown. Controlled by mission scripts.
 
 	Int										m_rankLevel;			///< (SAVE) our RankLevel, 1...n

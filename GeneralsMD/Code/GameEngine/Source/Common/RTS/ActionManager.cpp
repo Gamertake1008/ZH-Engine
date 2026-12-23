@@ -48,6 +48,8 @@
 #include "GameClient/InGameUI.h"
 
 #include "GameLogic/Object.h"
+#include "GameLogic/Dome.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -1554,10 +1556,16 @@ Bool ActionManager::canDoSpecialPowerAtLocation( const Object *obj, const Coord3
 			case LAZR_SPECIAL_PARTICLE_UPLINK_CANNON:
 			case SPECIAL_CLEANUP_AREA:
 			case SPECIAL_BATTLESHIP_BOMBARDMENT:
+			case SPECIAL_TAKEOVER:
 				//Don't allow "damaging" special powers in shrouded areas, but Fogged are okay.
 				return ThePartitionManager->getShroudStatusForPlayer( obj->getControllingPlayer()->getPlayerIndex(), loc ) != CELLSHROUD_SHROUDED;
 
+			case SPECIAL_DOME:
+				return isPointOnMap( loc ) && mod->isLocationAllowed( loc )
+					&& ThePartitionManager->getShroudStatusForPlayer( obj->getControllingPlayer()->getPlayerIndex(), loc ) != CELLSHROUD_SHROUDED;
+
 			case SPECIAL_SPY_SATELLITE:
+			case SPECIAL_SYSTEM_SCAN:
 			case SPECIAL_RADAR_VAN_SCAN:
 			case SPECIAL_SPY_DRONE:
 			case SPECIAL_HELIX_NAPALM_BOMB:
@@ -1636,6 +1644,12 @@ Bool ActionManager::canDoSpecialPowerAtObject( const Object *obj, const Object *
 		return FALSE;
 	}
 
+	// nothing gets through the hull of a dome
+	if( TheDomes && TheDomes->separates( obj, target ) )
+	{
+		return FALSE;
+	}
+
 	Relationship r = obj->getRelationship(target);
 
 	SpecialPowerModuleInterface *mod = obj->getSpecialPowerModule( spTemplate );
@@ -1710,6 +1724,13 @@ Bool ActionManager::canDoSpecialPowerAtObject( const Object *obj, const Object *
 
 			case SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK:
 				return canDisableVehicleViaHacking( obj, target, commandSource, false );
+
+			case SPECIAL_TAKEOVER_TURRET:
+				if( target->testStatus( OBJECT_STATUS_STEALTHED ) && !target->testStatus( OBJECT_STATUS_DETECTED ) && !target->testStatus( OBJECT_STATUS_DISGUISED ) )
+				{
+					return FALSE;
+				}
+				return target->isKindOf( KINDOF_STRUCTURE ) && TheTakeovers->canTakeOver( target, obj->getControllingPlayer() );
 
 			case SPECIAL_BLACKLOTUS_STEAL_CASH_HACK:
 				return canStealCashViaHacking( obj, target, commandSource );

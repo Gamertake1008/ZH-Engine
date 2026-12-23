@@ -1295,7 +1295,7 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 		else if (pt->getName() == "FactionChina")
 			portrait = TheMappedImageCollection->findImageByName("SNFactionLogoLg_China");
 		else
-			DEBUG_CRASH(("Unexpected player template"));
+			portrait = pt->getGeneralImage();	// a general without a place in the generals challenge
 
 		localName = pt->getDisplayName();
 	}
@@ -1560,7 +1560,7 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		else if (pt->getName() == "FactionChina")
 			portrait = TheMappedImageCollection->findImageByName("SNFactionLogo144_China");
 		else
-			DEBUG_CRASH(("Unexpected player template"));
+			portrait = pt->getGeneralImage();	// a general without a place in the generals challenge
 
 		localName = pt->getDisplayName();
 	}

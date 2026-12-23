@@ -1,0 +1,5 @@
+# Exosuit-Abwurf von General Mercer (Plan/General-Mercer im Vault): wie der Fallschirmabwurf der USA. Was abgeworfen wird,
+# steht in mercer_general.py (OCL_JudgementExosuitAbwurf).
+Kopie SpecialPower SuperweaponParadropAmerica JudgementExosuitAbwurf
+  Setze RequiredScience = SCIENCE_JudgementExosuitAbwurf
+Ende

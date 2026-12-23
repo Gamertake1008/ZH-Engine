@@ -97,6 +97,7 @@
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Module/SubdualDamageHelper.h"
 #include "GameLogic/Module/TempWeaponBonusHelper.h"
+#include "GameLogic/Module/SquishCollide.h"
 #include "GameLogic/Module/ToppleUpdate.h"
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/Module/UpgradeModule.h"
@@ -105,6 +106,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/ScriptEngine.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/Module/RadarUpdate.h"
@@ -1202,6 +1204,11 @@ Bool Object::canCrushOrSquish(Object *otherObj, CrushSquishTestType testType ) c
 		return false;
 	}
 
+	static NameKeyType key_squish = NAMEKEY( "SquishCollide" );
+	const SquishCollide *squish = (const SquishCollide*)otherObj->findModule( key_squish );
+	if( squish && !squish->canBeCrushedBy( this ) )
+		return false;
+
 	//Test this case for generic infantry getting squished by vehicles!
 	if( testType == TEST_SQUISH_ONLY || testType == TEST_CRUSH_OR_SQUISH )
 	{
@@ -1226,8 +1233,7 @@ Bool Object::canCrushOrSquish(Object *otherObj, CrushSquishTestType testType ) c
 		//****************************************************************************************
 		{
 			// See if other is squishable
-			static NameKeyType key_squish = NAMEKEY( "SquishCollide" );
-			if( otherObj->findModule( key_squish ) )
+			if( squish )
 			{
 				return true; // squishable.
 			}
@@ -1604,7 +1610,7 @@ void Object::preFireCurrentWeapon( const Object *victim )
 	//If we are going to be capable of firing our weapon NEXT frame, set the pre-attack
 	//up now. This gets called by AIAttackFireWeaponState::onEnter().. but the update happens
 	//next frame.
-	if (weapon && TheGameLogic->getFrame() + 1 >= weapon->getPossibleNextShotFrame() )
+	if (weapon && TheGameLogic->getFrame() + 1 >= weapon->getPossibleNextShotFrame() && TheGameLogic->getFrame() + 1 >= weapon->getJammedUntil() )
 	{
 		weapon->preFireWeapon( this, victim );
 		friend_setUndetectedDefector( FALSE );// My secret is out
@@ -1974,7 +1980,7 @@ void Object::attemptDamage( DamageInfo *damageInfo )
 	// to do radar events for DAMAGE_PENALTY as that damage type is a type of damage
 	// that occurs with explicit player knowledge
 	//
-	if( damageInfo->out.m_actualDamageDealt > 0.0f &&
+	if( damageInfo->out.m_actualDamageDealt + damageInfo->out.m_shieldAbsorbed > 0.0f &&
 			damageInfo->in.m_damageType != DAMAGE_PENALTY &&
 			damageInfo->in.m_damageType != DAMAGE_HEALING &&
 			getControllingPlayer() &&
@@ -2171,6 +2177,10 @@ void Object::setDisabled( DisabledType type )
 void Object::setDisabledUntil( DisabledType type, UnsignedInt frame )
 {
 	Bool edgeCase = !isDisabled();
+
+	// TheSuperHackers @feature Judgement 22/12/2026 An EMP takes the energy shield down, it recharges only afterwards.
+	if( type == DISABLED_EMP && frame > TheGameLogic->getFrame() && getBodyModule() )
+		getBodyModule()->collapseShield( frame );
 
 	if( type < 0 || type >= DISABLED_COUNT )
 	{
@@ -4072,6 +4082,13 @@ void Object::crc( Xfer *xfer )
 
 	Real health = getBodyModule()->getHealth();
 	xfer->xferUser(&health,														sizeof(health));
+
+	// Only objects with an energy shield: the CRC of all others stays as it was.
+	if( getBodyModule()->getMaxShield() > 0.0f )
+	{
+		Real shield = getBodyModule()->getShield();
+		xfer->xferUser(&shield, sizeof(shield));
+	}
 #ifdef DEBUG_CRC
 	if (doLogging)
 	{
@@ -4713,8 +4730,12 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 #endif
 	}
 
+	// Taken over for some seconds only, or on the way back (TakeoverManager)?
+	const Bool notForGood = TheTakeovers && TheTakeovers->isSwitching();
+
 	// this gets the new owner some points
-	newOwner->getScoreKeeper()->addObjectCaptured(this);
+	if (!notForGood)
+		newOwner->getScoreKeeper()->addObjectCaptured(this);
 
 	// rip through the behavior modules and call the onCapture for any modules that care
 	for( BehaviorModule **module = m_behaviors; *module; ++module )
@@ -4730,12 +4751,13 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 	// easiest fix.  The only snafu would be a key building build listed by the AI that the player can capture
 	// and the AI tries to capture back but needs to not sell.  In that case, a Cinematic Unsellable version
 	// of the building needs to be made.  This fix has been okayed as the most non-lethal in November.
-	clearScriptStatus(OBJECT_STATUS_SCRIPT_UNSELLABLE);
+	if (!notForGood)
+		clearScriptStatus(OBJECT_STATUS_SCRIPT_UNSELLABLE);
 
 	// mark the command bar to redraw
 	TheControlBar->markUIDirty();
 
-	if (oldOwner!=newOwner && newOwner->isSkirmishAIPlayer()) {
+	if (oldOwner!=newOwner && newOwner->isSkirmishAIPlayer() && !notForGood) {
 		// The skirmish ai doesn't know what to do with captured faction buildings except sell them.
 		if (isFactionStructure()) {
 			TheBuildAssistant->sellObject( this );
@@ -4946,7 +4968,7 @@ void Object::adjustModelConditionForWeaponStatus()
 		}
 		else
 		{
-			WeaponStatus newStatus = w->getStatus();
+			WeaponStatus newStatus = w->getStatusIgnoringJam();
 
 			const static WeaponSetConditionType s_wsfLookup[] =
 			{

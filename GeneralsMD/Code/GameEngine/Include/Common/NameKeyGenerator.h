@@ -44,6 +44,7 @@ enum NameKeyType CPP_11(: Int)
 {
 	NAMEKEY_INVALID					= 0,
 	NAMEKEY_MAX							= 1<<23, // max ordinal value of a NameKey (some code relies on these fitting into 24 bits safely)
+	NAMEKEY_OWN_FIRST				= 1<<22, // names of our own engine parts count from here, see OwnNameKeys
 	FORCE_NAMEKEYTYPE_LONG	= 0x7fffffff, // a trick to ensure the NameKeyType is a 32-bit int
 };
 
@@ -114,6 +115,8 @@ public:
 
 private:
 
+	friend class OwnNameKeys;
+
 	enum
 	{
 		// socketcount should be prime, and not "close" to a power of 2, for best results.
@@ -126,6 +129,8 @@ private:
 
 	Bucket*				m_sockets[SOCKET_COUNT];			///< Catalog of all Buckets already generated
 	UnsignedInt		m_nextID;											///< Next available ID
+	UnsignedInt		m_nextOwnID;									///< Next available ID for names of our own engine parts
+	Bool					m_ownNames;										///< New names get their ID from m_nextOwnID, see OwnNameKeys
 
 };
 
@@ -133,6 +138,23 @@ private:
 //           Externals
 //-------------------------------------------------------------------------------------------------
 extern NameKeyGenerator *TheNameKeyGenerator;  ///< just one namespace for now
+
+//-------------------------------------------------------------------------------------------------
+// Names that the engine itself adds before the game data is read (a new module, for example) must
+// not take an ID from the normal range: every name read later would get a different ID, and the
+// computer players decide differently then (seen in a replay: an upgrade was not bought).
+// While an object of this class lives, new names are numbered from NAMEKEY_OWN_FIRST instead.
+//-------------------------------------------------------------------------------------------------
+class OwnNameKeys
+{
+public:
+	OwnNameKeys() : m_before(TheNameKeyGenerator->m_ownNames) { TheNameKeyGenerator->m_ownNames = TRUE; }
+	~OwnNameKeys() { TheNameKeyGenerator->m_ownNames = m_before; }
+	OwnNameKeys(const OwnNameKeys&) = delete;
+	OwnNameKeys& operator=(const OwnNameKeys&) = delete;
+private:
+	const Bool m_before;
+};
 
 // typing "TheNameKeyGenerator->nameToKey()" is awfully wordy. Here are shorter synonyms:
 inline NameKeyType NAMEKEY(const AsciiString& name) { return TheNameKeyGenerator->nameToKey(name); }

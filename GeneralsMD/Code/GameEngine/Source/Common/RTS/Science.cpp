@@ -199,7 +199,7 @@ static void parseResearchEffect(INI* ini, void* /*instance*/, void* store, const
 	static const char* const names[RESEARCH_EFFECT_COUNT] =
 	{
 		"INCOME", "PASSIVE_INCOME", "COST", "BUILD_TIME", "UPGRADE_COST", "DAMAGE", "RANGE", "RATE_OF_FIRE", "ARMOR", "HEAL",
-		"VETERAN", "SALVAGE_RADAR", "POINT_SPEED"
+		"VETERAN", "SALVAGE_RADAR", "POINT_SPEED", "SHIELD", "SHIELD_RECHARGE"
 	};
 	ResearchEffect effect;
 	effect.m_type = (ResearchEffectType)findName(ini->getNextToken(), names, RESEARCH_EFFECT_COUNT);
@@ -258,6 +258,13 @@ const ScienceResearch* ScienceStore::getResearch(ScienceType st) const
 {
 	const ScienceInfo* si = findScienceInfo(st);
 	return si && si->m_research.m_page >= 0 ? &si->m_research : nullptr;
+}
+
+//-----------------------------------------------------------------------------
+const ResearchEffectVec* ScienceStore::getEffects(ScienceType st) const
+{
+	const ScienceInfo* si = findScienceInfo(st);
+	return si ? &si->m_research.m_effects : nullptr;
 }
 
 //-----------------------------------------------------------------------------

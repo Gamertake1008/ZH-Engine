@@ -36,13 +36,37 @@
 class Thing;
 
 //-------------------------------------------------------------------------------------------------
+class SquishCollideModuleData : public CollideModuleData
+{
+public:
+	Bool m_onlyTracksCrush;		///< wheels do not get over it, only tracks and what also crushes tanks (General Mercer's cyborgs)
+
+	SquishCollideModuleData()
+	{
+		m_onlyTracksCrush = FALSE;
+	}
+
+	static void buildFieldParse(MultiIniFieldParse& p)
+	{
+		CollideModuleData::buildFieldParse(p);
+
+		static const FieldParse dataFieldParse[] =
+		{
+			{ "OnlyTracksCrush", INI::parseBool, nullptr, offsetof( SquishCollideModuleData, m_onlyTracksCrush ) },
+			{ nullptr, nullptr, nullptr, 0 }
+		};
+		p.add(dataFieldParse);
+	}
+};
+
+//-------------------------------------------------------------------------------------------------
 /** The tank collide module */
 //-------------------------------------------------------------------------------------------------
 class SquishCollide : public CollideModule
 {
 
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE( SquishCollide, "SquishCollide" )
-	MAKE_STANDARD_MODULE_MACRO( SquishCollide );
+	MAKE_STANDARD_MODULE_MACRO_WITH_MODULE_DATA( SquishCollide, SquishCollideModuleData )
 
 public:
 
@@ -51,6 +75,8 @@ public:
 
 	/// This collide method gets called when collision occur
 	virtual void onCollide( Object *other, const Coord3D *loc, const Coord3D *normal ) override;
+
+	Bool canBeCrushedBy( const Object *other ) const;		///< see OnlyTracksCrush, says nothing about the crusher level
 
 protected:
 

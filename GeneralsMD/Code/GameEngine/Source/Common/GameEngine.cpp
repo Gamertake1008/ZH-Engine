@@ -77,6 +77,8 @@
 #include "GameLogic/CaveSystem.h"
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/Damage.h"
+#include "GameLogic/Dome.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/Weapon.h"
@@ -593,6 +595,8 @@ void GameEngine::init()
 		initSubsystem(TheRecorder,"TheRecorder", createRecorder(), nullptr);
 		initSubsystem(TheRadar,"TheRadar", createRadar(TheGlobalData->m_headless), nullptr);
 		initSubsystem(TheVictoryConditions,"TheVictoryConditions", createVictoryConditions(), nullptr);
+		initSubsystem(TheTakeovers,"TheTakeovers", MSGNEW("GameEngineSubsystem") TakeoverManager, nullptr);
+		initSubsystem(TheDomes,"TheDomes", MSGNEW("GameEngineSubsystem") DomeManager, nullptr);
 
 
 

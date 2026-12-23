@@ -56,6 +56,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Weapon.h"
+#include "GameLogic/Takeover.h"
 
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -955,6 +956,10 @@ Bool OpenContain::isValidContainerFor(const Object* obj, Bool checkCapacity) con
 {
 	const Object *us = getObject();
 	const OpenContainModuleData *modData = getOpenContainModuleData();
+
+	// What a player controls only for some seconds can't be hidden inside until it is over.
+	if (TheTakeovers && TheTakeovers->isTakenOver( obj->getID() ))
+		return false;
 
 	// if we have any kind of masks set then we must make that check
 	if (obj->isAnyKindOf( modData->m_allowInsideKindOf ) == FALSE ||

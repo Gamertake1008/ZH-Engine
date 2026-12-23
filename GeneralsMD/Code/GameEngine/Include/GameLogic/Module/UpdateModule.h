@@ -263,6 +263,9 @@ public:
 	virtual Bool projectileHandleCollision(Object *other) = 0;
 	virtual void setFramesTillCountermeasureDiversionOccurs( UnsignedInt frames ) = 0; ///< Number of frames till missile diverts to countermeasures.
 	virtual void projectileNowJammed() = 0;
+	virtual Bool projectileIsSuperweapon() const = 0;										///< breaks a dome (DomeManager)
+	virtual Real projectileGetDamage() const = 0;													///< what it would do to its target
+	virtual void projectileShowDetonation( const Coord3D *pos ) const = 0;	///< only what one sees and hears, it does no damage
 };
 
 //-------------------------------------------------------------------------------------------------

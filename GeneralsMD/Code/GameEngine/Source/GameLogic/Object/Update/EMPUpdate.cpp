@@ -36,6 +36,7 @@
 #include "Common/RandomValue.h"
 #include "Common/Player.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/Module/EMPUpdate.h"
 #include "GameLogic/ObjectIter.h"
 #include "GameLogic/PartitionManager.h"
@@ -210,6 +211,9 @@ void EMPUpdate::doDisableAttack()
 	{
 		if ( curVictim != object)
 		{
+			// not through the hull of a dome
+			if( TheDomes && TheDomes->blocksDamage( object, curVictim, FALSE ) )
+				continue;
 
 			//Kris -- October 28, 2003 -- Patch 1.01
 			//If the EMP hits an airborne target, then don't allow the EMP
@@ -253,6 +257,10 @@ void EMPUpdate::doDisableAttack()
 
       if ( !curVictim->isKindOf( KINDOF_VEHICLE ) && !curVictim->isKindOf(KINDOF_STRUCTURE) && !curVictim->isKindOf(KINDOF_SPAWNS_ARE_THE_WEAPONS) )
 			{
+				// TheSuperHackers @feature Judgement 22/12/2026 But the energy shields of people go down too.
+				if( curVictim->getBodyModule() && !((data->m_rejectMask & WEAPON_AFFECTS_ALLIES) && curVictim->getRelationship( object ) == ALLIES) )
+					curVictim->getBodyModule()->collapseShield( TheGameLogic->getFrame() + data->m_disabledDuration );
+
 				//DONT DISABLE PEOPLE, EXCEPT FOR STINGER SOLDIERS
 				continue;
 			}
@@ -533,6 +541,9 @@ void LeafletDropBehavior::doDisableAttack()
 				continue;
 
       if ( curVictim->getRelationship( object ) != ENEMIES ) // only enemies
+				continue;
+
+			if( TheDomes && TheDomes->blocksDamage( object, curVictim, FALSE ) ) // not through the hull of a dome
 				continue;
 
 			//Disable the target for a specified amount of time.

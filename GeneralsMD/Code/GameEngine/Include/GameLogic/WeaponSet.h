@@ -263,6 +263,8 @@ public:
 	Bool chooseBestWeaponForTarget(const Object* obj, const Object* victim, WeaponChoiceCriteria criteria, CommandSourceType cmdSource);
 
 	Weapon* getWeaponInWeaponSlot(WeaponSlotType wslot) const;
+	void jamUntil( UnsignedInt frame );					///< all weapons
+	UnsignedInt getJammedUntil() const;
 
 	static ModelConditionFlags getModelConditionForWeaponSlot(WeaponSlotType wslot, WeaponSetConditionType a);
 };

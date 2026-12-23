@@ -189,6 +189,7 @@
 #include "GameLogic/Module/WaveGuideUpdate.h"
 #include "GameLogic/Module/WeaponBonusUpdate.h"
 #include "GameLogic/Module/WorkerAIUpdate.h"
+#include "GameLogic/Module/PowerIncomeUpdate.h"
 #include "GameLogic/Module/PowerPlantUpdate.h"
 #include "GameLogic/Module/CheckpointUpdate.h"
 #include "GameLogic/Module/EMPUpdate.h"
@@ -214,6 +215,8 @@
 #include "GameLogic/Module/CostModifierUpgrade.h"
 #include "GameLogic/Module/ExperienceScalarUpgrade.h"
 #include "GameLogic/Module/MaxHealthUpgrade.h"
+#include "GameLogic/Module/ShieldDomeUpdate.h"
+#include "GameLogic/Module/ShieldUpgrade.h"
 
 // create includes
 #include "GameLogic/Module/LockWeaponCreate.h"
@@ -264,6 +267,9 @@
 // special power modules
 #include "GameLogic/Module/CashHackSpecialPower.h"
 #include "GameLogic/Module/DefectorSpecialPower.h"
+#include "GameLogic/Module/DomeSpecialPower.h"
+#include "GameLogic/Module/SystemScanUpdate.h"
+#include "GameLogic/Module/TakeoverSpecialPower.h"
 #ifdef ALLOW_DEMORALIZE
 #include "GameLogic/Module/DemoralizeSpecialPower.h"
 #endif
@@ -561,6 +567,21 @@ void ModuleFactory::init()
 	addModule( AnimatedParticleSysBoneClientUpdate );
 	addModule( SwayClientUpdate );
 	addModule( BeaconClientUpdate );
+
+	// our own modules, always inside this block so that they do not shift the IDs of the original names
+	{
+		OwnNameKeys ownNameKeys;
+		addModule( ShieldUpgrade );
+		addModule( PowerIncomeUpdate );
+		addModule( DomeSpecialPower );
+		addModule( TakeoverSpecialPower );
+		addModule( SystemScanUpdate );
+		addModule( ShieldDomeUpdate );
+
+		// Object::findModule asks for the plain names, too. Not only then, in the middle of a game.
+		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate" })
+			TheNameKeyGenerator->nameToKey( name );
+	}
 
 }
 

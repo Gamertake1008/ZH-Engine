@@ -55,6 +55,12 @@ public:
 	UnsignedInt m_subdualDamageHealRate;		///< Every this often, we drop subdual damage...
 	Real m_subdualDamageHealAmount;					///< by this much.
 
+	Real m_shieldPercent;										///< Energy shield: its strength as a part of the max health (0 = none)
+	UnsignedInt m_shieldRechargeDelay;			///< frames without a hit before it recharges
+	UnsignedInt m_shieldRechargeTime;				///< frames from empty to full
+	Bool m_shieldNeedsUpgrade;							///< no shield until a ShieldUpgrade module activates it
+	Bool m_shieldOffWhileStealthed;					///< stealthed it does not protect, but keeps its strength and recharges
+
 	ActiveBodyModuleData();
 
 	static void buildFieldParse(MultiIniFieldParse& p);
@@ -112,6 +118,15 @@ public:
 
 	virtual Real getPreviousHealth() const override { return m_prevHealth; }
 
+	virtual Real getShield() const override;
+	virtual Real getMaxShield() const override;
+	virtual void collapseShield( UnsignedInt blockedUntilFrame ) override;
+	virtual void activateShield() override;
+	virtual Bool canChargeShield() const override;
+	virtual void chargeShield( Real part ) override;
+	virtual void settleShield( const Player *owner ) override;
+	virtual void onCapture( Player *oldOwner, Player *newOwner ) override;
+
 	virtual void setIndestructible( Bool indestructible ) override;
 	virtual Bool isIndestructible() const override { return m_indestructible; }
 
@@ -129,6 +144,10 @@ protected:
 
 	void validateArmorAndDamageFX() const;
 	void doDamageFX( const DamageInfo *damageInfo );
+	Real absorbWithShield( Real amount, const Object *damager );	///< takes damage off the shield, returns what it absorbed
+	Real getMaxShieldOf( const Player *owner ) const;
+	Bool isShieldOffByStealth() const;
+	Real getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) const;		///< also from when on it recharges
 
 	void createParticleSystems( const AsciiString &boneBaseName,
 															const ParticleSystemTemplate *systemTemplate,
@@ -148,6 +167,13 @@ private:
   Real									m_maxHealth;						///< max health this object can have
   Real									m_initialHealth;				///< starting health for this object
 	Real									m_currentSubdualDamage;	///< Starts at zero and goes up.  Inherited modules will do something when "subdued".
+
+	// The shield is not updated each frame: its strength now follows from the strength it was left with,
+	// when that was, and from which frame on it recharges (getShield).
+	Real									m_shieldLeft;						///< strength at m_shieldSetFrame (may be above the maximum: full)
+	UnsignedInt						m_shieldSetFrame;				///< frame of the last change
+	UnsignedInt						m_shieldRechargeFrame;	///< recharges from this frame on
+	Bool									m_shieldActive;					///< has its shield: from the start, or since it was bought
 
 	BodyDamageType				m_curDamageState;				///< last known damage state
 	UnsignedInt						m_nextDamageFXTime;

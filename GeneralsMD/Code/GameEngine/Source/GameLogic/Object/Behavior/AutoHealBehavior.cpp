@@ -243,7 +243,7 @@ UpdateSleepTime AutoHealBehavior::update()
 		{
 			// do not heal if we are at max health already
 			BodyModuleInterface *body = obj->getBodyModule();
-			if( body->getHealth() < body->getMaxHealth() )
+			if( body->getHealth() < body->getMaxHealth() || ( d->m_shieldCharge > 0.0f && body->canChargeShield() ) )
 			{
 				if( obj->isAnyKindOf( d->m_kindOf ) && !obj->isAnyKindOf( d->m_forbiddenKindOf ) )
 				{
@@ -300,7 +300,11 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 #endif
 		obj->attemptHealing(amount, getObject());
 	else
-		obj->attemptHealingFromSoleBenefactor( amount, getObject(), data->m_healingDelay );
+	{
+		// Several of them do not add up, for the shield neither.
+		if( obj->attemptHealingFromSoleBenefactor( amount, getObject(), data->m_healingDelay ) && data->m_shieldCharge > 0.0f )
+			obj->getBodyModule()->chargeShield( data->m_shieldCharge );
+	}
 
 
 	ParticleSystem *system = TheParticleSystemManager->createParticleSystem( data->m_unitHealPulseParticleSystemTmpl );

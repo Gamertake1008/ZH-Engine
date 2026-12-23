@@ -135,6 +135,10 @@ public:
 
   Bool isOldFaction() const { return m_oldFaction; }
 
+	// TheSuperHackers @feature Judgement 23/12/2026 ComputerCanPlay = No: a computer opponent never gets this side, neither
+	// picked nor by random. For a general without scripts and build list for the computer.
+	Bool canComputerPlay() const { return m_computerCanPlay; }
+
 	static const FieldParse* getFieldParse();
 
 
@@ -173,6 +177,7 @@ private:
 	Bool							m_observer;
 	Bool							m_playableSide;
   Bool              m_oldFaction;                       ///< Faction existed in the original Generals
+	Bool							m_computerCanPlay;									///< a computer opponent may play this side
 
 	Int								m_intrinsicSPP;
 
@@ -217,6 +222,11 @@ public:
 	const PlayerTemplate* findPlayerTemplate(NameKeyType namekey) const;
 	Int getPlayerTemplateCount() const { return m_playerTemplates.size(); }
 	Int getTemplateNumByName(AsciiString name) const;
+
+	/** TheSuperHackers @feature Judgement 23/12/2026 The numbers of all templates in the order in which a list shows them:
+		as they are, but a general stands with the other generals of his side. The numbers themselves stay as they are,
+		saved settings and network games use them. */
+	std::vector<Int> getDisplayOrder() const;
 
 	// This function will fill outStringList with all the sides found in all the templates
 	void getAllSideStrings(AsciiStringList *outStringList);

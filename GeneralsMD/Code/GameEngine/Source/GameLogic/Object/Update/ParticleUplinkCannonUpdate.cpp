@@ -49,6 +49,7 @@
 #include "Common/DrawModule.h"
 
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectIter.h"
@@ -657,11 +658,12 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 			beamColor.blue = 1.0f;
 
 			//Reset the laser position
+			LaserUpdate *update = nullptr;
 			Drawable *beam = TheGameClient->findDrawableByID( m_orbitToTargetBeamID );
 			if ( beam )
 			{
 				static NameKeyType nameKeyClientUpdate = NAMEKEY( "LaserUpdate" );
-				LaserUpdate *update = (LaserUpdate*)beam->findClientUpdateModule( nameKeyClientUpdate );
+				update = (LaserUpdate*)beam->findClientUpdateModule( nameKeyClientUpdate );
 				if( update )
 				{
 					update->initLaser( nullptr, nullptr, &orbitPosition, &m_currentTargetPosition, "" );
@@ -690,6 +692,13 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 			const Real logicalLaserRadius = templateLaserRadius * m_orbitToTargetLaserRadius.getWidthScale();
 			damageRadius = logicalLaserRadius * data->m_damageRadiusScalar;
 			scorchRadius = logicalLaserRadius * data->m_scorchMarkScalar;
+
+			// A dome catches the whole beam, then it breaks.
+			Coord3D beamEnd = m_currentTargetPosition;
+			const Bool caughtByDome = TheDomes && TheDomes->catchesBeam( me, &m_currentTargetPosition, damageRadius, &beamEnd.z );
+			const Bool endsAtDome = beamEnd.z > m_currentTargetPosition.z;
+			if( endsAtDome && update )
+				update->initLaser( nullptr, nullptr, &orbitPosition, &beamEnd, "" );
 #if defined(RETAIL_COMPATIBLE_CRC)
 			DEBUG_ASSERTCRASH(logicalLaserRadius == visualLaserRadius,
 				("ParticleUplinkCannonUpdate's laser radius does not match LaserUpdate's laser radius - will cause mismatch in VS6 retail compatible builds"));
@@ -697,7 +706,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 
 			// TheSuperHackers @feature Judgement 16/12/2026 Glowing ground along the beam's path (W3DGroundGlow,
 			// Plan/Grafik-Gesamtplan E1). Drawing only, like the scorch marks below: nothing is read back.
-			if( TheGlobalData->m_useGroundGlow )
+			if( TheGlobalData->m_useGroundGlow && !endsAtDome )
 			{
 				TheGameClient->addGroundGlow( &m_currentTargetPosition, scorchRadius, beamColor );
 			}
@@ -705,7 +714,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 			// Plan/Grafik-Gesamtplan E1), as bright as the beam is wide. Drawing only: nothing is read back.
 			if( TheGlobalData->m_useLensFlare && TheTacticalView != nullptr )
 			{
-				TheTacticalView->addLensFlare( &m_currentTargetPosition, m_orbitToTargetLaserRadius.getWidthScale(), beamColor );
+				TheTacticalView->addLensFlare( &beamEnd, m_orbitToTargetLaserRadius.getWidthScale(), beamColor );
 			}
 
 			//Create scorch marks periodically
@@ -715,7 +724,8 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 
 				//Create the scorch mark now!
 				Scorches scorchID = (Scorches)GameClientRandomValue( SCORCH_1, SCORCH_4 ); //Yes, this is just client fluff!
-				TheGameClient->addScorch( &m_currentTargetPosition, scorchRadius, scorchID );
+				if( !endsAtDome )
+					TheGameClient->addScorch( &m_currentTargetPosition, scorchRadius, scorchID );
 
 				//Calculate next scorch mark frame.
 				Real nextFactor = (Real)m_scorchMarksMade / (Real)data->m_totalScorchMarks;
@@ -724,7 +734,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				//Generate iteration of fxlist for beam hitting ground.
 				if( data->m_groundHitFX )
 				{
-					FXList::doFXPos( data->m_groundHitFX, &m_currentTargetPosition, nullptr );
+					FXList::doFXPos( data->m_groundHitFX, &beamEnd, nullptr );
 				}
 
 				//Also reveal vision because the owning player has full rights to watch the carnage he created!
@@ -745,6 +755,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				damageInfo.in.m_amount = damagePerPulse;
 				damageInfo.in.m_sourceID = me->getID();
 				damageInfo.in.m_damageType = data->m_damageType;
+				damageInfo.in.m_ignoresShield = TRUE;
 				damageInfo.in.m_deathType = data->m_deathType;
 
 				PartitionFilterAlive filterAlive;
@@ -754,6 +765,9 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				MemoryPoolObjectHolder hold( iter );
 				for( Object *obj = iter->first(); obj; obj = iter->next() )
 				{
+					if( caughtByDome && TheDomes->isCoveredFromBeam( me, obj ) )
+						continue;
+
 					BodyModuleInterface *body = obj->getBodyModule();
 					if( body )
 					{
@@ -761,7 +775,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 					}
 				}
 
-				if( data->m_damagePulseRemnantObjectName.isNotEmpty() )
+				if( !endsAtDome && data->m_damagePulseRemnantObjectName.isNotEmpty() )
 				{
 					//Create a remnant damaging object that will fade over time to represent the burning trail.
 					const ThingTemplate *thing = TheThingFactory->findTemplate( data->m_damagePulseRemnantObjectName );

@@ -96,6 +96,7 @@
 		{ "SpecialPowerShortcutButtonCount",INI::parseInt,												nullptr, offsetof( PlayerTemplate, m_specialPowerShortcutButtonCount ) },
 		{ "IsObserver",								INI::parseBool,																	nullptr, offsetof( PlayerTemplate, m_observer ) },
     { "OldFaction",               INI::parseBool,                                 nullptr, offsetof( PlayerTemplate, m_oldFaction ) },
+		{ "ComputerCanPlay",					INI::parseBool,																	nullptr, offsetof( PlayerTemplate, m_computerCanPlay ) },
 		{ "IntrinsicSciencePurchasePoints",				INI::parseInt,												nullptr, offsetof( PlayerTemplate, m_intrinsicSPP ) },
 		{ "ScoreScreenImage",					INI::parseAsciiString,													nullptr, offsetof( PlayerTemplate, m_scoreScreenImage ) },
 		{ "LoadScreenImage",					INI::parseAsciiString,													nullptr, offsetof( PlayerTemplate, m_loadScreenImage ) },
@@ -194,6 +195,7 @@ PlayerTemplate::PlayerTemplate() :
 	m_observer(false),
 	m_playableSide(false),
   m_oldFaction(false),
+	m_computerCanPlay(true),
 	m_intrinsicSPP(0),
 	m_specialPowerShortcutButtonCount(0)
 {
@@ -349,6 +351,31 @@ const PlayerTemplate* PlayerTemplateStore::getNthPlayerTemplate(Int i) const
 		return &m_playerTemplates[i];
 
 	return nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+std::vector<Int> PlayerTemplateStore::getDisplayOrder() const
+{
+	std::vector<Int> order;
+	for (Int i = 0; i < getPlayerTemplateCount(); ++i)
+	{
+		const PlayerTemplate& general = m_playerTemplates[i];
+		size_t place = order.size();
+		if (!general.isOldFaction() && general.getBaseSide().isNotEmpty())
+		{
+			for (size_t k = order.size(); k > 0; --k)
+			{
+				const PlayerTemplate& other = m_playerTemplates[order[k - 1]];
+				if (!other.isOldFaction() && other.getBaseSide() == general.getBaseSide())
+				{
+					place = k;
+					break;
+				}
+			}
+		}
+		order.insert(order.begin() + place, i);
+	}
+	return order;
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -38,11 +38,15 @@ lädt sie zusätzlich. Inhalt:
 - Modelle/MIRV_Silo_Complex.glb -> Art\\W3D\\JGMIRV*.w3d und Art\\Textures\\JGMirv*.tga (neues Atomsilo,
   scripts/models/mirv_silo.py; die alte Rakete kommt aus NBNMissle_A2.W3D in ZH_Generals\\W3D.big) und
   Data\\Audio\\Sounds\\jgsilo*.wav (Luken-Ton, scripts/models/mirv_sound.py).
+- scripts/models/mercer/toene.py -> Data\\Audio\\Sounds\\jgschild*.wav, jgrail*.wav, jgkuppel*.wav (Töne von General Mercer).
 
 - ui_stile.py          -> Art\\Textures\\JGStil<N>Basis.tga / JGStil<N>Akzent.tga und
   Data\\INI\\MappedImages\\HandCreated\\JudgementStile.ini: die sechs Stile der Steuerleiste (Options.ini UIStil).
 - ui_menue.py          -> Window\\Menus\\JudgementOberflaeche.wnd (Seite „Oberfläche“), OptionsMenu.wnd mit dem Knopf
   dorthin, Art\\Textures\\JGFarbrad.tga (Farbrad).
+
+- Bilder/*.png         -> Art\\Textures\\<Name>.tga und je ein Eintrag in Data\\INI\\MappedImages\\HandCreated\\JudgementBilder.ini:
+  Knopfbilder 256x204 (5:4), unten auf 256x256 aufgefüllt, mit Verkleinerungsstufen (Status MIPMAPPED) (scripts/models/mercer/schild_icon.py).
 
 Die Ausgabe hängt nur von den Eingaben ab (sortiert, CRLF), damit beide PCs dieselbe Datei bauen.
 """
@@ -380,11 +384,23 @@ def main(spielordner, ausgabe):
                 rel = os.path.relpath(os.path.join(wurzel, n), audio).replace('/', '\\')
                 dateien['Data\\Audio\\Sounds\\' + rel] = open(os.path.join(wurzel, n), 'rb').read()
 
+    import pngtga
+    bilder, eintraege = os.path.join(HIER, 'Bilder'), ['; Erzeugt von GameData/Judgement/judgement_big.py aus Bilder/*.png.\n']
+    for n in sorted(os.listdir(bilder)):
+        if n.lower().endswith('.png'):
+            name = n[:-4]
+            dateien[f'Art\\Textures\\{name}.tga'] = pngtga.knopfbild(os.path.join(bilder, n))
+            eintraege.append(f'\nMappedImage {name}\n  Texture = {name}.tga\n  TextureWidth = 256\n  TextureHeight = 256\n'
+                             '  Coords = Left:0 Top:0 Right:256 Bottom:204\n  Status = MIPMAPPED\nEnd\n')
+    dateien['Data\\INI\\MappedImages\\HandCreated\\JudgementBilder.ini'] = ''.join(eintraege)
+
     import mirv_silo
     import mirv_sound
     alte_rakete = lies_bytes_aus_big(os.path.join(spielordner, 'ZH_Generals', 'W3D.big'), 'Art\\W3D\\NBNMissle_A2.W3D')
     dateien.update(mirv_silo.build_files(os.path.join(HIER, 'Modelle', 'MIRV_Silo_Complex.glb'), alte_rakete))
     dateien.update(mirv_sound.build_files())
+    from mercer import toene
+    dateien.update(toene.build_files())
     import ui_stile
     dateien.update(ui_stile.build_files())
     import ui_menue
@@ -407,6 +423,8 @@ def main(spielordner, ausgabe):
         dateien.update(importlib.import_module(teil).build_files(ini, dateien))
     import china_forschung
     import china_ki
+    import mercer_general
+    dateien.update(mercer_general.build_files(ini, dateien))
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
     dateien[ai] = china_ki.aidata(china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))))

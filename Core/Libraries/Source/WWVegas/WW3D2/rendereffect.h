@@ -369,6 +369,15 @@ struct RenderTreeDesc
 
 // ----------------------------------------------------------------------------
 //
+// Effects of energy (Renderer::Begin_Energy ... End_Energy): the shields of units (W3DShieldFx,
+// Shaders/Shield.hlsl), the beams of railguns (W3DRailFx, Rail.hlsl), domes (W3DDomeFx, Dome.hlsl)
+// and neon pictures on the ground (W3DGroundFx, Ground.hlsl). In world space with the camera's
+// view set, depth tested but not written, both sides drawn, no texture; the picture is made in the
+// shader, which also says what the vertices hold. Blended premultiplied (ONE / INV_SRC_ALPHA),
+// glowing when the glow is on.
+//
+// ----------------------------------------------------------------------------
+//
 // Terrain particles (W3DTerrainParticles, particles with IsGroundAligned = Conforming
 // in ParticleSystem.ini; no INI of the game uses it, mods can): the particle's texture
 // laid over the terrain cells under it, uv outside 0..1 where the cells stick out over

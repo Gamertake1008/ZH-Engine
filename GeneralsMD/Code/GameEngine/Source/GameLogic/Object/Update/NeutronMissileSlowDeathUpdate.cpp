@@ -37,6 +37,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectIter.h"
 #include "GameLogic/PartitionManager.h"
@@ -347,6 +348,7 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 	damageInfo.in.m_damageType = DAMAGE_EXPLOSION;
 	damageInfo.in.m_deathType = DEATH_EXPLODED;
 	damageInfo.in.m_sourceID = missile->getID();
+	damageInfo.in.m_ignoresShield = TRUE;
 	damageInfo.in.m_amount = blastInfo->minDamage;
 
 	// scan objects around us and do damage to objects we have "passed over" and are behind us
@@ -380,6 +382,10 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 		Real dist;
 		for( other = iter->first(); other; other = iter->next() )
 		{
+
+			// not through the hull of a dome
+			if( TheDomes && TheDomes->blocksDamage( missile, other, TRUE ) )
+				continue;
 
 			// get other position
 			otherPos = other->getPosition();

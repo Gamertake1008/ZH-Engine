@@ -1,0 +1,28 @@
+# Aegis-Kuppel von General Mercer (Plan/General-Mercer im Vault, DomeManager und DomeSpecialPower in der Engine).
+
+# Die Fähigkeit: 6 Minuten Aufladen. Sie deckt das Gebiet auf, solange die Kuppel steht (45 s). Größe, Dauer und
+# Abstand zu gegnerischen Kommandozentralen stehen beim Gebäude (Behavior = DomeSpecialPower).
+Kopie SpecialPower SuperweaponParticleUplinkCannon JudgementAegisDome
+  Setze Enum = SPECIAL_DOME
+  Setze ReloadTime = 360000
+  Setze ViewObjectDuration = 45000
+  Setze ViewObjectRange = 200
+  Nach ^\s*ViewObjectRange\s*=    RadiusCursorRadius = 150
+Ende
+
+# Was eine Kuppel zerbricht (DomeManager). Die Atomrakete und der Strahl brauchen das nicht.
+Aendere Object DaisyCutterBomb
+  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
+Ende
+Aendere Object MOAB
+  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
+Ende
+Aendere Object ScudStormMissile
+  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
+Ende
+Aendere Object Chem_ScudStormMissile
+  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
+Ende
+Aendere Object Demo_ScudStormMissile
+  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
+Ende

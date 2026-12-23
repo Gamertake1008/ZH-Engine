@@ -352,6 +352,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/LockWeaponCreate.h
     Include/GameLogic/Module/LocomotorSetUpgrade.h
     Include/GameLogic/Module/MaxHealthUpgrade.h
+    Include/GameLogic/Module/ShieldUpgrade.h
     Include/GameLogic/Module/MinefieldBehavior.h
     Include/GameLogic/Module/MissileAIUpdate.h
     Include/GameLogic/Module/MissileLauncherBuildingUpdate.h
@@ -371,6 +372,9 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/ObjectSMCHelper.h
     Include/GameLogic/Module/ObjectWeaponStatusHelper.h
     Include/GameLogic/Module/OCLSpecialPower.h
+    Include/GameLogic/Module/DomeSpecialPower.h
+    Include/GameLogic/Module/SystemScanUpdate.h
+    Include/GameLogic/Module/TakeoverSpecialPower.h
     Include/GameLogic/Module/OCLUpdate.h
     Include/GameLogic/Module/OpenContain.h
     Include/GameLogic/Module/OverchargeBehavior.h
@@ -383,6 +387,8 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/PilotFindVehicleUpdate.h
     Include/GameLogic/Module/PointDefenseLaserUpdate.h
     Include/GameLogic/Module/PoisonedBehavior.h
+    Include/GameLogic/Module/PowerIncomeUpdate.h
+    Include/GameLogic/Module/ShieldDomeUpdate.h
     Include/GameLogic/Module/PowerPlantUpdate.h
     Include/GameLogic/Module/PowerPlantUpgrade.h
     Include/GameLogic/Module/POWTruckAIUpdate.h
@@ -491,6 +497,8 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Squad.h
 #    Include/GameLogic/TerrainLogic.h
     Include/GameLogic/TurretAI.h
+    Include/GameLogic/Dome.h
+    Include/GameLogic/Takeover.h
     Include/GameLogic/VictoryConditions.h
     Include/GameLogic/Weapon.h
     Include/GameLogic/WeaponBonusConditionFlags.h
@@ -960,6 +968,8 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/SpecialPower/DemoralizeSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/FireWeaponPower.cpp
     Source/GameLogic/Object/SpecialPower/OCLSpecialPower.cpp
+    Source/GameLogic/Object/SpecialPower/DomeSpecialPower.cpp
+    Source/GameLogic/Object/SpecialPower/TakeoverSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/SpecialAbility.cpp
     Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
     Source/GameLogic/Object/SpecialPower/SpyVisionSpecialPower.cpp
@@ -1024,6 +1034,8 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/PhysicsUpdate.cpp
     Source/GameLogic/Object/Update/PilotFindVehicleUpdate.cpp
     Source/GameLogic/Object/Update/PointDefenseLaserUpdate.cpp
+    Source/GameLogic/Object/Update/PowerIncomeUpdate.cpp
+    Source/GameLogic/Object/Update/ShieldDomeUpdate.cpp
     Source/GameLogic/Object/Update/PowerPlantUpdate.cpp
     Source/GameLogic/Object/Update/ProductionExitUpdate/DefaultProductionExitUpdate.cpp
     Source/GameLogic/Object/Update/ProductionExitUpdate/QueueProductionExitUpdate.cpp
@@ -1046,6 +1058,7 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/StickyBombUpdate.cpp
     Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
     Source/GameLogic/Object/Update/StructureToppleUpdate.cpp
+    Source/GameLogic/Object/Update/SystemScanUpdate.cpp
     Source/GameLogic/Object/Update/TensileFormationUpdate.cpp
     Source/GameLogic/Object/Update/ToppleUpdate.cpp
     Source/GameLogic/Object/Update/UpdateModule.cpp
@@ -1059,6 +1072,7 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Upgrade/GrantScienceUpgrade.cpp
     Source/GameLogic/Object/Upgrade/LocomotorSetUpgrade.cpp
     Source/GameLogic/Object/Upgrade/MaxHealthUpgrade.cpp
+    Source/GameLogic/Object/Upgrade/ShieldUpgrade.cpp
     Source/GameLogic/Object/Upgrade/ModelConditionUpgrade.cpp
     Source/GameLogic/Object/Upgrade/ObjectCreationUpgrade.cpp
     Source/GameLogic/Object/Upgrade/PassengersFireUpgrade.cpp
@@ -1083,6 +1097,8 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/System/CrateSystem.cpp
 #    Source/GameLogic/System/Damage.cpp
     Source/GameLogic/System/GameLogic.cpp
+    Source/GameLogic/System/Dome.cpp
+    Source/GameLogic/System/Takeover.cpp
 #    Source/GameLogic/System/GameLogicDispatch.cpp
 #    Source/GameLogic/System/RankInfo.cpp
 #    Source/GameNetwork/Connection.cpp

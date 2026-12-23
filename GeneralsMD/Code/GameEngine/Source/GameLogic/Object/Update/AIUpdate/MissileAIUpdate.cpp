@@ -396,6 +396,25 @@ Bool MissileAIUpdate::projectileHandleCollision( Object *other )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool MissileAIUpdate::projectileIsSuperweapon() const
+{
+	return m_detonationWeaponTmpl && m_detonationWeaponTmpl->ignoresShield();
+}
+
+//-------------------------------------------------------------------------------------------------
+Real MissileAIUpdate::projectileGetDamage() const
+{
+	return m_detonationWeaponTmpl ? m_detonationWeaponTmpl->getDetonationDamage( m_extraBonusFlags ) : 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
+void MissileAIUpdate::projectileShowDetonation( const Coord3D *pos ) const
+{
+	if (m_detonationWeaponTmpl)
+		FXList::doFXPos( m_detonationWeaponTmpl->getProjectileDetonateFX( getObject()->getVeterancyLevel() ), pos, nullptr, 0.0f, pos );
+}
+
+//-------------------------------------------------------------------------------------------------
 void MissileAIUpdate::detonate()
 {
 	Object* obj = getObject();

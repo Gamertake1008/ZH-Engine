@@ -44,6 +44,7 @@
 #include "Common/BitFlagsIO.h"
 
 #include "GameLogic/AI.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -336,6 +337,7 @@ void WeaponSet::updateWeaponSet(const Object* obj)
 			releaseWeaponLock(LOCKED_PERMANENTLY);	// release all locks. sorry!
 			m_curWeapon = PRIMARY_WEAPON;
 		}
+		const UnsignedInt jammedUntil = getJammedUntil();		// the new ones are, too
 		m_filledWeaponSlotMask = 0;
 		m_totalAntiMask = 0;
 		m_totalDamageTypeMask.clear();
@@ -365,8 +367,31 @@ void WeaponSet::updateWeaponSet(const Object* obj)
 			}
 		}
 		m_curWeaponTemplateSet = set;
+		jamUntil(jammedUntil);
 		//DEBUG_LOG(("WeaponSet::updateWeaponSet -- changed curweapon to %s",getCurWeapon()->getName().str()));
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void WeaponSet::jamUntil( UnsignedInt frame )
+{
+	for (Weapon *weapon : m_weapons)
+	{
+		if (weapon)
+			weapon->jamUntil(frame);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+UnsignedInt WeaponSet::getJammedUntil() const
+{
+	UnsignedInt frame = 0;
+	for (const Weapon *weapon : m_weapons)
+	{
+		if (weapon)
+			frame = max(frame, weapon->getJammedUntil());
+	}
+	return frame;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -539,6 +564,10 @@ CanAttackResult WeaponSet::getAbleToAttackSpecificObject( AbleToAttackType attac
 
 	// this object is not currently auto-acquireable
 	if (victim->testStatus(OBJECT_STATUS_NO_ATTACK_FROM_AI) && commandSource == CMD_FROM_AI)
+		return ATTACKRESULT_NOT_POSSIBLE;
+
+	// nobody shoots at the hull of a dome on his own
+	if (commandSource == CMD_FROM_AI && TheDomes && TheDomes->separates(source, victim))
 		return ATTACKRESULT_NOT_POSSIBLE;
 
   Bool allowStealthToPreventAttacks = TRUE;

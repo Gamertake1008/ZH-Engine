@@ -46,6 +46,7 @@ typedef enum
 	IMAGE_STATUS_NONE									= 0x00000000,
 	IMAGE_STATUS_ROTATED_90_CLOCKWISE	= 0x00000001,  // image should be treated as rotated
 	IMAGE_STATUS_RAW_TEXTURE					= 0x00000002,  // image struct contains raw texture data
+	IMAGE_STATUS_MIPMAPPED						= 0x00000004,  // texture gets mip levels: a detailed picture drawn much smaller than it is does not flicker
 
 	IMAGE_STATUS_END // keep after the last named flag
 } ImageStatus;
@@ -54,6 +55,7 @@ static const char *const imageStatusNames[] =
 {
 	"ROTATED_90_CLOCKWISE",
 	"RAW_TEXTURE",
+	"MIPMAPPED",
 	nullptr
 };
 static_assert(equalsEnumBitFlagsCount(ARRAY_SIZE(imageStatusNames) - 1, IMAGE_STATUS_END), "Incorrect array size");

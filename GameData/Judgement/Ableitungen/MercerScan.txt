@@ -1,0 +1,14 @@
+# System-Scan von General Mercer (Plan/General-Mercer im Vault, SystemScanUpdate in der Engine). Wie der Spionagesatellit,
+# dazu zeigen gegnerische Gebäude ihre Bauschlange (Object/MercerScan.ini). Das Gebäude braucht Behavior = OCLSpecialPower mit
+# SpecialPowerTemplate = JudgementSystemScan, OCL = OCL_JudgementSystemScan und CreateLocation = CREATE_AT_LOCATION.
+Kopie SpecialPower SpecialPowerSpySatellite JudgementSystemScan
+  Setze Enum = SPECIAL_SYSTEM_SCAN
+  Setze ReloadTime = 120000
+  Setze RadiusCursorRadius = 300
+  Setze InitiateAtLocationSound = NoSound
+  Nach ^\s*Enum\s*=    RequiredScience = SCIENCE_JudgementSystemScan
+Ende
+
+Kopie ObjectCreationList SUPERWEAPON_SpySatellite OCL_JudgementSystemScan
+  Setze ObjectNames = JudgementSystemScan
+Ende
