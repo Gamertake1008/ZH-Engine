@@ -534,6 +534,12 @@ Bool DumbProjectileBehavior::projectileIsSuperweapon() const
 }
 
 //-------------------------------------------------------------------------------------------------
+Real DumbProjectileBehavior::projectileGetDamage() const
+{
+	return m_detonationWeaponTmpl ? m_detonationWeaponTmpl->getDetonationDamage( m_extraBonusFlags ) : 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
 void DumbProjectileBehavior::projectileShowDetonation( const Coord3D *pos ) const
 {
 	if (m_detonationWeaponTmpl)

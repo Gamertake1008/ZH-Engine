@@ -95,6 +95,7 @@ public:
 	virtual void setFramesTillCountermeasureDiversionOccurs( UnsignedInt frames ) override {}
 	virtual void projectileNowJammed() override {}
 	virtual Bool projectileIsSuperweapon() const override;
+	virtual Real projectileGetDamage() const override;
 	virtual void projectileShowDetonation( const Coord3D *pos ) const override;
 
 protected:

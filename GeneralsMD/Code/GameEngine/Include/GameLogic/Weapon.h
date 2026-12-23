@@ -436,6 +436,7 @@ public:
 	DamageType getDamageType() const { return m_damageType; }
 	ObjectStatusTypes getDamageStatusType() const { return m_damageStatusType; }
 	Bool ignoresShield() const { return m_ignoresShield; }
+	Real getDetonationDamage(WeaponBonusConditionFlags flags) const;
 	Bool isRailgun() const { return m_pierceTargets > 1 || m_railBeamWidth > 0.0f; }
 	DeathType getDeathType() const { return m_deathType; }
 	Real getContinueAttackRange() const { return m_continueAttackRange; }

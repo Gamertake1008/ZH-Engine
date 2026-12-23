@@ -262,7 +262,7 @@ void FirestormDynamicGeometryInfoUpdate::doDamageScan()
 				continue;
 
 			// not through the hull of a dome
-			if (TheDomes && TheDomes->blocksDamage( firestorm, other, FALSE ))
+			if (TheDomes && TheDomes->blocksDamage( firestorm, other, FALSE, damageInfo.in.m_amount ))
 				continue;
 
 			// do damage

@@ -39,6 +39,9 @@ public:
 
 	/// Something was stopped at the hull. 1 = a shell, less for bullets, far more for a superweapon.
 	virtual void reportHit( UnsignedInt dome, const Coord3D& pos, Real strength ) = 0;
+
+	/// The dome of a building has no strength left and bursts, from here on.
+	virtual void reportBreak( UnsignedInt dome, const Coord3D& pos ) = 0;
 };
 
 extern DomeEffects *TheDomeEffects;

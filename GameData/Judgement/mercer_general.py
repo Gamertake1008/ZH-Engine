@@ -46,6 +46,7 @@ GEBAEUDE = {
     'Strategiezentrum': ('AmericaStrategyCenter', 2500, 60, -2, ('Waffenfabrik Flugplatz',)),   # eins von beiden
     'RailgunTurm': ('AmericaPatriotBattery', 1200, 25, -4, ('Reaktor',)),
     'PhalanxTurm': ('Lazr_AmericaPatriotBattery', 1000, 25, -4, ('Reaktor',)),
+    'Schildkuppel': ('AmericaPowerPlant', 3000, 40, -12, ('Strategiezentrum',)),
     'Serverfarm': ('AmericaSupplyDropZone', 2500, 45, 0, ('Strategiezentrum',)),
     'Kuppelgenerator': ('AmericaParticleCannonUplink', 5000, 60, -10, ('Strategiezentrum',)),
 }
@@ -62,6 +63,7 @@ LEISTEN = {
                          5: 'Command_InitiateBattlePlanSearchAndDestroy', 11: 'Command_StrategyCenter_Stop', 14: 'Command_Sell'},
     'RailgunTurm': {13: 'Command_Stop', 14: 'Command_Sell'},
     'PhalanxTurm': {13: 'Command_Stop', 14: 'Command_Sell'},
+    'Schildkuppel': {14: 'Command_Sell'},
     'Serverfarm': {14: 'Command_Sell'},
     'Kuppelgenerator': {1: '@AegisKuppel', 14: 'Command_Sell'},
 }
@@ -69,9 +71,8 @@ SCHILDKNOPF = 'Command_JudgementMercerSchild'
 KAMPF = {1: SCHILDKNOPF, 11: 'Command_AttackMove', 13: 'Command_Guard', 14: 'Command_Stop'}
 JET = {**KAMPF, 10: 'Command_GuardFlyingUnitsOnly'}
 EINHEITSLEISTEN = {
-    # Platz 12 bleibt frei für das Schildkuppel-Gebäude
     'Bulldozer': {1: 'Reaktor', 2: 'Strategiezentrum', 3: 'Kaserne', 4: 'Serverfarm', 5: 'Nachschub', 6: 'Kuppelgenerator', 7: 'RailgunTurm',
-                  8: 'Zentrale', 9: 'PhalanxTurm', 10: SCHILDKNOPF, 11: 'Waffenfabrik', 13: 'Flugplatz', 14: 'Command_DisarmMinesAtPosition'},
+                  8: 'Zentrale', 9: 'PhalanxTurm', 10: SCHILDKNOPF, 11: 'Waffenfabrik', 12: 'Schildkuppel', 13: 'Flugplatz', 14: 'Command_DisarmMinesAtPosition'},
     'Cyborg': {**KAMPF, 3: 'Command_AmericaRangerCaptureBuilding'},
     'Ghost': {**KAMPF, 3: '@TurmUebernehmen'},
     'Raptor': JET, 'Abfangjaeger': JET,
@@ -92,7 +93,7 @@ RAENGE = {
     'Rank3': {1: ('ExosuitAbwurf', 'SACParatroopers')},
     'Rank8': {1: ('Schildverstaerkung', 'JGMercerSchild'), 2: ('OverlordVirus', 'SSVehicleHack'), 3: ('SuperMech', 'SAPaladin')},
 }
-GROESSE = {'Atlas': 1.4, 'SuperMech': 1.9, 'Zecke': 0.45}     # wie groß das geliehene Modell gezeichnet wird
+GROESSE = {'Atlas': 1.4, 'SuperMech': 1.9, 'Zecke': 0.45, 'Schildkuppel': 0.7}     # wie groß das geliehene Modell gezeichnet wird
 SCHILD = '''    ShieldPercent = 50%
     ShieldRechargeDelay = 5000
     ShieldRechargeTime = 4000
@@ -394,6 +395,21 @@ def gebaeude(ini, name):
                                     'PreferredAgainst = PRIMARY INFANTRY', 'PreferredAgainst = SECONDARY BALLISTIC_MISSILE AIRCRAFT']))
         s = ohne_block(s, r'Behavior\s*=\s*AssistedTargetingUpdate\b', 1)
         s = setze(s, 'ControlledWeaponSlots', 'PRIMARY SECONDARY')
+    elif name == 'Schildkuppel':
+        s = ohne_block(s, r'Behavior\s*=\s*(?:PowerPlantUpgrade|PowerPlantUpdate)\b', 2)
+        s = ersetze(s, r'^  EnergyBonus[^\n]*\n', '')
+        s = s.replace(' FS_POWER', ' POWERED', 1)
+        s = setze(setze(s, 'MaxHealth', '1500.0'), 'InitialHealth', '1500.0')
+        s = ersetze(s, r'^(  VoiceSelect[ \t]*=)[^\n]*', r'\g<1> StrategyCenterSelect')
+        s = setze(setze(s, 'ButtonImage', 'JGMercerSchild'), 'SelectPortrait', 'JGMercerSchild')
+        s = koerper(groesser(s, name), GROESSE[name])
+        s = dran(s, '''  Behavior = ShieldDomeUpdate ModuleTag_JGHuelle
+    DomeRadius = 160
+    DomeStrength = 5000
+    RechargeDelay = 6000
+    RechargeTime = 40000
+    RestartAt = 30%
+  End''')
     elif name == 'Serverfarm':
         s = ohne_block(s, r'Behavior\s*=\s*OCLUpdate\b', 1)
         s = dran(s, '  Behavior = PowerIncomeUpdate ModuleTag_JGFarm\n    PayInterval = 2000\n    MaxPower = 10\n    MoneyPerPower = 2\n  End')
@@ -510,7 +526,7 @@ def knoepfe(ini):
     aus = ''
     for name, befehl in [(n, 'UNIT_BUILD') for n in EINHEITEN] + [(n, 'DOZER_CONSTRUCT') for n in GEBAEUDE]:
         von = 'AmericaVehicleSentryDrone' if name == 'Zecke' else {**EINHEITEN, **GEBAEUDE}[name][0]
-        bild = re.search(r'^\s*ButtonImage[ \t]*=[ \t]*(\S+)', original(ini, 'Object', von), re.M).group(1)
+        bild = 'JGMercerSchild' if name == 'Schildkuppel' else re.search(r'^\s*ButtonImage[ \t]*=[ \t]*(\S+)', original(ini, 'Object', von), re.M).group(1)
         aus += felder('CommandButton', f'Command_{N}{name}', Command=befehl, Object=N + name, TextLabel=f'CONTROLBAR:{N}{name}', ButtonImage=bild,
                       ButtonBorderType='BUILD', DescriptLabel=f'CONTROLBAR:ToolTip{N}{name}')
     for name, (kraft, bild, science, kreis) in FAEHIGKEITEN.items():

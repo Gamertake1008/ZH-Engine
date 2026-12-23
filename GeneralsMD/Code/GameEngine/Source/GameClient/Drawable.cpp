@@ -59,6 +59,7 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Module/ShieldDomeUpdate.h"
 #include "GameLogic/Module/SystemScanUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/StickyBombUpdate.h"
@@ -4038,10 +4039,14 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 
 		// TheSuperHackers @feature Judgement 22/12/2026 The energy shield: a second bar right above the health.
 		// The frame stays while the shield is down, so one sees that the unit has one.
-		const Real maxShield = body->getMaxShield();
+		// The building that makes a dome shows the strength of that dome.
+		Real maxShield = body->getMaxShield();
+		Real shield = maxShield > 0.0f ? body->getShield() : 0.0f;
+		if( maxShield <= 0.0f )
+			ShieldDomeUpdate::getStrengthOf( obj, shield, maxShield );
 		if( maxShield > 0.0f )
 		{
-			const Real shieldRatio = body->getShield() / maxShield;
+			const Real shieldRatio = shield / maxShield;
 			const Real shieldY = healthBarRegion->lo.y - healthBoxHeight - 1;
 			TheDisplay->drawOpenRect( healthBarRegion->lo.x, shieldY, healthBoxWidth, healthBoxHeight,
 																healthBoxOutlineSize, GameMakeColor( 62, 22, 112, 255 ) );

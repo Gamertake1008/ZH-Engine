@@ -41,10 +41,12 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/FireWeaponWhenDeadBehavior.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
+#include "GameLogic/Weapon.h"
 
 DomeManager *TheDomes = nullptr;
 
@@ -76,6 +78,24 @@ static Bool isInFlight( const Object *obj )
 		return FALSE;
 	static const NameKeyType key_HeightDieUpdate = NAMEKEY( "HeightDieUpdate" );
 	return obj->findUpdateModule( key_HeightDieUpdate ) != nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** What it would do down there. Bombs that just fall have it in the weapon they fire when they die. */
+static Real getFlightDamage( const Object *obj )
+{
+	if (const ProjectileUpdateInterface *projectile = obj->getProjectileUpdateInterface())
+		return projectile->projectileGetDamage();
+	static const NameKeyType key_FireWeaponWhenDeadBehavior = NAMEKEY( "FireWeaponWhenDeadBehavior" );
+	Real damage = 0.0f;
+	for (BehaviorModule **module = obj->getBehaviorModules(); *module; ++module)
+	{
+		if ((*module)->getModuleNameKey() != key_FireWeaponWhenDeadBehavior)
+			continue;
+		if (const WeaponTemplate *weapon = static_cast<const FireWeaponWhenDeadBehavior *>(*module)->getDeathWeapon())
+			damage += weapon->getDetonationDamage( 0 );
+	}
+	return damage;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -140,6 +160,38 @@ Bool DomeManager::isInside( const Dome& dome, const Object *obj, Int depth )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Out of an open dome everybody may shoot. */
+Bool DomeManager::stopsBetween( const Dome& dome, const Object *source, const Object *victim )
+{
+	if (dome.isDown() || isFriend( dome, source ))
+		return FALSE;
+	const Bool victimIn = dome.contains( getOutermost( victim )->getPosition() );
+	if (dome.isOpen())
+		return victimIn && !isInside( dome, source );
+	return isInside( dome, source ) != victimIn;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** An open dome pays for what it stops. It stays in the list until the next update: this happens in loops over it. */
+void DomeManager::wear( Dome& dome, Real damage, const Coord3D *pos )
+{
+	if (!dome.isOpen() || dome.isDown())
+		return;
+	dome.hitFrame = TheGameLogic->getFrame();
+	dome.strength -= max( damage, 0.0f );
+	if (dome.strength <= 0.0f)
+		burst( dome, pos );
+}
+
+//-------------------------------------------------------------------------------------------------
+void DomeManager::burst( Dome& dome, const Coord3D *pos )
+{
+	dome.strength = 0.0f;
+	if (TheDomeEffects)
+		TheDomeEffects->reportBreak( dome.id, *pos );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** It only holds against the first superweapon. */
 Bool DomeManager::holds( const Dome& dome, ObjectID shooter, Bool superweapon )
 {
@@ -158,6 +210,36 @@ void DomeManager::catchSuperweapon( Dome& dome, ObjectID shooter )
 //-------------------------------------------------------------------------------------------------
 UnsignedInt DomeManager::create( const Player *owner, const Coord3D *center, Real radius, UnsignedInt frames )
 {
+	return add( owner, center, radius, TheGameLogic->getFrame() + frames, INVALID_ID, 0.0f, 0.0f );
+}
+
+//-------------------------------------------------------------------------------------------------
+UnsignedInt DomeManager::createOpen( const Object *generator, Real radius, Real strength, Real maxStrength )
+{
+	return add( generator->getControllingPlayer(), generator->getPosition(), radius, UINT_MAX, generator->getID(), strength, maxStrength );
+}
+
+//-------------------------------------------------------------------------------------------------
+void DomeManager::takeDown( UnsignedInt id )
+{
+	if (Dome *dome = findStanding( id ))
+		dome->strength = 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
+Dome *DomeManager::findStanding( UnsignedInt id )
+{
+	for (Dome& dome : m_domes)
+	{
+		if (dome.id == id)
+			return dome.isDown() ? nullptr : &dome;
+	}
+	return nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+UnsignedInt DomeManager::add( const Player *owner, const Coord3D *center, Real radius, UnsignedInt endFrame, ObjectID generator, Real strength, Real maxStrength )
+{
 	Dome dome;
 	dome.id = m_nextID++;
 	dome.owner = owner->getPlayerIndex();
@@ -165,10 +247,16 @@ UnsignedInt DomeManager::create( const Player *owner, const Coord3D *center, Rea
 	dome.center.z = TheTerrainLogic->getGroundHeight( center->x, center->y );
 	dome.radius = radius;
 	dome.startFrame = TheGameLogic->getFrame();
-	dome.endFrame = dome.startFrame + frames;
+	dome.endFrame = endFrame;
 	dome.breaker = INVALID_ID;
 	dome.breakFrame = 0;
 	dome.firstNewObject = TheGameLogic->getObjectIDCounter();
+	dome.generator = generator;
+	dome.strength = strength;
+	dome.maxStrength = maxStrength;
+	dome.hitFrame = 0;
+	dome.blastSource = INVALID_ID;
+	dome.blastFrame = 0;
 
 	// Whoever is there now stays. Also the men in a tunnel that has an entrance here.
 	for (const Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
@@ -196,6 +284,15 @@ void DomeManager::update()
 	for (size_t i = 0; i < m_domes.size(); )
 	{
 		Dome& dome = m_domes[i];
+		if (dome.isOpen())
+		{
+			const Object *generator = TheGameLogic->findObjectByID( dome.generator );
+			if (dome.isDown() || !generator || generator->isEffectivelyDead())
+			{
+				m_domes.erase( m_domes.begin() + i );
+				continue;
+			}
+		}
 		if (dome.breaker != INVALID_ID && now >= dome.breakFrame && isSuperweaponComing( dome ))
 			dome.breakFrame = now + 1;
 		if (now >= (dome.breaker != INVALID_ID ? dome.breakFrame : dome.endFrame))
@@ -235,6 +332,13 @@ static void addWithPassengers( std::vector<ObjectID>& ids, const Object *obj )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Into an open dome everybody may walk. Who flies over the base does not get through that easily. */
+static Bool mayWalkIn( const Dome& dome, const Object *obj )
+{
+	return dome.isOpen() && !isInFlight( obj ) && !(obj->isKindOf( KINDOF_AIRCRAFT ) && obj->isAboveTerrain());
+}
+
+//-------------------------------------------------------------------------------------------------
 void DomeManager::updateObjects( Dome& dome )
 {
 	// First all of them, because some are moved or removed below.
@@ -253,17 +357,17 @@ void DomeManager::updateObjects( Dome& dome )
 		if (obj->isDestroyed())
 			continue;
 		const Bool isIn = dome.contains( obj->getPosition() );
-		const Bool mayBeIn = isFriend( dome, obj ) || isInside( dome, obj );
+		const Bool mayBeIn = isFriend( dome, obj ) || isInside( dome, obj ) || mayWalkIn( dome, obj );
 		if (isIn && mayBeIn)
 			addWithPassengers( inside, obj );
 		else if (obj->isEffectivelyDead())
 			continue;
 		else if (isInFlight( obj ))
 		{
-			if (isIn || isInside( dome, obj ))
+			if (isIn || (!dome.isOpen() && isInside( dome, obj )))
 				toStop.push_back( obj );
 		}
-		else if (isIn)
+		else if (isIn && !dome.isOpen())
 			toPush.push_back( obj );
 	}
 
@@ -297,8 +401,13 @@ void DomeManager::stopProjectile( Dome& dome, Object *obj )
 	ProjectileUpdateInterface *projectile = obj->getProjectileUpdateInterface();
 	const Bool superweapon = obj->getTemplate()->isSuperweapon() || (projectile && projectile->projectileIsSuperweapon());
 	const ObjectID shooter = getShooter( obj );
-	if (!holds( dome, shooter, superweapon ))
+	if (dome.isDown() || !holds( dome, shooter, superweapon ))
 		return;
+	if (superweapon && dome.isOpen())
+	{
+		burst( dome, obj->getPosition() );
+		return;
+	}
 	if (superweapon)
 		catchSuperweapon( dome, shooter );
 
@@ -316,6 +425,7 @@ void DomeManager::stopProjectile( Dome& dome, Object *obj )
 
 	if (TheDomeEffects)
 		TheDomeEffects->reportHit( dome.id, hit, superweapon ? 10.0f : 1.0f );
+	wear( dome, getFlightDamage( obj ), &hit );
 	if (projectile && !superweapon)
 		projectile->projectileShowDetonation( &hit );
 	TheGameLogic->destroyObject( obj );
@@ -353,11 +463,11 @@ void DomeManager::pushOut( const Dome& dome, Object *obj )
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool DomeManager::separates( const Object *source, const Object *victim ) const
+Bool DomeManager::separates( const Object *source, const Object *victim, Bool isShot ) const
 {
 	for (const Dome& dome : m_domes)
 	{
-		if (!isFriend( dome, source ) && isInside( dome, source ) != dome.contains( getOutermost( victim )->getPosition() ))
+		if ((isShot || !dome.isOpen()) && stopsBetween( dome, source, victim ))
 			return TRUE;
 	}
 	return FALSE;
@@ -370,22 +480,38 @@ Bool DomeManager::covers( const Player *from, const Object *victim ) const
 	{
 		const Player *owner = ThePlayerList->getNthPlayer( dome.owner );
 		const Bool friendly = owner && (owner == from || owner->getRelationship( from->getDefaultTeam() ) == ALLIES);
-		if (!friendly && dome.contains( getOutermost( victim )->getPosition() ))
+		if (!friendly && !dome.isDown() && dome.contains( getOutermost( victim )->getPosition() ))
 			return TRUE;
 	}
 	return FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool DomeManager::blocksDamage( const Object *source, const Object *victim, Bool superweapon )
+Bool DomeManager::blocksDamage( const Object *source, const Object *victim, Bool superweapon, Real damage )
 {
 	if (m_domes.empty() || !source || !victim || source == victim)
 		return FALSE;
 
 	for (Dome& dome : m_domes)
 	{
-		if (isFriend( dome, source ) || isInside( dome, source ) == dome.contains( getOutermost( victim )->getPosition() ))
+		if (!stopsBetween( dome, source, victim ))
 			continue;
+		if (dome.isOpen())
+		{
+			if (superweapon)
+			{
+				burst( dome, source->getPosition() );
+				continue;
+			}
+			const UnsignedInt now = TheGameLogic->getFrame();
+			if (dome.blastSource != source->getID() || dome.blastFrame != now)
+			{
+				dome.blastSource = source->getID();
+				dome.blastFrame = now;
+				wear( dome, damage, source->getPosition() );
+			}
+			return TRUE;
+		}
 		const ObjectID shooter = getShooter( source );
 		if (!holds( dome, shooter, superweapon ))
 			continue;
@@ -397,7 +523,7 @@ Bool DomeManager::blocksDamage( const Object *source, const Object *victim, Bool
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool DomeManager::blocksShot( const Object *source, const Coord3D *from, const Object *victim, const Coord3D *to, Bool superweapon, Coord3D *hit )
+Bool DomeManager::blocksShot( const Object *source, const Coord3D *from, const Object *victim, const Coord3D *to, Bool superweapon, Real damage, Coord3D *hit )
 {
 	Dome *hitDome = nullptr;
 	Real hitWay = 2.0f;		// 0 = at the shooter, 1 = at the target
@@ -406,9 +532,11 @@ Bool DomeManager::blocksShot( const Object *source, const Coord3D *from, const O
 	const Real lengthSqr = sqr( dx ) + sqr( dy ) + sqr( dz );
 	for (Dome& dome : m_domes)
 	{
-		if (isFriend( dome, source ) || !holds( dome, source->getID(), superweapon ))
+		if (dome.isDown() || isFriend( dome, source ) || !holds( dome, source->getID(), superweapon ))
 			continue;
 		const Bool sourceIn = isInside( dome, source );
+		if (sourceIn && dome.isOpen())
+			continue;
 		const Bool victimIn = dome.contains( victim ? getOutermost( victim )->getPosition() : to );
 		if (sourceIn && victimIn)
 			continue;
@@ -429,6 +557,12 @@ Bool DomeManager::blocksShot( const Object *source, const Coord3D *from, const O
 		if (!crosses && sourceIn == victimIn)
 			continue;
 
+		if (superweapon && dome.isOpen())
+		{
+			burst( dome, to );
+			continue;
+		}
+
 		const Real way = crosses ? clamp( 0.0f, sourceIn ? leave : enter, 1.0f ) : 1.0f;
 		if (way < hitWay)
 		{
@@ -444,6 +578,7 @@ Bool DomeManager::blocksShot( const Object *source, const Coord3D *from, const O
 		catchSuperweapon( *hitDome, source->getID() );
 	if (TheDomeEffects)
 		TheDomeEffects->reportHit( hitDome->id, *hit, superweapon ? 10.0f : 0.4f );
+	wear( *hitDome, damage, hit );
 	return TRUE;
 }
 
@@ -454,8 +589,13 @@ Bool DomeManager::catchesBeam( const Object *source, const Coord3D *pos, Real ra
 	for (Dome& dome : m_domes)
 	{
 		const Real distance = getDistance2D( dome, pos->x, pos->y );
-		if (distance > dome.radius + radius || isFriend( dome, source ) || !holds( dome, source->getID(), TRUE ))
+		if (distance > dome.radius + radius || dome.isDown() || isFriend( dome, source ) || !holds( dome, source->getID(), TRUE ))
 			continue;
+		if (dome.isOpen())
+		{
+			burst( dome, pos );
+			continue;
+		}
 		catchSuperweapon( dome, source->getID() );
 		caught = TRUE;
 
@@ -500,7 +640,7 @@ const Dome *DomeManager::findWall( const Object *obj, Real x, Real y ) const
 {
 	for (const Dome& dome : m_domes)
 	{
-		if (sqr( x - dome.center.x ) + sqr( y - dome.center.y ) <= sqr( dome.radius ) && !isFriend( dome, obj ) && !isInside( dome, obj ))
+		if (!dome.isOpen() && sqr( x - dome.center.x ) + sqr( y - dome.center.y ) <= sqr( dome.radius ) && !isFriend( dome, obj ) && !isInside( dome, obj ))
 			return &dome;
 	}
 	return nullptr;
@@ -513,7 +653,7 @@ Bool DomeManager::keepsOut( const Object *obj, Path *path ) const
 		return FALSE;
 	for (const Dome& dome : m_domes)
 	{
-		if (isFriend( dome, obj ) || isInside( dome, obj ))
+		if (dome.isOpen() || isFriend( dome, obj ) || isInside( dome, obj ))
 			continue;
 		const Coord3D *from = obj->getPosition();
 		for (const PathNode *node = path->getFirstNode(); node; node = node->getNext())
@@ -542,7 +682,7 @@ Bool DomeManager::moveGoalOutside( const Object *obj, Coord3D *goal ) const
 	for (const Dome& dome : m_domes)
 	{
 		const Real reach = dome.radius + obj->getGeometryInfo().getBoundingCircleRadius() + PATHFIND_CELL_SIZE_F;
-		if (getDistance2D( dome, goal->x, goal->y ) >= reach || isFriend( dome, obj ) || isInside( dome, obj ))
+		if (dome.isOpen() || getDistance2D( dome, goal->x, goal->y ) >= reach || isFriend( dome, obj ) || isInside( dome, obj ))
 			continue;
 
 		// Where the straight way there meets the hull.
@@ -582,17 +722,19 @@ void DomeManager::crc( Xfer *xfer )
 		xfer->xferUnsignedInt( &dome.id );
 		xfer->xferUnsignedInt( &dome.endFrame );
 		xfer->xferUnsignedInt( &dome.breakFrame );
+		xfer->xferReal( &dome.strength );
 	}
 }
 
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: Open domes */
 // ------------------------------------------------------------------------------------------------
 void DomeManager::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -612,6 +754,15 @@ void DomeManager::xfer( Xfer *xfer )
 		xfer->xferObjectID( &dome.breaker );
 		xfer->xferUnsignedInt( &dome.breakFrame );
 		xfer->xferObjectID( &dome.firstNewObject );
+		if (version >= 2)
+		{
+			xfer->xferObjectID( &dome.generator );
+			xfer->xferReal( &dome.strength );
+			xfer->xferReal( &dome.maxStrength );
+			xfer->xferUnsignedInt( &dome.hitFrame );
+			xfer->xferObjectID( &dome.blastSource );
+			xfer->xferUnsignedInt( &dome.blastFrame );
+		}
 
 		UnsignedShort insideCount = (UnsignedShort)dome.inside.size();
 		xfer->xferUnsignedShort( &insideCount );

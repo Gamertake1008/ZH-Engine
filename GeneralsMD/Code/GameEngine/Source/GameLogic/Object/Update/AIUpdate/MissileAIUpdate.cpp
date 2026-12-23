@@ -386,6 +386,12 @@ Bool MissileAIUpdate::projectileIsSuperweapon() const
 }
 
 //-------------------------------------------------------------------------------------------------
+Real MissileAIUpdate::projectileGetDamage() const
+{
+	return m_detonationWeaponTmpl ? m_detonationWeaponTmpl->getDetonationDamage( m_extraBonusFlags ) : 0.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
 void MissileAIUpdate::projectileShowDetonation( const Coord3D *pos ) const
 {
 	if (m_detonationWeaponTmpl)

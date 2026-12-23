@@ -707,7 +707,7 @@ Bool WeaponTemplate::shouldProjectileCollideWith(
  		return false;
 
 	// Between them is a dome, which will stop it.
-	if (TheDomes && TheDomes->separates(projectile, thingWeCollidedWith))
+	if (TheDomes && TheDomes->separates(projectile, thingWeCollidedWith, TRUE))
 		return false;
 
 	// if it's our intended victim, we want to collide with it, regardless of any other considerations.
@@ -957,7 +957,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		sourceObj->getGeometryInfo().getCenterPosition(*sourceObj->getPosition(), from);
 		if (victimObj)
 			victimObj->getGeometryInfo().getCenterPosition(*victimObj->getPosition(), to);
-		if (TheDomes->blocksShot(sourceObj, &from, victimObj, &to, ignoresShield(), &domeHit))
+		if (TheDomes->blocksShot(sourceObj, &from, victimObj, &to, ignoresShield(), getPrimaryDamage(bonus), &domeHit))
 		{
 			stoppedByDome = TRUE;
 			victimPos = &domeHit;
@@ -1851,8 +1851,8 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 	{
 		Coord3D last, hit;
 		last.set(aim.x + direction.x * behind, aim.y + direction.y * behind, aim.z + slope * behind);
-		stoppedByDome = TheDomes->blocksShot(source, &start, victim, &aim, ignoresShield(), &hit)
-			|| (behind > 0.0f && TheDomes->blocksShot(source, &aim, nullptr, &last, ignoresShield(), &hit));
+		stoppedByDome = TheDomes->blocksShot(source, &start, victim, &aim, ignoresShield(), getPrimaryDamage(bonus), &hit)
+			|| (behind > 0.0f && TheDomes->blocksShot(source, &aim, nullptr, &last, ignoresShield(), getPrimaryDamage(bonus), &hit));
 		if (stoppedByDome)
 		{
 			length = min(length, WWMath::Sqrtf(sqr(hit.x - start.x) + sqr(hit.y - start.y)));
@@ -1904,7 +1904,7 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 				halfLength = geom.getMajorRadius() * same + geom.getMinorRadius() * turned;
 				halfWidth = geom.getMajorRadius() * turned + geom.getMinorRadius() * same;
 			}
-			if (stoppedByDome && TheDomes->separates(source, obj))
+			if (stoppedByDome && TheDomes->separates(source, obj, TRUE))
 				continue;
 			if (along <= 0.0f || along > length + halfLength || WWMath::Fabs(across) > halfWidth + m_pierceWidth * 0.5f)
 				continue;
@@ -2128,7 +2128,7 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 
 		for (; curVictim != nullptr; curVictim = iter ? iter->nextWithNumeric(&curVictimDistSqr) : nullptr)
 		{
-			if (TheDomes && TheDomes->blocksDamage(source, curVictim, ignoresShield()))
+			if (TheDomes && TheDomes->blocksDamage(source, curVictim, ignoresShield(), curVictimDistSqr <= primaryRadiusSqr ? primaryDamage : secondaryDamage))
 				continue;
 
 			Bool killSelf = false;
@@ -4385,6 +4385,18 @@ void WeaponBonusSet::parseWeaponBonusSet(INI* ini)
 	WeaponBonusConditionType wb = (WeaponBonusConditionType)INI::scanIndexList(ini->getNextToken(), TheWeaponBonusNames);
 	WeaponBonus::Field wf = (WeaponBonus::Field)INI::scanIndexList(ini->getNextToken(), TheWeaponBonusFieldNames);
 	m_bonus[wb].setField(wf, INI::scanPercentToReal(ini->getNextToken()));
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Judgement 23/12/2026: what a projectile with this weapon would do to its target, for what stops it (DomeManager). */
+Real WeaponTemplate::getDetonationDamage(WeaponBonusConditionFlags flags) const
+{
+	WeaponBonus bonus;
+	if (TheGlobalData->m_weaponBonusSet)
+		TheGlobalData->m_weaponBonusSet->appendBonuses(flags, bonus);
+	if (getExtraBonus())
+		getExtraBonus()->appendBonuses(flags, bonus);
+	return getPrimaryDamage(bonus);
 }
 
 //-------------------------------------------------------------------------------------------------

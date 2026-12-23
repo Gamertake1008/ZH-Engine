@@ -49,6 +49,7 @@ public:
 	virtual void ReAcquireResources() override;
 
 	virtual void reportHit( UnsignedInt dome, const Coord3D& pos, Real strength ) override;
+	virtual void reportBreak( UnsignedInt dome, const Coord3D& pos ) override;
 
 	void render( RenderInfoClass &rinfo );
 
@@ -99,6 +100,8 @@ private:
 		Kind kind;
 		UnsignedInt startFrame;		///< of the kind
 		Vector3 breakFrom;				///< where the superweapon hit
+		Bool bursts;							///< the dome of a building lost its last strength
+		Real light;								///< of the standing hull: 1, less for the dome of a building
 		const Ball *ball;
 		std::vector<Part> parts;
 		std::vector<Hit> hits;

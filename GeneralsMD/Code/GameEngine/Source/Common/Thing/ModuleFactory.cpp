@@ -213,6 +213,7 @@
 #include "GameLogic/Module/CostModifierUpgrade.h"
 #include "GameLogic/Module/ExperienceScalarUpgrade.h"
 #include "GameLogic/Module/MaxHealthUpgrade.h"
+#include "GameLogic/Module/ShieldDomeUpdate.h"
 #include "GameLogic/Module/ShieldUpgrade.h"
 
 // create includes
@@ -571,9 +572,10 @@ void ModuleFactory::init()
 		addModule( DomeSpecialPower );
 		addModule( TakeoverSpecialPower );
 		addModule( SystemScanUpdate );
+		addModule( ShieldDomeUpdate );
 
 		// Object::findModule asks for the plain names, too. Not only then, in the middle of a game.
-		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate" })
+		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate" })
 			TheNameKeyGenerator->nameToKey( name );
 	}
 

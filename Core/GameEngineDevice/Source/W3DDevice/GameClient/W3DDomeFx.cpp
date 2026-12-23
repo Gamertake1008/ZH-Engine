@@ -70,6 +70,10 @@ constexpr const size_t MaxHitsPerHull = 40;
 constexpr const Real SightStep = 1.0f / 10.0f;		// per frame: the combs come out of the fog of war softly
 constexpr const UnsignedInt HitSoundGap = 4;			// frames
 
+// The dome of a building stands for the whole game, so it is quieter. The less strength it has, the fainter.
+constexpr const Real OpenLightEmpty = 0.22f;
+constexpr const Real OpenLightFull = 0.60f;
+
 // Sounds (GameData/Judgement/SoundEffects/Mercer.ini).
 constexpr const char *const SoundAppears = "JGDomeUp";
 constexpr const char *const SoundHit = "JGDomeHit";
@@ -81,6 +85,16 @@ inline Vector3 toVector3( const Coord3D& pos ) { return Vector3(pos.x, pos.y, po
 inline Coord3D toCoord3D( const Vector3& pos ) { Coord3D c; c.set(pos.X, pos.Y, pos.Z); return c; }
 inline Real dot( const Vector3& a, const Vector3& b ) { return Vector3::Dot_Product(a, b); }
 inline Real part( Real x ) { return x - floorf(x); }
+
+#if RTS_ZEROHOUR
+Real getLight( const Dome& dome )
+{
+	if (!dome.isOpen())
+		return 1.0f;
+	const Real full = dome.maxStrength > 0.0f ? clamp(0.0f, dome.strength / dome.maxStrength, 1.0f) : 1.0f;
+	return OpenLightEmpty + (OpenLightFull - OpenLightEmpty) * full;
+}
+#endif
 
 /** For the player at this screen, not in the fog of war. */
 Bool isInSight( const Coord3D& pos )
@@ -268,6 +282,8 @@ void W3DDomeFx::addHull( const Dome& dome, UnsignedInt frame )
 	hull.kind = KIND_APPEARS;
 	hull.startFrame = dome.startFrame;
 	hull.breakFrom = Vector3(0, 0, 1);
+	hull.bursts = FALSE;
+	hull.light = getLight(dome);
 	// The combs have about the same width in every dome.
 	hull.ball = getBall(clamp(5, (Int)(dome.radius * 1.2f / CombWidth + 0.5f), 28));
 
@@ -321,8 +337,12 @@ void W3DDomeFx::follow( UnsignedInt frame )
 	for (const Dome& dome : domes)
 	{
 		const auto known = std::find_if(m_hulls.begin(), m_hulls.end(), [&]( const Hull& hull ) { return hull.dome == dome.id; });
+		if (dome.isDown())
+			continue;
 		if (known == m_hulls.end())
 			addHull(dome, frame);
+		else
+			known->light = getLight(dome);
 	}
 
 	for (size_t i = m_hulls.size(); i-- > 0;)
@@ -335,9 +355,9 @@ void W3DDomeFx::follow( UnsignedInt frame )
 				m_hulls.erase(m_hulls.begin() + i);
 			continue;
 		}
-		const auto dome = std::find_if(domes.begin(), domes.end(), [&]( const Dome& d ) { return d.id == hull.dome; });
+		const auto dome = std::find_if(domes.begin(), domes.end(), [&]( const Dome& d ) { return d.id == hull.dome && !d.isDown(); });
 		if (dome == domes.end())
-			setKind(hull, hull.kind == KIND_HOLDS ? KIND_BREAKS : KIND_ENDS, frame);
+			setKind(hull, hull.kind == KIND_HOLDS || hull.bursts ? KIND_BREAKS : KIND_ENDS, frame);
 		else if (dome->breaker != INVALID_ID && hull.kind != KIND_HOLDS)
 			setKind(hull, KIND_HOLDS, frame);
 		else if (hull.kind == KIND_APPEARS && age >= KindFrames[KIND_APPEARS])
@@ -419,6 +439,21 @@ void W3DDomeFx::reportHit( UnsignedInt dome, const Coord3D& pos, Real strength )
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DDomeFx::reportBreak( UnsignedInt dome, const Coord3D& pos )
+{
+	const auto hull = std::find_if(m_hulls.begin(), m_hulls.end(), [&]( const Hull& h ) { return h.dome == dome; });
+	if (hull == m_hulls.end())
+		return;
+	hull->bursts = TRUE;
+	const Vector3 from = toVector3(pos) - hull->center;
+	if (from.Length2() > 0.01f)
+	{
+		hull->breakFrom = from;
+		hull->breakFrom.Normalize();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** How the hull stands to the eye, once for each picture: the hull and all its hits need it. */
 //-------------------------------------------------------------------------------------------------
 void W3DDomeFx::look( Hull& hull, const Vector3& eye )
@@ -471,7 +506,7 @@ void W3DDomeFx::addCombs( const Hull& hull, Real frame, Bool farSide )
 		else if (hull.kind == KIND_ENDS)
 			phase = 1.0f - 0.80f * up - 0.20f * comb.random;
 
-		const UnsignedInt colour = 0xFF000000 | (UnsignedInt)(comb.random * 255.0f) << 16 | widthByte << 8 | (UnsignedInt)(piece.seen * 255.0f);
+		const UnsignedInt colour = (UnsignedInt)(hull.light * 255.0f) << 24 | (UnsignedInt)(comb.random * 255.0f) << 16 | widthByte << 8 | (UnsignedInt)(piece.seen * 255.0f);
 		VertexFormatXYZNDUV2 *v = addVertices();
 		for (Int k = 0; k < VerticesPerComb; ++k, ++v)
 		{
