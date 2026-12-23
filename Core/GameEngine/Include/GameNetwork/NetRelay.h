@@ -34,6 +34,10 @@
 #pragma once
 
 #include "Lib/BaseType.h"
+#include "GameNetwork/NetworkDefs.h"
+#include <map>
+#include <string>
+#include <vector>
 
 struct sockaddr_in;
 
@@ -62,17 +66,46 @@ namespace NetRelay
 		/// Also returns -1 with WSAEWOULDBLOCK if there is nothing to read.
 		Int read(unsigned char *msg, UnsignedInt len, sockaddr_in *from);
 
+		/// Sends the copies that are due. Returns false once every message went out as often as it should.
+		Bool repeat();
+
 	private:
 		void join();
-		Int unpack(unsigned char *msg, UnsignedInt len, sockaddr_in *from);
+		Int unpack(unsigned char *msg, UnsignedInt len, Int &slot);
+		void store(Int slot, const unsigned char *msg, Int size);
+		Int takeStored(unsigned char *msg, UnsignedInt len, Int &slot);
+		Int sendToRelay(const void *packet, Int size) const;
 
-		enum { MaxDatagram = 1472 };
+		enum { MaxDatagram = 1472, StreamsPerSlot = 2 };
+
+		/// A message of the lobby that is sent some more times.
+		struct Repeat
+		{
+			std::string packet;
+			UnsignedInt firstSent;
+			Int sendCount;
+		};
+
+		/// What arrives from one player, either for us alone or for everyone.
+		struct Stream
+		{
+			Stream() : id(0), next(0), gapSince(0) {}
+			UnsignedInt id;									///< Changes when the player opens a new socket.
+			UnsignedInt next;								///< Number of the message to hand out next.
+			UnsignedInt gapSince;						///< When we began to wait for that message.
+			std::map<UnsignedInt, std::string> messages;	///< Arrived, but not handed out yet.
+		};
 
 		Bool m_open;
 		Int m_socket;
 		UnsignedShort m_port;
 		UnsignedInt m_lastJoin;
 		Bool m_hasJoined;
+		Bool m_isRepeating;							///< The lobby does not notice lost messages, the running game does.
+		UnsignedInt m_streamId;
+		UnsignedInt m_nextNumber[MAX_SLOTS + 1];	///< For each destination, the last one is everyone.
+		std::vector<Repeat> m_repeats;
+		Stream m_streams[MAX_SLOTS][StreamsPerSlot];
 		Int m_bundleLength;							///< Size of the received bundle in m_buffer, 0 if none is pending.
 		Int m_bundleOffset;							///< Next message in the bundle.
 		unsigned char m_buffer[MaxDatagram];

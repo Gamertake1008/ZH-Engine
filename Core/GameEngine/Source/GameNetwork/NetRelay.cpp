@@ -54,7 +54,17 @@ static const UnsignedInt BaseIP = (100u << 24) | (64u << 16) | (77u << 8);
 // The relay forgets a player after 45 seconds without packets, and a router its port mapping
 // often after 30. Joining again is also what recovers the game after the relay was restarted.
 static const UnsignedInt JoinInterval = 5000;
-static const UnsignedInt JoinRetryInterval = 500;	// until the relay has answered
+static const UnsignedInt JoinRetryInterval = 100;	// until the relay has answered
+
+// The lobby sends each message once and never asks whether it arrived. On a local network that is enough. On the
+// internet a lost "the game starts" left a player behind in the room. So the relay channel of the lobby sends every
+// message several times, and the receiver hands out each one once and in the order they were sent.
+// The running game has its own acks (Connection.cpp).
+static const UnsignedInt RepeatTimes[] = { 100, 200, 400 };	// after the first time
+static const UnsignedInt GapTimeout = 1000;			// Go on without a message of which no copy arrived.
+static const UnsignedInt FirstNumbers = 16;			// A stream that begins with one of these may have lost its start.
+static const size_t MostStored = 256;						// for each stream
+static const Int TrailerSize = 4 + 4 + 1;				// stream id, number, meant for everyone
 
 static Bool s_active = FALSE;
 static UnsignedInt s_relayIP = 0;
@@ -139,6 +149,9 @@ Channel::Channel()
 	, m_port(0)
 	, m_lastJoin(0)
 	, m_hasJoined(FALSE)
+	, m_isRepeating(FALSE)
+	, m_streamId(0)
+	, m_nextNumber()
 	, m_bundleLength(0)
 	, m_bundleOffset(0)
 {
@@ -150,6 +163,10 @@ void Channel::open(Int socket, UnsignedShort port)
 	m_socket = socket;
 	m_port = port;
 	m_hasJoined = FALSE;
+	m_isRepeating = port != NETWORK_BASE_PORT_NUMBER;
+	LARGE_INTEGER counter;
+	QueryPerformanceCounter(&counter);
+	m_streamId = counter.LowPart;
 	m_bundleLength = 0;
 	m_bundleOffset = 0;
 	m_lastJoin = timeGetTime() - JoinInterval;
@@ -171,17 +188,43 @@ void Channel::join()
 	memcpy(packet + HeaderSize, s_ticket, TicketSize);
 	packet[HeaderSize + TicketSize] = (unsigned char)(m_port & 0xff);
 
+	sendToRelay(packet, sizeof(packet));
+}
+
+Int Channel::sendToRelay(const void *packet, Int size) const
+{
 	struct sockaddr_in to;
 	memset(&to, 0, sizeof(to));
 	to.sin_family = AF_INET;
 	to.sin_port = htons(s_relayPort);
 	to.sin_addr.s_addr = htonl(s_relayIP);
-	sendto(m_socket, (const char *)packet, sizeof(packet), 0, (struct sockaddr *)&to, sizeof(to));
+	return sendto(m_socket, (const char *)packet, size, 0, (struct sockaddr *)&to, sizeof(to));
+}
+
+Bool Channel::repeat()
+{
+	const UnsignedInt now = timeGetTime();
+	for (size_t i = 0; i < m_repeats.size();)
+	{
+		Repeat &message = m_repeats[i];
+		if (now - message.firstSent >= RepeatTimes[message.sendCount - 1])
+		{
+			sendToRelay(message.packet.data(), (Int)message.packet.size());
+			if (++message.sendCount > ARRAY_SIZE(RepeatTimes))
+			{
+				m_repeats.erase(m_repeats.begin() + i);
+				continue;
+			}
+		}
+		++i;
+	}
+	return !m_repeats.empty();
 }
 
 Int Channel::write(const unsigned char *msg, UnsignedInt len, UnsignedInt ip, UnsignedShort port)
 {
 	join();
+	repeat();
 
 	UnsignedByte slot;
 	if (ip == INADDR_BROADCAST)
@@ -197,7 +240,7 @@ Int Channel::write(const unsigned char *msg, UnsignedInt len, UnsignedInt ip, Un
 		return (Int)len;
 
 	unsigned char packet[MaxDatagram];
-	if (len > sizeof(packet) - DataHeaderSize)
+	if (len > sizeof(packet) - DataHeaderSize - TrailerSize)
 	{
 		DEBUG_CRASH(("NetRelay: message of %u bytes is too large", len));
 		return (Int)len;
@@ -205,38 +248,114 @@ Int Channel::write(const unsigned char *msg, UnsignedInt len, UnsignedInt ip, Un
 	writeHeader(packet, PACKET_DATA);
 	packet[HeaderSize] = slot;
 	memcpy(packet + DataHeaderSize, msg, len);
+	Int size = DataHeaderSize + len;
 
-	struct sockaddr_in to;
-	memset(&to, 0, sizeof(to));
-	to.sin_family = AF_INET;
-	to.sin_port = htons(s_relayPort);
-	to.sin_addr.s_addr = htonl(s_relayIP);
-	const Int sent = sendto(m_socket, (const char *)packet, len + DataHeaderSize, 0, (struct sockaddr *)&to, sizeof(to));
-	return sent == SOCKET_ERROR ? SOCKET_ERROR : (Int)len;
+	if (m_isRepeating)
+	{
+		const Bool isForEveryone = slot == SlotEveryone;
+		const UnsignedInt number = m_nextNumber[isForEveryone ? MAX_SLOTS : slot];
+		memcpy(packet + size, &m_streamId, 4);
+		memcpy(packet + size + 4, &number, 4);
+		packet[size + 8] = isForEveryone ? 1 : 0;
+		size += TrailerSize;
+	}
+
+	if (sendToRelay(packet, size) == SOCKET_ERROR)
+		return SOCKET_ERROR;	// The caller tries again.
+
+	if (m_isRepeating)
+	{
+		++m_nextNumber[slot == SlotEveryone ? MAX_SLOTS : slot];
+		Repeat message;
+		message.packet.assign((const char *)packet, size);
+		message.firstSent = timeGetTime();
+		message.sendCount = 1;
+		m_repeats.push_back(message);
+	}
+	return (Int)len;
+}
+
+static void setSender(sockaddr_in *from, Int slot, UnsignedShort port)
+{
+	if (from == nullptr)
+		return;
+	memset(from, 0, sizeof(*from));
+	from->sin_family = AF_INET;
+	from->sin_port = htons(port);
+	from->sin_addr.s_addr = htonl(getSlotIP(slot));
+}
+
+// Keeps a message of the lobby until its turn, unless it is a copy of one we already had.
+void Channel::store(Int slot, const unsigned char *msg, Int size)
+{
+	size -= TrailerSize;
+	if (size <= 0)
+		return;
+	UnsignedInt id, number;
+	memcpy(&id, msg + size, 4);
+	memcpy(&number, msg + size + 4, 4);
+	Stream &stream = m_streams[slot][msg[size + 8] != 0 ? 1 : 0];
+	if (stream.id != id)
+	{
+		stream.messages.clear();
+		stream.id = id;
+		stream.next = number < FirstNumbers ? 0 : number;	// We may have come into the room long after the player.
+	}
+	if (number < stream.next || stream.messages.size() >= MostStored)
+		return;
+	if (stream.messages.empty())
+		stream.gapSince = timeGetTime();
+	stream.messages.insert(std::make_pair(number, std::string((const char *)msg, size)));
+}
+
+// Hands out the next message of the lobby whose turn it is. Returns 0 if there is none.
+Int Channel::takeStored(unsigned char *msg, UnsignedInt len, Int &slot)
+{
+	const UnsignedInt now = timeGetTime();
+	for (slot = 0; slot < MAX_SLOTS; ++slot)
+	{
+		for (Int i = 0; i < StreamsPerSlot; ++i)
+		{
+			Stream &stream = m_streams[slot][i];
+			while (!stream.messages.empty())
+			{
+				std::map<UnsignedInt, std::string>::iterator first = stream.messages.begin();
+				if (first->first != stream.next && now - stream.gapSince < GapTimeout)
+					break;
+				const std::string message = first->second;
+				stream.next = first->first + 1;
+				stream.gapSince = now;
+				stream.messages.erase(first);
+				if (message.size() > len)
+					continue;
+				memcpy(msg, message.data(), message.size());
+				return (Int)message.size();
+			}
+		}
+	}
+	return 0;
 }
 
 // Takes the next message out of the pending bundle. Returns 0 if there is none left.
-Int Channel::unpack(unsigned char *msg, UnsignedInt len, sockaddr_in *from)
+Int Channel::unpack(unsigned char *msg, UnsignedInt len, Int &slot)
 {
 	while (m_bundleOffset + BundleEntrySize <= m_bundleLength)
 	{
 		const unsigned char *entry = m_buffer + m_bundleOffset;
-		const Int slot = entry[0];
+		slot = entry[0];
 		const Int size = (entry[1] << 8) | entry[2];
 		m_bundleOffset += BundleEntrySize + size;
 		if (m_bundleOffset > m_bundleLength)
 			break;
-		if (slot >= MAX_SLOTS || size == 0 || (UnsignedInt)size > len)
+		if (slot >= MAX_SLOTS || size == 0 || (!m_isRepeating && (UnsignedInt)size > len))
 			continue;
 
-		memcpy(msg, entry + BundleEntrySize, size);
-		if (from != nullptr)
+		if (m_isRepeating)
 		{
-			memset(from, 0, sizeof(*from));
-			from->sin_family = AF_INET;
-			from->sin_port = htons(m_port);
-			from->sin_addr.s_addr = htonl(getSlotIP(slot));
+			store(slot, entry + BundleEntrySize, size);
+			continue;
 		}
+		memcpy(msg, entry + BundleEntrySize, size);
 		return size;
 	}
 	m_bundleLength = 0;
@@ -246,14 +365,20 @@ Int Channel::unpack(unsigned char *msg, UnsignedInt len, sockaddr_in *from)
 Int Channel::read(unsigned char *msg, UnsignedInt len, sockaddr_in *from)
 {
 	join();
+	repeat();
 
 	while (true)
 	{
+		Int slot = 0;
+		Int size = 0;
 		if (m_bundleLength > 0)
+			size = unpack(msg, len, slot);
+		if (size == 0 && m_isRepeating)
+			size = takeStored(msg, len, slot);
+		if (size > 0)
 		{
-			const Int size = unpack(msg, len, from);
-			if (size > 0)
-				return size;
+			setSender(from, slot, m_port);
+			return size;
 		}
 
 		struct sockaddr_in sender;

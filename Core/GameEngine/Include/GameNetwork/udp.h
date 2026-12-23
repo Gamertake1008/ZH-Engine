@@ -106,6 +106,7 @@ class UDP
   Int           Bind(const char *Host,UnsignedShort port);
   Int           Write(const unsigned char *msg,UnsignedInt len,UnsignedInt IP,UnsignedShort port);
   Int           Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from);
+  Bool          Repeat() { return m_relay.isOpen() && m_relay.repeat(); }		// See NetRelay::Channel::repeat
   sockStat         GetStatus();
   void             ClearStatus();
   //int              Wait(Int sec,Int usec,fd_set &returnSet);

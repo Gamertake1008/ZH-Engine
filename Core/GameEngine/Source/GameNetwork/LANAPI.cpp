@@ -733,7 +733,7 @@ void LANAPI::RequestGameLeave()
 	fillInLANMessage( &msg );
 	wcslcpy(msg.PlayerInfo.playerName, m_name.str(), ARRAY_SIZE(msg.PlayerInfo.playerName));
 	sendMessage(&msg);
-	m_transport->update();  // Send immediately, before OnPlayerLeave below resets everything.
+	m_transport->flush();  // Send immediately, before OnPlayerLeave below resets everything.
 
 	if (m_currentGame && m_currentGame->getIP(0) == m_localIP)
 	{
@@ -861,7 +861,7 @@ void LANAPI::RequestGameStart()
 	msg.messageType = LANMessage::MSG_GAME_START;
 	fillInLANMessage( &msg );
 	sendMessage(&msg);
-	m_transport->update(); // force a send
+	m_transport->flush(); // force a send, nothing goes out while the game loads
 
 	OnGameStart();
 }
