@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|hornisse|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|goliath|hornisse|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -16,6 +16,7 @@ import fahrwerk  # noqa: E402
 import feinheit  # noqa: E402
 import flugplatz  # noqa: E402
 import ghost  # noqa: E402
+import goliath  # noqa: E402
 import hornisse  # noqa: E402
 import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
@@ -853,6 +854,43 @@ def zenit_szene():
         platzer(p, g)
 
 
+def goliath_szene():
+    """Der Goliath rollt auf den Betrachter zu: Ein Rohr feuert gerade, das andere ist voll geladen."""
+    buehne((13.4, -11.2, 1.7), (1.7, -0.1, 2.75), 40)
+    P = fahrzeug(goliath.baue, dict(TURRET=dreh('Z', -17), TURRETEL=dreh('Y', -3)), 0.084, 4)
+    for i in (1, 2):
+        ort = lambda n, d=(0, 0, 0): P(n, k.KNOCHEN[n][1] + Vector(d))          # noqa: E731,B023
+        a = ort(f'WEAPONA{i:02d}')
+        n = (ort(f'WEAPONA{i:02d}', (100, 0, 0)) - a).normalized()
+        for j in range(1, 7):                                  # Spulen
+            schein(ort(f'LADUNG{(i - 1) * 6 + j:02d}'), 0.55, (0.36, 0.12, 1.0), 0.9)
+        for j in range(5):
+            u, v = ort(f'LADUNG{(i - 1) * 6 + 1 + j:02d}', (0, 0, 5.6)), ort(f'LADUNG{(i - 1) * 6 + 2 + j:02d}', (0, R.uniform(-3, 3), 5.4))
+            blitz(u, v, 0.014, 0.25, 1)
+        if i == 2:
+            strahl(a, a + n * 60, 0.10, 7, 260, 1.7)
+            v = (feld.RAUM['KAMERA'] - a).normalized() * 0.12
+            o = walze(a + v, a + v + n * 60, 0.042, 'licht', seiten=12, schicht='licht')   # weiss gluehender Kern vor dem Mantel
+            o.data.materials[0], o.visible_shadow = k.leuchtstoff('kern', (0.90, 0.78, 1.0), 3.2), False
+            for j in range(34):                                                         # Lichthof
+                schein(a + n * (0.25 + 0.17 * j), 0.34, (0.40, 0.10, 1.0), 0.55)
+            q1 = n.cross(Vector((0, 0, 1))).normalized()
+            q2, w = q1.cross(n), lambda t, v: a + n * t + (q1 * math.cos(t * 5 + v) + q2 * math.sin(t * 5 + v)) * 0.21   # noqa: E731,B023
+            for v in (0, math.pi):                                                      # zwei Blitze winden sich darum
+                for j in range(30):
+                    blitz(w(0.4 + j * 0.2, v), w(0.6 + j * 0.2, v), 0.012, 0.18, 0)
+            schein(a + n * 0.3, 2.0, (0.40, 0.14, 1.0), 2.4)
+            schein(a + n * 0.2, 0.85, (0.85, 0.72, 1.0), 8.0)
+            funken(tuple(a + n * 0.1), tuple(n), 110, 1.8, k.leuchtstoff('muendung', (0.62, 0.35, 1.0), 3.0), 0.014)
+            for _ in range(9):
+                blitz(a, a + n * R.uniform(0.2, 1.5) + Vector([R.uniform(-0.8, 0.8) for _ in range(3)]), 0.020, 0.2, 2)
+            lampe(tuple(a + n * 0.4), (0.40, 0.14, 1.0), 260, 0.4)
+        else:
+            schein(a, 0.75, (0.42, 0.18, 1.0), 2.6)
+            for _ in range(5):
+                blitz(a, a + Vector([R.uniform(-0.5, 0.5) for _ in range(3)]), 0.012, 0.25, 1)
+
+
 def plasmarakete(p, n, weg, g=0.085):
     """Fliegende Plasmarakete bei p in Richtung n; weg = Orte der Leuchtspur von der Rakete zurueck zum Rohr."""
     M = Matrix.Translation(p) @ n.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Scale(g, 4)
@@ -990,7 +1028,7 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, hornisse=hornisse_szene,
+SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':

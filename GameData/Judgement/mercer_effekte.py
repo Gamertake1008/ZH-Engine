@@ -1,4 +1,5 @@
-"""Effekte von Mercers Einheiten: Zenit (Mündungsfeuer, Leuchtspur, Luftexplosion, abgeschossenes Flugzeug, Dampf) und Hornisse (Pulskanone, Plasmaraketen, Triebwerke).
+"""Effekte von Mercers Einheiten: Zenit (Mündungsfeuer, Leuchtspur, Luftexplosion, abgeschossenes Flugzeug, Dampf) , Hornisse (Pulskanone, Plasmaraketen, Triebwerke)
+und Goliath (Aufladen, Doppelschuss der Schienenkanone, Einschlag, Dampf).
 Alles mit farbe=True glüht in der Farbe des Spielers (PlayerColored, FXList.h und ParticleSys.cpp), der Rest ist echtes Feuer und Rauch.
 Bilder JGM…: scripts/models/mercer/effekte.py. Zeiten in Bildern (30 je Sekunde), Wege in Spieleinheiten je Bild.
 """
@@ -139,8 +140,49 @@ def hornisse_partikel():
             anzahl=(2, 3), tempo=((-0.3, 0.3), (-0.3, 0.3), (0.3, 0.9)), kugel=3, bremse=0.95, dreh=0.02, trift=(0, 0, 0.08), wind='PingPong'))
 
 
-def _licht(radius, dauer, hell=255):
-    return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=0, DecreaseTime=dauer, PlayerColored='Yes')
+def goliath_partikel():
+    p = functools.partial(partikel, wer='Goliath')
+    return (
+        # ---- Ruhe: ab und zu springt ein Funke zwischen den Schienen über
+        p('Ruhe', 'JGMBlitze', True, leben=(2, 4), system=0, groesse=(5, 9), alpha=((0.8, 0), (0, 4)), pause=(45, 110), spaeter=(0, 60), stufe='CONSTANT')
+        # ---- Aufladen (eine Sekunde): Entladungen laufen über die Schienen, an der Mündung wächst eine Kugel aus Licht und saugt Funken an, die Speicher am Heck blitzen
+        + p('Laden', 'JGMBlitze', True, leben=(2, 4), system=0, groesse=(11, 21), wuchs=1, alpha=((1, 0), (0.3, 2), (0, 4)), pause=(1, 2), kugel=9)
+        + p('Kugel', 'JGMBlende', True, leben=(30, 31), system=2, groesse=(2, 3), wuchs=0.85, alpha=((0.2, 0), (0.7, 12), (1, 28), (0, 31)), pause=5)
+        + p('Sog', 'EXFuzzyDot', True, leben=(7, 12), system=0, groesse=(1.0, 1.9), alpha=((0, 0), (1, 5), (0, 12)), anzahl=2, tempo=((-1.6, 0.4), (-0.9, 0.9), (-0.9, 0.9)), kugel=8, bremse=0.86)
+        + p('Speicher', 'JGMBlitze', True, leben=(2, 4), system=0, groesse=(10, 18), alpha=((1, 0), (0, 4)), pause=(2, 4), kugel=4)
+        # ---- Schuss: Lichtstern, zwei Druckwellen, lange Zunge, Funkenstrahl, Entladungen, aufgewirbelter Staub
+        + p('Stern', 'JGMStern', True, leben=(6, 8), groesse=(96, 122), wuchs=4, alpha=((1, 0), (0.9, 2), (0, 8)))
+        + p('Kern', 'JGMBlende', leben=(4, 6), groesse=(52, 64), wuchs=-3, alpha=((1, 0), (0.8, 2), (0, 6)))
+        + p('Schein', 'JGMBlende', True, leben=(10, 13), groesse=(120, 150), wuchs=2, alpha=((0.45, 0), (0.22, 5), (0, 13)))
+        + p('Zunge', 'JGMKugel', True, leben=(6, 11), groesse=(11, 17), wuchs=1.5, wuchsdaempfung=0.93, alpha=((0.9, 0), (0.55, 4), (0, 11)), anzahl=12, tempo=((1, 9.5), (-0.8, 0.8), (-0.8, 0.8)), bremse=0.82, dreh=0.2)
+        + p('Funken', 'EXFuzzyDot', True, leben=(12, 26), groesse=(1.2, 2.6), alpha=((1, 0), (0.9, 12), (0, 26)), anzahl=(20, 28), tempo=((3, 13), (-2.2, 2.2), (-1.6, 2.6)), bremse=0.91, schwer=0.08)
+        + p('Welle', 'JGMRing', True, leben=(10, 12), system=5, groesse=(9, 13), wuchs=6.5, wuchsdaempfung=0.93, alpha=((0.9, 0), (0.5, 5), (0, 12)), pause=4)
+        + p('Entladung', 'JGMBlitze', True, leben=(3, 5), system=10, groesse=(26, 46), wuchs=1.5, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 3), kugel=5)
+        + p('Qualm', 'EXSmokePuff', shader='ALPHA', leben=(30, 50), groesse=(8, 13), wuchs=1.0, wuchsdaempfung=0.95, alpha=((0, 0), (0.36, 4), (0.18, 22), (0, 50)), farben=(((176, 174, 180), 0), ((112, 111, 115), 24)), anzahl=(4, 5),
+            tempo=((-0.6, 2.4), (-1.7, 1.7), (-0.5, 1.0)), bremse=0.90, dreh=0.05, trift=(0, 0, 0.10))
+        + p('Staub', 'EXSmokePuff', shader='ALPHA', leben=(34, 58), groesse=(9, 14), wuchs=1.1, wuchsdaempfung=0.95, alpha=((0, 0), (0.34, 5), (0.18, 26), (0, 58)), farben=(((226, 202, 164), 0), ((206, 186, 154), 30)), anzahl=(9, 12),
+            tempo=((-2.6, 2.6), (-2.6, 2.6), (0.05, 0.6)), bremse=0.90, dreh=0.04, trift=(0, 0, 0.05))
+        # ---- Einschlag: greller Blitz, Plasma und Feuer, zwei Druckwellen, Entladungen, glühende Brocken mit Rauchfahnen, Funkenregen, Qualm
+        + p('Blitz', 'JGMStern', True, leben=(5, 6), groesse=(92, 118), wuchs=7, alpha=((1, 0), (0.8, 2), (0, 6)))
+        + p('Weiss', 'JGMBlende', leben=(5, 6), groesse=(60, 74), wuchs=-3, alpha=((1, 0), (1, 2), (0, 6)))
+        + p('Plasma', 'JGMKugel', True, leben=(12, 21), groesse=(13, 19), wuchs=1.8, wuchsdaempfung=0.88, alpha=((0.9, 0), (0.6, 8), (0, 21)), anzahl=(6, 8), tempo=((-1.3, 1.3), (-1.3, 1.3), (0.2, 1.8)), kugel=4, bremse=0.92, dreh=0.1)
+        + p('Glut', 'JGMKugel', leben=(16, 27), groesse=(9, 15), wuchs=1.5, wuchsdaempfung=0.89, alpha=((0.95, 0), (0.7, 10), (0, 27)), farben=FEUER, anzahl=(4, 5), tempo=((-0.8, 0.8), (-0.8, 0.8), (0.5, 1.9)), kugel=4, dreh=0.06)
+        + p('Stoss', 'JGMRing', True, leben=(13, 15), system=6, groesse=(10, 14), wuchs=7.2, wuchsdaempfung=0.93, alpha=((1, 0), (0.6, 6), (0, 15)), pause=5)
+        + p('Bogen', 'JGMBlitze', True, leben=(3, 5), system=20, groesse=(28, 52), wuchs=1.4, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 3), kugel=9)
+        + p('Brocken', 'JGMKugel', leben=(30, 52), groesse=(2.2, 4.2), wuchs=-0.03, alpha=((1, 0), (0.9, 32), (0, 52)), farben=(((255, 220, 150), 0), ((255, 130, 40), 18), ((160, 46, 10), 46)), anzahl=(6, 9),
+            tempo=((-2.6, 2.6), (-2.6, 2.6), (1.4, 4.4)), bremse=0.975, schwer=0.15, dreh=0.3, spur='Fahne')
+        + p('Fahne', 'EXSmokePuf07', shader='ALPHA', leben=(16, 32), system=44, groesse=(1.8, 3.4), wuchs=(0.14, 0.30), wuchsdaempfung=0.985, alpha=((0, 0), (0.30, 3), (0.14, 14), (0, 32)),
+            farben=(((255, 150, 60), 0), ((104, 90, 80), 5), ((80, 77, 76), 20)), tempo=(0.05, 0.25), dreh=0.05)
+        + p('Regen', 'EXFuzzyDot', True, leben=(20, 40), groesse=(1.4, 2.8), alpha=((1, 0), (1, 22), (0, 40)), anzahl=(22, 30), tempo=((-3.4, 3.4), (-3.4, 3.4), (1.2, 5.6)), bremse=0.96, schwer=0.15)
+        + p('Rauch', 'EXSmokePuf07', shader='ALPHA', leben=(70, 115), system=6, groesse=(11, 17), wuchs=0.95, wuchsdaempfung=0.965, alpha=((0, 0), (0.50, 8), (0.28, 50), (0, 115)),
+            farben=(((112, 92, 80), 0), ((40, 38, 39), 16), ((70, 69, 71), 80)), anzahl=2, pause=2, tempo=((-0.4, 0.4), (-0.4, 0.4), (0.4, 1.2)), kugel=5, bremse=0.95, dreh=0.02, trift=(0, 0, 0.08), wind='PingPong')
+        # ---- Danach dampfen die Spulen
+        + p('Dampf', 'EXSmokePuff', shader='ALPHA', leben=(26, 44), system=70, groesse=(1.8, 3.2), wuchs=0.34, alpha=((0, 0), (0.30, 4), (0.14, 22), (0, 44)), farben=(((236, 236, 240), 0),), pause=(2, 4),
+            tempo=((-0.25, 0.25), (-0.25, 0.25), (0.25, 0.7)), dreh=0.05, trift=(0, 0, 0.18), stufe='CONSTANT'))
+
+
+def _licht(radius, dauer, hell=255, an=0):
+    return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=an, DecreaseTime=dauer, PlayerColored='Yes')
 
 
 def _vorn(name, x=0, wer='Zenit'):
@@ -166,3 +208,13 @@ def hornisse_listen():
             + liste('Treffer', _licht(34, 90), 'Einschlag', 'Spritzer', 'Staub')
             + liste('Start', _licht(80, 180), 'Startblitz', vorn('Startrauch', -14))
             + liste('Plasma', _ton('JGHornisseEinschlag'), _licht(130, 420), brand, 'Blitz', 'Weiss', 'Schein', 'Plasma', 'Feuer', 'Welle', 'Entladung', 'Funken', 'Rauch'))
+
+
+def goliath_listen():
+    liste, vorn = functools.partial(_liste, wer='Goliath'), functools.partial(_vorn, wer='Goliath')
+    ruck = 'ViewShake', dict(Type='SUBTLE')
+    return (liste('Laden', _ton('JGGoliathLaden'), _licht(95, 180, an=950))
+            + liste('Feuer', _licht(230, 420), ruck, 'Stern', 'Kern', 'Schein', vorn('Zunge'), vorn('Funken'), 'Welle', 'Entladung', vorn('Qualm', -4),
+                    ('ParticleSystem', dict(Name=N + 'GoliathStaub', Offset='X:0.0 Y:0.0 Z:-14.0')))
+            + liste('Treffer', _ton('JGGoliathEinschlag'), _licht(190, 620), ruck, ('TerrainScorch', dict(Type='RANDOM', Radius=17)),
+                    'Blitz', 'Weiss', 'Schein', 'Plasma', 'Glut', 'Stoss', 'Bogen', 'Brocken', 'Regen', 'Rauch'))

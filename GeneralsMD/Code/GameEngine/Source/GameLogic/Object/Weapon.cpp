@@ -193,6 +193,7 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "AlwaysHitsVictim",					INI::parseBool,													nullptr,							offsetof(WeaponTemplate, m_alwaysHitsVictim) },
 	{ "AirKillFX",								INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_airKillFX) },
 	{ "PierceFX",									INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_pierceFX) },
+	{ "PreAttackFX",							INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_preAttackFX) },
 	{ "JamTime",									INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_jamFrames) },
 	{ "JamMinRange",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_jamMinRange) },
 	{ "LatchObject",							INI::parseAsciiString,									nullptr,							offsetof(WeaponTemplate, m_latchName) },
@@ -346,6 +347,7 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_pierceDistance								= 0.0f;
 	m_pierceWidth										= 4.0f;
 	m_pierceFX											= nullptr;
+	m_preAttackFX										= nullptr;
 	m_alwaysHitsVictim							= FALSE;
 	m_airKillFX											= nullptr;
 	m_jamFrames											= 0;
@@ -1959,6 +1961,7 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 		stopped = TRUE;
 	}
 
+	const FXPlayerColour playerColour(source);
 	RailShot shot;
 	shot.hitCount = 0;
 
@@ -3588,6 +3591,12 @@ void Weapon::preFireWeapon( const Object *source, const Object *victim )
 	{
 		setStatus( PRE_ATTACK );
 		setPreAttackFinishedFrame( TheGameLogic->getFrame() + delay );
+		// Judgement 23/12/2026: General Mercer's Goliath can be heard and seen charging
+		if( m_template->getPreAttackFX() && source->getDrawable() && (source->isLogicallyVisible() || m_template->isPlayFXWhenStealthed()) )
+		{
+			const FXPlayerColour playerColour( source );
+			FXList::doFXObj( m_template->getPreAttackFX(), source );
+		}
 		if( m_template->isLeechRangeWeapon() )
 		{
 			setLeechRangeActive( TRUE );

@@ -459,6 +459,7 @@ public:
 	UnsignedInt getSuspendFXDelay() const { return m_suspendFXDelay; }
 
 	const FXList* getFireFX(VeterancyLevel v) const { return m_fireFXs[v]; }
+	const FXList* getPreAttackFX() const { return m_preAttackFX; }
 	const FXList* getProjectileDetonateFX(VeterancyLevel v) const { return m_projectileDetonateFXs[v]; }
 	const ObjectCreationList* getFireOCL(VeterancyLevel v) const { return m_fireOCLs[v]; }
 	const ObjectCreationList* getProjectileDetonationOCL(VeterancyLevel v) const { return m_projectileDetonationOCLs[v]; }
@@ -583,6 +584,7 @@ private:
 	Real m_pierceWidth;											///< railguns: how wide the line is in which it hits
 	Bool m_alwaysHitsVictim;									///< what a shell was shot at gets the damage even if RadiusDamageAffects spares it
 	const FXList *m_airKillFX;								///< played at every aircraft the weapon shoots down
+	const FXList *m_preAttackFX;						///< played at the shooter when it starts to charge or aim (PreAttackDelay)
 	const FXList *m_pierceFX;								///< railguns: played at everything the shot hits; other weapons without a projectile: at the target
 	UnsignedInt m_jamFrames;								///< enemy artillery that it hits cannot shoot for so long
 	Real m_jamMinRange;											///< artillery: vehicles that shoot at the ground at least this far

@@ -1,5 +1,5 @@
 """Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots),
-heavy flak (shot, burst, an aircraft comes apart),
+heavy flak (shot, burst, an aircraft comes apart), the Goliath's railgun (charging, shot, hit),
 dome (it closes, two hits, it holds a superweapon, it breaks, its time is over), Overlord virus (the field
 before it strikes, it strikes, a vehicle goes back) and system scan.
 
@@ -231,6 +231,54 @@ def plasma_burst(pitch, seed):
     return _wav(_room(np.tanh(1.3 * x), rnd, 0.8, 0.45), 0.92)
 
 
+def coils_charge(pitch, seed):
+    """The Goliath's coils charge for a second: a hum that climbs in six steps, crackle that grows, a held breath at the end."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.02)
+    u = t / 1.0
+    step = np.floor(np.clip(u * 6, 0, 5.999))
+    f = 95 * pitch * 2 ** (u * 2.6 + step * 0.10)
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    hum = np.sin(phase) + 0.6 * np.sin(2 * phase + 0.4) + 0.35 * np.sin(4 * phase) + 0.2 * np.sin(7 * phase)
+    whine = np.sin(2 * np.pi * np.cumsum(700 * pitch * 2 ** (2.2 * u ** 1.4)) / RATE + 1.5 * np.sin(2 * np.pi * 47 * t))
+    since = u * 6 - step
+    clack = _band(rnd.standard_normal(len(t)), 500, 5200) * np.exp(-since / 0.10)
+    crackle = _sparks(t, rnd, 420, 0.006, 2000, 11000, np.clip(u, 0, 1) ** 1.6)
+    grow = np.clip(t / 0.05, 0, 1) * (0.25 + 0.75 * u ** 1.3) * np.clip((1.02 - t) / 0.05, 0, 1)
+    x = grow * (0.62 * hum + 0.26 * whine) + 0.30 * clack / np.max(np.abs(clack)) + 0.42 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(np.tanh(1.1 * x), rnd, 0.30, 0.25), 0.85)
+
+
+def heavy_rail(pitch, seed):
+    """One barrel of the Goliath: a crack like a whip, a tone that dives, a boom deep in the stomach that rolls away, crackling rails."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.9)
+    crack = _band(rnd.standard_normal(len(t)), 800, 12000) * np.exp(-t / 0.014)
+    blast = _band(rnd.standard_normal(len(t)), 90, 1900) * np.exp(-t / 0.095) * np.clip(t / 0.001, 0, 1)
+    dive = np.sin(_sweep(t, 4300 * pitch, 95 * pitch, 21) + 3.6 * np.exp(-t / 0.10) * np.sin(2 * np.pi * 117 * pitch * t)) * np.exp(-t / 0.15)
+    boom = np.sin(_sweep(t, 165 * pitch, 30 * pitch, 11)) * np.exp(-t / 0.36)
+    roll = _band(rnd.standard_normal(len(t)), 32, 260) * np.exp(-t / 0.50) * np.clip(t / 0.03, 0, 1)
+    ring = sum(a * np.sin(2 * np.pi * f * pitch * t + 0.8 * np.sin(2 * np.pi * 4.7 * t)) * np.exp(-t / d) for f, a, d in ((311, 1.0, 0.42), (523, 0.6, 0.31), (877, 0.35, 0.2)))
+    crackle = _sparks(t, rnd, 260, 0.007, 2000, 10500, np.clip(t / 0.04, 0, 1) * np.exp(-t / 0.36))
+    x = 0.95 * crack / np.max(np.abs(crack)) + 0.95 * blast / np.max(np.abs(blast)) + 0.50 * dive + 1.35 * boom + 0.55 * roll / np.max(np.abs(roll))
+    x += 0.13 * ring + 0.30 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(np.tanh(1.4 * x), rnd, 1.0, 0.45), 0.96)
+
+
+def heavy_rail_hit(pitch, seed):
+    """Its slug goes through a tank: a clang, a blast, metal that tears, splinters raining down, discharge."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.7)
+    clang = sum(a * np.sin(2 * np.pi * f * pitch * t) * np.exp(-t / d) for f, a, d in ((193, 1.0, 0.16), (437, 0.8, 0.12), (811, 0.6, 0.085), (1390, 0.45, 0.06), (2270, 0.3, 0.04)))
+    blast = _band(rnd.standard_normal(len(t)), 70, 3400) * np.exp(-t / 0.10)
+    boom = np.sin(_sweep(t, 150 * pitch, 31 * pitch, 12)) * np.exp(-t / 0.30)
+    tear = np.sin(_sweep(t, 1150 * pitch, 170 * pitch, 5) + 4 * np.sin(2 * np.pi * 71 * pitch * t)) * np.exp(-t / 0.18)
+    rain = _sparks(t, rnd, 120, 0.012, 1500, 8000, np.clip((t - 0.15) / 0.1, 0, 1) * np.exp(-t / 0.5))
+    crackle = _sparks(t, rnd, 300, 0.006, 2000, 11000, np.exp(-t / 0.28))
+    x = blast / np.max(np.abs(blast)) + 1.15 * boom + 0.30 * clang + 0.22 * tear + 0.30 * rain / np.max(np.abs(rain)) + 0.34 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(np.tanh(1.3 * x), rnd, 0.9, 0.45), 0.94)
+
+
 def _comb_clicks(t, rnd, count, when, low, high):
     """Glassy ticks, one per comb; when(u) = the moment of the comb u (0 the lowest, 1 the highest one)."""
     out = np.zeros(len(t))
@@ -407,6 +455,9 @@ def build_files():
         **{f"jghpuls{i + 1}": pulse_shot(p, 171 + i) for i, p in enumerate((1.0, 0.94, 1.07, 0.89))},
         **{f"jghstart{i + 1}": plasma_launch(p, 181 + i) for i, p in enumerate((1.0, 0.92, 1.08))},
         **{f"jghplasma{i + 1}": plasma_burst(p, 191 + i) for i, p in enumerate((1.0, 0.9, 1.1))},
+        "jggladen1": coils_charge(1.0, 201), "jggladen2": coils_charge(0.94, 202),
+        **{f"jggschuss{i + 1}": heavy_rail(p, 211 + i) for i, p in enumerate((1.0, 0.93, 1.06))},
+        **{f"jggtreffer{i + 1}": heavy_rail_hit(p, 221 + i) for i, p in enumerate((1.0, 0.91, 1.08))},
     }
     return {"Data\\Audio\\Sounds\\" + n + ".wav": d for n, d in sounds.items()}
 

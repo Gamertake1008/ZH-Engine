@@ -139,6 +139,7 @@ ActiveBodyModuleData::ActiveBodyModuleData()
 	m_shieldPercent = 0;
 	m_shieldRechargeDelay = 0;
 	m_shieldRechargeTime = 0;
+	m_shieldArc = 0.0f;
 	m_shieldNeedsUpgrade = FALSE;
 	m_shieldOffWhileStealthed = FALSE;
 }
@@ -161,6 +162,7 @@ void ActiveBodyModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "ShieldPercent",						INI::parsePercentToReal,				nullptr,		offsetof( ActiveBodyModuleData, m_shieldPercent ) },
 		{ "ShieldRechargeDelay",			INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_shieldRechargeDelay ) },
 		{ "ShieldRechargeTime",				INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_shieldRechargeTime ) },
+		{ "ShieldArc",								INI::parseAngleReal,						nullptr,		offsetof( ActiveBodyModuleData, m_shieldArc ) },
 		{ "ShieldNeedsUpgrade",				INI::parseBool,									nullptr,		offsetof( ActiveBodyModuleData, m_shieldNeedsUpgrade ) },
 		{ "ShieldOffWhileStealthed",	INI::parseBool,									nullptr,		offsetof( ActiveBodyModuleData, m_shieldOffWhileStealthed ) },
 		{ nullptr, nullptr, nullptr, 0 }
@@ -527,6 +529,18 @@ void ActiveBody::collapseShield( UnsignedInt blockedUntilFrame )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A shield with ShieldArc covers the front of the hull only, wherever the turret points. Without a known
+	* attacker (it is gone already) it protects like any other. */
+//-------------------------------------------------------------------------------------------------
+Bool ActiveBody::isShieldInTheWay( const Object *damager ) const
+{
+	const Real arc = getActiveBodyModuleData()->m_shieldArc;
+	if( arc <= 0.0f || damager == nullptr || damager == getObject() )
+		return TRUE;
+	return fabs( ThePartitionManager->getRelativeAngle2D( getObject(), damager->getPosition() ) ) <= arc * 0.5f;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 Real ActiveBody::absorbWithShield( Real amount, const Object *damager )
 {
@@ -536,7 +550,7 @@ Real ActiveBody::absorbWithShield( Real amount, const Object *damager )
 
 	UnsignedInt rechargeFrame;
 	const Real shield = getShieldOf( getObject()->getControllingPlayer(), rechargeFrame );
-	const Real absorbed = isShieldOffByStealth() ? 0.0f : min( shield, amount );
+	const Real absorbed = isShieldOffByStealth() || !isShieldInTheWay( damager ) ? 0.0f : min( shield, amount );
 	const UnsignedInt now = TheGameLogic->getFrame();
 
 	// Every hit starts the wait anew, also one the empty shield could not stop.

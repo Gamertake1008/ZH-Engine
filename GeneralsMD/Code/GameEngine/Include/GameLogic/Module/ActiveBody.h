@@ -58,6 +58,7 @@ public:
 	Real m_shieldPercent;										///< Energy shield: its strength as a part of the max health (0 = none)
 	UnsignedInt m_shieldRechargeDelay;			///< frames without a hit before it recharges
 	UnsignedInt m_shieldRechargeTime;				///< frames from empty to full
+	Real m_shieldArc;												///< it only stops what comes from this angle in front of the object (0 = from everywhere)
 	Bool m_shieldNeedsUpgrade;							///< no shield until a ShieldUpgrade module activates it
 	Bool m_shieldOffWhileStealthed;					///< stealthed it does not protect, but keeps its strength and recharges
 
@@ -147,6 +148,7 @@ protected:
 	Real absorbWithShield( Real amount, const Object *damager );	///< takes damage off the shield, returns what it absorbed
 	Real getMaxShieldOf( const Player *owner ) const;
 	Bool isShieldOffByStealth() const;
+	Bool isShieldInTheWay( const Object *damager ) const;		///< with ShieldArc: does it stop hits of this attacker
 	Real getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) const;		///< also from when on it recharges
 
 	void createParticleSystems( const AsciiString &boneBaseName,

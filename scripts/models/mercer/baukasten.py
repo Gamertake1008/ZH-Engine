@@ -30,7 +30,7 @@ def gluehen(licht=LILA):
 
 EIGENE_UV = ('kette', 'blitz', 'glut')
 sc = None
-LEUCHTET = ('licht', 'zusatzlicht')
+LEUCHTET = ('licht', 'zusatzlicht', 'ladung')
 TEILE = []          # (Objekt, Knochen, Schicht)
 KNOCHEN = {}        # Name -> (Eltern, Ort)
 DREHUNG = {}        # Name -> Quaternion, nur fuer Marken
@@ -674,7 +674,7 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
         feinheit.zeichne()
     fein, feinteam = ([o for o, _, s in TEILE if s == n] for n in ('fein', 'feinteam'))
     netze = []
-    for schicht in ('rumpf', 'klein', 'detail', 'zusatz', 'team', 'plasma', 'licht', 'zusatzlicht', *EIGENE_UV):
+    for schicht in ('rumpf', 'klein', 'detail', 'zusatz', 'team', 'plasma', 'licht', 'zusatzlicht', 'ladung', *EIGENE_UV):
         for k in nr:
             l = [o for o, kn, s in TEILE if kn == k and s == schicht]
             if l:
@@ -695,7 +695,7 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
         for nummer, (P, No, U, T) in enumerate(aufgeteilt(*eckdaten(o, ort[k]), 60000 if schicht == 'detail' else 8000)):
             summe += len(T)
             P = [tuple(c * mass for c in p) for p in P] if mass != 1 else P
-            if schicht in EIGENE_UV:             # heissen wie ihr Knochen: TREADSL01, TURRETFX01
+            if schicht in (*EIGENE_UV, 'ladung'):   # heissen wie ihr Knochen: TREADSL01, TURRETFX01, LADUNG01 (Licht, das das Spiel ein- und ausblendet)
                 nm = k
             elif schicht == 'team':
                 zahl['team'] += 1
@@ -806,7 +806,7 @@ def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12
         if o.type == 'MESH' and faerben:
             if o.name.startswith('plasma'):
                 continue
-            if o.name.startswith(('blitz', 'glut', 'fein', 'schrift')):
+            if o.name.startswith(('blitz', 'glut', 'fein', 'schrift', 'ladung')):
                 o.hide_render = True
                 continue
             if o.name.startswith('kette'):

@@ -179,8 +179,9 @@ def kette(v, vorn, hinten, rollen, y0, y1, dick=1.7, eltern='ROOTTRANSFORM', spu
     return P
 
 
-def kette_fein(S, v, vorn, hinten, rollen, y0, y1, dick=1.15, spur=True, wanne=14.4, stuetz=3):
-    """Laufwerk mit ausmodellierten Raedern: vorn/hinten = (x, z, r), rollen = (x0, x1, Anzahl, r); S sammelt die Teile. Antrieb hinten."""
+def kette_fein(S, v, vorn, hinten, rollen, y0, y1, dick=1.15, spur=True, wanne=14.4, stuetz=3, nr=1):
+    """Laufwerk mit ausmodellierten Raedern: vorn/hinten = (x, z, r), rollen = (x0, x1, Anzahl, r); S sammelt die Teile. Antrieb hinten.
+    nr: laufende Nummer der Kette auf dieser Seite; das Spiel bewegt hoechstens vier Ketten je Fahrzeug."""
     a, b, n, r = rollen
     X = [a + (b - a) * i / (n - 1) for i in range(n)]
     def kreis(x, z, q):
@@ -189,7 +190,7 @@ def kette_fein(S, v, vorn, hinten, rollen, y0, y1, dick=1.15, spur=True, wanne=1
     P = _gleichmaessig(_huelle([(x, max(0, z)) for x, z in P]), 9)
     m, breit = v * (y0 + y1) / 2, y1 - y0
     if not (schaden() == 2 and v < 0):
-        kettennetz(f'TREADS{"L" if v > 0 else "R"}01', 'ROOTTRANSFORM', P, min(v * y0, v * y1), max(v * y0, v * y1), dick)
+        kettennetz(f'TREADS{"L" if v > 0 else "R"}{nr:02d}', 'ROOTTRANSFORM', P, min(v * y0, v * y1), max(v * y0, v * y1), dick)
     for i, x in enumerate(X):
         if schaden() == 2 and (i * 3 + (v > 0)) % 5 == 0:
             continue
