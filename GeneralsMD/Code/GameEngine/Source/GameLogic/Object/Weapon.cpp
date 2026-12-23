@@ -2602,7 +2602,7 @@ void Weapon::computeBonus(const Object *source, WeaponBonusConditionFlags extraB
 
 	// Judgement: research of the owner
 	const Player *player = source->getControllingPlayer();
-	if (player && player->isResearchActive())
+	if (player && player->hasResearchEffects())
 	{
 		static const struct { ResearchEffectType m_research; WeaponBonus::Field m_field; } fields[] =
 		{

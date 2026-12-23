@@ -48,7 +48,8 @@ typedef std::vector<ScienceType> ScienceVec;
 
 //-------------------------------------------------------------------------------------------------
 // Judgement: research. Players of a side with a ResearchTree get their points from milestones instead of ranks
-// and spend them in a tree of sciences. All of it is data: without a ResearchTree nothing changes.
+// and spend them in a tree of sciences. All of it is data: without a ResearchTree nothing changes. A science of the
+// ranks can have a ResearchEffect as well; only what comes every second (passive income, heal) needs a tree.
 enum ResearchEffectType CPP_11(: Int)
 {
 	RESEARCH_INCOME,				///< more money from every delivery (percent)
@@ -64,6 +65,8 @@ enum ResearchEffectType CPP_11(: Int)
 	RESEARCH_VETERAN,				///< new units start as veterans (1) or elites (2)
 	RESEARCH_SALVAGE_RADAR,			///< salvage crates show up on the radar
 	RESEARCH_POINT_SPEED,			///< the points that come by themselves come faster (percent)
+	RESEARCH_SHIELD,				///< stronger energy shields (percent)
+	RESEARCH_SHIELD_RECHARGE,		///< energy shields recharge faster (percent)
 	RESEARCH_EFFECT_COUNT
 };
 
@@ -188,6 +191,7 @@ public:
 	Int getSciencePurchaseCost(ScienceType science) const;
 
 	const ScienceResearch* getResearch(ScienceType science) const;	///< null if this is not a research science
+	const ResearchEffectVec* getEffects(ScienceType science) const;	///< of any science, null if it does not exist
 	const ScienceVec* getSciencePrereqs(ScienceType science) const;
 	const ResearchTree* findResearchTree(const AsciiString& side) const;	///< null if the side has none
 	void getResearchSciences(const ResearchTree* tree, const AsciiString& side, ScienceVec& sciences) const;

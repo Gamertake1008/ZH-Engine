@@ -728,6 +728,7 @@ public:
 
 	// Judgement: research (Science.h)
 	Bool isResearchActive() const { return m_researchActive; }
+	Bool hasResearchEffects() const { return !m_researchEffects.empty(); }
 	const ResearchTree* getResearchTree() const;						///< the tree if research is active, else null
 	Real getResearchBonus(ResearchEffectType type, const ThingTemplate* object = nullptr) const;	///< sum of the bonuses for this object
 	Bool isResearchMilestoneDone(Int index) const { return (m_researchMilestones[index / 32] & (1u << (index % 32))) != 0; }
@@ -814,6 +815,7 @@ private:
 	void startResearch();
 	void updateResearch();
 	void rebuildResearchEffects();
+	void settleShields();				///< before the shields of this player get stronger or recharge faster
 	ScienceVec						m_sciencesHidden;		///< (SAVE) sciences that aren't shown. Controlled by mission scripts.
 
 	Int										m_rankLevel;			///< (SAVE) our RankLevel, 1...n

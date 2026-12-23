@@ -2803,6 +2803,7 @@ Bool Player::addSkillPointsForKill(const Object* killer, const Object* victim)
 //=============================================================================
 void Player::resetSciences()
 {
+	settleShields();
 	m_sciences.clear();
 
 	if (getPlayerTemplate())
@@ -2819,6 +2820,7 @@ void Player::resetSciences()
 			}
 		}
 	}
+	rebuildResearchEffects();
 
 	for (ScienceVec::const_iterator it = m_sciences.begin(); it != m_sciences.end(); ++it)
 		TheScriptEngine->notifyOfAcquiredScience(getPlayerIndex(), *it);
@@ -2833,7 +2835,14 @@ Bool Player::addScience(ScienceType science)
 
 	//DEBUG_LOG(("Adding Science %s",TheScienceStore->getInternalNameForScience(science).str()));
 
+	// Judgement: a science of the ranks works at once, those of a tree when they are bought (attemptToPurchaseScience)
+	const ResearchEffectVec* effects = TheScienceStore->getEffects(science);
+	const Bool hasEffect = effects && !effects->empty();
+	if (hasEffect)
+		settleShields();
 	m_sciences.push_back(science);
+	if (hasEffect && !TheScienceStore->getResearch(science))
+		rebuildResearchEffects();
 
 	// 'wake up' any special powers controlled by, well, stuff
 	for (PlayerTeamList::iterator it = m_playerTeamPrototypes.begin();
@@ -3098,11 +3107,27 @@ const ResearchTree* Player::getResearchTree() const
 void Player::rebuildResearchEffects()
 {
 	m_researchEffects.clear();
-	if (!m_researchActive)
-		return;
 	for (ScienceVec::const_iterator it = m_sciences.begin(); it != m_sciences.end(); ++it)
-		if (const ScienceResearch* research = TheScienceStore->getResearch(*it))
-			m_researchEffects.insert(m_researchEffects.end(), research->m_effects.begin(), research->m_effects.end());
+	{
+		// Those of a tree only count in a game with research.
+		if (!m_researchActive && TheScienceStore->getResearch(*it))
+			continue;
+		if (const ResearchEffectVec* effects = TheScienceStore->getEffects(*it))
+			m_researchEffects.insert(m_researchEffects.end(), effects->begin(), effects->end());
+	}
+}
+
+//=============================================================================
+static void settleShieldOf( Object *obj, void * )
+{
+	if( BodyModuleInterface *body = obj ? obj->getBodyModule() : nullptr )
+		body->settleShield( obj->getControllingPlayer() );
+}
+
+//=============================================================================
+void Player::settleShields()
+{
+	iterateObjects( settleShieldOf, nullptr );
 }
 
 //=============================================================================

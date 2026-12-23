@@ -121,6 +121,8 @@ public:
 	virtual Real getMaxShield() const override;
 	virtual void collapseShield( UnsignedInt blockedUntilFrame ) override;
 	virtual void activateShield() override;
+	virtual void settleShield( const Player *owner ) override;
+	virtual void onCapture( Player *oldOwner, Player *newOwner ) override;
 
 	virtual void setIndestructible( Bool indestructible ) override;
 	virtual Bool isIndestructible() const override { return m_indestructible; }
@@ -140,6 +142,8 @@ protected:
 	void validateArmorAndDamageFX() const;
 	void doDamageFX( const DamageInfo *damageInfo );
 	Real absorbWithShield( Real amount, const Object *damager );	///< takes damage off the shield, returns what it absorbed
+	Real getMaxShieldOf( const Player *owner ) const;
+	Real getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) const;		///< also from when on it recharges
 
 	void createParticleSystems( const AsciiString &boneBaseName,
 															const ParticleSystemTemplate *systemTemplate,

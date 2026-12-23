@@ -357,11 +357,23 @@ void ActiveBody::doDamageFX( const DamageInfo *damageInfo )
 //-------------------------------------------------------------------------------------------------
 /** TheSuperHackers @feature Judgement 22/12/2026 Energy shield (General Mercer). Any object gets one with
 	* ShieldPercent in its body module. It takes damage before the health does, recharges after a time without
-	* hits, and is off for as long as the owner lacks power or an EMP holds the object. */
+	* hits, and is off for as long as the owner lacks power or an EMP holds the object. Sciences of the owner
+	* can make it stronger and faster (ResearchEffect SHIELD, SHIELD_RECHARGE). */
+//-------------------------------------------------------------------------------------------------
+Real ActiveBody::getMaxShieldOf( const Player *owner ) const
+{
+	const Real percent = getActiveBodyModuleData()->m_shieldPercent;
+	if( !m_shieldActive || percent <= 0.0f )
+		return 0.0f;
+	const Real bonus = owner && owner->hasResearchEffects() ? owner->getResearchBonus( RESEARCH_SHIELD, getObject()->getTemplate() ) : 0.0f;
+	return m_maxHealth * percent * (1.0f + bonus);
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 Real ActiveBody::getMaxShield() const
 {
-	return m_shieldActive ? m_maxHealth * getActiveBodyModuleData()->m_shieldPercent : 0.0f;
+	return getMaxShieldOf( getObject()->getControllingPlayer() );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -386,7 +398,16 @@ void ActiveBody::activateShield()
 //-------------------------------------------------------------------------------------------------
 Real ActiveBody::getShield() const
 {
-	const Real maxShield = getMaxShield();
+	UnsignedInt rechargeFrame;
+	return getShieldOf( getObject()->getControllingPlayer(), rechargeFrame );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Real ActiveBody::getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) const
+{
+	rechargeFrame = m_shieldRechargeFrame;
+	const Real maxShield = getMaxShieldOf( owner );
 	if( maxShield <= 0.0f || m_currentHealth <= 0.0f )
 		return 0.0f;
 
@@ -395,18 +416,19 @@ Real ActiveBody::getShield() const
 		return 0.0f;
 
 	Real left = m_shieldLeft;
-	UnsignedInt rechargeFrame = m_shieldRechargeFrame;
 	const ActiveBodyModuleData *data = getActiveBodyModuleData();
-
-	const Player *player = obj->getControllingPlayer();
-	if( player )
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if( owner )
 	{
 		// Both: after a sabotage the energy is back a frame before the player notices.
-		if( player->isBrownOut() || !player->getEnergy()->hasSufficientPower() )
+		if( owner->isBrownOut() || !owner->getEnergy()->hasSufficientPower() )
+		{
+			rechargeFrame = max( rechargeFrame, now + data->m_shieldRechargeDelay );
 			return 0.0f;
+		}
 
 		// The power was out since the last change: empty, and it starts anew from when the power came back.
-		const UnsignedInt restored = player->getPowerRestoredFrame();
+		const UnsignedInt restored = owner->getPowerRestoredFrame();
 		if( restored > m_shieldSetFrame )
 		{
 			left = 0.0f;
@@ -414,14 +436,39 @@ Real ActiveBody::getShield() const
 		}
 	}
 
-	const UnsignedInt now = TheGameLogic->getFrame();
 	if( now > rechargeFrame )
 	{
 		if( data->m_shieldRechargeTime == 0 )
 			return maxShield;
-		left += maxShield * ((Real)(now - rechargeFrame) / (Real)data->m_shieldRechargeTime);
+		const Real bonus = owner && owner->hasResearchEffects() ? owner->getResearchBonus( RESEARCH_SHIELD_RECHARGE, obj->getTemplate() ) : 0.0f;
+		left += maxShield * ((Real)(now - rechargeFrame) / (Real)data->m_shieldRechargeTime) * (1.0f + bonus);
 	}
 	return min( left, maxShield );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The strength of now follows from what the owner has (his power, his sciences). Before that changes it is
+	* written down, or the change would work backwards. A stronger shield does not come full, it recharges. */
+//-------------------------------------------------------------------------------------------------
+void ActiveBody::settleShield( const Player *owner )
+{
+	// A building site gets its shield full when it is finished.
+	if( m_currentHealth <= 0.0f || getMaxShieldOf( owner ) <= 0.0f || getObject()->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+		return;
+
+	UnsignedInt rechargeFrame;
+	m_shieldLeft = getShieldOf( owner, rechargeFrame );
+	m_shieldSetFrame = TheGameLogic->getFrame();
+	m_shieldRechargeFrame = max( rechargeFrame, m_shieldSetFrame );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void ActiveBody::onCapture( Player *oldOwner, Player *newOwner )
+{
+	if( oldOwner != newOwner )
+		settleShield( oldOwner );
+	BodyModule::onCapture( oldOwner, newOwner );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -678,7 +725,7 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 
 			// Judgement: research of the owner
 			const Player *player = obj->getControllingPlayer();
-			if( player && player->isResearchActive() )
+			if( player && player->hasResearchEffects() )
 				amount *= 1.0f - min( player->getResearchBonus( RESEARCH_ARMOR, obj->getTemplate() ), 0.75f );
 		}
 	}

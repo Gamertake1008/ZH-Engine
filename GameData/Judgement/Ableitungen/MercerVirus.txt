@@ -8,4 +8,5 @@ Kopie SpecialPower SuperweaponParticleUplinkCannon JudgementOverlordVirus
   Setze ViewObjectDuration = 10000
   Setze ViewObjectRange = 150
   Nach ^\s*ViewObjectRange\s*=    RadiusCursorRadius = 100
+  Nach ^\s*Enum\s*=    RequiredScience = SCIENCE_JudgementOverlordVirus
 Ende

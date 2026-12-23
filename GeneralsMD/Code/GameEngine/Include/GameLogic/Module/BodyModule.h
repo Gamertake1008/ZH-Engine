@@ -157,6 +157,7 @@ public:
 	virtual Real getMaxShield() const = 0;					///< 0 = this object has no shield
 	virtual void collapseShield( UnsignedInt blockedUntilFrame ) = 0;	///< shield to zero, it recharges only after this frame
 	virtual void activateShield() = 0;							///< the shield was bought (ShieldUpgrade)
+	virtual void settleShield( const Player *owner ) = 0;	///< fixes its strength of now, before the owner or his bonuses change
 
 	virtual UnsignedInt getSubdualDamageHealRate() const = 0;
 	virtual Real getSubdualDamageHealAmount() const = 0;
@@ -230,6 +231,7 @@ public:
 	virtual Real getMaxShield() const override { return 0.0f; }
 	virtual void collapseShield( UnsignedInt blockedUntilFrame ) override { }
 	virtual void activateShield() override { }
+	virtual void settleShield( const Player *owner ) override { }
 
 	virtual UnsignedInt getSubdualDamageHealRate() const override {return 0;}
 	virtual Real getSubdualDamageHealAmount() const override {return 0.0f;}

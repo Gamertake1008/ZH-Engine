@@ -2,3 +2,9 @@
 UPGRADE:JudgementMercerSchild = Energieschild | Energy Shield
 CONTROLBAR:JudgementMercerSchild = &Energieschild | &Energy Shield
 CONTROLBAR:ToolTipJudgementMercerSchild = Rüstet die Einheit mit einem Energieschild aus (+50 % ihres Lebens). Er lädt sich nach einigen Sekunden ohne Treffer wieder auf. Ohne Strom oder nach EMP fällt er aus. Superwaffen gehen durch ihn hindurch. | Equips the unit with an energy shield (+50% of its health). It recharges after a few seconds without hits. It fails without power or after an EMP. Superweapons go straight through it.
+SCIENCE:JudgementSchildKondensatoren = Schild-Kondensatoren | Shield Capacitors
+CONTROLBAR:ToolTipJudgementSchildKondensatoren = Alle Energieschilde laden sich 25 % schneller wieder auf. | All energy shields recharge 25% faster.
+SCIENCE:JudgementSchildverstaerkung = Schildverstärkung | Shield Reinforcement
+CONTROLBAR:ToolTipJudgementSchildverstaerkung = Alle Energieschilde halten 35 % mehr Schaden aus. | All energy shields withstand 35% more damage.
+SCIENCE:JudgementOverlordVirus = Overlord-Virus | Overlord Virus
+CONTROLBAR:ToolTipJudgementOverlordVirus = Legt ein Gitter auf den Boden. Nach 3 Sekunden übernimmt es bis zu 3 gegnerische Fahrzeuge für 15 Sekunden. Einmalige Einheiten sind immun. | Lays a grid on the ground. After 3 seconds it takes over up to 3 enemy vehicles for 15 seconds. Unique units are immune.
