@@ -528,6 +528,9 @@ public:
     // The beams of railguns, the same way.
     static void Begin_Rail_Beams();
     static void End_Rail_Beams();
+    // Domes (W3DDomeFx, Shaders/Dome.hlsl), the same way.
+    static void Begin_Domes();
+    static void End_Domes();
     // Terrain particles (rendereffect.h): Begin_Terrain_Particles after the shader, material
     // and texture of stage 0 are set (only with a texture); then the draws;
     // End_Terrain_Particles with the same texture. Not for nesting.

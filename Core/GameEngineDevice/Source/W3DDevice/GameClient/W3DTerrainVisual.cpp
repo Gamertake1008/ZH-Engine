@@ -58,6 +58,7 @@
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/FlatHeightMap.h"
 #include "W3DDevice/GameClient/W3DRailFx.h"
+#include "W3DDevice/GameClient/W3DDomeFx.h"
 #include "W3DDevice/GameClient/W3DShieldFx.h"
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
@@ -196,6 +197,8 @@ W3DTerrainVisual::~W3DTerrainVisual()
 	TheShieldEffects=nullptr;
 	delete TheRailEffects;
 	TheRailEffects=nullptr;
+	delete TheDomeEffects;
+	TheDomeEffects=nullptr;
 
 	REF_PTR_RELEASE( m_waterRenderObject );
 	TheWaterRenderObj=nullptr;
@@ -245,6 +248,9 @@ void W3DTerrainVisual::init()
 		// railgun beams
 		TheRailEffects = NEW W3DRailFx;
 		TheRailEffects->init();
+		// domes
+		TheDomeEffects = NEW W3DDomeFx;
+		TheDomeEffects->init();
 
 #ifdef DO_UNIT_TIMINGS
 #pragma MESSAGE("********************* WARNING- Doing UNIT TIMINGS. ")
@@ -302,6 +308,8 @@ void W3DTerrainVisual::reset()
 		TheShieldEffects->reset();
 	if (TheRailEffects)
 		TheRailEffects->reset();
+	if (TheDomeEffects)
+		TheDomeEffects->reset();
 
 	if (TheTerrainTracksRenderObjClassSystem)
 		TheTerrainTracksRenderObjClassSystem->Reset();

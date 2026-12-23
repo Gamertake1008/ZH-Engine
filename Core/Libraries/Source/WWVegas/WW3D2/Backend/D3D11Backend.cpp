@@ -526,6 +526,7 @@ enum class DrawEffect : uint8_t
                  // or the stage operations are set again (Apply_Shader)
     Shields,     // energy shields (Shaders/Shield.hlsl): until End_Shields
     RailBeams,   // railgun beams (Shaders/Rail.hlsl): until End_Rail_Beams
+    Domes,       // domes (Shaders/Dome.hlsl): until End_Domes
     Monochrome,  // the black and white filter's pixel shader (Draw_Monochrome)
     Grayscale, // until the stage operations are set again (Apply_Shader after ShaderClass::Invalidate)
     Water,    // during a draw of Draw_Water / Draw_Water_Grid (WaterKind)
@@ -3241,6 +3242,12 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0xE00;
         shaders.name = "Rail";
         break;
+    case DrawEffect::Domes:
+        shaders.vertexShader = EffectShaders.domeVertexShader.get();
+        shaders.pixelShader = EffectShaders.domePixelShader[0].get();
+        shaders.id = 0xF00;
+        shaders.name = "Dome";
+        break;
     case DrawEffect::Grayscale:
         // The opaque preset has no alpha test; ALPHATESTENABLE does not change the grayscale.
         shaders.vertexShader = EffectShaders.scorchVertexShader.get();
@@ -3330,13 +3337,14 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, 
 // glow target must then be bound for the draw).
 static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
 {
-    if (ActiveEffect == DrawEffect::Shields || ActiveEffect == DrawEffect::RailBeams)
+    if (ActiveEffect == DrawEffect::Shields || ActiveEffect == DrawEffect::RailBeams || ActiveEffect == DrawEffect::Domes)
     {
         if (!Glow_Collects())
         {
             return false;
         }
-        shaders.pixelShader = ActiveEffect == DrawEffect::Shields ? EffectShaders.shieldPixelShader[1].get() : EffectShaders.railPixelShader[1].get();
+        shaders.pixelShader = ActiveEffect == DrawEffect::Shields ? EffectShaders.shieldPixelShader[1].get()
+            : ActiveEffect == DrawEffect::Domes ? EffectShaders.domePixelShader[1].get() : EffectShaders.railPixelShader[1].get();
         shaders.id |= 0x1000;
         return true;
     }
@@ -5266,7 +5274,7 @@ void Renderer::End_Smudges()
     }
 }
 
-// W3DShieldFx::render, W3DRailFx::render: premultiplied, no texture, both sides.
+// W3DShieldFx::render, W3DRailFx::render, W3DDomeFx::render: premultiplied, no texture, both sides.
 static void Begin_Energy_Effect(DrawEffect effect)
 {
     ShaderClass shader = ShaderClass::_PresetAlphaShader;
@@ -5311,6 +5319,16 @@ void Renderer::Begin_Rail_Beams()
 void Renderer::End_Rail_Beams()
 {
     End_Energy_Effect(DrawEffect::RailBeams);
+}
+
+void Renderer::Begin_Domes()
+{
+    Begin_Energy_Effect(DrawEffect::Domes);
+}
+
+void Renderer::End_Domes()
+{
+    End_Energy_Effect(DrawEffect::Domes);
 }
 
 // W3DTerrainParticles::updateSettings / restoreSettings: the states in the game's order.

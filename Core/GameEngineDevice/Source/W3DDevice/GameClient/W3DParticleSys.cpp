@@ -33,6 +33,7 @@
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DRailFx.h"
+#include "W3DDevice/GameClient/W3DDomeFx.h"
 #include "W3DDevice/GameClient/W3DShieldFx.h"
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/W3DSnow.h"
@@ -476,6 +477,8 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	}
 
 	// Energy shields: over the smudges, which copy the picture behind them.
+	if (TheDomeEffects)
+		((W3DDomeFx *)TheDomeEffects)->render(rinfo);
 	if (TheShieldEffects)
 		((W3DShieldFx *)TheShieldEffects)->render(rinfo);
 	if (TheRailEffects)

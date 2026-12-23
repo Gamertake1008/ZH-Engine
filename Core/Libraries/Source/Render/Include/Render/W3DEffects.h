@@ -166,6 +166,9 @@ struct W3DEffectShaders
 	/// Railgun beams (Shaders/Rail.hlsl): [1 with the glow target].
 	std::unique_ptr<rhi::Shader> railVertexShader;
 	std::unique_ptr<rhi::Shader> railPixelShader[2];
+	/// Domes (Shaders/Dome.hlsl): [1 with the glow target].
+	std::unique_ptr<rhi::Shader> domeVertexShader;
+	std::unique_ptr<rhi::Shader> domePixelShader[2];
 	/// The black and white filter (Shaders/Monochrome.hlsl, with Screen.hlsl), MonochromeConstants in b2.
 	std::unique_ptr<rhi::Shader> monochromePixelShader;
 	/// Grayscale 2D (Shaders/Grayscale.hlsl, with the scorch marks' vertex shader).

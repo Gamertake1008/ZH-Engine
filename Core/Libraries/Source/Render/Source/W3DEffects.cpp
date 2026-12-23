@@ -73,6 +73,9 @@ using BYTE = unsigned char;
 #include "g_Rail_VS.h"
 #include "g_Rail_PS.h"
 #include "g_Rail_PS_Glow.h"
+#include "g_Dome_VS.h"
+#include "g_Dome_PS.h"
+#include "g_Dome_PS_Glow.h"
 #include "g_Trees_VS.h"
 #include "g_Trees_PS.h"
 #include "g_Trees_PS_AlphaTest.h"
@@ -144,6 +147,9 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	out.railVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Rail_VS, sizeof(g_Rail_VS) }, "Rail_VS" });
 	out.railPixelShader[0] = pixelShader(device, g_Rail_PS, sizeof(g_Rail_PS), "Rail_PS");
 	out.railPixelShader[1] = pixelShader(device, g_Rail_PS_Glow, sizeof(g_Rail_PS_Glow), "Rail_PS_Glow");
+	out.domeVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_Dome_VS, sizeof(g_Dome_VS) }, "Dome_VS" });
+	out.domePixelShader[0] = pixelShader(device, g_Dome_PS, sizeof(g_Dome_PS), "Dome_PS");
+	out.domePixelShader[1] = pixelShader(device, g_Dome_PS_Glow, sizeof(g_Dome_PS_Glow), "Dome_PS_Glow");
 	out.monochromePixelShader = pixelShader(device, g_Monochrome_PS, sizeof(g_Monochrome_PS), "Monochrome_PS");
 	out.pointSpriteVertexShader = device.createShader({ rhi::ShaderStage::Vertex, { g_PointSprite_VS, sizeof(g_PointSprite_VS) }, "PointSprite_VS" });
 	out.grayscalePixelShader = pixelShader(device, g_Grayscale_PS, sizeof(g_Grayscale_PS), "Grayscale_PS");
