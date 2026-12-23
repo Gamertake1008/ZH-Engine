@@ -469,7 +469,8 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
             if l:
                 netze.append((_verbinde(l, f'{schicht}{nr[k]}'), k, schicht))
     haupt = [o for o, _, s in netze if s in ('rumpf', 'klein', 'zusatz')]
-    backe(haupt, groesse, os.path.join(ordner, tex + '.png'), proben)
+    if haupt:
+        backe(haupt, groesse, os.path.join(ordner, tex + '.png'), proben)
     team = [o for o, _, s in netze if s == 'team']
     if team:
         backe(team, 512, os.path.join(ordner, texteam + '.png'), proben)

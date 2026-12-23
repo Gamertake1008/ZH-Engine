@@ -191,11 +191,28 @@ def waffen_neu(s, *saetze):
     return ersetze(s, r'^  VisionRange\b', lambda m: neu + m.group(0))
 
 
-EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Schildkuppel': 'JGMKuppel'}      # gilt für das Objekt und seinen Bauknopf
+EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 'JGMKaserne', 'Waffenfabrik': 'JGMWaffenfabrik',
+                 'Schildkuppel': 'JGMKuppel'}      # gilt für das Objekt und seinen Bauknopf
 
 
 def eigenes_bild(s, name):
     return setze(setze(s, 'ButtonImage', EIGENE_BILDER[name]), 'SelectPortrait', EIGENE_BILDER[name])
+
+
+def _arme():
+    def zustand(bed, tempo=None, funken=False):
+        t = f'    ConditionState = {bed}\n      Model = {"JGMWAFK" if tempo else "NONE"}\n'
+        if tempo:
+            t += f'      Animation = JGMWAFK.JGMWAFK\n      AnimationMode = LOOP\n      AnimationSpeedFactorRange = {tempo} {tempo}\n      Flags = MAINTAIN_FRAME_ACROSS_STATES\n'
+        if funken:
+            t += '      ParticleSysBone = SCHWEISS01 LiveWireSparks\n      ParticleSysBone = SCHWEISS02 LiveWireSparks\n'
+        return t + '    End\n'
+    return ('  Draw = W3DModelDraw ModuleTag_03\n    OkToChangeModelColor = Yes\n' + zustand('NONE', 0.5) + zustand('ACTIVELY_CONSTRUCTING', 2.0, True)
+            + ''.join(zustand(b) for b in ('REALLYDAMAGED RUBBLE', 'ACTIVELY_CONSTRUCTING REALLYDAMAGED RUBBLE', 'AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED',
+                                               'AWAITING_CONSTRUCTION', 'SOLD', 'SOLD REALLYDAMAGED')) + '  End')
+
+
+ROBOTERARME = _arme()       # Waffenfabrik: ruhig im Leerlauf, schnell und mit Funken, solange ein Fahrzeug gebaut wird
 
 
 def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4), dampf=(), ausbau=False):
@@ -437,6 +454,14 @@ def gebaeude(ini, name):
     CreateLocation = CREATE_AT_EDGE_NEAR_SOURCE
     OCLAdjustPositionToPassable = Yes
   End''')
+    elif name == 'Kaserne':
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMKAS', 55, 45, 20, RAUCH)
+    elif name == 'Waffenfabrik':
+        # Modul 2 ist das Tor, 3 die Roboterarme (im Original ein Kran), 5 das Warnlicht bei Fertigstellung, 6 bis 8 Gerüst und Kran
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMWAF', 53, 60, 40, RAUCH, geruest=(2, 3, 5, 6, 7, 8), dampf=(('DAMPF01', 'SteamVent'), ('DAMPF02', 'SteamVent')))
+        s = re.sub(r'\bABWarFact_A8[DE]?\b', 'JGMWAFT', s)
+        s = re.sub(r'\bABWarFact_A2\b', 'JGMWAFW', s)
+        s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_03\b', ROBOTERARME)
     elif name == 'Nachschub':
         s = setze(s, 'SpawnTemplateName', N + 'Transporter')
     elif name == 'Strategiezentrum':

@@ -12,6 +12,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baukasten as k  # noqa: E402
+import teile  # noqa: E402
+from teile import an, lampe  # noqa: E402
 from baukasten import Matrix, Vector, bolzen, drehteil, knochen, kugel, lage, quader, reifen, schlauch, walze, zug  # noqa: E402
 
 TURM = Vector((-14.0, -20.0, 0))
@@ -20,19 +22,8 @@ FELDER = 5                                    # das Tor schiebt sich in fuenf La
 RADAR = 45.0
 
 
-def an():
-    return k.ZUSTAND['schaden'] < 2
-
-
 def spur(x, y):
     return x > -46 and 20 < y < 49
-
-
-def lampe(x, y, z=0.3, h=4.0):
-    drehteil([(1.1, 0), (1.1, 1.2), (0.7, 1.6), (0, 1.6)], 'graphit', wo=lage((x, y, z)), seiten=8, schicht='klein')
-    walze((x, y, z + 1.5), (x, y, z + h), 0.26, 'stahl', seiten=6, schicht='klein')
-    if an():
-        kugel((x, y, z + h + 0.3), 0.55, 'licht', 10, 6, schicht='licht')
 
 
 def basis():
@@ -133,28 +124,11 @@ def halle():
 
 def tor():
     """Eigenes Modell, damit das Spiel es unabhaengig vom Radar oeffnen kann."""
-    h = 14.4 / FELDER
-    for i in range(FELDER):
-        n = f'TOR{i + 1:02d}'
-        z, x = h * (i + 0.5) + 0.3, TOR_X - i * 0.42
-        knochen(n, (x, TOR_Y, z))
-        quader((x, TOR_Y, z), (0.38, TOR_B, h - 0.06), 'stahl' if i % 2 else 'hell', 0.05, knochen=n)
-        for y in range(-5, 6):
-            quader((x + 0.24, TOR_Y + y * 2.35, z), (0.2, 0.5, h - 0.5), 'graphit', 0, knochen=n, schicht='klein')
-        if i == 0:
-            quader((x + 0.26, TOR_Y, z - 0.7), (0.24, TOR_B - 0.4, 0.8), 'gelb+warn', 0, knochen=n, schicht='klein')
-        if i == 2:
-            quader((x + 0.36, TOR_Y, z), (0.12, 14, 0.5), 'licht', 0, knochen=n, schicht='licht')
+    teile.rolltor(TOR_X, TOR_Y, TOR_B, 14.4, FELDER)
 
 
-def tor_animation(bilder=46):
-    """1,5 s: die unterste Lamelle nimmt die naechste mit, bis alle oben im Sturz stehen."""
-    h = 14.4 / FELDER
-    K = []
-    for i in range(FELDER):
-        weg = (FELDER - 1 - i) * h
-        K.append((f'TOR{i + 1:02d}', k.w.ANIM_CHANNEL_Z, [max(0.0, (lambda t: (FELDER - 1) * h * t * t * (3 - 2 * t))(b / (bilder - 1)) - i * h) if weg else 0.0 for b in range(bilder)]))
-    return bilder, K
+def tor_animation():
+    return teile.rolltor_animation(14.4, FELDER)
 
 
 def turm():

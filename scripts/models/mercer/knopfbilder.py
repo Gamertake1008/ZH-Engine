@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <kaserne|waffenfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -9,8 +9,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baukasten as k  # noqa: E402
+import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
 import schildkuppel  # noqa: E402
+import waffenfabrik  # noqa: E402
 import zentrale  # noqa: E402
 import schlachtfeld as feld  # noqa: E402
 from baukasten import Matrix, Vector, bmesh, bolzen, bpy, drehteil, kugel, lage, quader, reifen, schlauch, walze, zug  # noqa: E402
@@ -336,6 +338,40 @@ def zentralen():
     lampe((5.5, 2.0, 7.5), (0.30, 0.06, 1.0), 500, 0.8)
 
 
+WEITE_RUINEN = (('ruine(platz(62, 11.5)', 'ruine(platz(84, 26)'), ('ruine(platz(70, 24)', 'ruine(platz(92, 40)'))
+
+
+def kasernen():
+    """Blick aufs offene Tor; ein Trupp Cyborgs laeuft heraus."""
+    buehne((31, -28, 8.4), (0.2, -0.6, 2.9), 57, (SPERREN_WEG, *WEITE_RUINEN), 'platz(82, -20)')
+    kaserne.basis()
+    kaserne.halle()
+    kaserne.kammern()
+    kaserne.uebungsplatz()
+    kaserne.heilstation()
+    kaserne.unterkuenfte()
+    kaserne.ausruestung()
+    for x, y in ((22, -2.6), (22, 2.6), (29, -2.6), (29, 2.6), (36, 0)):
+        kaserne.cyborg(lage((x, y, 0.4), -6), 'graphit', 1.25, 0.4)
+    aufstellen(0.27)
+    lampe((4.6, 0, 2.0), (0.30, 0.06, 1.0), 260, 0.5)
+
+
+def fabrik():
+    """Offene Halle, ein schwerer Panzer faehrt heraus, die Roboterarme arbeiten daneben."""
+    buehne((43, 15, 9.4), (0.4, -0.9, 4.2), 49, (SPERREN_WEG, *WEITE_RUINEN), 'platz(82, -20)')
+    waffenfabrik.basis()
+    waffenfabrik.halle()
+    waffenfabrik.werk()
+    waffenfabrik.armsockel()
+    waffenfabrik.arme()
+    waffenfabrik.ausruestung()
+    kettenpanzer(lage((32, waffenfabrik.YM, 0.4), 0) @ Matrix.Scale(1.7, 4), 'sand', 'blech', False, 6)
+    aufstellen(0.25)
+    lampe((-1.0, waffenfabrik.YM * 0.25, 4.6), (0.55, 0.45, 1.0), 900, 0.8)
+    lampe((8.0, 1.8, 2.4), (1.0, 0.75, 0.45), 120, 0.2)
+
+
 def aegis():
     buehne((40, 30, 8.6), (0, 0, 5.2), 58, (('ruine(platz(62, 11.5)', 'ruine(platz(86, 19)'), ('ruine(platz(70, 24)', 'ruine(platz(78, 31)')), 'platz(82, 9)')
     schildkuppel.plattform()
@@ -480,7 +516,7 @@ def turm():
     lampe((2.6, 1.8, 3.6), (0.26, 0.05, 1.0), 170, 0.5)
 
 
-SZENEN = dict(zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
+SZENEN = dict(kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]
