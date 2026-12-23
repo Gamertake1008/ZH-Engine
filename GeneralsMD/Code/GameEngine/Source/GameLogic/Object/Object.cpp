@@ -97,6 +97,7 @@
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Module/SubdualDamageHelper.h"
 #include "GameLogic/Module/TempWeaponBonusHelper.h"
+#include "GameLogic/Module/SquishCollide.h"
 #include "GameLogic/Module/ToppleUpdate.h"
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/Module/UpgradeModule.h"
@@ -1203,6 +1204,11 @@ Bool Object::canCrushOrSquish(Object *otherObj, CrushSquishTestType testType ) c
 		return false;
 	}
 
+	static NameKeyType key_squish = NAMEKEY( "SquishCollide" );
+	const SquishCollide *squish = (const SquishCollide*)otherObj->findModule( key_squish );
+	if( squish && !squish->canBeCrushedBy( this ) )
+		return false;
+
 	//Test this case for generic infantry getting squished by vehicles!
 	if( testType == TEST_SQUISH_ONLY || testType == TEST_CRUSH_OR_SQUISH )
 	{
@@ -1227,8 +1233,7 @@ Bool Object::canCrushOrSquish(Object *otherObj, CrushSquishTestType testType ) c
 		//****************************************************************************************
 		{
 			// See if other is squishable
-			static NameKeyType key_squish = NAMEKEY( "SquishCollide" );
-			if( otherObj->findModule( key_squish ) )
+			if( squish )
 			{
 				return true; // squishable.
 			}

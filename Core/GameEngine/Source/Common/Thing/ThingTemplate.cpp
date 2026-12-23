@@ -272,6 +272,7 @@ const FieldParse ThingTemplate::s_objectFieldParseTable[] =
   { "MaxSimultaneousLinkKey",	NameKeyGenerator::parseStringAsNameKeyType,		nullptr, offsetof(ThingTemplate, m_maxSimultaneousLinkKey ) }, // Added in Zero Hour
 	{ "CrusherLevel",					INI::parseUnsignedByte,			nullptr, offsetof( ThingTemplate, m_crusherLevel ) },
 	{ "CrushableLevel",				INI::parseUnsignedByte,			nullptr, offsetof( ThingTemplate, m_crushableLevel ) },
+	{ "ImmuneToMines",				INI::parseBool,							nullptr, offsetof( ThingTemplate, m_immuneToMines ) },
 
 	{ nullptr, nullptr, nullptr, 0 }
 
@@ -1072,6 +1073,7 @@ ThingTemplate::ThingTemplate() :
   m_maxSimultaneousDeterminedBySuperweaponRestriction = false;
 	m_crusherLevel = 0;			//Unspecified, this object is unable to crush anything!
 	m_crushableLevel = 255; //Unspecified, this object is unable to be crushed by anything!
+	m_immuneToMines = FALSE;
 
 }
 

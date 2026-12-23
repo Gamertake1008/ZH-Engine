@@ -33,6 +33,7 @@
 #include "Common/ThingFactory.h"
 #include "Common/Xfer.h"
 #include "GameLogic/Damage.h"
+#include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/SquishCollide.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
@@ -54,6 +55,18 @@ SquishCollide::SquishCollide( Thing *thing, const ModuleData* moduleData ) : Col
 SquishCollide::~SquishCollide()
 {
 
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Bool SquishCollide::canBeCrushedBy( const Object *other ) const
+{
+	if( !getSquishCollideModuleData()->m_onlyTracksCrush || other->getCrusherLevel() > 2 )
+		return TRUE;
+
+	const AIUpdateInterface *ai = other->getAI();
+	const Locomotor *locomotor = ai ? ai->getCurLocomotor() : nullptr;
+	return locomotor && locomotor->getAppearance() == LOCO_TREADS;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -89,7 +102,7 @@ void SquishCollide::onCollide( Object *other, const Coord3D *loc, const Coord3D 
 	}
 
 	// order matters: we want to know if IT considers ME to be an ally (a reversal of the usual situation)
-	if( other->getCrusherLevel() > 0 && other->getRelationship(getObject()) != ALLIES)
+	if( other->getCrusherLevel() > 0 && other->getRelationship(getObject()) != ALLIES && canBeCrushedBy(other) )
 	{
 		PhysicsBehavior *otherPhysics = other->getPhysics();
 		if (otherPhysics == nullptr)

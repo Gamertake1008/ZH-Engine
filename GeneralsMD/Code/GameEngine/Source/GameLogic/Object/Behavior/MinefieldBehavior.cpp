@@ -33,6 +33,7 @@
 #define DEFINE_RELATIONSHIP_NAMES
 #include "Common/GameState.h"
 #include "Common/RandomValue.h"
+#include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"
@@ -343,6 +344,9 @@ void MinefieldBehavior::onCollide( Object *other, const Coord3D *loc, const Coor
 		return;
 
 	if (m_virtualMinesRemaining == 0)
+		return;
+
+	if (other->getTemplate()->isImmuneToMines())
 		return;
 
 	Object* obj = getObject();
