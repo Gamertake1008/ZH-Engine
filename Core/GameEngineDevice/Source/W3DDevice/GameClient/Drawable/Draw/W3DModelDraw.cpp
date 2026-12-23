@@ -3222,13 +3222,14 @@ void W3DModelDraw::replaceIndicatorColor(Color color)
 	if (!getW3DModelDrawModuleData()->m_okToChangeModelColor)
 		return;
 
-	if (getRenderObject())
+	// Remember the color even while no model is shown, a model that appears later needs it as well.
+	Int newColor = (color == 0) ? 0 : (color | 0xFF000000);
+	if (newColor != m_hexColor)
 	{
-		Int newColor = (color == 0) ? 0 : (color | 0xFF000000);
-		if (newColor != m_hexColor)
-		{
-			m_hexColor = newColor;
+		m_hexColor = newColor;
 
+		if (getRenderObject())
+		{
 			// set these to nullptr to force a regen of everything in setModelState.
 			const ModelConditionInfo* tmp = m_curState;
 			m_curState = nullptr;
