@@ -49,6 +49,8 @@ public:
 	virtual void reportBolt( const LightningBolt& bolt ) override;
 	virtual void clearCables() override { m_cables.clear(); }
 	virtual void reportCable( const LightningCable& cable ) override { m_cables.push_back(cable); }
+	virtual void clearAreas() override { m_areas.clear(); }
+	virtual void reportArea( const LightningArea& area ) override { m_areas.push_back(area); }
 
 	void render( RenderInfoClass &rinfo );
 
@@ -65,11 +67,13 @@ private:
 	void addJagged( const Vector3& start, const Vector3& end, Real width, Int branches, UnsignedInt seed, Real colour, Real age, Real strength, const Vector3& eye );
 	void addFlash( const Vector3& middle, const Vector3& right, const Vector3& up, Real colour, Real age, Real strength, Real seed );
 	void addCable( const LightningCable& cable, Real seconds, const Vector3& eye );
+	void addArea( const LightningArea& area, Real seconds, const Vector3& eye );
 	void addVertex( const Vector3& pos, Real width, Real seed, Real length, Real strength, Real u, Real v, Real age, Real kind, Real colour );
 	void flush();
 
 	std::vector<Bolt> m_bolts;
 	std::vector<LightningCable> m_cables;
+	std::vector<LightningArea> m_areas;
 	std::vector<VertexFormatXYZNDUV2> m_vertices;	///< of the quads of this picture, four each
 	DX8IndexBufferClass *m_indices;
 };

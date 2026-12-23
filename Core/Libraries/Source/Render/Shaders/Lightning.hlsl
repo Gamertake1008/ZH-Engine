@@ -1,7 +1,7 @@
 // Lightning.hlsl
 // Bolts of lightning and power cables (W3DLightningFx.cpp). No texture.
 //
-//   uv 1   = x: age 0..1 (cables: seconds), y: kind (0 bolt, 1 flash, 2 cable with power, 3 cable without)
+//   uv 1   = x: age 0..1 (cables: seconds), y: kind (0 bolt, 1 flash, 2 cable with power, 3 cable without, 4 edge of an area)
 //            + 8 * the colour (EnergyColour.hlsli)
 //   ribbon:  uv 0 = x: way from its begin, y: away from its middle, both in world units
 //            normal = x: its width, y: a random number 0..1, z: its length; alpha = strength
@@ -89,6 +89,15 @@ float4 energy(VSOut pin)
 		return float4(heatEnergyColour(pin.neon, core * 1.2f, 0.55f) * light, light * 0.9f);
 	}
 
+	if (kind > 3.5f)
+	{
+		// Long dashes that creep along the edge. Calm: one looks at it for a long time.
+		const float dash = smoothstep(0.0f, 0.12f, abs(frac(pin.place.x / 26.0f - pin.state.x * 0.25f) - 0.5f) - 0.06f);
+		const float rim = saturate(1.0f - abs(away) / (width * 5.0f));
+		const float light = min(softLine(away, width * 0.6f, pixel) * (0.35f + 0.65f * dash) + rim * rim * 0.22f, 1.0f) * pin.colour.a;
+		return float4(pin.neon * light, light * 0.7f);
+	}
+
 	// The cable itself is black rubber, a little lighter on its upper side.
 	const float solid = saturate((width - abs(away)) / max(pixel, 0.001f) + 0.5f) * saturate(width * 2.0f / max(pixel, 0.001f));
 	float4 result = float4(float3(0.055f, 0.050f, 0.048f) * solid, solid);
@@ -121,7 +130,7 @@ PSOut psMain(VSOut pin)
 {
 	PSOut o;
 	o.colour = lightning(pin);
-	o.glow = float4(max(o.colour.rgb - 0.06f, 0.0f) * (pin.state.y < 1.5f ? BoltGlow : 0.55f), o.colour.a);
+	o.glow = float4(max(o.colour.rgb - 0.06f, 0.0f) * (pin.state.y < 1.5f || pin.state.y > 3.5f ? BoltGlow : 0.55f), o.colour.a);
 	return o;
 }
 #else

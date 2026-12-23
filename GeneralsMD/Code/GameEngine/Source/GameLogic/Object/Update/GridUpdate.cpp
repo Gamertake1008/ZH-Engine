@@ -96,6 +96,34 @@ GridNodeUpdate *GridNodeUpdate::find( const Object *obj )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool GridNodeUpdate::usesGrid( const ThingTemplate *thing, const GridNodeUpdateModuleData **node )
+{
+	Bool uses = FALSE;
+	*node = nullptr;
+	const ModuleInfo& modules = thing->getBehaviorModuleInfo();
+	for (Int i = 0; i < modules.getCount(); ++i)
+	{
+		if (modules.getNthName( i ) == "GridNodeUpdate")
+		{
+			*node = static_cast<const GridNodeUpdateModuleData *>(modules.getNthData( i ));
+			uses = TRUE;
+		}
+		else if (modules.getNthName( i ) == "GridUserUpdate")
+			uses = TRUE;
+	}
+	return uses;
+}
+
+//-------------------------------------------------------------------------------------------------
+void GridNodeUpdateModuleData::getRanges( const Player *player, Real *range, Real *linkRange ) const
+{
+	const Bool better = player && m_betterScience != SCIENCE_INVALID && player->hasScience( m_betterScience );
+	const Real factor = (better ? m_betterFactor : 1.0f) * (TheGrids->isOvercharged( player ) ? 1.25f : 1.0f);
+	*range = m_range * factor;
+	*linkRange = m_linkRange * (better ? m_betterFactor : 1.0f);
+}
+
+//-------------------------------------------------------------------------------------------------
 void GridNodeUpdate::describe( GridNode *node ) const
 {
 	const GridNodeUpdateModuleData *data = getGridNodeUpdateModuleData();
@@ -103,10 +131,7 @@ void GridNodeUpdate::describe( GridNode *node ) const
 	const Player *player = obj->getControllingPlayer();
 	node->player = player ? player->getPlayerIndex() : -1;
 	node->pos = *obj->getPosition();
-	const Bool better = player && data->m_betterScience != SCIENCE_INVALID && player->hasScience( data->m_betterScience );
-	const Real factor = (better ? data->m_betterFactor : 1.0f) * (TheGrids->isOvercharged( player ) ? 1.25f : 1.0f);
-	node->range = data->m_range * factor;
-	node->linkRange = data->m_linkRange * (better ? data->m_betterFactor : 1.0f);
+	data->getRanges( player, &node->range, &node->linkRange );
 	node->source = data->m_source;
 
 	DisabledMaskType disabled = obj->getDisabledFlags();

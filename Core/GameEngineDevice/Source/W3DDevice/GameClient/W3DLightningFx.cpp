@@ -36,6 +36,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/TerrainLogic.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/indexbuffer.h"
@@ -56,12 +57,17 @@ constexpr const UnsignedInt StrikeFrames = 3;	// so long a bolt keeps its way
 constexpr const Real BoltReach = 7.0f;			// the quad is so many widths wide to each side
 constexpr const Real CableWidth = 0.55f;
 constexpr const Real CableReach = 5.0f;
+constexpr const Int AreaPieces = 144;				// of a full circle
+constexpr const Real AreaWidth = 1.6f;
+constexpr const Real AreaReach = 5.0f;
+constexpr const Real AreaHeight = 3.0f;			// above the ground
 
 // Kinds of the shader.
 constexpr const Real KindBolt = 0.0f;
 constexpr const Real KindFlash = 1.0f;
 constexpr const Real KindCable = 2.0f;
 constexpr const Real KindDeadCable = 3.0f;
+constexpr const Real KindArea = 4.0f;
 
 // The buffers count their vertices in 16 bits.
 static_assert(MaxQuadsPerDraw * 4 < 0x10000, "too many vertices for a buffer");
@@ -118,6 +124,7 @@ void W3DLightningFx::reset()
 {
 	m_bolts.clear();
 	m_cables.clear();
+	m_areas.clear();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -319,6 +326,43 @@ void W3DLightningFx::addCable( const LightningCable& cable, Real seconds, const 
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The part of the circle that is not inside another one of its kind, so that together they get one edge. */
+//-------------------------------------------------------------------------------------------------
+void W3DLightningFx::addArea( const LightningArea& area, Real seconds, const Vector3& eye )
+{
+	const auto isCovered = [&]( Real x, Real y )
+	{
+		if (area.planned)
+			return false;
+		for (const LightningArea& other : m_areas)
+		{
+			if (&other != &area && !other.planned && other.powered == area.powered
+				&& sqr(other.pos.x - x) + sqr(other.pos.y - y) < sqr(max(other.range - 0.5f, 0.0f)))
+				return true;
+		}
+		return false;
+	};
+	const Real colour = packEnergyColour(area.powered ? GameMakeColor(70, 165, 255, 255) : GameMakeColor(255, 60, 35, 255));
+	Vector3 points[AreaPieces + 1];
+	Int count = 0;
+	for (Int i = 0; i <= AreaPieces; ++i)
+	{
+		const Real angle = i * TWO_PI / AreaPieces;
+		const Real x = area.pos.x + cosf(angle) * area.range;
+		const Real y = area.pos.y + sinf(angle) * area.range;
+		const Bool covered = isCovered(x, y);
+		if (!covered)
+			points[count++] = Vector3(x, y, TheTerrainLogic->getGroundHeight(x, y) + AreaHeight);
+		if ((covered || i == AreaPieces) && count > 0)
+		{
+			if (count > 1)
+				addPath(points, count, AreaWidth, AreaWidth, AreaReach, KindArea, colour, seconds, area.planned ? 1.0f : 0.7f, 0.0f, eye);
+			count = 0;
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void W3DLightningFx::flush()
 {
 	size_t next = 0;
@@ -343,7 +387,7 @@ void W3DLightningFx::flush()
 //-------------------------------------------------------------------------------------------------
 void W3DLightningFx::render( RenderInfoClass &rinfo )
 {
-	if ((m_bolts.empty() && m_cables.empty()) || m_indices == nullptr)
+	if ((m_bolts.empty() && m_cables.empty() && m_areas.empty()) || m_indices == nullptr)
 		return;
 
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -357,6 +401,8 @@ void W3DLightningFx::render( RenderInfoClass &rinfo )
 	const Real seconds = ((Real)(frame % 9000) + phase) / LOGICFRAMES_PER_SECOND;
 	for (const LightningCable& cable : m_cables)
 		addCable(cable, seconds, eye);
+	for (const LightningArea& area : m_areas)
+		addArea(area, seconds, eye);
 
 	size_t kept = 0;
 	for (size_t i = 0; i < m_bolts.size(); ++i)

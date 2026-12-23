@@ -74,6 +74,7 @@
 #include "GameClient/CommandXlat.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/SelectionXlat.h"
+#include "GameClient/LightningEffects.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/GlobalLanguage.h"
 
@@ -82,8 +83,10 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/PowerGrid.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/GridUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Module/StealthUpdate.h"
@@ -1851,6 +1854,64 @@ void InGameUI::handleBuildPlacements()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Judgement 23/12/2026: the general Thunder and Lightning sees how far his power reaches. Drawing only. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::showPowerGrid()
+{
+	if (!TheLightningEffects || !TheGrids)
+		return;
+	TheLightningEffects->clearAreas();
+	const Player *player = rts::getObservedOrLocalPlayer();
+	if (!player)
+		return;
+
+	const GridNodeUpdateModuleData *data = nullptr;
+	Bool show = FALSE;
+	if (m_pendingPlaceType)
+	{
+		show = GridNodeUpdate::usesGrid( m_pendingPlaceType, &data );
+		if (data && m_placeIcon[ 0 ])
+		{
+			Real range, linkRange;
+			data->getRanges( player, &range, &linkRange );
+			const Coord3D pos = *m_placeIcon[ 0 ]->getPosition();
+			Bool powered = data->m_source;
+			for (const GridNode& node : TheGrids->getNodes())
+			{
+				if (node.powered && node.player == player->getPlayerIndex()
+					&& sqr( node.pos.x - pos.x ) + sqr( node.pos.y - pos.y ) <= sqr( max( linkRange, node.linkRange ) ))
+					powered = TRUE;
+			}
+			TheLightningEffects->reportArea( { pos, range, powered, TRUE } );
+		}
+	}
+	else
+	{
+		for (const Drawable *draw : *getAllSelectedDrawables())
+		{
+			const Object *obj = draw->getObject();
+			if (obj && obj->getControllingPlayer() == player && GridNodeUpdate::usesGrid( obj->getTemplate(), &data ))
+			{
+				show = TRUE;
+				break;
+			}
+		}
+	}
+	if (!show)
+		return;
+
+	for (const GridNode& node : TheGrids->getNodes())
+	{
+		if (node.player != player->getPlayerIndex())
+			continue;
+		// where one sees it, a driving mast is ahead of the net
+		const Object *obj = TheGameLogic->findObjectByID( node.object );
+		const Drawable *draw = obj ? obj->getDrawable() : nullptr;
+		TheLightningEffects->reportArea( { draw ? *draw->getPosition() : node.pos, node.range, node.powered, FALSE } );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Pre-draw phase of the in game ui */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::preDraw()
@@ -1861,6 +1922,7 @@ void InGameUI::preDraw()
 
 	// handle radius-cursors, if any
 	handleRadiusCursor();
+	showPowerGrid();
 
 	// draw the floating text first;
 	drawFloatingText();

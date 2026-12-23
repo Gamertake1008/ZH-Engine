@@ -31,7 +31,9 @@
 #include "GameLogic/Module/UpdateModule.h"
 
 class FXList;
+class Player;
 class Thing;
+class ThingTemplate;
 struct GridNode;
 
 //-------------------------------------------------------------------------------------------------
@@ -49,6 +51,7 @@ public:
 
 	GridNodeUpdateModuleData();
 	static void buildFieldParse(MultiIniFieldParse& p);
+	void getRanges( const Player *player, Real *range, Real *linkRange ) const;	///< of this player right now
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -64,6 +67,8 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	static GridNodeUpdate *find( const Object *obj );
+	/// Does one of these belong to a power net? With data if it is a mast or a power plant.
+	static Bool usesGrid( const ThingTemplate *thing, const GridNodeUpdateModuleData **node );
 
 	void describe( GridNode *node ) const;		///< How it is right now
 	virtual UpdateSleepTime update() override;

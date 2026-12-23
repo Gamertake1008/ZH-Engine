@@ -47,6 +47,15 @@ struct LightningCable
 	Bool powered;
 };
 
+/// The edge of a circle that has power. Circles of the same colour that touch are drawn as one area.
+struct LightningArea
+{
+	Coord3D pos;
+	Real range;
+	Bool powered;
+	Bool planned;						///< of a mast that is still at the mouse: drawn by itself
+};
+
 class LightningEffects
 {
 public:
@@ -60,6 +69,8 @@ public:
 	virtual void reportBolt( const LightningBolt& bolt ) = 0;
 	virtual void clearCables() = 0;
 	virtual void reportCable( const LightningCable& cable ) = 0;
+	virtual void clearAreas() = 0;
+	virtual void reportArea( const LightningArea& area ) = 0;
 };
 
 extern LightningEffects *TheLightningEffects;
