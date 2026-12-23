@@ -260,7 +260,7 @@ def main(spiel, big, vorlage, ziel):
     pfad = ''.join(z if z.isalnum() else f'_{ord(z):02X}' for z in f'maps\\{NAME}\\{NAME}.map'.lower())
     with open(os.path.join(ziel, NAME + '.ini'), 'w', encoding='latin-1', newline='\n') as f:
         f.write('\n'.join([f'MapCache {pfad}', f'  fileSize = {len(inhalt)}', f'  fileCRC = {crc}', '  timestampLo = 0', '  timestampHi = 0', '  isOfficial = yes', '  isMultiplayer = yes', '  numPlayers = 4',
-                           '  extentMin = X:0.00 Y:0.00 Z:0.00', f'  extentMax = X:{b * 10:.2f} Y:{h * 10:.2f} Z:0.00', '  nameLookupTag = ', *stellen, 'END', '']))
+                           '  extentMin = X:0.00 Y:0.00 Z:0.00', f'  extentMax = X:{b * 10:.2f} Y:{h * 10:.2f} Z:0.00', '  nameLookupTag = MAP:JudgementSandbox', *stellen, 'END', '']))
     # Vorschau 128x128, unten beginnend
     bild = bytearray(struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, 128, 128, 32, 8))
     seite = max(b, h)
