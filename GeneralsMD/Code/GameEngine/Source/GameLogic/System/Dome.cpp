@@ -208,9 +208,31 @@ void DomeManager::catchSuperweapon( Dome& dome, ObjectID shooter )
 }
 
 //-------------------------------------------------------------------------------------------------
-UnsignedInt DomeManager::create( const Player *owner, const Coord3D *center, Real radius, UnsignedInt frames )
+UnsignedInt DomeManager::create( const Player *owner, const Coord3D *center, Real radius, UnsignedInt frames, ObjectID caller )
 {
-	return add( owner, center, radius, TheGameLogic->getFrame() + frames, INVALID_ID, 0.0f, 0.0f );
+	const UnsignedInt id = add( owner, center, radius, TheGameLogic->getFrame() + frames, INVALID_ID, 0.0f, 0.0f );
+	if (Object *building = TheGameLogic->findObjectByID( caller ))
+	{
+		m_domes.back().caller = caller;
+		building->setModelConditionState( MODELCONDITION_DEPLOYED );
+	}
+	return id;
+}
+
+//-------------------------------------------------------------------------------------------------
+void DomeManager::remove( size_t index )
+{
+	const ObjectID caller = m_domes[index].caller;
+	m_domes.erase( m_domes.begin() + index );
+	if (caller == INVALID_ID)
+		return;
+	for (const Dome& dome : m_domes)
+	{
+		if (dome.caller == caller)
+			return;
+	}
+	if (Object *building = TheGameLogic->findObjectByID( caller ))
+		building->clearModelConditionState( MODELCONDITION_DEPLOYED );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -289,7 +311,7 @@ void DomeManager::update()
 			const Object *generator = TheGameLogic->findObjectByID( dome.generator );
 			if (dome.isDown() || !generator || generator->isEffectivelyDead())
 			{
-				m_domes.erase( m_domes.begin() + i );
+				remove( i );
 				continue;
 			}
 		}
@@ -297,7 +319,7 @@ void DomeManager::update()
 			dome.breakFrame = now + 1;
 		if (now >= (dome.breaker != INVALID_ID ? dome.breakFrame : dome.endFrame))
 		{
-			m_domes.erase( m_domes.begin() + i );
+			remove( i );
 			continue;
 		}
 		updateObjects( dome );
@@ -730,11 +752,12 @@ void DomeManager::crc( Xfer *xfer )
 /** Xfer method
 	* Version Info:
 	* 1: Initial version
-	* 2: Open domes */
+	* 2: Open domes
+	* 3: The building that called it */
 // ------------------------------------------------------------------------------------------------
 void DomeManager::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -763,6 +786,8 @@ void DomeManager::xfer( Xfer *xfer )
 			xfer->xferObjectID( &dome.blastSource );
 			xfer->xferUnsignedInt( &dome.blastFrame );
 		}
+		if (version >= 3)
+			xfer->xferObjectID( &dome.caller );
 
 		UnsignedShort insideCount = (UnsignedShort)dome.inside.size();
 		xfer->xferUnsignedShort( &insideCount );

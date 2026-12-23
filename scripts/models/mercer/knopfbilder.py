@@ -12,7 +12,9 @@ import baukasten as k  # noqa: E402
 import flugplatz  # noqa: E402
 import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
+import kuppelgenerator  # noqa: E402
 import nachschub  # noqa: E402
+import serverfarm  # noqa: E402
 import strategiezentrum  # noqa: E402
 import tuerme  # noqa: E402
 import schildkuppel  # noqa: E402
@@ -462,6 +464,30 @@ def strategie():
     lampe((3.5, 3.6, 9.6), (0.30, 0.06, 1.0), 420, 1.6)
 
 
+def farm():
+    """Reihen gluehender Serverschraenke, vorn Wandler und Umspanner."""
+    buehne((30, -30, 13.6), (0.2, 0.0, 2.7), 60, (SPERREN_WEG, *WEITE_RUINEN), 'platz(82, -20)')
+    serverfarm.baue(neu=False)
+    aufstellen(0.375)
+    for x, y in ((3.5, 2.0), (3.5, 6.0)):                     # Schein zwischen den Reihen
+        lampe((x, y, 2.6), (0.30, 0.06, 1.0), 160, 0.8)
+    lampe((-6.2, -6.2, 4.4), (0.34, 0.08, 1.0), 160, 0.5)
+
+
+def generator():
+    """Die Knospe steht offen, der Kreisel laeuft."""
+    buehne((31, -29, 13.0), (0.6, -0.6, 4.2), 62, (SPERREN_WEG, *WEITE_RUINEN), 'platz(82, -20)')
+    kuppelgenerator.baue(neu=False)
+    kuppelgenerator.knospe()
+    pose(dict(RING01=Matrix.Rotation(math.radians(35), 4, (0.6, 0.8, 0)), RING02=dreh('Z', 55), RING03=dreh('X', 40)))
+    W = aufstellen(0.235)
+    m = W @ (kuppelgenerator.MITTE + Vector((0, 0, kuppelgenerator.KERN)))
+    for i in range(9):                                        # Blitze vom Kern zu den Blattspitzen
+        a = math.radians(i * 45 + 8)
+        blitz(m, m + Vector((6.6 * math.cos(a), 6.6 * math.sin(a), R.uniform(-1.6, 0.6))), 0.035, 0.22, 2)
+    lampe(tuple(m), (0.30, 0.06, 1.0), 900, 1.1)
+
+
 def railgunturm():
     """Der Turm schiesst: ein lila Strahl quer durchs Bild."""
     buehne((11.0, -10.2, 3.2), (1.7, 1.0, 1.9), 62)
@@ -643,7 +669,7 @@ def turm():
     lampe((2.6, 1.8, 3.6), (0.26, 0.05, 1.0), 170, 0.5)
 
 
-SZENEN = dict(strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
+SZENEN = dict(serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]

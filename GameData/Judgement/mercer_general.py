@@ -193,7 +193,8 @@ def waffen_neu(s, *saetze):
 
 EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 'JGMKaserne', 'Waffenfabrik': 'JGMWaffenfabrik',
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
-                 'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm'}      # gilt für das Objekt und seinen Bauknopf
+                 'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
+                 'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator'}      # gilt für das Objekt und seinen Bauknopf
 
 
 def eigenes_bild(s, name):
@@ -265,6 +266,30 @@ RAUCH_KLEIN = ((('SMOKE01', 'SmolderingSmoke'),), (('SMOKE01', 'SmolderingSmoke'
 def turmknochen(*waffen):
     return '      Turret = TURRET01\n      TurretPitch = TURRETEL\n' + ''.join(
         f'      WeaponLaunchBone = {w} WeaponA\n      WeaponFireFXBone = {w} WeaponA\n      WeaponRecoilBone = {w} Barrel\n' for w in waffen)
+
+
+def knospe():
+    """Die Knospe des Kuppelgenerators: offen (DEPLOYED), solange die gerufene Kuppel steht. Das meldet DomeManager dem Gebäude."""
+    aus = '  Draw = W3DModelDraw ModuleTag_02\n    OkToChangeModelColor = Yes\n'
+    ueber = ''
+    def zustand(bed, modell, art, flagge='', schluessel=''):
+        t = f'    ConditionState = {bed}\n      Model = {modell}\n'
+        if modell != 'NONE':
+            t += f'      Animation = {modell}.{modell}\n      AnimationMode = {art}\n' + (f'      Flags = {flagge}\n' if flagge else '')
+        return t + (f'      TransitionKey = {schluessel}\n' if schluessel else '') + '    End\n'
+    for schnee in ('', ' SNOW'):
+        for stufe, d in (('', ''), (' DAMAGED', 'D'), (' REALLYDAMAGED RUBBLE', 'E')):
+            e, n = d, (d or 'H') + ('S' if schnee else '')         # beheizt: im Schnee dieselben Modelle
+            zu, auf = 'ZU' + n, 'AUF' + n
+            aus += zustand((stufe + schnee).strip() or 'NONE', 'JGMAEK' + e, 'MANUAL', 'START_FRAME_FIRST', zu)
+            aus += zustand('DEPLOYED' + stufe + schnee, 'JGMAER' + e, 'LOOP', '', auf)
+            aus += zustand('AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED' + stufe.replace(' RUBBLE', '') + schnee, 'JGMAEK' + e, 'MANUAL',
+                           'START_FRAME_FIRST ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT')
+            for bed in ('AWAITING_CONSTRUCTION', 'SOLD', 'SOLD DEPLOYED'):
+                aus += zustand(bed + stufe.replace(' RUBBLE', '') + schnee, 'NONE', '')
+            for a, b, art, flagge in ((zu, auf, 'ONCE', 'START_FRAME_FIRST'), (auf, zu, 'ONCE_BACKWARDS', 'START_FRAME_LAST')):
+                ueber += f'    TransitionState = {a} {b}\n      Model = JGMAEK{e}\n      Animation = JGMAEK{e}.JGMAEK{e}\n      AnimationMode = {art}\n      Flags = {flagge}\n    End\n'
+    return aus + ueber + '  End'
 
 
 def groesser(s, name):
@@ -527,9 +552,13 @@ def gebaeude(ini, name):
   End''')
     elif name == 'Serverfarm':
         s = ohne_block(s, r'Behavior\s*=\s*OCLUpdate\b', 1)
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMSRV', 27, 27, 20, RAUCH, geruest=(2, 3))
         s = dran(s, '  Behavior = PowerIncomeUpdate ModuleTag_JGFarm\n    PayInterval = 2000\n    MaxPower = 10\n    MoneyPerPower = 2\n  End')
     elif name == 'Kuppelgenerator':
         s = ohne_block(s, r'Behavior\s*=\s*(?:SpecialAbility|ParticleUplinkCannonUpdate)\b', 2)
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMAEG', 64, 38, 38, RAUCH, geruest=(2, 3, 4, 5))
+        s = ersetze(s, r'^\s*OCL\s*=\s*INITIAL OCL_SDILinkLasers[^\n]*\n', '')      # die blauen Strahlen der Partikelkanone
+        s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_02\b', knospe())
         s = dran(s, '''  Behavior = DomeSpecialPower ModuleTag_JGKuppel
     SpecialPowerTemplate = JudgementAegisDome
     DomeRadius = 150

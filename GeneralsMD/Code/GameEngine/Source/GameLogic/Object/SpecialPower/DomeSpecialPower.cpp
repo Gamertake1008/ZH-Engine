@@ -99,7 +99,7 @@ void DomeSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle,
 	SpecialPowerModule::doSpecialPowerAtLocation( loc, angle, commandOptions );
 
 	const DomeSpecialPowerModuleData *data = getDomeSpecialPowerModuleData();
-	TheDomes->create( getObject()->getControllingPlayer(), loc, data->m_domeRadius, data->m_domeFrames );
+	TheDomes->create( getObject()->getControllingPlayer(), loc, data->m_domeRadius, data->m_domeFrames, getObject()->getID() );
 }
 
 // ------------------------------------------------------------------------------------------------

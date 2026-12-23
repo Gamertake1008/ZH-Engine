@@ -55,6 +55,8 @@ struct Dome
 	UnsignedInt breakFrame;		///< it falls apart then, unless more of that superweapon comes
 	ObjectID firstNewObject;	///< objects from here on were made since the last update
 
+	ObjectID caller = INVALID_ID;	///< the building that called it shows that it stands (MODELCONDITION_DEPLOYED), INVALID_ID = none
+
 	// Only for an open dome.
 	ObjectID generator = INVALID_ID;	///< the building that makes it, INVALID_ID = this is no open dome
 	Real strength = 0.0f;			///< so much damage it still stops, 0 = it is down and no longer there for anybody
@@ -85,7 +87,7 @@ public:
 	virtual void update() override;		///< Before the objects update
 
 	/// Returns the id of the dome.
-	UnsignedInt create( const Player *owner, const Coord3D *center, Real radius, UnsignedInt frames );
+	UnsignedInt create( const Player *owner, const Coord3D *center, Real radius, UnsignedInt frames, ObjectID caller = INVALID_ID );
 
 	/// The dome of a building. It stands until it is broken, taken down or its building is gone.
 	UnsignedInt createOpen( const Object *generator, Real radius, Real strength, Real maxStrength );
@@ -142,6 +144,7 @@ private:
 	static Bool holds( const Dome& dome, ObjectID shooter, Bool superweapon );
 	const Dome *findWall( const Object *obj, Real x, Real y ) const;
 
+	void remove( size_t index );
 	void updateObjects( Dome& dome );
 	void stopProjectile( Dome& dome, Object *obj );
 	void pushOut( const Dome& dome, Object *obj );
