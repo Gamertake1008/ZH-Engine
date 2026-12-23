@@ -15,6 +15,7 @@ import cyborg  # noqa: E402
 import fahrwerk  # noqa: E402
 import feinheit  # noqa: E402
 import flugplatz  # noqa: E402
+import fressdrohne  # noqa: E402
 import ghost  # noqa: E402
 import goliath  # noqa: E402
 import hornisse  # noqa: E402
@@ -936,6 +937,38 @@ def sonne_szene():
     lampe(tuple(ziel + Vector((0, 0, 1.5))), (0.45, 0.16, 1.0), 2500, 1.0)
 
 
+def fressdrohne_szene():
+    """Die Fressdrohne hockt auf dem Turm eines Kampfpanzers und saegt sich hinein."""
+    buehne((11.8, -9.6, 3.9), (0.35, 0.0, 2.6), 71)
+    M = Matrix.Translation((-7, 0, 32)) @ dreh('Z', -24) @ dreh('Y', 17)
+
+    def heben(F):
+        for n in F:
+            F[n] = M @ F[n]
+        for o, _, _ in k.TEILE:
+            o.matrix_world = M @ o.matrix_world
+        vorher = len(k.TEILE)
+        kettenpanzer(lage((0, 0, 0), 4), 'sand', 'blech', True, 0)
+        for o, _, _ in k.TEILE[vorher:]:                                      # erst danach vergroessern, sonst bleiben Raeder und Rohre duenn
+            o.matrix_world = Matrix.Scale(5.2, 4) @ o.matrix_world
+    P = fahrzeug(fressdrohne.baue, gang(lambda: (0, fressdrohne.bewegung()[3][2]), 9), 0.062, 0, heben)
+    ort = lambda n, d=(0, 0, 0): P(n, k.KNOCHEN[n][1] + Vector(d))          # noqa: E731
+    glut = k.leuchtstoff('muendung', (1.0, 0.50, 0.14), 4.0)
+    for i in (1, 2):                                                          # Saegen: Funkenstrahl nach vorn unten, Glut im Schnitt
+        a = ort(f'FUNKEN{i:02d}')
+        for n, zahl, weit in (((0.9, -0.5 if i == 1 else 0.5, 0.45), 60, 1.9), ((0.4, 0, 0.9), 26, 1.1)):
+            funken(tuple(a), n, zahl, weit, glut, 0.011)
+        schein(a, 0.62, (1.0, 0.45, 0.12), 1.5)
+        schein(a, 0.20, (1.0, 0.90, 0.70), 6.0)
+        lampe(tuple(a + Vector((0.15, -0.1, 0.15))), (1.0, 0.50, 0.16), 80, 0.15)
+    m = ort('REAKTOR')
+    schein(m, 1.1, (0.36, 0.12, 1.0), 1.1)
+    for i in range(1, 7):                                                     # Entladungen von den Fuessen in den Stahl
+        a = ort(f'UNTER{i:02d}')
+        blitz(m, a, 0.010, 0.22, 1)
+    lampe(tuple(m + Vector((0, 0, 0.3))), (0.40, 0.14, 1.0), 90, 0.2)
+
+
 def plasmarakete(p, n, weg, g=0.085):
     """Fliegende Plasmarakete bei p in Richtung n; weg = Orte der Leuchtspur von der Rakete zurueck zum Rohr."""
     M = Matrix.Translation(p) @ n.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Scale(g, 4)
@@ -1073,7 +1106,7 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, hornisse=hornisse_szene,
+SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, fressdrohne=fressdrohne_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':

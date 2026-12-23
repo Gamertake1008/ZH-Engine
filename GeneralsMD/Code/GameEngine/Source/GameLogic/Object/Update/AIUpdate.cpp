@@ -282,6 +282,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_executingWaypointQueue = FALSE;
 	m_retryPath = FALSE;
 	m_isInUpdate = FALSE;
+	m_waitingOrder = nullptr;
 	m_fixLocoInPostProcess = FALSE;
 
 	// ---------------------------------------------
@@ -1016,6 +1017,9 @@ UpdateSleepTime AIUpdateInterface::update()
 	//DEBUG_LOG(("AIUpdateInterface frame %d: %08lx",TheGameLogic->getFrame(),getObject()));
 
 	USE_PERF_TIMER(AIUpdateInterface_update)
+
+	if (m_waitingOrder)
+		return UPDATE_SLEEP_NONE;
 
 	m_isInUpdate = TRUE;
 
@@ -2736,6 +2740,12 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 
 	if (!isAllowedToRespondToAiCommands(parms))
 		return;
+
+	if (m_waitingOrder)
+	{
+		m_waitingOrder->store(*parms);
+		return;
+	}
 
 #ifdef ALLOW_SURRENDER
 	// surrendered items have very limited options, and only via AI cmds
@@ -5333,6 +5343,7 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	//Bool				m_isBlocked;
 	//Bool				m_isBlockedAndStuck;				///< True if we are stuck & need to recompute path.
 	//Bool				m_isInUpdate;
+	//AICommandParmsStorage *m_waitingOrder;
 	//Bool				m_fixLocoInPostProcess;
 
 	xfer->xferUnsignedInt(&m_ignoreCollisionsUntil);

@@ -96,6 +96,7 @@ DevourUpdate::DevourUpdate( Thing *thing, const ModuleData *moduleData ) : Updat
 {
 	m_startPos.zero();
 	m_endPos.zero();
+	m_order.store( AICommandParms( AICMD_NO_COMMAND, CMD_FROM_AI ) );
 	setWakeFrame( getObject(), UPDATE_SLEEP_FOREVER );
 }
 
@@ -153,7 +154,7 @@ void DevourUpdate::onDelete()
 }
 
 //-------------------------------------------------------------------------------------------------
-/** In the air and inside it is held: the AI goes on thinking, but it neither walks nor falls. */
+/** In the air and inside it is held: it neither walks nor falls. In the air the AI waits as well. */
 //-------------------------------------------------------------------------------------------------
 void DevourUpdate::setState( State state )
 {
@@ -169,10 +170,22 @@ void DevourUpdate::setState( State state )
 		obj->clearDisabled( DISABLED_HELD );
 	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_NO_COLLISIONS ), isBusy );
 	obj->setStatus( MAKE_OBJECT_STATUS_MASK3( OBJECT_STATUS_MASKED, OBJECT_STATUS_UNSELECTABLE, OBJECT_STATUS_NO_ATTACK ), state == STATE_INSIDE );
-	if (state == STATE_LEAP || state == STATE_DROP)
+	if (isInAir())
 		obj->setModelConditionState( MODELCONDITION_CLIMBING );
 	else
 		obj->clearModelConditionState( MODELCONDITION_CLIMBING );
+	// In the air it would drop an order that is out of reach for the moment.
+	AIUpdateInterface *ai = obj->getAIUpdateInterface();
+	ai->setWaiting( isInAir() ? &m_order : nullptr );
+	if (!isInAir())
+	{
+		AICommandParms order( AICMD_NO_COMMAND, CMD_FROM_AI );
+		if (!isBusy)
+			m_order.reconstitute( order );
+		m_order.store( AICommandParms( AICMD_NO_COMMAND, CMD_FROM_AI ) );
+		if (order.m_cmd != AICMD_NO_COMMAND)
+			ai->aiDoCommand( &order );
+	}
 	setWakeFrame( obj, isBusy ? UPDATE_SLEEP_NONE : UPDATE_SLEEP_FOREVER );
 }
 
@@ -402,6 +415,7 @@ void DevourUpdate::xfer( Xfer *xfer )
 	xfer->xferObjectID( &m_victimID );
 	xfer->xferCoord3D( &m_startPos );
 	xfer->xferCoord3D( &m_endPos );
+	m_order.doXfer( xfer );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -410,6 +424,9 @@ void DevourUpdate::xfer( Xfer *xfer )
 void DevourUpdate::loadPostProcess()
 {
 	UpdateModule::loadPostProcess();
+
+	if (AIUpdateInterface *ai = getObject()->getAIUpdateInterface())
+		ai->setWaiting( isInAir() ? &m_order : nullptr );
 
 	// The vehicle does not save who is in it, the one inside knows.
 	if (m_state == STATE_INSIDE)

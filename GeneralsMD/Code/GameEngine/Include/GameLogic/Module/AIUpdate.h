@@ -304,6 +304,9 @@ public:
 
 	virtual AIUpdateInterface* getAIUpdateInterface() override { return this; }
 
+	/// It does nothing for now, new orders only go into this storage (DevourUpdate, in the air); null: it goes on.
+	void setWaiting( AICommandParmsStorage *order ) { m_waitingOrder = order; }
+
 	// Disabled conditions to process (AI will still process held status)
 	virtual DisabledMaskType getDisabledTypesToProcess() const override { return MAKE_DISABLED_MASK( DISABLED_HELD ); }
 
@@ -806,6 +809,7 @@ private:
 	Bool				m_retryPath;								///< If true, we need to try the path a second time.  jba.
 	Bool				m_allowedToChase;						///< Allowed to pursue targets.
 	Bool				m_isInUpdate;								///< If true, we are inside our update method.
+	AICommandParmsStorage *m_waitingOrder;		///< not saved, whoever sets it does so again after loading
 	Bool				m_fixLocoInPostProcess;
 };
 

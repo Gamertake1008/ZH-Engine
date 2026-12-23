@@ -33,6 +33,7 @@
 #pragma once
 
 #include "Common/AudioEventRTS.h"
+#include "GameLogic/AI.h"
 #include "GameLogic/Module/UpdateModule.h"
 
 class FXList;
@@ -90,6 +91,7 @@ private:
 		STATE_DROP,
 		STATE_INSIDE
 	};
+	Bool isInAir() const { return m_state == STATE_LEAP || m_state == STATE_DROP; }
 
 	static Bool canEnter( const Object *source, const Object *victim );
 	static DevourUpdate *findInside( const Object *victim );
@@ -106,6 +108,7 @@ private:
 	State m_state;
 	UnsignedInt m_stateFrame;			///< when it began
 	ObjectID m_victimID;
+	AICommandParmsStorage m_order;		///< came in while it was in the air, carried out after the landing
 	Coord3D m_startPos;
 	Coord3D m_endPos;							///< of a drop; of a leap: where the target was last
 
