@@ -130,6 +130,7 @@ enum SpecialPowerType CPP_11(: Int)
 
 	SPECIAL_DOME,			// Judgement 23/12/2026: DomeSpecialPower
 	SPECIAL_TAKEOVER,	// and TakeoverSpecialPower
+	SPECIAL_TAKEOVER_TURRET,	// SpecialAbilityUpdate of a unit (Ghost): an enemy turret is his for a while
 
 	SPECIALPOWER_COUNT,
 	// don't forget to add new strings to SpecialPowerMaskType::s_bitNameList[]

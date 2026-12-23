@@ -49,6 +49,7 @@
 
 #include "GameLogic/Object.h"
 #include "GameLogic/Dome.h"
+#include "GameLogic/Takeover.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -1722,6 +1723,13 @@ Bool ActionManager::canDoSpecialPowerAtObject( const Object *obj, const Object *
 
 			case SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK:
 				return canDisableVehicleViaHacking( obj, target, commandSource, false );
+
+			case SPECIAL_TAKEOVER_TURRET:
+				if( target->testStatus( OBJECT_STATUS_STEALTHED ) && !target->testStatus( OBJECT_STATUS_DETECTED ) && !target->testStatus( OBJECT_STATUS_DISGUISED ) )
+				{
+					return FALSE;
+				}
+				return target->isKindOf( KINDOF_STRUCTURE ) && TheTakeovers->canTakeOver( target, obj->getControllingPlayer() );
 
 			case SPECIAL_BLACKLOTUS_STEAL_CASH_HACK:
 				return canStealCashViaHacking( obj, target, commandSource );
