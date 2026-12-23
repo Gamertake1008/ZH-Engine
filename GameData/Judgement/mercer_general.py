@@ -105,7 +105,6 @@ RAENGE = {
     'Rank8': {1: ('Schildverstaerkung', 'JGMVerstaerkung'), 2: ('OverlordVirus', 'JGMVirus'), 3: ('SuperMech', 'SAPaladin')},
 }
 FREISCHALTUNG = {'SuperMech': 'SCIENCE_JudgementSuperMech', 'Sonne': 'SCIENCE_JudgementSonne'}      # erst mit einem Generalspunkt zu bauen
-GROESSE = {'Zecke': 0.45}     # wie groß das geliehene Modell gezeichnet wird
 SCHILD = '''    ShieldPercent = 50%
     ShieldRechargeDelay = 5000
     ShieldRechargeTime = 4000
@@ -207,7 +206,7 @@ EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
                  'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
-                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Goliath', 'Sonne', 'Fressdrohne', 'Traeger', 'Hornisse')}}
+                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Goliath', 'Sonne', 'Fressdrohne', 'Traeger', 'Zecke', 'Hornisse')}}
 
 
 def eigenes_bild(s, name):
@@ -306,12 +305,6 @@ def knospe():
     return aus + ueber + '  End'
 
 
-def groesser(s, name):
-    faktor = GROESSE[name]
-    s = ersetze(s, r'^(Object[^\n]*\n)', rf'\g<1>  Scale = {faktor}\n')
-    return s
-
-
 # Eigene Fahrzeugmodelle (scripts/models/mercer): <Modell> heil, D fast zerstört, E Wrack
 FAHRZEUGE = {'Vanguard': 'JGMVAN', 'Phantom': 'JGMPHT', 'Laserfahrzeug': 'JGMLAS', 'Naniten': 'JGMNAN', 'Artillerie': 'JGMART',
              'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI', 'Goliath': 'JGMGOL', 'Sonne': 'JGMSON', 'Fressdrohne': 'JGMFRE', 'Traeger': 'JGMTRA', 'Hornisse': 'JGMHOR'}
@@ -344,7 +337,7 @@ def rohr(waffe='PRIMARY', knochen='TurretMS', rueckstoss='Barrel', feuer=''):
 
 def fahrzeugbild(name):
     """Das Zeichenmodul eines Fahrzeugs mit eigenem Modell."""
-    m = FAHRZEUGE[name]
+    m = {**FAHRZEUGE, 'Zecke': 'JGMZEC'}[name]
     aus = ''
 
     def zustand(bed, endung='', zeilen='', bewegung='', art='', flagge='', weg='', art2='ConditionState'):
@@ -478,6 +471,12 @@ def fahrzeugbild(name):
             zustand(bed.strip() or 'NONE', d, schein, '_H', 'LOOP')
             zustand('MOVING' + bed, d, schein, '', 'LOOP', '', ' 18.48')
             zustand('CLIMBING' + bed, d, schein + funken, '_S', 'ONCE')
+        fuss = '    ParticlesAttachedToAnimatedBones = Yes\n'
+    elif name == 'Zecke':                        # H steht sie, ohne Endung läuft sie (7,5 Einheiten je Zyklus, zecke.py)
+        kopf = 'W3DModelDraw'
+        for bed, d in beide:
+            zustand(bed.strip() or 'NONE', d, '', '_H', 'LOOP')
+            zustand('MOVING' + bed, d, '', '', 'LOOP', '', ' 7.5')
         fuss = '    ParticlesAttachedToAnimatedBones = Yes\n'
     elif name == 'Bulldozer':
         kopf = 'W3DTruckDraw'
@@ -831,15 +830,14 @@ def zecke(ini, s):
     s = ohne_block(s, r'Draw\b', 1)
     s = ohne_block(s, r'UnitSpecificSounds\b')
     s = re.sub(r'^[ \t]*(?:Voice|Sound)\w*[ \t]*=[^\n]*\n', '', s, flags=re.M)
-    teile = bloecke(d, r'Draw\b') + bloecke(d, r'UnitSpecificSounds\b')
+    teile = [fahrzeugbild('Zecke').strip('\n') + '\n'] + bloecke(d, r'UnitSpecificSounds\b')
     teile += ['  ' + z.strip() + '\n' for z in re.findall(r'^  (?:Voice|Sound)\w*[ \t]*=[^\n]*', d, re.M)]
     tode = bloecke(d, r'Behavior\s*=\s*(?:SlowDeathBehavior|FXListDie)\b')
     if len(tode) < 2:
         fehler('Wachdrohne: Tode nicht gefunden')
-    teile += [re.sub(r'ModuleTag_\w+', f'ModuleTag_JGTod{i}', t, count=1) for i, t in enumerate(tode)]
+    teile += [re.sub(r'ModuleTag_\w+', f'ModuleTag_JGTod{i}', re.sub(r'^    OCL[ \t]*=[^\n]*\n', '', t, flags=re.M), count=1) for i, t in enumerate(tode)]
     for feld in ('SelectPortrait', 'ButtonImage'):
-        s = setze(s, feld, re.search(rf'^\s*{feld}[ \t]*=[ \t]*(\S+)', d, re.M).group(1))
-    s = groesser(s, 'Zecke')
+        s = setze(s, feld, EIGENE_BILDER['Zecke'])
     s = setze(s, 'Armor', 'SentryDroneArmor')
     s = s.replace(' SALVAGER', ' NO_GARRISON', 1)
     return dran(s, ''.join(teile) + '''  Behavior = StealthUpdate ModuleTag_JGTarn
@@ -1035,6 +1033,21 @@ def hilfsobjekte(ini):
     aus += setze(s, 'Locomotor', f'SET_NORMAL {N}HornisseGeschossLocomotor') + '\n\n'
     s = original(ini, 'Object', 'TNTStickyBomb')
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}ZeckeHaftet')
+    s = tausche_block(s, r'Behavior\s*=\s*StickyBombUpdate\b', '''  Behavior = StickyBombUpdate ModuleTag_03
+    OffsetZ = -1.5
+    HullHeight = 1.0
+  End''')
+    s = dran(s, f'''  Draw = W3DModelDraw ModuleTag_JGBild
+    OkToChangeModelColor = Yes
+    ParticlesAttachedToAnimatedBones = Yes
+    ConditionState = NONE
+      Model = JGMZEC
+      Animation = JGMZEC_K.JGMZEC_K
+      AnimationMode = LOOP
+      ParticleSysBone = REAKTOR {N}ZeckeEntladung
+      ParticleSysBone = REAKTOR {N}ZeckeSchein
+    End
+  End''')
     aus += ersetze(s, r'\bTNTDetonationWeapon\b', N + 'ZeckeKnall') + '\n\n'
     for name, von in (('Strahl', 'Lazr_CrusaderLaserBeam'), ('StrahlDuenn', 'AvengerLaserBeam')):
         s = original(ini, 'Object', von)
@@ -1219,7 +1232,7 @@ def fahrwerke(ini):
 def knoepfe(ini):
     aus = ''
     for name, befehl in [(n, 'UNIT_BUILD') for n in EINHEITEN] + [(n, 'DOZER_CONSTRUCT') for n in GEBAEUDE]:
-        von = 'AmericaVehicleSentryDrone' if name == 'Zecke' else {**EINHEITEN, **GEBAEUDE}[name][0]
+        von = {**EINHEITEN, **GEBAEUDE}[name][0]
         bild = EIGENE_BILDER.get(name) or re.search(r'^\s*ButtonImage[ \t]*=[ \t]*(\S+)', original(ini, 'Object', von), re.M).group(1)
         aus += felder('CommandButton', f'Command_{N}{name}', Command=befehl, Object=N + name, TextLabel=f'CONTROLBAR:{N}{name}', ButtonImage=bild,
                       ButtonBorderType='BUILD', DescriptLabel=f'CONTROLBAR:ToolTip{N}{name}')
@@ -1339,7 +1352,7 @@ def build_files(ini, dateien):
     wrackteile, wracklisten = wracks(ini)
     neu = {
         'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
-        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel() + mercer_effekte.fressdrohne_partikel(),
+        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel() + mercer_effekte.fressdrohne_partikel() + mercer_effekte.zecke_partikel(),
         'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen() + mercer_effekte.sonne_listen() + mercer_effekte.fressdrohne_listen(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
         'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }

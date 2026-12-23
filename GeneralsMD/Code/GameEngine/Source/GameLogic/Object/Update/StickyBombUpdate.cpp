@@ -193,6 +193,11 @@ UpdateSleepTime StickyBombUpdate::update()
 			newPos.x = pos->x;
 			newPos.y = pos->y;
 			newPos.z = pos->z + d->m_offsetZ;
+			if (d->m_hullHeight > 0.0f)
+			{
+				newPos.z += target->getGeometryInfo().getMaxHeightAbovePosition() * d->m_hullHeight;
+				self->setOrientation( target->getOrientation() );
+			}
 
 			self->setPosition( &newPos );
 		}

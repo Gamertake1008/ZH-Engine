@@ -35,6 +35,7 @@ import serverfarm  # noqa: E402
 import strategiezentrum  # noqa: E402
 import traeger  # noqa: E402
 import tuerme  # noqa: E402
+import zecke  # noqa: E402
 import schildkuppel  # noqa: E402
 import schwerfabrik  # noqa: E402
 import vanguard  # noqa: E402
@@ -970,6 +971,19 @@ def fressdrohne_szene():
     lampe(tuple(m + Vector((0, 0, 0.3))), (0.40, 0.14, 1.0), 90, 0.2)
 
 
+def zecke_szene():
+    """Die Zecke springt den Betrachter fast an; aus der Spule schlagen Boegen in den Boden."""
+    buehne((9.6, -8.6, 2.6), (0.3, -0.1, 1.75), 50)
+    P = fahrzeug(zecke.baue, {}, 0.115, 6)
+    kern = P('REAKTOR', k.KNOCHEN['REAKTOR'][1])
+    feuer = k.leuchtstoff('funke', (0.62, 0.35, 1.0), 4.0)
+    schein(kern, 1.5, (0.42, 0.16, 1.0), 1.6)
+    schein(kern, 0.5, (0.85, 0.70, 1.0), 6.0)
+    for ziel in ((3.4, -2.6, 0.05), (2.2, 2.9, 0.05), (-2.8, -2.7, 0.05), (0.8, -3.6, 0.05)):
+        blitz(kern, Vector(ziel))
+        funken(ziel, (0, 0, 1), 22, 0.8, feuer, 0.010)
+
+
 def traeger_szene():
     """Der Traeger im Gefecht: Aus allen vier Staenden der nahen Seite schiessen die Cyborgs."""
     buehne((12.6, -11.4, 2.5), (0.55, -0.2, 2.15), 57)
@@ -1122,7 +1136,7 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, hornisse=hornisse_szene,
+SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, zecke=zecke_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':

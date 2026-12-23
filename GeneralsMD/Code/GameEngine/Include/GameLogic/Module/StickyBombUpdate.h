@@ -41,12 +41,14 @@ class StickyBombUpdateModuleData : public UpdateModuleData
 public:
 	AsciiString			m_attachToBone;
 	Real						m_offsetZ;
+	Real						m_hullHeight;			///< TheSuperHackers @feature Judgement 24/12/2026 It rides this far up the target (0..1 of its height) and turns with it. 0: only OffsetZ, as before.
 	WeaponTemplate*	m_geometryBasedDamageWeaponTemplate;
 	FXList*					m_geometryBasedDamageFX;
 
 	StickyBombUpdateModuleData()
 	{
 		m_offsetZ = 10.0f;
+		m_hullHeight = 0.0f;
 		m_geometryBasedDamageWeaponTemplate = nullptr;
 		m_geometryBasedDamageFX = nullptr;
 	}
@@ -58,6 +60,7 @@ public:
 		{
 			{ "AttachToTargetBone",				INI::parseAsciiString,		nullptr, offsetof( StickyBombUpdateModuleData, m_attachToBone ) },
 			{ "OffsetZ",									INI::parseReal,						nullptr, offsetof( StickyBombUpdateModuleData, m_offsetZ ) },
+			{ "HullHeight",								INI::parseReal,						nullptr, offsetof( StickyBombUpdateModuleData, m_hullHeight ) },
 			{ "GeometryBasedDamageWeapon",INI::parseWeaponTemplate, nullptr, offsetof( StickyBombUpdateModuleData, m_geometryBasedDamageWeaponTemplate ) },
 			{ "GeometryBasedDamageFX",		INI::parseFXList,					nullptr, offsetof( StickyBombUpdateModuleData, m_geometryBasedDamageFX ) },
 			{ nullptr, nullptr, nullptr, 0 }

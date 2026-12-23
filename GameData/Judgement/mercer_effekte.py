@@ -252,6 +252,13 @@ def fressdrohne_partikel():
         + p('Oel', 'JGMKugel', shader='ALPHA', leben=(20, 34), groesse=(1.0, 2.0), alpha=((0.9, 0), (0.9, 20), (0, 34)), farben=(((24, 20, 18), 0), ((24, 20, 18), 30)), anzahl=(1, 3), tempo=((-1.4, 1.4), (-1.4, 1.4), (1.0, 2.8)), schwer=0.16))
 
 
+def zecke_partikel():
+    """Festgekrallt entlaedt sich die Spule ins Fahrzeug: Boegen nach allen Seiten, ein pulsierender Schein, Wellen."""
+    p = functools.partial(partikel, wer='Zecke')
+    return (p('Schein', 'JGMBlende', True, leben=(8, 10), system=0, groesse=(20, 26), alpha=((0, 0), (0.6, 4), (0, 10)), pause=(5, 7))
+            + p('Entladung', 'JGMBlitze', True, leben=(3, 5), system=0, groesse=(14, 26), wuchs=0.9, alpha=((1, 0), (0.2, 2), (0.9, 3), (0, 5)), pause=(1, 4), kugel=9))
+
+
 def _licht(radius, dauer, hell=255, an=0):
     return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=an, DecreaseTime=dauer, PlayerColored='Yes')
 
