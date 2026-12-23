@@ -588,6 +588,7 @@ public:
 	void validate();
 
 	const AsciiString& getName() const { return m_name; }
+	Bool isPlayerColored() const { return m_playerColored; }	///< see ParticleSystem::setPlayerColour
 
 	// This function was made const because of update modules' module data being all const.
 	ParticleSystem *createSlaveSystem( Bool createSlaves = TRUE ) const ;					///< if returns non-null, it is a slave system for use
@@ -617,6 +618,7 @@ protected:
 
 protected:
 	AsciiString								m_name;													///< the name of this template
+	Bool											m_playerColored;								///< its colours are multiplied with the one of the player
 
 	// This has to be mutable because of the delayed initialization thing in createSlaveSystem
 	mutable const ParticleSystemTemplate *m_slaveTemplate;		///< if non-null, use this to create a slave system
@@ -727,6 +729,7 @@ public:
 
 	/// @todo Const this (MSB)
 	const ParticleSystemTemplate *getTemplate() { return m_template; }	///< get the template used to create this system
+	void setPlayerColour( const RGBColor &colour );				///< for a template that is PlayerColored and for the systems on its particles; the first call counts
 	void tintFromTemplate( const RGBColor &tint );				///< colour keys = the template's times tint (Grafik B11), for particles made after this
 
 	// @todo Const this jkmcd
@@ -817,6 +820,8 @@ protected:
 	ParticleSystem *	m_masterSystem;									///< if non-null, the system that controls this one
 	ParticleSystemID	m_masterSystemID;								///< master system id (if present);
 
+	RGBColor											m_playerColour;				///< see setPlayerColour; not saved, the colour keys are
+	Bool													m_hasPlayerColour;
 	const ParticleSystemTemplate *	m_template;						///< the template this system was constructed from
 	Particle *											m_controlParticle;		///< if non-null, this system is controlled by this particle
 

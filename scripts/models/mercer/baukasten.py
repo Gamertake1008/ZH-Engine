@@ -4,7 +4,7 @@ Einheit = Spieleinheit, x = vorn, y = links, z = oben. Jedes Stueck haengt an ei
   'rumpf'  gebackene Textur, die grossen Formen  'klein'  dieselbe Textur, Kleinteile
   'team'   graue Textur, bekommt die Spielerfarbe 'licht'  leuchtet selbst in der Spielerfarbe, ohne Textur
   'plasma' leuchtet selbst mit eigener Textur (helle Adern)
-  'kette'  laufende Panzerkette, 'blitz' Muendungsfeuer: eigene Texturkoordinaten, werden nicht gebacken (fahrwerk.py)
+  'kette'  laufende Panzerkette, 'blitz' Muendungsfeuer, 'glut' heisses Rohr: eigene Texturkoordinaten, werden nicht gebacken (fahrwerk.py)
 Glatte helle Science-Fiction (Plan/General-Mercer.md), aber mit vielen Einzelheiten und Spuren vom Einsatz.
 """
 import math
@@ -28,7 +28,7 @@ def gluehen(licht=LILA):
     """Werkstoff fuer alles, was leuchtet. Mit eigener Farbe (oranges Warnlicht) bleibt sie bei jedem Spieler gleich."""
     return w.vertex_material('HOUSEGLOW' if licht[2] > licht[0] else 'licht', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=licht)
 
-EIGENE_UV = ('kette', 'blitz')
+EIGENE_UV = ('kette', 'blitz', 'glut')
 sc = None
 LEUCHTET = ('licht', 'zusatzlicht')
 TEILE = []          # (Objekt, Knochen, Schicht)
@@ -712,6 +712,9 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
             elif schicht == 'blitz':
                 v = gluehen()
                 M.append(w.mesh(name, nm, P, No, U, T, v, shader=w.SHADER_ADDITIVE, texture='JGMBlitz.tga', attrs=w.MESH_FLAG_TWO_SIDED))
+            elif schicht == 'glut':                      # bleibt bei jedem Spieler gluehend orange
+                v = w.vertex_material('glut', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=(255, 255, 255))
+                M.append(w.mesh(name, nm, P, No, U, T, v, shader=w.SHADER_ADDITIVE, texture='JGMGlut.tga'))
             elif schicht == 'plasma':
                 v = gluehen()
                 M.append(w.mesh(name, nm, P, No, U, T, v, texture=plasmatex + '.tga'))
@@ -803,7 +806,7 @@ def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12
         if o.type == 'MESH' and faerben:
             if o.name.startswith('plasma'):
                 continue
-            if o.name.startswith(('blitz', 'fein', 'schrift')):
+            if o.name.startswith(('blitz', 'glut', 'fein', 'schrift')):
                 o.hide_render = True
                 continue
             if o.name.startswith('kette'):

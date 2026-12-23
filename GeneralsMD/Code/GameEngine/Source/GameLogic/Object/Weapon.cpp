@@ -190,6 +190,7 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "PierceDamage",							INI::parsePercentToReal,								nullptr,							offsetof(WeaponTemplate, m_pierceDamage) },
 	{ "PierceDistance",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceDistance) },
 	{ "PierceWidth",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceWidth) },
+	{ "AirKillFX",								INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_airKillFX) },
 	{ "PierceFX",									INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_pierceFX) },
 	{ "JamTime",									INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_jamFrames) },
 	{ "JamMinRange",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_jamMinRange) },
@@ -344,6 +345,7 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_pierceDistance								= 0.0f;
 	m_pierceWidth										= 4.0f;
 	m_pierceFX											= nullptr;
+	m_airKillFX											= nullptr;
 	m_jamFrames											= 0;
 	m_jamMinRange										= 0.0f;
 	m_latchName.clear();
@@ -988,6 +990,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 			fx = nullptr;
 
 		Bool handled;
+		const FXPlayerColour playerColour(sourceObj);
 
 		// TheSuperHackers @todo: Remove hardcoded KINDOF_MINE check and apply PlayFXWhenStealthed = Yes to the mine weapons instead.
 
@@ -2294,7 +2297,16 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 				}
 			}
 
+			// TheSuperHackers @feature Judgement 23/12/2026 What this weapon shoots down comes apart in the air. Drawing only.
+			const Bool maybeAirKill = m_airKillFX != nullptr && !curVictim->isEffectivelyDead() && curVictim->isSignificantlyAboveTerrain();
+
 			curVictim->attemptDamage(&damageInfo);
+
+			if (maybeAirKill && curVictim->isEffectivelyDead())
+			{
+				const FXPlayerColour playerColour(source);
+				FXList::doFXObj(m_airKillFX, curVictim, source);
+			}
 
 			if (m_jamFrames > 0)
 				jamWeapons(source, curVictim);

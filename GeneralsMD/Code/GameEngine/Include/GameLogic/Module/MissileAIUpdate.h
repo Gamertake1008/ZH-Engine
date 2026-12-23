@@ -52,6 +52,7 @@ public:
 	const FXList*		m_ignitionFX;					///< FXList to do when missile 'ignites'
 	Bool						m_useWeaponSpeed;			///< if true, limit speed of projectile to the Weapon's info
 	Bool						m_detonateOnNoFuel;		///< If true, don't just stop thrusting, blow up when out of gas
+	Bool m_detonateOnTargetGone;		///< burst where it is when the aircraft it was shot at is gone (flak), instead of vanishing
 	Int							m_garrisonHitKillCount;
 	KindOfMaskType	m_garrisonHitKillKindof;			///< the kind(s) of units that can be collided with
 	KindOfMaskType	m_garrisonHitKillKindofNot;		///< the kind(s) of units that CANNOT be collided with

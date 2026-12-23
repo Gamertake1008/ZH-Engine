@@ -1,4 +1,5 @@
 """Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots),
+heavy flak (shot, burst, an aircraft comes apart),
 dome (it closes, two hits, it holds a superweapon, it breaks, its time is over), Overlord virus (the field
 before it strikes, it strikes, a vehicle goes back) and system scan.
 
@@ -150,6 +151,50 @@ def railgun(pitch, seed):
     x = 0.16 * charge + 1.0 * crack / np.max(np.abs(crack)) + 0.75 * burst / np.max(np.abs(burst))
     x += 0.55 * dive + 1.05 * boom + 0.17 * ring + 0.30 * crackle / np.max(np.abs(crackle))
     return _wav(_room(x, rnd, 0.75, 0.42), 0.95)
+
+
+def flak_shot(pitch, seed):
+    """One shot of the Zenit's heavy cannons: a hard crack, a punch in the stomach, the breech, a short tail (up to ten a second)."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.62)
+    crack = _band(rnd.standard_normal(len(t)), 1100, 10500) * np.exp(-t / 0.009)
+    blast = _band(rnd.standard_normal(len(t)), 110, 1500) * np.exp(-t / 0.050) * np.clip(t / 0.001, 0, 1)
+    punch = np.sin(_sweep(t, 205 * pitch, 43 * pitch, 27)) * np.exp(-t / 0.115)
+    zap = np.sin(_sweep(t, 3200 * pitch, 240 * pitch, 42) + 2 * np.sin(2 * np.pi * 171 * pitch * t)) * np.exp(-t / 0.035)
+    s = np.maximum(t - 0.075, 0)
+    breech = (t >= 0.075) * sum(np.sin(2 * np.pi * f * pitch * s) * np.exp(-s / d) for f, d in ((1240, 0.016), (2130, 0.011), (3370, 0.008)))
+    x = 0.8 * crack / np.max(np.abs(crack)) + 0.95 * blast / np.max(np.abs(blast)) + 1.15 * punch + 0.28 * zap + 0.09 * breech
+    return _wav(_room(np.tanh(1.5 * x), rnd, 0.40, 0.34), 0.92)
+
+
+def flak_burst(pitch, seed):
+    """A shell bursts high above: a dull thump, discharge that crackles, splinters whirring away."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.95)
+    snap = _band(rnd.standard_normal(len(t)), 600, 6000) * np.exp(-t / 0.014)
+    cloud = _band(rnd.standard_normal(len(t)), 60, 750) * np.exp(-t / 0.13)
+    thump = np.sin(_sweep(t, 150 * pitch, 38 * pitch, 16)) * np.exp(-t / 0.15)
+    crackle = _sparks(t, rnd, 330, 0.006, 2100, 11000, np.exp(-t / 0.20))
+    whir = sum(np.sin(_sweep(t, f * pitch, 0.45 * f * pitch, 5)) * (0.5 + 0.5 * np.sin(2 * np.pi * g * t)) * np.exp(-t / 0.16) for f, g in ((1450, 33), (1930, 41), (2510, 57)))
+    x = 0.6 * snap / np.max(np.abs(snap)) + 0.9 * cloud / np.max(np.abs(cloud)) + 0.9 * thump + 0.42 * crackle / np.max(np.abs(crackle)) + 0.05 * whir
+    return _wav(_room(x, rnd, 0.70, 0.55), 0.85)
+
+
+def flak_kill(seed):
+    """An aircraft comes apart: two blasts, a boom that rolls away, metal tearing, long crackle."""
+    rnd = np.random.default_rng(seed)
+    t = _time(2.4)
+    x = np.zeros(len(t))
+    for start, a in ((0.0, 1.0), (0.17, 0.7), (0.46, 0.45)):
+        s = np.maximum(t - start, 0)
+        on = (t >= start) * a
+        blast = _band(rnd.standard_normal(len(t)), 70, 2600) * on * np.exp(-s / 0.11)
+        x += a * blast / np.max(np.abs(blast)) + on * 1.1 * np.sin(_sweep(s, 135, 31, 9)) * np.exp(-s / 0.34)
+    roll = _band(rnd.standard_normal(len(t)), 35, 380) * np.exp(-t / 0.62) * np.clip(t / 0.05, 0, 1)
+    tear = np.sin(_sweep(t, 860, 210, 2.6) + 5 * np.sin(2 * np.pi * 63 * t) + 2 * np.sin(2 * np.pi * 157 * t)) * np.exp(-((t - 0.38) / 0.27) ** 2)
+    crackle = _sparks(t, rnd, 170, 0.010, 1300, 9000, np.exp(-t / 0.65))
+    x += 0.8 * roll / np.max(np.abs(roll)) + 0.16 * tear + 0.36 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(np.tanh(1.2 * x), rnd, 1.1, 0.50), 0.95)
 
 
 def _comb_clicks(t, rnd, count, when, low, high):
@@ -323,6 +368,8 @@ def build_files():
         "jgkuppelhaelt": dome_holds(71), "jgkuppelbr": dome_breaks(81), "jgkuppelaus": dome_ends(91),
         "jgvirusfeld": virus_scan(101), "jgvirus": virus_strike(111), "jgrueckgabe": takeover_ends(121),
         "jgscan": system_scan(131),
+        "jgzenit1": flak_shot(1.0, 141), "jgzenit2": flak_shot(0.93, 142), "jgzenit3": flak_shot(1.06, 143), "jgzenit4": flak_shot(0.88, 144),
+        "jgflak1": flak_burst(1.0, 151), "jgflak2": flak_burst(0.9, 152), "jgflak3": flak_burst(1.12, 153), "jgflaktot": flak_kill(161),
     }
     return {"Data\\Audio\\Sounds\\" + n + ".wav": d for n, d in sounds.items()}
 

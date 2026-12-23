@@ -33,6 +33,7 @@
 #include "Common/GameMemory.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/STLTypedefs.h"
+#include "GameClient/Color.h"
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class FXNugget;
@@ -75,9 +76,30 @@ struct FXLightInfo
 	Bool hasScorch;          ///< it leaves a scorch mark
 	Real scorchRadius;       ///< the biggest of its scorch marks
 	Int shake;               ///< strongest View::CameraShakeType of the list, -1 none
+	Bool playerColored;      ///< a system of the list takes the colour of the player
 	Int additiveSystems;     ///< additive particle systems (fire, flashes)
 	Real saturation;         ///< of the most colourful of them
 	Real red, green, blue;   ///< its colour, normalised to the brightest channel
+};
+
+// TheSuperHackers @feature Judgement 23/12/2026 Effects in the colour of a player: as long as one of these lives,
+// what is marked PlayerColored (particle systems, tracers, light pulses) glows in the colour of the object's
+// player (EnergyColour.h). Drawing only.
+class FXPlayerColour
+{
+public:
+	explicit FXPlayerColour(const Object *object);
+	~FXPlayerColour() { s_current = m_before; }
+
+	static const RGBColor *get() { return s_current; }	///< nullptr: no player, the colours of the data
+
+private:
+	FXPlayerColour(const FXPlayerColour&);
+	FXPlayerColour& operator=(const FXPlayerColour&);
+
+	RGBColor m_colour;
+	const RGBColor *m_before;
+	static const RGBColor *s_current;
 };
 
 class FXNugget : public MemoryPoolObject
@@ -216,6 +238,7 @@ private:
 	mutable Real m_craterRadius;    ///< Grafik B12: radius of its crater, 0 none
 	mutable Bool m_lightReady;
 	mutable Bool m_autoLight;
+	mutable Bool m_playerColored;   ///< muzzle light in the colour of the player
 	mutable Bool m_sparks;          ///< Grafik B7: throws glowing sparks and leaves embers
 	mutable Real m_sparkScale;
 	mutable Real m_autoLightRadius;

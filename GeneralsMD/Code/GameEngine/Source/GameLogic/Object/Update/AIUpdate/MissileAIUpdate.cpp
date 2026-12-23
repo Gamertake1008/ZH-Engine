@@ -69,6 +69,7 @@ MissileAIUpdateModuleData::MissileAIUpdateModuleData()
 	m_ignitionFX = nullptr;
 	m_useWeaponSpeed = false;
 	m_detonateOnNoFuel = FALSE;
+	m_detonateOnTargetGone = FALSE;
 	m_garrisonHitKillCount = 0;
 	m_garrisonHitKillFX = nullptr;
 	m_lockDistance = 75.0f;
@@ -94,6 +95,7 @@ void MissileAIUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "IgnitionFX",							INI::parseFXList,		nullptr, offsetof( MissileAIUpdateModuleData, m_ignitionFX ) },
 		{ "UseWeaponSpeed",				  INI::parseBool,			nullptr, offsetof( MissileAIUpdateModuleData, m_useWeaponSpeed ) },
 		{ "DetonateOnNoFuel",			  INI::parseBool,			nullptr, offsetof( MissileAIUpdateModuleData, m_detonateOnNoFuel ) },
+		{ "DetonateOnTargetGone",INI::parseBool,			nullptr, offsetof( MissileAIUpdateModuleData, m_detonateOnTargetGone ) },
 		{ "DistanceScatterWhenJammed",INI::parseReal,		nullptr, offsetof( MissileAIUpdateModuleData, m_distanceScatterWhenJammed ) },
 
 		{ "GarrisonHitKillRequiredKindOf", KindOfMaskType::parseFromINI, nullptr, offsetof( MissileAIUpdateModuleData, m_garrisonHitKillKindof ) },
@@ -394,6 +396,7 @@ Real MissileAIUpdate::projectileGetDamage() const
 //-------------------------------------------------------------------------------------------------
 void MissileAIUpdate::projectileShowDetonation( const Coord3D *pos ) const
 {
+	const FXPlayerColour playerColour( getObject() );
 	if (m_detonationWeaponTmpl)
 		FXList::doFXPos( m_detonationWeaponTmpl->getProjectileDetonateFX( getObject()->getVeterancyLevel() ), pos, nullptr, 0.0f, pos );
 }
@@ -812,7 +815,14 @@ Also determines whether objects are blocked, and if so, if they are stuck.  jba.
 void MissileAIUpdate::airborneTargetGone()
 {
 	// I would really love it if this could retarget, but all of the targeting and legality is done
-	// by the Weapon that fired me.  The safest thing for me to do in this state is to just run out of gas.
+	// by the Weapon that fired me.  Flak bursts where it is.
+	if( getMissileAIUpdateModuleData()->m_detonateOnTargetGone )
+	{
+		detonate();
+		return;
+	}
+
+	// The safest thing for me to do in this state is to just run out of gas.
 	m_fuelExpirationDate = TheGameLogic->getFrame();
 	switchToState(KILL_SELF);
 }

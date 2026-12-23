@@ -43,6 +43,8 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/DebugDisplay.h"
 #include "GameClient/Display.h"
+#include "GameClient/EnergyColour.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
@@ -925,6 +927,19 @@ ParticleSystemInfo::ParticleSystemInfo()
 }
 
 
+// TheSuperHackers @feature Judgement 23/12/2026 Effects in the colour of a player.
+void ParticleSystem::setPlayerColour( const RGBColor &colour )
+{
+	if (m_hasPlayerColour)
+		return;
+	m_hasPlayerColour = TRUE;
+	m_playerColour = colour;
+	if (m_template && m_template->m_playerColored)
+		scaleAllColors( colour );
+	if (m_slaveSystem)
+		m_slaveSystem->setPlayerColour( colour );
+}
+
 // TheSuperHackers @feature Judgement 18/12/2026 Vehicle dust (Grafik B11): the dust takes the colour of the ground.
 void ParticleSystem::tintFromTemplate( const RGBColor &tint )
 {
@@ -1358,6 +1373,7 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 
 	m_delayLeft = (UnsignedInt)sysTemplate->m_initialDelay.getValue();
 
+	m_hasPlayerColour = FALSE;
 	m_startTimestamp = TheGameClient->getFrame();
 	m_systemLifetimeLeft = sysTemplate->m_systemLifetime;
 	if (sysTemplate->m_systemLifetime)
@@ -1621,6 +1637,8 @@ void ParticleSystem::attachToDrawable( const Drawable *draw )
 		DEBUG_ASSERTCRASH( m_attachedToObjectID == INVALID_ID, ( "ParticleSystem is already attached to an Object" ) );
 		m_attachedToDrawableID = draw->getID();
 		m_attachedToObjectID = INVALID_ID;
+		if (m_template && m_template->m_playerColored && draw->getObject())
+			setPlayerColour( getEnergyColour( draw->getObject()->getIndicatorColor() ) );
 	}
 	else
 	{
@@ -1638,6 +1656,8 @@ void ParticleSystem::attachToObject( const Object *obj )
 		DEBUG_ASSERTCRASH( m_attachedToDrawableID == INVALID_ID, ( "ParticleSystem is already attached to a Drawable" ) );
 		m_attachedToObjectID = obj->getID();
 		m_attachedToDrawableID = INVALID_DRAWABLE_ID;
+		if (m_template && m_template->m_playerColored)
+			setPlayerColour( getEnergyColour( obj->getIndicatorColor() ) );
 	}
 	else
 	{
@@ -2204,6 +2224,8 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 								ParticleSystem *sys = TheParticleSystemManager->createParticleSystem( tmp, TRUE );
 								if (sys)
 								{
+									if (m_hasPlayerColour)
+										sys->setPlayerColour( m_playerColour );
 									sys->setControlParticle( p );
 									p->controlParticleSystem( sys );
 								}
@@ -2988,6 +3010,7 @@ void ParticleSystem::loadPostProcess()
 const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 {
 	{ "Priority",								INI::parseIndexList, ParticlePriorityNames, offsetof( ParticleSystemTemplate, m_priority ) },
+	{ "PlayerColored",					INI::parseBool,						nullptr,		offsetof( ParticleSystemTemplate, m_playerColored ) },
 	{ "IsOneShot",							INI::parseBool,						nullptr,		offsetof( ParticleSystemTemplate, m_isOneShot ) },
 	{ "Shader",									INI::parseIndexList,			ParticleShaderTypeNames,		offsetof( ParticleSystemTemplate, m_shaderType ) },
 	{ "Type",										INI::parseIndexList,			ParticleTypeNames,		offsetof( ParticleSystemTemplate, m_particleType ) },
@@ -3180,6 +3203,7 @@ ParticleSystemTemplate::ParticleSystemTemplate( const AsciiString &name ) :
 	m_name(name)
 {
 	m_slaveTemplate = nullptr;
+	m_playerColored = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -3504,6 +3528,8 @@ ParticleSystem *ParticleSystemManager::createParticleSystem( const ParticleSyste
 
 	m_uniqueSystemID = (ParticleSystemID)((UnsignedInt)m_uniqueSystemID + 1);
 	ParticleSystem *sys = newInstance(ParticleSystem)( sysTemplate, m_uniqueSystemID, createSlaves );
+	if (sys && FXPlayerColour::get())
+		sys->setPlayerColour( *FXPlayerColour::get() );
 	return sys;
 }
 

@@ -52,6 +52,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/EnergyColour.h"
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/PartitionManager.h"
 
@@ -61,6 +62,30 @@
 
 
 FXListStore *TheFXListStore = nullptr;					///< the FXList store definition
+
+const RGBColor *FXPlayerColour::s_current = nullptr;
+
+FXPlayerColour::FXPlayerColour(const Object *object) : m_before(s_current)
+{
+	if (object == nullptr)
+		return;
+	m_colour = getEnergyColour(object->getIndicatorColor());
+	s_current = &m_colour;
+}
+
+/// The colour of a PlayerColored nugget: its own, times the one of the player.
+static RGBColor inPlayerColour(const RGBColor& own, Bool playerColored)
+{
+	RGBColor c = own;
+	const RGBColor *player = playerColored ? FXPlayerColour::get() : nullptr;
+	if (player)
+	{
+		c.red *= player->red;
+		c.green *= player->green;
+		c.blue *= player->blue;
+	}
+	return c;
+}
 
 //-------------------------------------------------------------------------------------------------
 static void adjustVector(Coord3D *vec, const Matrix3D* mtx)
@@ -167,6 +192,7 @@ public:
 		m_width = 1.0f;
 		m_color.red = m_color.green = m_color.blue = 1.0f;
 		m_probability = 1.0f;
+		m_playerColored = FALSE;
 	}
 
 	virtual void doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const Real primarySpeed, const Coord3D *secondary, const Real /*overrideRadius*/ ) const override
@@ -206,7 +232,7 @@ public:
 			{
 				if ((tdi = (*d)->getTracerDrawInterface()) != nullptr)
 				{
-					tdi->setTracerParms(speed, m_length, m_width, m_color, 1.0f);
+					tdi->setTracerParms(speed, m_length, m_width, inPlayerColour(m_color, m_playerColored), 1.0f);
 				}
 			}
 
@@ -234,6 +260,7 @@ public:
       { "Width",					INI::parseReal,             nullptr, offsetof( TracerFXNugget, m_width ) },
       { "Color",					INI::parseRGBColor,					nullptr, offsetof( TracerFXNugget, m_color ) },
       { "Probability",		INI::parseReal,             nullptr, offsetof( TracerFXNugget, m_probability ) },
+			{ "PlayerColored",	INI::parseBool,             nullptr, offsetof( TracerFXNugget, m_playerColored ) },
 			{ nullptr, nullptr, nullptr, 0 }
 		};
 
@@ -251,6 +278,7 @@ private:
 	Real						m_width;
 	RGBColor				m_color;
 	Real						m_probability;
+	Bool						m_playerColored;
 };
 EMPTY_DTOR(TracerFXNugget)
 
@@ -319,7 +347,7 @@ class LightPulseFXNugget : public FXNugget
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(LightPulseFXNugget, "LightPulseFXNugget")
 public:
 
-	LightPulseFXNugget() : m_radius(0), m_increaseFrames(0), m_decreaseFrames(0), m_boundingCirclePct(0)
+	LightPulseFXNugget() : m_radius(0), m_increaseFrames(0), m_decreaseFrames(0), m_boundingCirclePct(0), m_playerColored(FALSE)
 	{
 		m_color.red = m_color.green = m_color.blue = 0;
 	}
@@ -340,7 +368,8 @@ public:
 			if (m_boundingCirclePct > 0)
 				radius = (primary->getGeometryInfo().getBoundingCircleRadius() * m_boundingCirclePct);
 
-			TheDisplay->createLightPulse(primary->getPosition(), &m_color, 1, radius * lightPulseRadiusScale(), m_increaseFrames, decreaseFrames());
+			const RGBColor color = inPlayerColour(m_color, m_playerColored);
+			TheDisplay->createLightPulse(primary->getPosition(), &color, 1, radius * lightPulseRadiusScale(), m_increaseFrames, decreaseFrames());
 		}
 		else
 		{
@@ -352,7 +381,8 @@ public:
 	{
 		if (primary)
 		{
-			TheDisplay->createLightPulse(primary, &m_color, 1, m_radius * lightPulseRadiusScale(), m_increaseFrames, decreaseFrames());
+			const RGBColor color = inPlayerColour(m_color, m_playerColored);
+			TheDisplay->createLightPulse(primary, &color, 1, m_radius * lightPulseRadiusScale(), m_increaseFrames, decreaseFrames());
 		}
 		else
 		{
@@ -369,6 +399,7 @@ public:
 			{ "RadiusAsPercentOfObjectSize",		INI::parsePercentToReal,	nullptr, offsetof( LightPulseFXNugget, m_boundingCirclePct ) },
 			{ "IncreaseTime",			INI::parseDurationUnsignedInt,	nullptr, offsetof( LightPulseFXNugget, m_increaseFrames ) },
 			{ "DecreaseTime",			INI::parseDurationUnsignedInt,	nullptr, offsetof( LightPulseFXNugget, m_decreaseFrames ) },
+			{ "PlayerColored",		INI::parseBool,										nullptr, offsetof( LightPulseFXNugget, m_playerColored ) },
 			{ nullptr, nullptr, nullptr, 0 }
 		};
 
@@ -383,6 +414,7 @@ private:
 	Real					m_boundingCirclePct;
 	UnsignedInt		m_increaseFrames;
 	UnsignedInt		m_decreaseFrames;
+	Bool					m_playerColored;
 };
 EMPTY_DTOR(LightPulseFXNugget)
 
@@ -628,6 +660,8 @@ public:
 		const ParticleSystemTemplate *tmp = TheParticleSystemManager ? TheParticleSystemManager->findTemplate(m_name) : nullptr;
 		if (tmp == nullptr || !tmp->isAdditive())
 			return;
+		if (tmp->isPlayerColored())
+			info.playerColored = TRUE;
 		Real r = 0, g = 0, b = 0;
 		Int keys = 0;
 		for (Int k = 0; k < MAX_KEYFRAMES; ++k)
@@ -850,6 +884,7 @@ FXList::FXList() :
 	m_craterRadius(0.0f),
 	m_lightReady(FALSE),
 	m_autoLight(FALSE),
+	m_playerColored(FALSE),
 	m_sparks(FALSE),
 	m_sparkScale(1.0f),
 	m_autoLightRadius(0.0f),
@@ -877,6 +912,7 @@ void FXList::prepareExplosionLight() const
 	info.hasScorch = FALSE;
 	info.scorchRadius = 0.0f;
 	info.shake = -1;
+	info.playerColored = FALSE;
 	info.additiveSystems = 0;
 	info.saturation = 0.0f;
 	info.red = info.green = info.blue = 0.0f;
@@ -884,6 +920,7 @@ void FXList::prepareExplosionLight() const
 	{
 		(*it)->addToLightInfo(info);
 	}
+	m_playerColored = info.playerColored;
 	// Green or blue (toxin, EMP, lasers) keeps its colour; warm, white or grey is fire (white keys take
 	// their colour from the texture), and so is a list without fire: a strong fire orange, which also stays
 	// orange against blue night.
@@ -998,6 +1035,11 @@ Bool FXList::getMuzzleLightColor(RGBColor *color) const
 	// W3DDisplay::createLightPulse leaves out as too small (under 2 * PATHFIND_CELL_SIZE + 1).
 	if (m_autoLight && TheGlobalData->m_useExplosionLights)
 		return FALSE;
+	if (m_playerColored && FXPlayerColour::get())
+	{
+		*color = *FXPlayerColour::get();
+		return TRUE;
+	}
 	color->red = m_autoLightRed;
 	color->green = m_autoLightGreen;
 	color->blue = m_autoLightBlue;

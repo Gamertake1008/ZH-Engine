@@ -9,6 +9,8 @@ Der Computer kann ihn noch nicht spielen (ComputerCanPlay = No).
 import os
 import re
 
+import mercer_effekte
+
 HIER = os.path.dirname(os.path.abspath(__file__))
 N = 'JudgementMercer'
 SEITE = 'AmericaMercerGeneral'
@@ -28,6 +30,7 @@ EINHEITEN = {
     'Naniten': ('AmericaVehicleMedic', 800, 10, 260, 'Waffenfabrik', ()),
     'Artillerie': ('AmericaVehicleTomahawk', 1600, 18, 240, 'Waffenfabrik', ('Strategiezentrum',)),
     'Atlas': ('AmericaTankPaladin', 2800, 25, 1500, 'Waffenfabrik', ('Strategiezentrum',)),
+    'Zenit': ('AmericaTankPaladin', 2200, 20, 900, 'Waffenfabrik', ()),
     'SuperMech': ('AmericaTankPaladin', 7500, 60, 3600, 'Waffenfabrik', ('Strategiezentrum',)),
     'Raptor': ('AmericaJetRaptor', 1400, 18, 180, 'Flugplatz', ()),
     'Abfangjaeger': ('AirF_AmericaJetRaptor', 1200, 16, 200, 'Flugplatz', ()),
@@ -56,7 +59,7 @@ LEISTEN = {
     'Reaktor': {1: 'Command_UpgradeAmericaAdvancedControlRods', 14: 'Command_Sell'},
     'Kaserne': {1: 'Cyborg', 3: 'Titan', 5: 'Ghost', 7: 'Zecke', 2: 'Command_UpgradeAmericaRangerCaptureBuilding', **UNTEN},
     'Nachschub': {1: 'Transporter', **UNTEN},
-    'Waffenfabrik': {1: 'Vanguard', 3: 'Phantom', 5: 'Laserfahrzeug', 7: 'Naniten', 2: 'Artillerie', 4: 'Atlas', 6: 'SuperMech', **UNTEN},
+    'Waffenfabrik': {1: 'Vanguard', 3: 'Phantom', 5: 'Laserfahrzeug', 7: 'Naniten', 2: 'Artillerie', 4: 'Atlas', 6: 'SuperMech', 8: 'Zenit', **UNTEN},
     'Flugplatz': {1: 'Raptor', 3: 'Abfangjaeger', 5: 'Bomber', **UNTEN},
     'Strategiezentrum': {1: 'Command_InitiateBattlePlanBombardment', 3: 'Command_InitiateBattlePlanHoldTheLine',
                          5: 'Command_InitiateBattlePlanSearchAndDestroy', 11: 'Command_StrategyCenter_Stop', 14: 'Command_Sell'},
@@ -194,7 +197,7 @@ EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
                  'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
-                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost')}}
+                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit')}}
 
 
 def eigenes_bild(s, name):
@@ -300,11 +303,12 @@ def groesser(s, name):
 
 # Eigene Fahrzeugmodelle (scripts/models/mercer): <Modell> heil, D fast zerstört, E Wrack
 FAHRZEUGE = {'Vanguard': 'JGMVAN', 'Phantom': 'JGMPHT', 'Laserfahrzeug': 'JGMLAS', 'Naniten': 'JGMNAN', 'Artillerie': 'JGMART',
-             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ'}
+             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI'}
 SCHRITT = {'Atlas': 25.2, 'SuperMech': 25.1}      # so weit trägt ein ganzer Schrittzyklus, siehe laeufer.py
 # Halbe Länge, halbe Breite, Höhe im Spiel: Klicken, Treffer, Überrollen. Die Läufer sind keine "kleinen" Objekte.
 KOERPER = {'Vanguard': (18.5, 11.5, 12.0), 'Phantom': (19.0, 12.0, 12.0), 'Laserfahrzeug': (19.0, 10.5, 13.0), 'Naniten': (19.0, 10.5, 13.0),
-           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0)}
+           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0)}
+GROSS = {*SCHRITT, 'Zenit'}
 RAEDER = '''    Dust = RocketBuggyDust
     DirtSpray = RocketBuggyDirtSpray
     PowerslideSpray = RocketBuggyDirtPowerSlide
@@ -378,6 +382,26 @@ def fahrzeugbild(name):
             q = d or 'H'
             zustand(f'GEHT{q} STEHT{q}', d, turm, 'H', 'ONCE', 'START_FRAME_FIRST', art2='TransitionState')
             zustand(f'STEHT{q} GEHT{q}', d, turm + '      AnimationSpeedFactorRange = 2.0 2.0\n', 'H', 'ONCE_BACKWARDS', 'START_FRAME_LAST', art2='TransitionState')
+    elif name == 'Zenit':
+        # Je länger er feuert, desto heißer: Rohre erst warm (GLUTA), dann glühend (GLUTB), dazu Dampf. Bewegung F: Radar und Trommeln drehen schnell.
+        kopf = 'W3DTankDraw'
+        aus = '    InitialRecoilSpeed = 120\n    MaxRecoilDistance = 4.5\n    RecoilSettleSpeed = 14\n'
+        kalt, warm, heiss = ('', ''), ('GLUTA', ''), ('GLUTA', 'GLUTB')
+
+        def rohre(an, dampf=''):
+            z = ''.join(f"      {'Show' if g in an else 'Hide'}SubObject = " + ' '.join(f'{g}{i:02d}' for i in range(1, 5)) + '\n' for g in ('GLUTA', 'GLUTB'))
+            return z + ''.join(f'      ParticleSysBone = DAMPF{i:02d} {N}Zenit{dampf}\n' for i in range(1, 5) if dampf)
+        for bed, d in beide:
+            for stufe, an, dampf, tempo in (('', kalt, '', 0), ('ATTACKING', kalt, '', 1.6), ('CONTINUOUS_FIRE_MEAN', warm, 'Dampf', 2.6),
+                                            ('CONTINUOUS_FIRE_FAST', heiss, 'Dampf', 4.0), ('CONTINUOUS_FIRE_SLOW', warm, 'DampfStark', 0)):
+                zeilen = '      Turret = TURRET\n      TurretPitch = TURRETEL\n' + rohr(knochen='WeaponA', feuer='TurretFX') + rohre(an, dampf)
+                zeilen += f'      Animation = {m}{d}{"F" if tempo else ""}.{m}{d}{"F" if tempo else ""}\n      AnimationMode = LOOP\n      Flags = MAINTAIN_FRAME_ACROSS_STATES\n'
+                if tempo:
+                    zeilen += f'      AnimationSpeedFactorRange = {tempo} {tempo}\n'
+                zustand((stufe + bed).strip() or 'NONE', d, zeilen)
+                if stufe.startswith('CONT'):
+                    aus += f'    AliasConditionState = {stufe} ATTACKING{bed}\n'
+        fuss = KETTEN
     elif name == 'Bulldozer':
         kopf = 'W3DTruckDraw'
         for bed, d in beide:
@@ -401,7 +425,7 @@ def fahrzeug(s, name):
     if name in KOERPER:
         for feld, wert in zip(('GeometryMajorRadius', 'GeometryMinorRadius', 'GeometryHeight'), KOERPER[name]):
             s = setze(s, feld, wert)
-        s = ersetze(s, r'^(  GeometryIsSmall[ \t]*=)[^\n]*', r'\g<1> ' + ('No' if name in SCHRITT else 'Yes'))
+        s = ersetze(s, r'^(  GeometryIsSmall[ \t]*=)[^\n]*', r'\g<1> ' + ('No' if name in GROSS else 'Yes'))
     return s
 
 
@@ -537,6 +561,23 @@ def einheit(ini, name):
     TurretsFunctionOnlyWhenDeployed = Yes
     TurretsMustCenterBeforePacking = Yes
   End''')
+    elif name == 'Zenit':
+        s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}ZenitFlak']))
+        s = ohne_block(s, r'Behavior\s*=\s*PointDefenseLaserUpdate\b', 1)
+        s = tausche_block(s, r'Behavior\s*=\s*AIUpdateInterface\b', '''  Behavior = AIUpdateInterface ModuleTag_03
+    Turret
+      TurretTurnRate = 150
+      TurretPitchRate = 120
+      AllowsPitch = Yes
+      NaturalTurretPitch = 25
+      FiresWhileTurning = Yes
+      ControlledWeaponSlots = PRIMARY
+    End
+    AutoAcquireEnemiesWhenIdle = Yes
+  End''')
+        s = setze(s, 'Locomotor', f'SET_NORMAL {N}ZenitLocomotor')
+        s = setze(setze(s, 'VisionRange', 320), 'ShroudClearingRange', 340)
+        s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
     elif name in ('Atlas', 'SuperMech'):
         s = laeufer(s, name)
     elif name == 'Raptor':
@@ -735,6 +776,27 @@ def hilfsobjekte(ini):
     s = setze(s, 'Model', 'JGMLAT', 2)
     s = ersetze(s, r'^(    ConditionState = REALLYDAMAGED[^\n]*\n\s*Model[ \t]*=)[^\n]*', r'\g<1> JGMLATD')
     aus = s + '\n\n'
+    s = original(ini, 'Object', 'PatriotMissile')           # Granate des Zenit: keine Rakete, darum lenken Täuschkörper und Raketenabwehr sie nicht ab
+    s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}ZenitGranate')
+    s = ersetze(s, r'^(  KindOf[ \t]*=)[^\n]*', r'\g<1> PROJECTILE')
+    s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_01\b', f'''  Draw = W3DModelDraw ModuleTag_01
+    OkToChangeModelColor = Yes
+    ConditionState = NONE
+      Model = JGMZNG
+      ParticleSysBone = SCHWEIF {N}ZenitSpurrauch
+    End
+  End''')
+    s = tausche_block(s, r'Behavior\s*=\s*MissileAIUpdate\b', '''  Behavior = MissileAIUpdate ModuleTag_05
+    TryToFollowTarget = Yes
+    FuelLifetime = 1500
+    DetonateOnNoFuel = Yes
+    DetonateOnTargetGone = Yes
+    UseWeaponSpeed = Yes
+    IgnitionDelay = 0
+    DistanceToTravelBeforeTurning = 5
+    DistanceToTargetForLock = 100
+  End''')
+    aus += setze(s, 'Locomotor', f'SET_NORMAL {N}ZenitGranateLocomotor') + '\n\n'
     s = original(ini, 'Object', 'TNTStickyBomb')
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}ZeckeHaftet')
     aus += ersetze(s, r'\bTNTDetonationWeapon\b', N + 'ZeckeKnall') + '\n\n'
@@ -810,6 +872,14 @@ def waffen(ini):
     aus += kopie('CrusaderTankGun', 'SuperMechPlasma', PrimaryDamage='190.0', PrimaryDamageRadius='16.0', AttackRange='210.0', DelayBetweenShots=350, ClipSize=2, ClipReloadTime=2300,
                  AutoReloadsClip='Yes', FireSound='OverlordTankWeapon')
     aus += kopie('PatriotMissileWeaponAir', 'SuperMechRakete', PrimaryDamage='45.0', AttackRange='300.0', RequestAssistRange=None)
+    # Zenit: vier Kanonen im Wechsel. Dauerfeuer wird schneller (300, 150, 100 ms); das Nachladen teilt sich genauso (7,5 s / 3 = 2,5 s). Wer aufhört, ist nach 2,5 s wieder voll.
+    aus += felder('Weapon', N + 'ZenitFlak', PrimaryDamage='30.0', PrimaryDamageRadius='10.0', SecondaryDamage='18.0', SecondaryDamageRadius='40.0', AttackRange='320.0',
+                  MinTargetPitch=-10, MaxTargetPitch=88, DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=750, WeaponRecoil=3, ProjectileObject=N + 'ZenitGranate',
+                  ProjectileExhaust=N + 'ZenitSpur', FireFX=N + 'ZenitFeuer', ProjectileDetonationFX=N + 'ZenitLuft', AirKillFX=N + 'ZenitAbschuss', FireSound='JGZenitShot',
+                  RadiusDamageAffects='ENEMIES', ProjectileCollidesWith='STRUCTURES', DelayBetweenShots=300, ShotsPerBarrel=1, ClipSize=20, ClipReloadTime=7500, AutoReloadsClip='Yes',
+                  AutoReloadWhenIdle=2500, ContinuousFireOne=4, ContinuousFireTwo=9, ContinuousFireCoast=3500,
+                  WeaponBonus='CONTINUOUS_FIRE_MEAN RATE_OF_FIRE 200%\n  WeaponBonus = CONTINUOUS_FIRE_FAST RATE_OF_FIRE 300%',
+                  AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiBallisticMissile='Yes', AntiGround='No')
     # ---- Flugzeuge
     aus += kopie('RaptorJetMissileWeapon', 'RaptorRakete', PrimaryDamage='35.0', AntiAirborneVehicle='No', WeaponBonus=None, JamTime=8000, JamMinRange=290)
     aus += kopie('RaptorJetMissileWeapon', 'JaegerRakete', PrimaryDamage='110.0', AntiGround='No', WeaponBonus=None)
@@ -829,7 +899,10 @@ def fahrwerke(ini):
             s = setze(s, feld, wert)
         return s + '\n\n'
     return (f('BasicAmphibiousLocomotor', 'Phantom', 45, 180) + f('CrusaderLocomotor', 'Atlas', 22, 80, Acceleration=40, AccelerationDamaged=40, Braking=60)
-            + f('CrusaderLocomotor', 'SuperMech', 18, 55, Acceleration=25, AccelerationDamaged=25, Braking=40))
+            + f('CrusaderLocomotor', 'SuperMech', 18, 55, Acceleration=25, AccelerationDamaged=25, Braking=40)
+            + f('OverlordLocomotor', 'Zenit', 26, 70, Acceleration=20, AccelerationDamaged=20)
+            + felder('Locomotor', N + 'ZenitGranateLocomotor', Surfaces='AIR', Speed=750, MinSpeed=400, Acceleration=3000, Braking=0, TurnRate=900, MaxThrustAngle=60,
+                     AllowAirborneMotiveForce='Yes', Appearance='THRUST', CloseEnoughDist=1))
 
 
 def knoepfe(ini):
@@ -912,7 +985,7 @@ def pruefe(neu, dateien, ini):
     """Das Spiel übergeht unbekannte Namen stumm (Einheit ohne Waffe, leerer Knopf). Darum hier: jeder eigene Name muss
     irgendwo definiert sein, und nichts darf auf Einheiten oder Gebäude der normalen USA zurückführen."""
     alles = '\n'.join(neu.values())
-    da = set(re.findall(r'^(?:Object|Weapon|Armor|Locomotor|CommandButton|CommandSet|ObjectCreationList|Science|SpecialPower|Upgrade|ParticleSystem)[ \t]+(\S+)',
+    da = set(re.findall(r'^(?:Object|Weapon|Armor|Locomotor|CommandButton|CommandSet|ObjectCreationList|Science|SpecialPower|Upgrade|ParticleSystem|FXList)[ \t]+(\S+)',
                         '\n'.join([alles, *(t for t in dateien.values() if isinstance(t, str)), *ini.values()]), re.M))
     for zeile in re.findall(r'^[^=\n]*=[^\n]*', alles, re.M):
         feld, wert = (t.strip() for t in zeile.split('=', 1))
@@ -955,7 +1028,7 @@ def build_files(ini, dateien):
     wrackteile, wracklisten = wracks(ini)
     neu = {
         'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
-        'ParticleSystem': partikel(ini), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
+        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme(), 'FXList': mercer_effekte.effektlisten(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
         'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }
     GERADE[0] = 'Prüfung'

@@ -581,6 +581,7 @@ private:
 	Real m_pierceDamage;										///< railguns: each one after the target gets this part of the damage of the one before
 	Real m_pierceDistance;									///< railguns: how far the shot flies on behind its target
 	Real m_pierceWidth;											///< railguns: how wide the line is in which it hits
+	const FXList *m_airKillFX;								///< played at every aircraft the weapon shoots down
 	const FXList *m_pierceFX;								///< railguns: played at everything the shot hits
 	UnsignedInt m_jamFrames;								///< enemy artillery that it hits cannot shoot for so long
 	Real m_jamMinRange;											///< artillery: vehicles that shoot at the ground at least this far

@@ -83,6 +83,11 @@ def eigene_bilder(ordner):
     a *= np.clip((1 - q) * 6, 0, 1) * np.clip((1 - x) * 8, 0, 1)
     kern = np.clip(a * 1.7 - 0.75, 0, 1)
     bild_speichern(np.stack([a * 0.52 + kern * 0.48, a * 0.13 + kern * 0.80, a * 1.0], 2), os.path.join(ordner, 'JGMBlitz.png'))
+    n = 128                                                   # JGMGlut: heisses Rohr, x = hinten (kalt) nach vorn (weissgluehend), y rundum
+    y, x = np.mgrid[:n, :n] / (n - 1)
+    a = np.clip(x + 0.05 * np.sin(y * math.tau * 3 + 5 * x) + 0.03 * np.sin(y * math.tau * 7 - 9 * x), 0, 1) ** 1.7
+    a *= np.clip(x * 9, 0, 1)
+    bild_speichern(np.stack([np.clip(a * 1.25, 0, 1), np.clip(a * 1.15 - 0.22, 0, 1) ** 1.25, np.clip(a * 1.2 - 0.72, 0, 1)], 2), os.path.join(ordner, 'JGMGlut.png'))
 
 
 # ---- Laufwerk ------------------------------------------------------------------------------------------------------
@@ -305,6 +310,27 @@ def muendungsfeuer(ort, laenge, hoch, eltern, nr=1):
     k.sc.collection.objects.link(b)
     me.materials.append(k.leuchtstoff())
     k.TEILE.append((b, name, 'blitz'))
+
+
+def glut(name, eltern, M, kurve, seiten=20):
+    """Haut aus Licht ueber einem heissen Rohr am eigenen Knochen: kurve = [(r, z)] von hinten nach vorn entlang +z von M. Das Spiel blendet sie ein und aus."""
+    knochen(name, M.translation, eltern)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new('UV')
+    z0, z1 = kurve[0][1], kurve[-1][1]
+    R = [[bm.verts.new(M @ Vector((r * math.cos(math.tau * i / seiten), r * math.sin(math.tau * i / seiten), z))) for i in range(seiten)] for r, z in kurve]
+    for a, b, p, q in zip(R, R[1:], kurve, kurve[1:]):
+        for i in range(seiten):
+            g = bm.faces.new((a[i], a[(i + 1) % seiten], b[(i + 1) % seiten], b[i]))
+            for l, w in zip(g.loops, ((p[1], i), (p[1], i + 1), (q[1], i + 1), (q[1], i))):
+                l[uv].uv = ((w[0] - z0) / (z1 - z0) * 0.98 + 0.01, w[1] / seiten)
+    me = bpy.data.meshes.new('glut')
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new('glut', me)
+    k.sc.collection.objects.link(o)
+    me.materials.append(k.leuchtstoff('glut', (1.0, 0.25, 0.03), 2.0))
+    k.TEILE.append((o, name, 'glut'))
 
 
 def antenne(x, y, z, h, **q):
