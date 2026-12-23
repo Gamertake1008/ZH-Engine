@@ -155,7 +155,7 @@ def gebaeude_(q):
                 ra=0
                 for i,k in enumerate(dict.fromkeys(teil)):
                     if k in m.namen(): continue
-                    if n=='PP' and k in('SMOKE01','SMOKE02') or n=='WF' and k=='SMOKE01' and B.rauch: p=c(B.rauch[int(k[-1])-1 if len(B.rauch)>1 else 0],float)
+                    if B.rauch and (n=='PP' and k in('SMOKE01','SMOKE02') or n=='WF' and k=='SMOKE01'): p=c(B.rauch[int(k[-1])-1 if len(B.rauch)>1 else 0],float)
                     else:
                         x,y=(alle_kn[k][0][:2] if k in alle_kn else dach_[(i*3+len(k))%len(dach_)]); M_=MASS[n]; h=oben(x,y)
                         if h<1.5: x,y=dach_[(i*3+1)%len(dach_)]; h=oben(x,y)      # sonst brennt der leere Hof

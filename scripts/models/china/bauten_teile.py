@@ -55,10 +55,12 @@ def _laterne(st,H,B,D,pos,nor,maske,rng): x=np.linspace(0,1,B)[None,:,None]; q=n
 def _holz(st,H,B,D,pos,nor,maske,rng): g=max(4,int(D*.7)); yy=np.arange(H)[:,None,None]; I=np.ones((H,B,3))*c((124,88,54))*(.66+.5*rauschen(rng,H,B,max(3,D*2.4),3)[...,None])*(.88+.2*((yy//g)*5%4)/3); I[np.arange(H)%g<max(1,g//8)]*=.4; return I
 def _schirm(st,H,B,D,pos,nor,maske,rng):
     yy,xx=np.mgrid[:H,:B]; q=rauschen(rng,H,B,max(6,H/3),4); g=max(3,int(D*.34)); I=np.where((q>.52)[...,None],c((80,220,190)),c((14,50,66)))*np.where((yy%g<g*.7)&(xx%g<g*.7),1,.35)[...,None]; r=np.minimum(np.minimum(xx,B-1-xx),np.minimum(yy,H-1-yy)); return np.where((r<max(2,D*.3))[...,None],c((40,44,46)),I)
+def _solar(st,H,B,D,pos,nor,maske,rng):
+    g=max(4,int(D*1.1)); yy,xx=np.mgrid[:H,:B]; q=((yy//g)*7+(xx//g)*13)%5/4; I=np.ones((H,B,3))*c((30,58,126))*(.80+.34*q)[...,None]*(.9+.2*_r(H,B,D,rng,3)); I[(yy%g<max(1,g//9))|(xx%g<max(1,g//9))]=(150,166,190); r=np.minimum(np.minimum(xx,B-1-xx),np.minimum(yy,H-1-yy)); I[r<max(2,int(D*.22))]=(186,190,192); return I
 def _zierband(st,H,B,D,pos,nor,maske,rng):
     """Malerei unter der Traufe: gruen-blau-goldene Felder"""
     g=max(6,int(D*1.5)); yy,xx=np.mgrid[:H,:B]; k=(xx//g)%3; F={'C':((38,112,98),(44,76,136),(158,36,26)),'P':((70,78,82),(196,100,30),(96,104,106)),'I':((60,98,70),(140,46,30),(92,82,60)),'N':((206,206,196),(44,96,140),(200,150,46))}[stil.A]; I=np.where((k==0)[...,None],c(F[0]),np.where((k==1)[...,None],c(F[1]),c(F[2]))); u=(xx%g)/g-.5; v=yy/H-.5; I=np.where((np.hypot(u,v)<.24)[...,None],c((226,184,74)),I); I=np.where((np.abs(v)>.38)[...,None],c((206,160,60)) if stil.A!='P' else c((58,62,64)),I); return I*(.8+.3*_r(H,B,D,rng,.6))
-EXTRA.update(gitterfenster=_gitter,backstein=_backstein,marmor=_marmor,rotwand=_rotwand,orange=_orange,well=_well,tuer=_tuer,drache=_drache,losung=_losung,wandbild=_wandbild,piste=_piste,heli=_heli,wasser=_wasser,laterne=_laterne,holz=_holz,schirm=_schirm,zierband=_zierband,bronze=_tuch((122,104,58)),stein=_tuch((158,154,142)),weiss=_tuch((214,214,204)),gruenrot=_tuch((60,110,78)))
+EXTRA.update(gitterfenster=_gitter,backstein=_backstein,marmor=_marmor,rotwand=_rotwand,orange=_orange,well=_well,tuer=_tuer,drache=_drache,losung=_losung,wandbild=_wandbild,piste=_piste,heli=_heli,wasser=_wasser,laterne=_laterne,holz=_holz,schirm=_schirm,solar=_solar,zierband=_zierband,bronze=_tuch((122,104,58)),stein=_tuch((158,154,142)),weiss=_tuch((214,214,204)),gruenrot=_tuch((60,110,78)))
 stil.LEUCHTET=stil.LEUCHTET+('wasser','schirm','laterne')
 #      Dach: Stil und Farbe, First, Untersicht, Traufbrett | Saeulen | Wand | Sockel
 WERK=dict(C=dict(dach='dachziegel',first='gold',unten='holzrot',saeule='rotwand',wand='rotwand',sockel='marmor',kante='gold'),
@@ -442,6 +444,15 @@ def windrad(x,y,z,h,r,aus=(1,0),w0=20):
     a,t=rechts_(aus); S=[dreh((x,y,z),(0,0,1),[(0,1.5),(h,.75)],'weiss',12)]; p=c((x,y,z+h)); S+=kiste(p,(4,1.7,1.8),'weiss',math.degrees(math.atan2(a[1],a[0])))+[dreh(p+a*1.8,a,[(0,.95),(.9,.8),(1.5,.05)],'rot',10)]
     for i in range(3): q=math.radians(w0+120*i); d=t*math.sin(q)+c((0,0,math.cos(q))); e=np.cross(a,d); o=p+a*2.3; S+=[Stueck([[o+d*r*s+e*b*v for v in(-1,1)] for s,b in((.05,.35),(.2,.8),(.55,.6),(.98,.2))],st,('dir',*(a*v_))) for v_,st in((1,'weiss'),(-1,'grau'))]
     return S
+def windrad_(B,nr,x,y,z,h,r,aus=(1,0),w0=20,runden=1,b=120):
+    """grosses Windrad mit gemauertem Fuss; der Laeufer dreht sich (eigenes Teil W<nr>, runden Drittelumdrehungen in b Bildern)"""
+    S=windrad(x,y,z,h,r,aus,w0); a,t=rechts_(aus); p=c((x,y,z+h)); L=S[-6:]; k=r/12
+    N=[dreh(p+a*1.7,a,[(0,1.5*k),(1.2,1.35*k),(2.6,.06)],'rot',14),dreh(p+a*1.2,a,[(0,1.2*k),(.6,1.5*k)],'gold',14)]
+    B.S+=S[:-7]+kiste(p-a*.8,(6.2*k,2.5*k,2.7*k),'weiss',math.degrees(math.atan2(a[1],a[0])))+[dreh((x,y,z),(0,0,1),[(0,3.6*k),(h*.10,2.9*k)],'backstein',16,**W0_),dreh((x,y,z+h*.10),(0,0,1),[(0,3.3*k),(.8,3.3*k),(1.0,1.6*k)],'gold',16)]
+    kn=f'LAUF0{nr}'; an=[s for s in L+N]
+    for s in an: s.knochen=kn
+    B.teile[f'W{nr}']=dict(S=an,knochen={kn:(tuple(p),None)},anim={'A':(b,{kn:[('Q',[tuple(math.sin(w/2)*float(v) for v in a)+(math.cos(w/2),) for w in(2*math.pi/3*runden*i/(b-1) for i in range(b))])]})})
+W0_=dict(farbe=(146,134,110))
 def hochofen(B,x,y,h,r):
     """Hochofen mit Schraegaufzug, Winderhitzern und Glut"""
     S=B.S; S+=zyl(x,y,r*1.5,.3,3,'beton',16,oben='beton')+[dreh((x,y,3),(0,0,1),[(0,r*1.05),(h*.12,r*1.1),(h*.30,r*1.22),(h*.62,r*.72),(h*.74,r*.72)],'graugruen',18,platten=3)]+[dreh((x,y,3+h*q),(0,0,1),[(0,r*w*1.05),(.7,r*w*1.05)],'orange',18) for q,w in((.02,1.05),(.30,1.22),(.62,.74))]+zyl(x,y,r*1.15,4.2,5.6,'glut',18)+[dreh((x,y,3+h*.74),(0,0,1),[(0,r*1.3),(.5,r*1.3),(.5,r*.5),(h*.12,r*.5),(h*.18,r*.7),(h*.22,.1)],'grau',16)]+gelaender([(x+r*1.25*math.cos(q),y+r*1.25*math.sin(q)) for q in np.linspace(0,2*math.pi,9)],3.5+h*.74,1.3)

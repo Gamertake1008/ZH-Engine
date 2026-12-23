@@ -90,6 +90,8 @@ def haupt(text, m, b):
             continue
         elif b == 'Barracks' and 'SmolderingFire' in l:       # das Feuerbecken im Hof der alten Kaserne
             continue
+        elif m == 'JCBPPI' and 'SteamVent' in l:               # Wind und Sonne dampfen nicht
+            continue
         elif t == 'transitionstate':
             fehler(f'{m}: Übergang im Hauptmodul')
         aus.append(l)
@@ -97,11 +99,12 @@ def haupt(text, m, b):
     return t if 'OkToChangeModelColor' in t else t.replace('\n', '\n    OkToChangeModelColor = Yes\n', 1)
 
 
-def teil(m, tag, k, verborgen=False):
-    """Bewegliches Teil. k: {Zustand: (Bewegung, Art, Tempo)}; verborgen: nur in diesen Zuständen da"""
+def teil(m, tag, k, verborgen=False, immer=None):
+    """Bewegliches Teil. k: {Zustand: (Bewegung, Art, Tempo)}; verborgen: nur in diesen Zuständen da; immer: Bewegung, solange nicht fast zerstört"""
     def z(b, s, sn, _, lauf=None):
-        n = m + endung(s, sn, False)
+        n = 'NONE' if immer and s == 2 else m + endung(s, sn, False)      # die Trümmer drehen sich nicht
         a = ''
+        lauf = lauf or (immer if s < 2 else None)
         if lauf and lauf[0]:
             a = f'      Animation = {m}_{lauf[0]}.{m}_{lauf[0]}\n      AnimationMode = {lauf[1]}\n'
             a += f'      Flags = {lauf[3]}\n' if len(lauf) > 3 else ''
@@ -133,7 +136,9 @@ def bewegliches(b, m):
     if b == 'WarFactory':
         return ('02', '05', '06'), tor(m + 'T', 'ModuleTag_JC02', 1, 0.5, 0.4) + teil(m + 'K', 'ModuleTag_JC03', {'ACTIVELY_CONSTRUCTING': ('A', 'LOOP', 1)})
     if b == 'Airfield':
-        return ('02', '03', '04', '05'), ''.join(tor(m + e, f'ModuleTag_JC0{i}', nr, 1.25, 1.25) for i, (e, nr) in enumerate((('A', 1), ('B', 3), ('C', 4)), 2))
+        return ('02', '03', '04', '05'), ''.join(tor(m + e, f'ModuleTag_JC0{i}', nr, 1.25, 1.25) for i, (e, nr) in enumerate((('A', 4), ('B', 1), ('C', 3)), 2))      # Stellplatz 1 liegt in der mittleren Halle
+    if b == 'PowerPlant' and m.endswith('I'):             # drei Windräder
+        return (), ''.join(teil(f'{m}W{i}', f'ModuleTag_JC0{i + 6}', {}, immer=('A', 'LOOP', 1)) for i in (1, 2, 3))
     if b == 'PropagandaCenter':
         return ('02', '03'), tor(m + 'T', 'ModuleTag_JC02', 1)
     if b == 'InternetCenter':
@@ -143,7 +148,8 @@ def bewegliches(b, m):
         dach = {'DOOR_1_OPENING': ('A', 'ONCE', 0.5, 'START_FRAME_FIRST'), 'DOOR_1_WAITING_OPEN': ('A', 'MANUAL', 1, 'START_FRAME_LAST'),
                 'DOOR_1_WAITING_TO_CLOSE': ('B', 'MANUAL', 1, 'START_FRAME_FIRST'), 'DOOR_1_CLOSING': ('B', 'ONCE', 0.5, 'START_FRAME_FIRST')}
         # Die Rakete steht im Schacht, bis sie gestartet ist; die nächste ist da, wenn das Dach wieder zu ist
-        rakete = {'DOOR_1_WAITING_TO_CLOSE': None, 'DOOR_1_CLOSING': None}
+        rakete = {'DOOR_1_OPENING': dach['DOOR_1_OPENING'], 'DOOR_1_WAITING_OPEN': dach['DOOR_1_WAITING_OPEN'],      # fährt hoch, wenn die Tore offen sind
+                  'DOOR_1_WAITING_TO_CLOSE': None, 'DOOR_1_CLOSING': None}
         return ('05',), teil(m + 'T', 'ModuleTag_JC02', dach) + teil(m + 'M', 'ModuleTag_JC03', rakete)
     return (), ''
 

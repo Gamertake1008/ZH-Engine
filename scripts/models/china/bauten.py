@@ -236,15 +236,14 @@ def PP_C(B):
 def PP_P(B):
     S=B.S; hof(B,26.5,33.5,'strasse'); S+=q_(-8,-2,.3,34,44,18,'sand','xXyY',platten=5)+shed(-8,-2,34,44,18.3,5,4); B.wand.append((-8,-2,34,44,.3,18,(('X',.3,9,9),),0)); torflaeche(B,9.2,-11,8,9); [schornstein(B,x,27,h,2.6) for x,h in((-20,44),(-10,44),(0,44),(10,44))]; B.rauch=[(-10,27,44.6),(0,27,44.6)]
     S+=[t for y in(4,14) for t in [dreh((9,y,4.6),(1,0,0),[(0,3.6),(5,3.6),(5.4,2.8),(9,2.8),(9.4,3.4),(13,3.4),(13.6,1)],'graugruen',16,platten=3)]+[dreh((x,y,4.6),(1,0,0),[(0,3.8),(.8,3.8)],'orange',16) for x in(10,18.6)]+q_(15.5,y,.3,14,5,1.6,'betond')]; leitung(B,[(12,4,8),(12,4,12),(8,4,12)],.9,'orange'); S+=[t for y in(-18,-2,14) for t in rohr((-27+.6,y,.3),(-25,y,17),.8,'orange',6)]+spruch(9.3,8,15.4,18,2.6,'安全生产'); _umspann(B,17,-29,3,8); S+=q_(-14,-28,.3,18,7,9,'graugruen')+zyl(-14,-28,1,9,9.4,'glut') ; flaggen(B,(22,24,18)); lampen(B,(14,-6,8)); B.platz=[(20,-4 if 0 else 21,.3) if 0 else (-2,-28,.3),(21,20,.3)]
-def PP_I(B):
-    S=B.S; hof(B,26.5,33.5); a=np.radians(np.linspace(-46,46,15)); x0=-46; R=lambda z:44-7*(z/24)**1.0   # Bogenstaumauer, Stausee dahinter
-    f=lambda r,z:[(x0+r*math.cos(q),r*math.sin(q)*.98,z) for q in a]; S+=[Stueck([f(R(z),z) for z in(.3,8,16,24)],'backstein',(x0,0,8),**W0),Stueck([f(31,24),f(37,24)],'stein',('dir',0,0,1)),Stueck([f(31,14),f(31,24)],'backstein',('gegen',x0,0,18),**W0)]; r0=31; S+=[Stueck([[(-26.4,y,17) for y in np.linspace(-26,26,15)],f(r0,17)],'wasser',('dir',0,0,1),dichte=.7),viereck((-26.4,-27,.3),(-26.4,27,.3),(-26.4,27,20),(-26.4,-27,20),'backstein',(-1,0,0),glatt=False,**W0)]
-    for v in(-1,1): S+=[viereck((-26.4,v*27,.3),(x0+34*math.cos(a[-1]),v*27,.3),(x0+34*math.cos(a[-1]),v*27,20),(-26.4,v*27,20),'backstein',(0,v,0),glatt=False,**W0)]; turm(B,-18,v*26,34,9)
-    P=f(36.4,24); S+=zinnen([p[:2] for p in P[1:-1]],24,1.9,.8,schritt=2.4,**W0)
-    for y in(-9,0,9):          # drei Ueberlaeufe mit Wasser und Becken
-        q=math.asin(y/.98/40); S.append(Stueck([[(x0+(R(z)+.5)*math.cos(q)+(3 if z<1 else 0),y+u,z) for u in(-2.2,2.2)] for z in(21,14,7,.6)],'wasser',('dir',1,0,.3),dichte=1.2)); S+=[t for u in(-2.9,2.9) for t in kiste((x0+(R(12)+.6)*math.cos(q),y+u,12),(3,1.1,23),'stein',0,-16)]+kiste((x0+37.6,y,22.6),(2.4,6.6,3),'holzrot')
-    S+=flach_(0,-14,14,14,.5,'wasser')+q_(7,-14,.3,14,1,1.2,'stein')+q_(7,14,.3,14,1,1.2,'stein')+q_(14.4,0,.3,1,29,1.2,'stein'); S+=pferdekopf(14,-24,18,11,8,**KALK); torflaeche(B,23.4,-24,5,6); B.wand.append((14,-24,18,11,.3,8,(('X',.5,5,6),),0)); S+=windrad(20,19,.3,34,12,(1,-.15),15)+windrad(8,29,.3,28,10,(1,-.15),50)
-    B.rauch=[(4,0,3),(4,6,3)]; S+=saecke_([(25,-8),(25,6)],.3,2.6,1.6); lampen(B,(20,-12,8)); flaggen(B,(24,28,16)); B.platz=[(20,9,.3) if 0 else (19.5,10,.3),(20,-6,.3) if 0 else (19.5,-6,.3)]
+def PP_I(B):      # Wind- und Sonnenkraftwerk: drei drehende Windraeder, Sonnenfelder auf gemauerten Stufen, Maschinenhaus mit Pferdekopfgiebeln
+    S=B.S; hof(B,26.5,33.5); windrad_(B,1,-17,21,.3,44,16,(1,-.12),10,1,90); windrad_(B,2,-19,-6,.3,35,12.5,(1,-.12),55,1,64); windrad_(B,3,3,28.5,.3,27,9,(1,-.12),85,1,48)
+    S+=pferdekopf(-6,-23,26,15,11,**KALK); torflaeche(B,7.4,-23,6,7.4,text='安全'); B.wand.append((-6,-23,26,15,.3,11,(('X',.5,6,7.6),),0)); banner(B,7.6,-28.4,9.6,1.8,6.4); banner(B,7.6,-17.6,9.6,1.8,6.4)
+    for i,x in enumerate((-7,3,13,23)):      # Sonnenfelder, nach vorn geneigt
+        z=(3-i)*1.5+.3; y0,y1=-8,(18 if i>0 else 12); m=(y0+y1)/2; l=y1-y0
+        if i<3: S+=q_(x,m,.3,9.6,l+2,z-.3,'backstein','xXyYZ',**W0)
+        for v in range(3 if i else 2): n=3 if i else 2; w=l/n-1; q=y0+(v+.5)*l/n; S+=[viereck((x+3.4,q-w/2,z+1.2),(x+3.4,q+w/2,z+1.2),(x-2.6,q+w/2,z+4.8),(x-2.6,q-w/2,z+4.8),'solar',(.5,0,.86),glatt=False,dichte=1.3),viereck((x+3.4,q-w/2,z+1.1),(x-2.6,q-w/2,z+4.7),(x-2.6,q+w/2,z+4.7),(x+3.4,q+w/2,z+1.1),'grau',(-.5,0,-.86),glatt=False,dichte=.5)]+[t for u in(-w*.35,w*.35) for t in rohr((x-2.2,q+u,z),(x-2.2,q+u,z+4.4),.22,'stahl',5)+rohr((x+3,q+u,z),(x+3,q+u,z+1.3),.22,'stahl',5)]
+    _umspann(B,18,-28,3,7); leitung(B,[(8,-12,1.2),(18,-12,1.2)],.5); mauer(B,[(-25.5,32.6),(-6,32.6)],3.4); lampen(B,(24,-9.6,8)); flaggen(B,(24,28,18)); S+=saecke_([(14,30),(20,30)],.3,2.4,1.5); B.platz=[(15,25,.3),(9.5,-13.5,.3) if 0 else (25,22,.3)]
 def PP_N(B):
     S=B.S; hof(B,26.5,33.5,'beton'); reaktor(B,-10,17,13,16); reaktor(B,-10,-15,13,16); B.rauch=[(17,24,26),(17,22,25)]; S+=[dreh((17,23,.3),(0,0,1),[(a*26,7.6*b) for a,b in((0,1),(.3,.8),(.65,.62),(.85,.62),(1,.68))],'weiss',20),scheibe((17,23,24),(0,0,1),4.8,'wasser',16),dreh((17,23,25),(0,0,1),[(0,5.2),(1.4,5.5),(1.4,4.6)],'warn',20),dreh((17,23,9),(0,0,1),[(0,6.7),(1.6,6.5)],'gold',20)]
     S+=q_(-10,1,.3,18,8,12,'weiss')+q_(-10,1,12.3,19,9,1.2,'gold')+[wandteil((-1,-2.6),(-1,4.6),6,10,'schirm',(1,0),vor=.1)]; torflaeche(B,-.9,1,5,5); [leitung(B,[(3,v,4),(10,v,4),(10,1+v*.1,4)],.9,'uran') for v in(17,-15)]; S+=[t for x in(12,17) for y in(-2,4) for t in leucht((x,y,.3),7,1.6)]; _umspann(B,17,-29,3,8); mauer(B,[(-24,32.4),(8,32.4)],4) ; lampen(B,(22,10,8)); flaggen(B,(23,14,18)); B.wand.append((-10,1,18,8,.3,12,(('X',.5,5,5),),0)); B.platz=[(6,-3 if 0 else -26 if 0 else 8.5,.3),(6,-6.5,.3)]
@@ -333,10 +332,27 @@ def _deckel(B,D,weg,n=120,ax='Y',hub=0.):
             if (v*(o-m)>1e-6).any(): q=copy.copy(st); q.P=st.P.copy(); q.P[...,j]=np.where(v*(o-m)>0,o,m); q.N=st.N.copy(); q.knochen=kn; T.append(q)
     fz=[.5-.5*math.cos(math.pi*i/(n-1)) for i in range(n)]; A_={kn:[(ax,[v*weg*q for q in fz])]+([('Z',[hub*math.sin(math.pi*min(1,q*2)/2) for q in fz])] if hub else []) for kn,v in(('DACH01',1),('DACH02',-1))}
     B.teile['T']=dict(S=T,knochen={'DACH01':((sx,sy,8),None),'DACH02':((sx,sy,8),None)},anim={'A':(n,A_),'B':(n,{k:[(a,w_[::-1]) for a,w_ in v] for k,v in A_.items()})}); B.fest=[(sx,sy,27)]
+def _schiebetor(B,z,R=11.,ax='Y',blatt=1,st='graugruen',n=120,dick=1.1):
+    """flache Stahltore im Schacht: die Haelften fahren unter die Mauerkrone. blatt=2: je Seite zwei Blaetter, die sich uebereinander schieben"""
+    sx,sy=SILO; T=[]; K={}; A_={}; w=R/blatt; fz=[.5-.5*math.cos(math.pi*i/(n-1)) for i in range(n)]; o=(lambda u,q,h:(sx+u,sy+q,h)) if ax=='X' else (lambda u,q,h:(sx+q,sy+u,h))
+    for i,v in enumerate((1,-1)):
+        for k in range(blatt):
+            kn=f'TOR{i*blatt+k+1:02d}'; a,b=k*w,(k+1)*w; h=z-k*(dick+.15); U=np.linspace(a,b,9); g=lambda u:math.sqrt(max(R*R-u*u,.02)); P=[Stueck([[o(v*u,g(u)*e,h) for e in np.linspace(-1,1,7)] for u in U],st,('dir',0,0,1),platten=3),Stueck([[o(v*a,g(a)*e,h-e2) for e in np.linspace(-1,1,5)] for e2 in(0,dick)],'warn',('dir',*((-v,0,0) if ax=='X' else (0,-v,0))),glatt=False)]
+            P+=[Stueck([[o(v*(a+e),g(a+1.3)*q,h+.06) for q in np.linspace(-1,1,7)] for e in(0,1.3)],'warn',('dir',0,0,1),glatt=False)]
+            if k==0:
+                r=w*.92 if blatt==2 else R*.52; r0=0.
+                for q in range(5): p=[(r*(1 if t%2==0 else .42)*math.sin(t*math.pi/5),r*(1 if t%2==0 else .42)*math.cos(t*math.pi/5)) for t in(q,q+1)]; P.append(Stueck([[o(v*x,y,h+.12) for x,y in p],[o(0,0,h+.5)]*2],'rot' if q%2==0 else 'holzrot',('dir',0,0,1),glatt=False,niet=0,dichte=1.0))
+            for s in P: s.knochen=kn
+            T+=P; K[kn]=((sx,sy,8),None); A_[kn]=[(ax,[v*(R-k*w)*q for q in fz])]
+    B.teile['T']=dict(S=T,knochen=K,anim={'A':(n,A_),'B':(n,{k:[(a,w_[::-1]) for a,w_ in v] for k,v in A_.items()})}); B.fest=[(sx,sy,27)]
+def _hebe(S,h,n=120):
+    """Rakete faehrt hoch, sobald die Tore halb offen sind; ohne Bewegung steht sie unten im Schacht"""
+    for s in S: _senk(s,h); s.knochen='HEBER01'
+    q=[min(1,max(0,(i/(n-1)-.42)/.55)) for i in range(n)]; return dict(S=S,knochen={'HEBER01':((*SILO,1.-h),None)},anim={'A':(n,{'HEBER01':[('Z',[h*(3*t*t-2*t**3) for t in q])]})})
 def NM_C(B):
     S=B.S; hof(B,44,54); sx,sy=SILO
-    for i,(r,z) in enumerate(((23,3),(19.6,6),(16.4,9))): S+=zyl(sx,sy,r,z-2.7,z,'marmor',36)+[dreh((sx,sy,z),(0,0,1),[(0,11 if i==2 else r-4),(0,r)],'marmor',36,ref=('dir',0,0,1))]+gelaender([(sx+(r-.5)*math.cos(q),sy+(r-.5)*math.sin(q)) for q in np.linspace(.22,2*math.pi-.22,25)],z,1.4)      # Himmelsaltar
-    S+=treppe(sx+22.6,sy,8,3,4)+treppe(sx+19.4,sy,7,6,4,z0=3)+treppe(sx+16.2,sy,6,9,4,z0=6); _schacht(B,9.5); D=zyl(sx,sy,12.6,10.2,17,'rotwand',24)+[t for a in range(12) for t in saeule(sx+13.6*math.cos(a*.5236+.26),sy+13.6*math.sin(a*.5236+.26),10.2,6.8,.5)]+[dreh((sx,sy,12),(0,0,1),[(0,12.7),(3.4,12.7)],'gitterfenster',24,fen=1)]+zelt(sx,sy,17.6,16.8,4.4,12,auf=.8,spitze=False)+zyl(sx,sy,10,19.4,22.4,'zierband',24)+zelt(sx,sy,13.4,22.2,9,12,auf=.8); _deckel(B,D,23); B.teile['M']=dict(S=_rakete('rot','rot'),knochen={},anim={})
+    for i,(r,z) in enumerate(((23.3,3),(21.4,6),(19.6,9))): S+=zyl(sx,sy,r,z-2.7,z,'marmor',36)+[dreh((sx,sy,z),(0,0,1),[(0,11 if i==2 else r-4),(0,r)],'marmor',36,ref=('dir',0,0,1))]+gelaender([(sx+(r-.5)*math.cos(q),sy+(r-.5)*math.sin(q)) for q in np.linspace(.22,2*math.pi-.22,25)],z,1.4)      # Himmelsaltar
+    S+=treppe(sx+22.6,sy,8,3,4)+treppe(sx+21.2,sy,7,6,2,z0=3)+treppe(sx+19.4,sy,6,9,2,z0=6); _schacht(B,9.5); _schiebetor(B,8.6,ax='Y',blatt=2,st='gold'); S+=[t for a in range(8) for t in laterne(sx+17.6*math.cos(a*.7854+.39),sy+17.6*math.sin(a*.7854+.39),11.2,.8)+rohr((sx+17.6*math.cos(a*.7854+.39),sy+17.6*math.sin(a*.7854+.39),9),(sx+17.6*math.cos(a*.7854+.39),sy+17.6*math.sin(a*.7854+.39),14),.22,'rot',6)]
     haus(B,24,30,32,34,13,sockel=2.4,dachh=8,treppen='X',tor=(('X',.5,8,8),)); torflaeche(B,40.2,30,7,8,text='东风'); haus(B,24,-36,30,22,10,sockel=1.6,dachh=5.6); bogen(B,40,-5,14,14,text='东风'); S+=[t for v in(-1,1) for t in loewe(20,-5+v*8,(1,0),1.4)]; mauer(B,[(42,-52),(-40,-52)]); lampen(B,(12,-18),(12,8)); flaggen(B,(38,-18,22)); S+=antenne(-38,46,.3,30); kisten(B,-34,-46,4,seed=6,r=3); B.platz=[(-4,40,.3),(0,-42,.3)]
 def NM_P(B):
     S=B.S; hof(B,44,54,'strasse'); sx,sy=SILO; S+=bastion(sx,sy,46,52,.3,8.7,4,platten=6); S.pop(); R=11
@@ -351,11 +367,11 @@ def NM_I(B):
         X,Y=lx/2-n,ly/2-n; S+=zinnen([(sx-X,sy-Y),(sx+X,sy-Y),(sx+X,sy+Y),(sx-X,sy+Y),(sx-X,sy-Y)],z+hh,2.1,1,schritt=3,**W0)
         if i==0: S+=[t for v in(1,-1) for t in flach_(sx-X,sy+v*23.4-3,sx+X,sy+v*23.4+3,8.3,'stein')+flach_(sx+v*19.9-2.2,sy-Y,sx+v*19.9+2.2,sy+Y,8.32,'stein')]
         else: q=np.linspace(0,2*math.pi,33); f_=lambda a:c((max(-X,min(X,34*math.cos(a))),max(-Y,min(Y,34*math.sin(a))),0)); S.append(Stueck([[c((sx,sy,h))+f_(a) for a in q],[(sx+11*math.cos(a),sy+11*math.sin(a),h) for a in q]],'stein',('dir',0,0,1),glatt=False))
-    B.wand.append((sx,sy,46,58,.3,8,(),1.4)); _schacht(B,h+.3); D=q_(sx,sy,h+.8,26,26,4.6,'holz','xXyY')+q_(sx,sy,h+3.6,26.6,26.6,1.4,'zierband','xXyY')+sattel(sx,sy,26,26.02,h+5.4,8,giebel='holz',ueber=2.2,auf=1.6); _deckel(B,D,17,ax='X'); 
-    torflaeche(B,sx+23.2,sy,8,7,text='东风'); turm(B,-38,-46,36,11); turm(B,-38,46,28,10); S+=pferdekopf(24,30,30,18,10,**KALK)+pferdekopf(24,10,30,14,8,**KALK); torflaeche(B,40.4,30,6,7); haus(B,24,-36,26,20,11,sockel=2,dachh=7,treppen='X'); bogen(B,40,-9,14,13,text='万里长城') ; mauer(B,[(42,-52),(-28,-52)],5.6); S+=saecke_([(10,-22),(18,-22),(18,-14)],.3,3,1.8); lampen(B,(12,-14),(36,-20)); flaggen(B,(38,-24 if 0 else 0 if 0 else -20,22)); kisten(B,4,-44,5,seed=6,r=3); [banner(B,sx+22.6,sy+v,8,3,7) for v in(-10,-16,10,16)]; B.platz=[(12,46,.3),(6,-34,.3)]; B.teile['M']=dict(S=_rakete('rot','rot'),knochen={},anim={})
+    B.wand.append((sx,sy,46,58,.3,8,(),1.4)); _schacht(B,h+.3); _schiebetor(B,h-.9,ax='Y',st='graugruen')
+    torflaeche(B,sx+23.2,sy,8,7,text='东风'); turm(B,-38,-46,36,11); turm(B,-38,46,28,10); S+=pferdekopf(24,30,30,18,10,**KALK)+pferdekopf(24,10,30,14,8,**KALK); torflaeche(B,40.4,30,6,7); haus(B,24,-36,26,20,11,sockel=2,dachh=7,treppen='X'); bogen(B,40,-9,14,13,text='万里长城') ; mauer(B,[(42,-52),(-28,-52)],5.6); S+=saecke_([(10,-22),(18,-22),(18,-14)],.3,3,1.8); lampen(B,(12,-14),(36,-20)); flaggen(B,(38,-24 if 0 else 0 if 0 else -20,22)); kisten(B,4,-44,5,seed=6,r=3); [banner(B,sx+22.6,sy+v,8,3,7) for v in(-10,-16,10,16)]; B.platz=[(12,46,.3),(6,-34,.3)]
 def NM_N(B): import bauten_auflage; bauten_auflage.silo_n(B); B.platz=[(-20,-41,5.2),(22,-28,7.4)]     # Modell und Tore kommen aus mirv_silo.py (JGMIRV)
 def bau(n,f):
     """nur innerhalb von stil.fassung(f) aufrufen"""
     B=Bau(); B.rauch=[]; globals()[f'{n}_{f}'](B)
-    if n=='NM' and f=='P': B.teile['M']=dict(S=[_senk(s,17.5) for s in _rakete('grau','orange')],knochen={},anim={})
+    if n=='NM' and f!='N': B.teile['M']=_hebe(_rakete(*(('grau','orange') if f=='P' else ('rot','rot'))),dict(C=20.6,P=17.5,I=13.4)[f])
     teambaender(B); return B
