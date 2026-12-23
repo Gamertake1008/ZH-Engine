@@ -56,6 +56,7 @@ static Bool doFileTransfer( AsciiString filename, MapTransferLoadScreen *ls, Int
 		fileTransferDone = FALSE;
 		fileTransferPercent = 0;
 
+		Int bestPercent = 0;
 		UnsignedShort fileCommandID = 0;
 		Bool sentFile = FALSE;
 		if (TheGameInfo->amIHost())
@@ -108,6 +109,13 @@ static Bool doFileTransfer( AsciiString filename, MapTransferLoadScreen *ls, Int
 			{
 				DEBUG_LOG(("File transfer is 100%%!"));
 				ls->processProgress(0, fileTransferPercent, "MapTransfer:Done");
+			}
+
+			// A big map takes its time on a slow connection. Only give up if nothing arrives any more.
+			if (fileTransferPercent > bestPercent)
+			{
+				bestPercent = fileTransferPercent;
+				startTime = timeGetTime();
 			}
 
 			Int now = timeGetTime();

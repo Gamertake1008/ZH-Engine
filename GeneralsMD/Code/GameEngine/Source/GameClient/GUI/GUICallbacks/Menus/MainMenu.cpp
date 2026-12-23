@@ -71,6 +71,7 @@
 
 #include "GameNetwork/DownloadManager.h"
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
+#include "GameNetwork/OnlineLobby.h"
 
 #include "GameClient/InGameUI.h"
 
@@ -1430,10 +1431,9 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);
 				TheTransitionHandler->reverse("MainMenuMultiPlayerMenuTransitionToNext");
 
-				StartPatchCheck();
-//				localAnimateWindowManager->reverseAnimateWindow();
-				dropDown = DROPDOWN_NONE;
-
+				// TheSuperHackers @feature The network lobby with the games on the internet. GameSpy no longer exists.
+				OnlineLobby::open();
+				TheShell->push( "Menus/LanLobbyMenu.wnd" );
 			}
 			else if( controlID == networkID )
 			{

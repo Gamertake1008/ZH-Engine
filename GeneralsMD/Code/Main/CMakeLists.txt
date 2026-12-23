@@ -68,7 +68,6 @@ if(RTS_LAUNCHER_SECRET_FILE)
         message(FATAL_ERROR "${RTS_LAUNCHER_SECRET_FILE} must contain exactly 64 hex digits")
     endif()
     target_compile_definitions(z_generals PRIVATE RTS_LAUNCHER_SECRET="${launcher_secret}")
-    target_link_libraries(z_generals PRIVATE bcrypt)
     message(STATUS "generalszh starts only through the Judgement launcher")
 endif()
 

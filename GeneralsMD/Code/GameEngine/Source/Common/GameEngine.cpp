@@ -109,6 +109,7 @@
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/GameSpy/GameResultsThread.h"
+#include "GameNetwork/OnlineLobby.h"
 
 #include "Common/version.h"
 
@@ -264,6 +265,7 @@ GameEngine::~GameEngine()
 //	TheShell = nullptr;
 
 	TheGameResultsQueue->endThreads();
+	OnlineLobby::close();
 
 	// TheSuperHackers @fix helmutbuhler 03/06/2025
 	// Reset all subsystems before deletion to prevent crashing due to cross dependencies.

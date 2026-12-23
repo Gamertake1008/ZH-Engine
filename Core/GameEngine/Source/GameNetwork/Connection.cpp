@@ -31,6 +31,20 @@
 
 enum { MaxQuitFlushTime = 30000 }; // wait this many milliseconds at most to retry things before quitting
 
+// A lost command stops the game for everyone until it arrives. The original always waited 2 seconds
+// for the ack before sending it again. Now the wait follows the measured round trip, as in TCP (RFC 6298),
+// and starts with the original value until something was measured.
+static const time_t MaxRetryTime = 2000;
+static const time_t MinRetryTime = 200;	// The ack waits for the next network update of the other player, slow frames included.
+
+// A command that is too big for one packet, above all a map for a player who does not have it, travels in many
+// wrapper commands. They used to go out all at once, again and again: more than an internet connection can upload,
+// so most of them were lost and the transfer timed out. Now only as many are on their way as the connection turns
+// out to carry: more with every ack, half as many after a loss, as in TCP. Other commands never wait.
+static const Real FirstWrapperWindow = 32.0f;
+static const Real MinWrapperWindow = 16.0f;		// about 7 KB
+static const Real MaxWrapperWindow = 200.0f;	// Transport holds 256 packets for all players together.
+
 /**
  * The constructor.
  */
@@ -38,7 +52,10 @@ Connection::Connection() {
 	m_transport = nullptr;
 	m_user = nullptr;
 	m_netCommandList = nullptr;
-	m_retryTime = 2000; // set retry time to 2 seconds.
+	m_retryTime = MaxRetryTime;
+	m_roundTrip = -1.0f;
+	m_roundTripVariation = 0.0f;
+	resetWrapperWindow();
 	m_lastTimeSent = 0;
 	m_frameGrouping = 1;
 	m_isQuitting = false;
@@ -86,6 +103,10 @@ void Connection::init() {
 		m_latencies[i] = 0;
 	}
 	m_averageLatency = 0;
+	m_retryTime = MaxRetryTime;
+	m_roundTrip = -1.0f;
+	m_roundTripVariation = 0.0f;
+	resetWrapperWindow();
 	m_isQuitting = FALSE;
 	m_quitTime = 0;
 }
@@ -245,6 +266,13 @@ UnsignedInt Connection::doSend() {
 		return 0;
 	}
 
+	Int wrappersOnTheWay = 0;
+	for (NetCommandRef *ref = m_netCommandList->getFirstMessage(); ref != nullptr; ref = ref->getNext()) {
+		if ((ref->getTimeLastSent() != -1) && (ref->getCommand()->getNetCommandType() == NETCOMMANDTYPE_WRAPPER)) {
+			++wrappersOnTheWay;
+		}
+	}
+
 	// iterate through all the messages and put them into a packet(s).
 	NetCommandRef *msg = m_netCommandList->getFirstMessage();
 
@@ -259,14 +287,25 @@ UnsignedInt Connection::doSend() {
 			NetCommandRef *next = msg->getNext(); // Need this since msg could be deleted
 
 			time_t timeLastSent = msg->getTimeLastSent();
+			const Bool isWrapper = msg->getCommand()->getNetCommandType() == NETCOMMANDTYPE_WRAPPER;
+			if (isWrapper && (timeLastSent == -1) && (wrappersOnTheWay >= (Int)m_wrapperWindow)) {
+				msg = next;
+				continue;
+			}
 
-			if (((curtime - timeLastSent) > m_retryTime) || (timeLastSent == -1)) {
+			if (((curtime - timeLastSent) > getRetryTime(msg->getSendCount())) || (timeLastSent == -1)) {
 				notDone = packet.addCommand(msg);
 				if (notDone) {
 					// the msg command was added to the packet.
 					if (CommandRequiresAck(msg->getCommand())) {
+						if (isWrapper && (timeLastSent == -1)) {
+							++wrappersOnTheWay;
+						}
 						if (timeLastSent != -1) {
 							++m_numRetries;
+							if (isWrapper) {
+								shrinkWrapperWindow(curtime);
+							}
 						}
 						doRetryMetrics();
 						msg->setTimeLastSent(curtime);
@@ -348,6 +387,15 @@ NetCommandRef * Connection::processAck(UnsignedShort commandID, UnsignedByte ori
 	m_averageLatency += lat / CONNECTION_LATENCY_HISTORY_LENGTH;
 	m_latencies[index] = lat;
 
+	if (temp->getCommand()->getNetCommandType() == NETCOMMANDTYPE_WRAPPER) {
+		const Real growth = (m_wrapperWindow < m_wrapperWindowGoal) ? 1.0f : 1.0f / m_wrapperWindow;
+		m_wrapperWindow = min(m_wrapperWindow + growth, MaxWrapperWindow);
+	}
+
+	// The ack of a repeated command may belong to any of its sends, so only those sent once can be measured.
+	if (temp->getSendCount() == 1)
+		updateRetryTime(lat);
+
 #if defined(RTS_DEBUG)
 	if (doDebug == TRUE) {
 		DEBUG_LOG(("Connection::processAck - disconnect frame command %d found, removing from command list.", commandID));
@@ -355,6 +403,47 @@ NetCommandRef * Connection::processAck(UnsignedShort commandID, UnsignedByte ori
 #endif
 	m_netCommandList->removeMessage(temp);
 	return temp;
+}
+
+/**
+ * Every further retry waits twice as long, so a player who does not answer for a while,
+ * for example during a hitch, is not flooded.
+ */
+time_t Connection::getRetryTime(Int sendCount) const {
+	time_t retryTime = m_retryTime;
+	for (Int i = 1; i < sendCount && retryTime < MaxRetryTime; ++i) {
+		retryTime *= 2;
+	}
+	return min(retryTime, MaxRetryTime);
+}
+
+void Connection::updateRetryTime(Real roundTrip) {
+	if (m_roundTrip < 0.0f) {
+		m_roundTrip = roundTrip;
+		m_roundTripVariation = roundTrip / 2;
+	} else {
+		m_roundTripVariation += (fabs(m_roundTrip - roundTrip) - m_roundTripVariation) / 4;
+		m_roundTrip += (roundTrip - m_roundTrip) / 8;
+	}
+	m_retryTime = clamp<time_t>(MinRetryTime, (time_t)(m_roundTrip + 4 * m_roundTripVariation), MaxRetryTime);
+}
+
+void Connection::resetWrapperWindow() {
+	m_wrapperWindow = FirstWrapperWindow;
+	m_wrapperWindowGoal = MaxWrapperWindow;
+	m_wrapperWindowShrunk = 0;
+}
+
+/**
+ * A wrapper command got lost. All that are lost within one round trip count as one sign of a full connection.
+ */
+void Connection::shrinkWrapperWindow(time_t now) {
+	if ((now - m_wrapperWindowShrunk) <= m_retryTime) {
+		return;
+	}
+	m_wrapperWindowShrunk = now;
+	m_wrapperWindow = max(m_wrapperWindow / 2, MinWrapperWindow);
+	m_wrapperWindowGoal = m_wrapperWindow;
 }
 
 void Connection::setFrameGrouping(time_t frameGrouping) {

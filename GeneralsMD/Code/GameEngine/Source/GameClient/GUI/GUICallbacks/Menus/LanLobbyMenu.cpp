@@ -39,6 +39,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/QuotedPrintable.h"
+#include "Common/Registry.h"
 #include "Common/OptionPreferences.h"
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/ClientInstance.h"
@@ -53,11 +54,14 @@
 #include "GameClient/GameInfoWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/IPEnumeration.h"
+#include "GameNetwork/NetRelay.h"
+#include "GameNetwork/OnlineLobby.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
 
@@ -332,6 +336,9 @@ static void playerTooltip(GameWindow *window,
 													WinInstanceData *instData,
 													UnsignedInt mouse)
 {
+	if (OnlineLobby::isOpen())	// These are the players of a game we are not in.
+		return;
+
 	Int x, y, row, col;
 	x = LOLONGTOSHORT(mouse);
 	y = HILONGTOSHORT(mouse);
@@ -356,6 +363,215 @@ static void playerTooltip(GameWindow *window,
 	setLANPlayerTooltip(player);
 }
 
+
+//-------------------------------------------------------------------------------------------------
+// TheSuperHackers @feature The online button of the main menu opens this screen with the games on
+// the internet instead of those on the local network (OnlineLobby.h). The list box shows them in
+// the order of OnlineLobby::getGames(). Hosting and joining go through a seat in a room of the
+// relay, then the LAN code takes over.
+//-------------------------------------------------------------------------------------------------
+static UnsignedInt onlineRevision = 0;		// of the list on the screen
+static Int onlineStatus = -1;							// the last one told to the player
+static AsciiString onlineSelectedRoom;
+
+// The texts of the game are data files of their own, so these few are here.
+static UnicodeString onlineText(const WideChar *german, const WideChar *english)
+{
+	static const Bool isGerman = GetRegistryLanguage().compareNoCase("german") == 0;
+	return UnicodeString(isGerman ? german : english);
+}
+
+static void onlineSay(const WideChar *german, const WideChar *english)
+{
+	GadgetListBoxAddEntryText(listboxChatWindow, onlineText(german, english), chatSystemColor, -1, -1);
+}
+
+static const OnlineLobby::Game *getSelectedOnlineGame()
+{
+	Int row = -1;
+	GadgetListBoxGetSelected(listboxGames, &row);
+	const std::vector<OnlineLobby::Game> &games = OnlineLobby::getGames();
+	return row >= 0 && row < (Int)games.size() ? &games[row] : nullptr;
+}
+
+static void showOnlineGameInfo()
+{
+	const OnlineLobby::Game *game = getSelectedOnlineGame();
+	GadgetListBoxReset(listboxPlayers);
+	if (game == nullptr)
+	{
+		onlineSelectedRoom.clear();
+		UnicodeString text;
+		if (OnlineLobby::getStatus() == OnlineLobby::STATUS_CONNECTED)
+		{
+			text = OnlineLobby::getGames().empty()
+				? onlineText(L"Zurzeit ist keine Partie offen. Er\u00f6ffne selbst eine!", L"No game is open right now. Host one yourself!")
+				: onlineText(L"Klicke eine Partie an.", L"Click on a game.");
+		}
+		GadgetStaticTextSetText(staticTextGameInfo, text);
+		return;
+	}
+
+	onlineSelectedRoom = game->m_room;
+	for (size_t i = 0; i < game->m_players.size(); ++i)
+		GadgetListBoxAddEntryText(listboxPlayers, game->m_players[i], playerColor, -1, -1);
+
+	UnicodeString text;
+	text.format(onlineText(L"Karte: %ls\nSpieler: %d\nComputer: %d\nFreie Pl\u00e4tze: %d\n\n", L"Map: %ls\nPlayers: %d\nComputers: %d\nOpen slots: %d\n\n").str(),
+		game->m_map.str(), (Int)game->m_players.size(), game->m_computers, game->m_openSlots);
+	if (!game->m_isSameVersion)
+		text.concat(onlineText(L"Andere Spielversion, Beitreten geht nicht.", L"Different version of the game, you cannot join."));
+	else if (game->m_isRunning)
+		text.concat(onlineText(L"Die Partie l\u00e4uft schon.", L"The game is already running."));
+	GadgetStaticTextSetText(staticTextGameInfo, text);
+}
+
+static void showOnlineGames()
+{
+	onlineRevision = OnlineLobby::getGamesRevision();
+	const std::vector<OnlineLobby::Game> &games = OnlineLobby::getGames();
+	const AsciiString selectedRoom = onlineSelectedRoom;
+	Int selected = -1;
+	GadgetListBoxReset(listboxGames);
+	for (size_t i = 0; i < games.size(); ++i)
+	{
+		const OnlineLobby::Game &game = games[i];
+		const Int taken = (Int)game.m_players.size() + game.m_computers;
+		const Bool canJoin = game.m_isSameVersion && !game.m_isRunning && game.m_openSlots > 0;
+		UnicodeString text;
+		text.format(game.m_isRunning ? L"[%ls]  %d/%d" : L"%ls  %d/%d", game.m_players[0].str(), taken, taken + game.m_openSlots);
+		GadgetListBoxAddEntryText(listboxGames, text, canJoin ? gameColor : gameInProgressColor, -1, -1);
+		if (game.m_room == selectedRoom)
+			selected = (Int)i;
+	}
+	if (selected >= 0)
+		GadgetListBoxSetSelected(listboxGames, selected);
+	showOnlineGameInfo();
+}
+
+static void joinSelectedOnlineGame()
+{
+	const OnlineLobby::Game *game = getSelectedOnlineGame();
+	if (game == nullptr)
+	{
+		GadgetListBoxAddEntryText(listboxChatWindow, TheGameText->fetch("LAN:ErrorNoGameSelected"), chatSystemColor, -1, -1);
+	}
+	else
+	{
+		OnlineLobby::requestJoin(game->m_room);	// refuseOnline tells why not
+	}
+}
+
+static void refuseOnline(const AsciiString &reason)
+{
+	if (reason == "offline")
+		onlineSay(L"Keine Verbindung zur Online-Lobby.", L"No connection to the online lobby.");
+	else if (reason == "gone")
+		onlineSay(L"Diese Partie gibt es nicht mehr.", L"This game no longer exists.");
+	else if (reason == "started")
+		onlineSay(L"Die Partie l\u00e4uft schon.", L"The game is already running.");
+	else if (reason == "roomFull")
+		onlineSay(L"Die Partie ist voll.", L"The game is full.");
+	else if (reason == "version")
+		onlineSay(L"Andere Spielversion, Beitreten geht nicht.", L"Different version of the game, you cannot join.");
+	else if (reason == "full")
+		onlineSay(L"Zurzeit sind zu viele Partien offen. Versuche es sp\u00e4ter noch einmal.", L"Too many games are open right now. Try again later.");
+	else
+		onlineSay(L"Die Online-Lobby hat die Anfrage abgelehnt.", L"The online lobby refused the request.");
+}
+
+static UnicodeString getEnteredPlayerName()
+{
+	UnicodeString name = GadgetTextEntryGetText(textEntryPlayerName);
+	name.trim();
+	return name.isEmpty() ? defaultName : name;
+}
+
+static void leaveOnlineSeat()
+{
+	OnlineLobby::leaveSeat();
+	TheLAN->SetLocalIP((UnsignedInt)INADDR_ANY);	// a socket without the relay
+}
+
+static void initOnlineLobby()
+{
+	leaveOnlineSeat();
+	TheLAN->init();
+
+	// Nobody is here to talk to, and there are no addresses to type in.
+	textEntryChat->winHide(TRUE);
+	buttonChat->winHide(TRUE);
+	buttonDirectConnect->winHide(TRUE);
+
+	// The title has no name in the layout.
+	const UnicodeString lanTitle = TheGameText->fetch("GUI:LANLobby");
+	GameWindow *gadgets = TheWindowManager->winGetWindowFromId(parentLanLobby, TheNameKeyGenerator->nameToKey("LanLobbyMenu.wnd:GadgetParent"));
+	for (GameWindow *window = gadgets ? gadgets->winGetChild() : nullptr; window != nullptr; window = window->winGetNext())
+	{
+		if (BitIsSet(window->winGetStyle(), GWS_STATIC_TEXT) && GadgetStaticTextGetText(window) == lanTitle)
+			GadgetStaticTextSetText(window, onlineText(L"Online-Lobby", L"Online lobby"));
+	}
+
+	GadgetListBoxReset(listboxPlayers);
+	onlineStatus = -1;
+	showOnlineGames();
+}
+
+static void updateOnlineLobby()
+{
+	OnlineLobby::update();
+
+	// This screen also gets here while the game room is open on top of it.
+	if (justEntered || LANbuttonPushed || LANisShuttingDown || TheLAN == nullptr || TheLAN->GetMyGame() != nullptr)
+		return;
+
+	const OnlineLobby::Status status = OnlineLobby::getStatus();
+	if (status != onlineStatus)
+	{
+		onlineStatus = status;
+		switch (status)
+		{
+		case OnlineLobby::STATUS_CONNECTING:
+			onlineSay(L"Verbinde mit der Online-Lobby \u2026", L"Connecting to the online lobby \u2026");
+			break;
+		case OnlineLobby::STATUS_CONNECTED:
+			onlineSay(L"Verbunden. W\u00e4hle eine Partie oder er\u00f6ffne selbst eine.", L"Connected. Choose a game or host one yourself.");
+			break;
+		case OnlineLobby::STATUS_UNREACHABLE:
+			onlineSay(L"Die Online-Lobby ist nicht erreichbar. Neuer Versuch folgt \u2026", L"The online lobby cannot be reached. Trying again \u2026");
+			break;
+		case OnlineLobby::STATUS_DENIED:
+			onlineSay(L"Die Online-Lobby l\u00e4sst dieses Spiel nicht zu. Starte es \u00fcber den Launcher und pr\u00fcfe die Uhrzeit des PCs.",
+				L"The online lobby does not accept this game. Start it through the launcher and check the clock of this computer.");
+			break;
+		}
+		showOnlineGameInfo();
+	}
+	if (onlineRevision != OnlineLobby::getGamesRevision())
+		showOnlineGames();
+
+	UnsignedInt hostIP = 0;
+	AsciiString reason;
+	const OnlineLobby::Answer answer = OnlineLobby::takeAnswer(hostIP, reason);
+	if (answer == OnlineLobby::ANSWER_REFUSED)
+	{
+		refuseOnline(reason);
+	}
+	else if (answer != OnlineLobby::ANSWER_NONE)
+	{
+		if (!TheLAN->SetLocalIP(NetRelay::getLocalIP()))
+			LANSocketErrorDetected = TRUE;
+		TheLAN->RequestSetName(getEnteredPlayerName());
+		if (answer == OnlineLobby::ANSWER_HOST)
+			TheLAN->RequestGameCreate(L"", FALSE);
+		else
+			TheLAN->RequestGameJoinDirectConnect(hostIP);
+	}
+	else if (OnlineLobby::hasSeat() && TheLAN->isIdle())
+	{
+		leaveOnlineSeat();	// Joining failed. LANAPI::OnGameJoin has told the player why.
+	}
+}
 
 //-------------------------------------------------------------------------------------------------
 /** Initialize the Lan Lobby Menu */
@@ -415,42 +631,45 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 		TheLAN->reset();
 	}
 
-	// Choose an IP address, then initialize the LAN singleton
-	UnsignedInt IP = TheGlobalData->m_defaultIP;
-	IPEnumeration IPs;
-	const WideChar* IPSource;
-	if (!IP)
+	if (!OnlineLobby::isOpen())
 	{
-		EnumeratedIP *IPlist = IPs.getAddresses();
-		/*
-		while (IPlist && IPlist->getNext())
+		// Choose an IP address, then initialize the LAN singleton
+		UnsignedInt IP = NetRelay::isActive() ? NetRelay::getLocalIP() : TheGlobalData->m_defaultIP;
+		IPEnumeration IPs;
+		const WideChar* IPSource;
+		if (!IP)
 		{
-			IPlist = IPlist->getNext();
-		}
-		*/
-		DEBUG_ASSERTCRASH(IPlist, ("No IP addresses found!"));
-		if (!IPlist)
-		{
-			/// @todo: display error and exit lan lobby if no IPs are found
-		}
+			EnumeratedIP *IPlist = IPs.getAddresses();
+			/*
+			while (IPlist && IPlist->getNext())
+			{
+				IPlist = IPlist->getNext();
+			}
+			*/
+			DEBUG_ASSERTCRASH(IPlist, ("No IP addresses found!"));
+			if (!IPlist)
+			{
+				/// @todo: display error and exit lan lobby if no IPs are found
+			}
 
-		IPSource = L"Local IP chosen";
-		IP = IPlist->getIP();
-	}
-	else
-	{
-		IPSource = L"Default local IP";
-	}
+			IPSource = L"Local IP chosen";
+			IP = IPlist->getIP();
+		}
+		else
+		{
+			IPSource = L"Default local IP";
+		}
 #if defined(RTS_DEBUG)
-	UnicodeString str;
-	str.format(L"%s: %d.%d.%d.%d", IPSource, PRINTF_IP_AS_4_INTS(IP));
-	GadgetListBoxAddEntryText(listboxChatWindow, str, chatSystemColor, -1, 0);
+		UnicodeString str;
+		str.format(L"%s: %d.%d.%d.%d", IPSource, PRINTF_IP_AS_4_INTS(IP));
+		GadgetListBoxAddEntryText(listboxChatWindow, str, chatSystemColor, -1, 0);
 #endif
 
-	// TheLAN->init() sets us to be in a LAN menu screen automatically.
-	TheLAN->init();
-	if (TheLAN->SetLocalIP(IP) == FALSE) {
-		LANSocketErrorDetected = TRUE;
+		// TheLAN->init() sets us to be in a LAN menu screen automatically.
+		TheLAN->init();
+		if (TheLAN->SetLocalIP(IP) == FALSE) {
+			LANSocketErrorDetected = TRUE;
+		}
 	}
 
 	//Initialize the gadgets on the window
@@ -468,8 +687,15 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	GadgetListBoxReset(listboxGames);
 
 	defaultName.truncateTo(g_lanPlayerNameLength);
-	TheLAN->RequestSetName(defaultName);
-	TheLAN->RequestLocations();
+	if (OnlineLobby::isOpen())
+	{
+		initOnlineLobby();
+	}
+	else
+	{
+		TheLAN->RequestSetName(defaultName);
+		TheLAN->RequestLocations();
+	}
 
 	/*
 	UnicodeString unicodeChat;
@@ -488,8 +714,15 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	// Set Keyboard to Main Parent
 	//TheWindowManager->winSetFocus( parentLanLobby );
-	TheWindowManager->winSetFocus( textEntryChat );
-	CreateLANGameInfoWindow(staticTextGameInfo);
+	if (OnlineLobby::isOpen())
+	{
+		TheWindowManager->winSetFocus( parentLanLobby );
+	}
+	else
+	{
+		TheWindowManager->winSetFocus( textEntryChat );
+		CreateLANGameInfoWindow(staticTextGameInfo);
+	}
 
 	//TheShell->showShellMap(FALSE);
 	//shellmapOn = FALSE;
@@ -610,8 +843,11 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 	if(LANisShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
 
-	if (TheShell->isAnimFinished() && !LANbuttonPushed && TheLAN)
+	if (TheShell->isAnimFinished() && !LANbuttonPushed && TheLAN && (!OnlineLobby::isOpen() || OnlineLobby::hasSeat()))
 		TheLAN->update();
+
+	if (OnlineLobby::isOpen())
+		updateOnlineLobby();
 
 	// TheSuperHackers @feature Go on to the direct connect screen for the game named on the command line (-joinLAN),
 	// as the direct connect button does. The lobby stays below it: it keeps the network running.
@@ -723,7 +959,11 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					break;
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-				if( controlID == listboxGamesID )
+				if( controlID == listboxGamesID && OnlineLobby::isOpen() )
+				{
+					joinSelectedOnlineGame();
+				}
+				else if( controlID == listboxGamesID )
 				{
 					int rowSelected = mData2;
 
@@ -744,7 +984,11 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					break;
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-				if( controlID == listboxGamesID )
+				if( controlID == listboxGamesID && OnlineLobby::isOpen() )
+				{
+					showOnlineGameInfo();
+				}
+				else if( controlID == listboxGamesID )
 				{
 					int rowSelected = mData2;
 					if( rowSelected < 0 )
@@ -776,12 +1020,16 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					TheShell->pop();
 					delete TheLAN;
 					TheLAN = nullptr;
+					OnlineLobby::close();
 					//TheTransitionHandler->reverse("LanLobbyFade");
 
 				}
 				else if ( controlID == buttonHostID )
 				{
-					TheLAN->RequestGameCreate( L"", FALSE);
+					if (OnlineLobby::isOpen())
+						OnlineLobby::requestHost();
+					else
+						TheLAN->RequestGameCreate( L"", FALSE);
 
 				}
 				else if ( controlID == buttonClearID )
@@ -792,6 +1040,10 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 																						(WindowMsgData)textEntryPlayerName,
 																						0 );
 
+				}
+				else if ( controlID == buttonJoinID && OnlineLobby::isOpen() )
+				{
+					joinSelectedOnlineGame();
 				}
 				else if ( controlID == buttonJoinID )
 				{
@@ -871,7 +1123,9 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 						txtInput.removeLastChar(); // we use ; for strtok's so we can't allow them in names.  :(
 
 					// send it over the network
-					if (!txtInput.isEmpty())
+					if (OnlineLobby::isOpen())
+						; // The name goes out with the seat in the room.
+					else if (!txtInput.isEmpty())
 						TheLAN->RequestSetName(txtInput);
 					else
 						{

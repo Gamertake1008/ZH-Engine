@@ -47,6 +47,7 @@
 #include "GameNetwork/FileTransfer.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/networkutil.h"
+#include "GameNetwork/OnlineLobby.h"
 
 LANAPI *TheLAN = nullptr;
 extern Bool LANbuttonPushed;
@@ -720,7 +721,7 @@ void LANAPI::OnPlayerLeave( UnicodeString player )
 void LANAPI::OnGameList( LANGameInfo *gameList )
 {
 
-	if (m_inLobby)
+	if (m_inLobby && !OnlineLobby::isOpen())	// The same list box shows the online games.
 	{
 		LANDisplayGameList(listboxGames, gameList);
 	}
@@ -759,7 +760,7 @@ void LANAPI::OnGameCreate( ReturnType ret )
 
 void LANAPI::OnPlayerList( LANPlayer *playerList )
 {
-	if (m_inLobby)
+	if (m_inLobby && !OnlineLobby::isOpen())
 	{
 
 		UnsignedInt selectedIP = 0;
