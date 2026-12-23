@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|goliath|hornisse|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|goliath|sonne|hornisse|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -27,6 +27,7 @@ import nachschub  # noqa: E402
 import naniten  # noqa: E402
 import phantom  # noqa: E402
 import soldat  # noqa: E402
+import sonne  # noqa: E402
 import tempfile  # noqa: E402
 import titan  # noqa: E402
 import serverfarm  # noqa: E402
@@ -891,6 +892,50 @@ def goliath_szene():
                 blitz(a, a + Vector([R.uniform(-0.5, 0.5) for _ in range(3)]), 0.012, 0.25, 1)
 
 
+def sonne_szene():
+    """Die Sonne ist aufgestellt: Blaetter offen, der Kern lodert zwischen seinen Ringen, der Strahl geht in den Himmel und faellt hinten wieder herab."""
+    buehne((13.0, -9.2, 1.5), (-0.7, 0.2, 3.0), 41)
+    h = {}
+    for (n, art), w in sonne.stellung(sonne.BILDER - 1).items():
+        h[n] = (Quaternion((w[3], w[0], w[1], w[2])).to_matrix().to_4x4() if art == k.w.ANIM_CHANNEL_Q
+                else Matrix.Translation([w if i == art else 0 for i in range(3)]))
+    h.update(RING01=dreh('Y', 28), RING02=dreh('X', 64), TURRET=dreh('Z', -24))
+    P = fahrzeug(sonne.baue, h, 0.074, -4)
+    for t in [t for t in k.TEILE if t[1] in ('LADUNG01', 'LADUNG02')]:
+        k.TEILE.remove(t)
+        bpy.data.objects.remove(t[0])
+    m = P('KERN', k.KNOCHEN['KERN'][1])
+    o = kugel(tuple(m), 0.50, 'licht', 32, 20, schicht='licht')                        # weisser Kern in der Huelle aus Licht
+    o.data.materials[0], o.visible_shadow = k.leuchtstoff('kern', (0.90, 0.78, 1.0), 3.0), False
+    schein(m, 1.7, (0.55, 0.26, 1.0), 4.5)
+    schein(m, 3.4, (0.36, 0.10, 1.0), 1.0)
+    for _ in range(26):                                                              # Boegen auf der Oberflaeche und hinaus zu den Blaettern
+        a = Vector([R.gauss(0, 1) for _ in range(3)]).normalized()
+        b = (a + Vector([R.uniform(-0.8, 0.8) for _ in range(3)])).normalized()
+        blitz(m + a * 0.52, m + b * R.uniform(0.62, 1.05), 0.014, 0.28, 1)
+    for i in range(6):
+        blitz(m, P(f'BLATT{i + 1:02d}', k.KNOCHEN[f'BLATT{i + 1:02d}'][1] + Vector((0, 0, 14))), 0.012, 0.22, 2)
+    funken(tuple(m), (0, 0, 1), 130, 2.6, k.leuchtstoff('muendung', (0.62, 0.35, 1.0), 3.0), 0.014)
+    lampe(tuple(m), (0.40, 0.14, 1.0), 420, 0.5)
+
+    def saeule(a, b, r, kern):
+        vor = (feld.RAUM['KAMERA'] - a).normalized()
+        walze(a, b, r, 'licht', seiten=20, schicht='licht')
+        q = walze(a + vor * r, b + vor * r, r * kern, 'licht', seiten=16, schicht='licht')
+        q.data.materials[0], q.visible_shadow = k.leuchtstoff('kern', (0.90, 0.78, 1.0), 3.0), False
+    saeule(m, m + Vector((0, 0, 60)), 0.15, 0.55)
+    for j in range(26):
+        schein(m + Vector((0, 0, 0.5 + 0.3 * j)), 0.55, (0.40, 0.10, 1.0), 0.5)
+    ziel = Vector((-15.5, 24.5, 0.0))                                                  # weit hinten: der Strahl faellt herab
+    saeule(ziel, ziel + Vector((0, 0, 90)), 0.55, 0.6)
+    for j in range(30):
+        schein(ziel + Vector((0, 0, 0.6 * j)), 1.7, (0.40, 0.10, 1.0), 0.45)
+    schein(ziel + Vector((0, 0, 0.8)), 6.0, (0.45, 0.16, 1.0), 2.2)
+    schein(ziel + Vector((0, 0, 0.5)), 2.6, (0.95, 0.70, 0.75), 6.0)
+    funken(tuple(ziel), (0, 0, 1), 160, 6.0, k.leuchtstoff('muendung', (0.62, 0.35, 1.0), 3.0), 0.05)
+    lampe(tuple(ziel + Vector((0, 0, 1.5))), (0.45, 0.16, 1.0), 2500, 1.0)
+
+
 def plasmarakete(p, n, weg, g=0.085):
     """Fliegende Plasmarakete bei p in Richtung n; weg = Orte der Leuchtspur von der Rakete zurueck zum Rohr."""
     M = Matrix.Translation(p) @ n.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Scale(g, 4)
@@ -1028,7 +1073,7 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, hornisse=hornisse_szene,
+SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':

@@ -704,7 +704,7 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
                 nm = f'{schicht.upper()}{nr[k]:02d}{"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[nummer]}'
             if schicht in LEUCHTET:
                 v = gluehen(licht)
-                M.append(w.mesh(name, nm, P, No, U, T, v))
+                M.append(w.mesh(name, nm, P, No, U, T, v, shader=w.SHADER_ADDITIVE if o.get('durchscheinend') else w.SHADER_OPAQUE))
             elif schicht == 'kette':
                 v = w.vertex_material('kette', attrs=0x00040000)          # verschiebbare Textur, W3DTankDraw laesst sie laufen
                 v.children.append(w.Chunk(w.VERTEX_MAPPER_ARGS0, b'UPerSec=0.0\r\n\0'))

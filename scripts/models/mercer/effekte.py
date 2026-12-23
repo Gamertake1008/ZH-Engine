@@ -1,6 +1,6 @@
 """Bilder fuer Mercers Effekte: weiss auf Schwarz, die Farbe des Spielers gibt erst das Partikelsystem (PlayerColored).
 
-  py -3.14 effekte.py <Ordner>      JGMStern, JGMRing, JGMFunken, JGMBlitze, JGMKugel, JGMBlende
+  py -3.14 effekte.py <Ordner>      JGMStern, JGMRing, JGMFunken, JGMBlitze, JGMKugel, JGMBlende, JGMWarnung
 """
 import os
 import sys
@@ -104,7 +104,23 @@ def blende(z):
     return (1.5 * np.exp(-(r / 0.20) ** 2) + 0.42 * np.exp(-r / 0.20) + 0.10 * np.exp(-(r / 0.55) ** 2)) * saum(r) ** 2
 
 
+def warnung(z):
+    """Vorwarnkreis am Boden (Sonne): breiter Ring, Zacken nach innen, unterbrochener zweiter Ring, Fadenkreuz."""
+    aussen, a = feld()
+    r = aussen * 0.92                                                    # der Ring liegt fast am Rand des Bildes: so weit trifft der Strahl
+
+    def strich(d, breit):
+        return np.exp(-(d / breit) ** 2)
+    ring_ = strich(r - 0.86, 0.022) + 0.45 * np.exp(-((r - 0.86) / 0.07) ** 2)
+    teil = np.abs((a / (2 * np.pi) * 8) % 1 - 0.5)                      # 0,5 = auf einer der acht Achsen
+    innen = strich(r - 0.66, 0.016) * np.clip((0.40 - teil) * 40, 0, 1)
+    zacke = np.clip((0.028 + (r - 0.60) * 0.16 - (0.5 - teil) * r * 0.78) * 60, 0, 1) * (r > 0.60) * (r < 0.86)
+    kreuz = (strich(np.sin(a) * r, 0.011) + strich(np.cos(a) * r, 0.011)) * (r > 0.10) * (r < 0.36)
+    flaeche = 0.13 * (r < 0.86) * (0.4 + 0.6 * r)
+    return np.maximum.reduce([ring_, innen * 0.9, zacke * 0.85, kreuz * 0.9, flaeche]) * np.clip((1 - aussen) * 25, 0, 1)
+
+
 if __name__ == '__main__':
-    for i, (name, f) in enumerate(dict(JGMStern=stern, JGMRing=ring, JGMFunken=funken, JGMBlitze=blitze, JGMKugel=kugel, JGMBlende=blende).items()):
+    for i, (name, f) in enumerate(dict(JGMStern=stern, JGMRing=ring, JGMFunken=funken, JGMBlitze=blitze, JGMKugel=kugel, JGMBlende=blende, JGMWarnung=warnung).items()):
         a = np.clip(f(np.random.default_rng(40 + i)), 0, 1)
         Image.fromarray((np.stack([a] * 3, 2) * 255).astype(np.uint8)).save(os.path.join(sys.argv[1], name + '.png'))

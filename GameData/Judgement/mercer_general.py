@@ -32,6 +32,7 @@ EINHEITEN = {
     'Atlas': ('AmericaTankPaladin', 2800, 25, 1500, 'Waffenfabrik', ('Strategiezentrum',)),
     'Zenit': ('AmericaTankPaladin', 2200, 20, 900, 'Schwerfabrik', ()),
     'Goliath': ('AmericaTankPaladin', 3500, 30, 2500, 'Schwerfabrik', ('Strategiezentrum',)),
+    'Sonne': ('AmericaVehicleTomahawk', 3500, 35, 600, 'Schwerfabrik', ('Strategiezentrum',)),
     'SuperMech': ('AmericaTankPaladin', 7500, 60, 3600, 'Waffenfabrik', ('Strategiezentrum',)),
     'Raptor': ('AmericaJetRaptor', 1400, 18, 180, 'Flugplatz', ()),
     'Abfangjaeger': ('AirF_AmericaJetRaptor', 1200, 16, 200, 'Flugplatz', ()),
@@ -63,7 +64,7 @@ LEISTEN = {
     'Kaserne': {1: 'Cyborg', 3: 'Titan', 5: 'Ghost', 7: 'Zecke', 2: 'Command_UpgradeAmericaRangerCaptureBuilding', **UNTEN},
     'Nachschub': {1: 'Transporter', **UNTEN},
     'Waffenfabrik': {1: 'Vanguard', 3: 'Phantom', 5: 'Laserfahrzeug', 7: 'Naniten', 2: 'Artillerie', 4: 'Atlas', 6: 'SuperMech', **UNTEN},
-    'Schwerfabrik': {1: 'Zenit', 3: 'Goliath', **UNTEN},
+    'Schwerfabrik': {1: 'Zenit', 3: 'Goliath', 5: 'Sonne', **UNTEN},
     'Flugplatz': {1: 'Raptor', 3: 'Abfangjaeger', 5: 'Bomber', 7: 'Hornisse', **UNTEN},
     'Strategiezentrum': {1: 'Command_InitiateBattlePlanBombardment', 3: 'Command_InitiateBattlePlanHoldTheLine',
                          5: 'Command_InitiateBattlePlanSearchAndDestroy', 11: 'Command_StrategyCenter_Stop', 14: 'Command_Sell'},
@@ -97,9 +98,10 @@ FAEHIGKEITEN = {
 #  Rangfenster: Rang -> Platz -> (Wissenschaft, Bild)
 RAENGE = {
     'Rank1': {1: ('SchildKondensatoren', 'JGMKondensator'), 2: ('SystemScan', 'JGMScan')},
-    'Rank3': {1: ('ExosuitAbwurf', 'SACParatroopers')},
+    'Rank3': {1: ('ExosuitAbwurf', 'SACParatroopers'), 2: ('Sonne', 'JGMSonne')},
     'Rank8': {1: ('Schildverstaerkung', 'JGMVerstaerkung'), 2: ('OverlordVirus', 'JGMVirus'), 3: ('SuperMech', 'SAPaladin')},
 }
+FREISCHALTUNG = {'SuperMech': 'SCIENCE_JudgementSuperMech', 'Sonne': 'SCIENCE_JudgementSonne'}      # erst mit einem Generalspunkt zu bauen
 GROESSE = {'Zecke': 0.45}     # wie groß das geliehene Modell gezeichnet wird
 SCHILD = '''    ShieldPercent = 50%
     ShieldRechargeDelay = 5000
@@ -202,7 +204,7 @@ EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
                  'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
-                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Goliath', 'Hornisse')}}
+                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Goliath', 'Sonne', 'Hornisse')}}
 
 
 def eigenes_bild(s, name):
@@ -309,12 +311,12 @@ def groesser(s, name):
 
 # Eigene Fahrzeugmodelle (scripts/models/mercer): <Modell> heil, D fast zerstört, E Wrack
 FAHRZEUGE = {'Vanguard': 'JGMVAN', 'Phantom': 'JGMPHT', 'Laserfahrzeug': 'JGMLAS', 'Naniten': 'JGMNAN', 'Artillerie': 'JGMART',
-             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI', 'Goliath': 'JGMGOL', 'Hornisse': 'JGMHOR'}
+             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI', 'Goliath': 'JGMGOL', 'Sonne': 'JGMSON', 'Hornisse': 'JGMHOR'}
 SCHRITT = {'Atlas': 25.2, 'SuperMech': 25.1}      # so weit trägt ein ganzer Schrittzyklus, siehe laeufer.py
 # Halbe Länge, halbe Breite, Höhe im Spiel: Klicken, Treffer, Überrollen. Die Läufer sind keine "kleinen" Objekte.
 KOERPER = {'Vanguard': (18.5, 11.5, 12.0), 'Phantom': (19.0, 12.0, 12.0), 'Laserfahrzeug': (19.0, 10.5, 13.0), 'Naniten': (19.0, 10.5, 13.0),
-           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0), 'Goliath': (26.5, 15.8, 23.0), 'Hornisse': (24.0, 6.0, 21.0)}
-GROSS = {*SCHRITT, 'Zenit', 'Goliath', 'Hornisse'}
+           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0), 'Goliath': (26.5, 15.8, 23.0), 'Sonne': (26.0, 13.5, 21.0), 'Hornisse': (24.0, 6.0, 21.0)}
+GROSS = {*SCHRITT, 'Zenit', 'Goliath', 'Sonne', 'Hornisse'}
 RAEDER = '''    Dust = RocketBuggyDust
     DirtSpray = RocketBuggyDirtSpray
     PowerslideSpray = RocketBuggyDirtPowerSlide
@@ -426,6 +428,27 @@ def fahrzeugbild(name):
             aus += f'    AliasConditionState = BETWEEN_FIRING_SHOTS_A{bed}\n'
             zustand('RELOADING_A' + bed, d, turm + dunkel + an('LADUNG', 'Dampf', range(2, 13, 2)))
         fuss = KETTEN
+    elif name == 'Sonne':
+        # Aufgestellt schwebt der Kern (LADUNG01) in seinen drehenden Ringen. Solange der Strahl steht (USER_1, SkyBeamUpdate), ist er groß (LADUNG02) und alles dreht schneller.
+        kopf = 'W3DTruckDraw'
+        turm = '      Turret = TURRET\n' + rohr(knochen='KERN', rueckstoss='')
+
+        def sonne(gross, *effekte):
+            z = ''.join(f"      {'Show' if g == gross else 'Hide'}SubObject = LADUNG{g:02d}\n" for g in (1, 2))
+            return turm + z + ''.join(f'      ParticleSysBone = KERN {N}Sonne{p}\n' for p in effekte)
+
+        def tempo(t):
+            return f'      AnimationSpeedFactorRange = {t} {t}\n'
+        for bed, d in beide:
+            zustand(bed.strip() or 'NONE', d, sonne(0), '', 'MANUAL', 'START_FRAME_FIRST')
+            zustand('UNPACKING' + bed, d, sonne(1, 'Schein'), '', 'ONCE', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('DEPLOYED' + bed, d, sonne(1, 'Schein', 'Korona', 'Weiss', 'Bogen'), '_L', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('DEPLOYED PREATTACK_A' + bed, d, sonne(1, 'Schein', 'Korona', 'Wachsen', 'Weiss', 'Sog', 'Bogen') + tempo(2.5), '_L', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('DEPLOYED USER_1' + bed, d, sonne(2, 'Glanz', 'Flammen', 'Glut', 'Bogengross', 'Sog') + tempo(5.0), '_L', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('PACKING' + bed, d, sonne(1, 'Schein'), '', 'ONCE_BACKWARDS', 'MAINTAIN_FRAME_ACROSS_STATES')
+        fuss = ('    TrackMarks = EXTireTrack2.tga\n' + RAEDER.format(0.25).replace('TIRE03', 'TIRE07').replace('TIRE04', 'TIRE08')
+                + ''.join(f'    {k} = TIRE{i:02d}\n' for k, i in (('MidLeftFrontTireBone', 3), ('MidRightFrontTireBone', 4), ('MidLeftRearTireBone', 5), ('MidRightRearTireBone', 6)))
+                + '    ParticlesAttachedToAnimatedBones = Yes\n')
     elif name == 'Hornisse':
         # Beide Rotoren drehen immer. Reißt der Hauptrotor beim Absturz ab (SPECIAL_DAMAGED), verschwinden seine vier Netze (Knochen 5 in hornisse.py).
         kopf = 'W3DModelDraw'
@@ -545,7 +568,7 @@ def fussvolk(s, name):
 
 def einheit(ini, name):
     von, preis, zeit, leben, wo, dazu = EINHEITEN[name]
-    s = grundlage(ini, von, name, preis, zeit, braucht((wo, *dazu), 'SCIENCE_JudgementSuperMech' if name == 'SuperMech' else None))
+    s = grundlage(ini, von, name, preis, zeit, braucht((wo, *dazu), FREISCHALTUNG.get(name)))
     # Drohnen, bessere Ausbildung, Verbundpanzer, Schutzanzüge, Täuschkörper: Programm der normalen USA
     s = ohne_block(s, r'Behavior\s*=\s*(?:ObjectCreationUpgrade|ExperienceScalarUpgrade|MaxHealthUpgrade|ArmorUpgrade|WeaponSetUpgrade|CountermeasuresBehavior)\b')
     s = re.sub(r'^  ArmorSet[ \t]*\n[ \t]*Conditions[ \t]*=[ \t]*PLAYER_UPGRADE(?:.*\n)*?^  End\b[^\n]*\n', '', s, flags=re.M)
@@ -660,6 +683,25 @@ def einheit(ini, name):
         s = setze(setze(s, 'CrusherLevel', 3), 'CrushableLevel', 3)
         s = setze(setze(s, 'VisionRange', 210), 'ShroudClearingRange', 240)
         s = setze(setze(s, 'SoundMoveStart', 'OverlordTankMoveStart'), 'SoundMoveStartDamaged', 'OverlordTankMoveStart')
+        s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
+    elif name == 'Sonne':
+        # Der Strahl fällt senkrecht vom Himmel, darum braucht er kein Rohr: Der Turm ist der Kranz mit der Zieloptik.
+        s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}SonneStrahl']))
+        s = tausche_block(s, r'Behavior\s*=\s*AIUpdateInterface\b', '''  Behavior = DeployStyleAIUpdate ModuleTag_03
+    Turret
+      TurretTurnRate = 70
+      ControlledWeaponSlots = PRIMARY
+      InitiallyDisabled = Yes
+    End
+    AutoAcquireEnemiesWhenIdle = Yes
+    PackTime = 2500
+    UnpackTime = 2500
+    TurretsFunctionOnlyWhenDeployed = Yes
+    TurretsMustCenterBeforePacking = Yes
+  End''')
+        s = setze(s, 'Locomotor', f'SET_NORMAL {N}SonneLocomotor')
+        s = setze(setze(s, 'VisionRange', 200), 'ShroudClearingRange', 230)
+        s = setze(s, 'TransportSlotCount', 0)
         s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
     elif name in ('Atlas', 'SuperMech'):
         s = laeufer(s, name)
@@ -931,7 +973,56 @@ def hilfsobjekte(ini):
         s = setze(setze(s, 'InnerColor', 'R:255 G:255 B:255 A:120'), 'OuterColor', 'R:255 G:255 B:255 A:0')
         s = setze(setze(s, 'MuzzleParticleSystem', N + 'Funke'), 'TargetParticleSystem', N + 'Funke\n    PlayerColored = Yes')
         aus += s + '\n\n'
-    return aus
+    # Die Sonne: ein Strahl hinauf, einer herab (die Strahlen der Partikelkanone in der Farbe des Spielers), dazwischen SkyBeamUpdate
+    for name, aussen, balken in (('SonneHinauf', 12, 8), ('SonneHerab', 40, 12)):
+        s = original(ini, 'Object', 'ParticleUplinkCannon_OrbitalLaser')
+        s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}{name}')
+        s = setze(setze(setze(s, 'NumBeams', balken), 'InnerBeamWidth', aussen / 7), 'OuterBeamWidth', aussen)
+        s = ersetze(s, r'^(    OuterBeamWidth[^\n]*\n)', r'\g<1>    CoreWhiteness = 100%\n')
+        aus += ersetze(s, r'^(  ClientUpdate[^\n]*\n)', r'\g<1>    PlayerColored = Yes\n') + '\n\n'
+    return aus + f'''Object {N}SonneStrahl
+  EditorSorting = SYSTEM
+  KindOf = NO_COLLIDE IMMOBILE UNATTACKABLE INERT
+  Body = ImmortalBody ModuleTag_01
+    MaxHealth = 1
+    InitialHealth = 1
+  End
+  Behavior = SkyBeamUpdate ModuleTag_02
+    WarnTime = 2000
+    BurnTime = 10000
+    FadeTime = 800
+    HeatTime = 6000
+    PulseTime = 200
+    MinDamagePerSecond = 40
+    MaxDamagePerSecond = 260
+    MinRadius = 12
+    MaxRadius = 22
+    CreepSpeed = 14
+    RevealRange = 60
+    DamageType = PARTICLE_BEAM
+    DeathType = LASERED
+    LaunchOffset = X:-6.8 Y:0.0 Z:21.2
+    LaunchBeam = {N}SonneHinauf
+    TargetBeam = {N}SonneHerab
+    LaunchFX = {N}SonneHimmel
+    ImpactFX = {N}SonneEinschlag
+    BurnFX = {N}SonneBrand
+    HotFX = {N}SonneGlut
+    DomeFX = {N}SonneKuppel
+    EffectTime = 200
+    BurnSound = JGSonneStrahl
+    WarnDecal
+      Texture = JGMWarnung
+      Style = SHADOW_ADDITIVE_DECAL
+      OpacityMin = 45%
+      OpacityMax = 100%
+      OpacityThrobTime = 500
+      OnlyVisibleToOwningPlayer = No
+    End
+  End
+End
+
+'''
 
 
 def partikel(ini):
@@ -1009,6 +1100,10 @@ def waffen(ini):
     aus += rail('GoliathRail', PrimaryDamage='200.0', AttackRange='200.0', WeaponRecoil=7, PreAttackDelay=1000, PreAttackType='PER_CLIP', PreAttackFX=N + 'GoliathLaden', DelayBetweenShots=300, ShotsPerBarrel=1,
                 **{'ClipSize': 2, 'ClipReloadTime': 3500}, AutoReloadsClip='Yes', PierceTargets=5, PierceDistance='90.0', PierceWidth='6.0', RailBeamWidth='2.2', FireSound='JGGoliathSchuss',
                 FireFX=N + 'GoliathFeuer', PierceFX=N + 'GoliathTreffer')
+    # Sonne: Der Schaden steht in SkyBeamUpdate, hier zählt er nur für die Wahl des Ziels. Ein Strahl alle 24 s: 2 s Warnung, 10 s Feuer, 12 s Abkühlen, dazu 1,5 s Laden.
+    aus += felder('Weapon', N + 'SonneStrahl', PrimaryDamage='260.0', PrimaryDamageRadius='22.0', AttackRange='500.0', MinimumAttackRange='150.0', DamageType='PARTICLE_BEAM', DeathType='LASERED',
+                  WeaponSpeed=99999, ProjectileObject=N + 'SonneStrahl', RadiusDamageAffects='SELF ' + ALLE, PreAttackDelay=1500, PreAttackType='PER_SHOT', PreAttackFX=N + 'SonneLaden',
+                  DelayBetweenShots=0, ClipSize=1, ClipReloadTime=24000, AutoReloadsClip='Yes')
     # ---- Flugzeuge
     aus += kopie('RaptorJetMissileWeapon', 'RaptorRakete', PrimaryDamage='35.0', AntiAirborneVehicle='No', WeaponBonus=None, JamTime=8000, JamMinRange=290)
     aus += kopie('RaptorJetMissileWeapon', 'JaegerRakete', PrimaryDamage='110.0', AntiGround='No', WeaponBonus=None)
@@ -1036,6 +1131,7 @@ def fahrwerke(ini):
     return (f('BasicAmphibiousLocomotor', 'Phantom', 45, 180) + f('CrusaderLocomotor', 'Atlas', 22, 80, Acceleration=40, AccelerationDamaged=40, Braking=60)
             + f('CrusaderLocomotor', 'SuperMech', 18, 55, Acceleration=25, AccelerationDamaged=25, Braking=40)
             + f('OverlordLocomotor', 'Goliath', 20, 45, Acceleration=12, AccelerationDamaged=12)
+            + f('ScudLauncherLocomotor', 'Sonne', 24, 45, Acceleration=20, AccelerationDamaged=20, Braking=30, MinTurnSpeed=8)
             + f('OverlordLocomotor', 'Zenit', 26, 70, Acceleration=20, AccelerationDamaged=20)
             + felder('Locomotor', N + 'ZenitGranateLocomotor', Surfaces='AIR', Speed=750, MinSpeed=400, Acceleration=3000, Braking=0, TurnRate=900, MaxThrustAngle=60,
                      AllowAirborneMotiveForce='Yes', Appearance='THRUST', CloseEnoughDist=1)
@@ -1166,8 +1262,8 @@ def build_files(ini, dateien):
     wrackteile, wracklisten = wracks(ini)
     neu = {
         'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
-        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel(),
-        'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
+        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel(),
+        'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen() + mercer_effekte.sonne_listen(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
         'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }
     GERADE[0] = 'Prüfung'

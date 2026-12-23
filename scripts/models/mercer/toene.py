@@ -1,5 +1,6 @@
 """Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots),
 heavy flak (shot, burst, an aircraft comes apart), the Goliath's railgun (charging, shot, hit),
+the Sonne (its core swells, the beam strikes, it burns: a loop),
 dome (it closes, two hits, it holds a superweapon, it breaks, its time is over), Overlord virus (the field
 before it strikes, it strikes, a vehicle goes back) and system scan.
 
@@ -279,6 +280,60 @@ def heavy_rail_hit(pitch, seed):
     return _wav(_room(np.tanh(1.3 * x), rnd, 0.9, 0.45), 0.94)
 
 
+def sun_swells(seed):
+    """The core of the Sonne swells for a second and a half: a choir that climbs, air streaming in, a deep breath, then the way up is open."""
+    rnd = np.random.default_rng(seed)
+    t = _time(2.3)
+    u = np.clip(t / 1.5, 0, 1)
+    open_ = np.clip((t - 1.5) / 0.02, 0, 1)
+    s = np.maximum(t - 1.5, 0)
+    choir = sum(a * np.sin(2 * np.pi * np.cumsum(f * 2 ** (1.5 * u ** 1.5)) / RATE + 0.7 * np.sin(2 * np.pi * v * t)) for f, a, v in ((98, 1.0, 5.1), (147, 0.7, 4.3), (196.7, 0.55, 5.9), (294.5, 0.35, 6.7), (441, 0.2, 7.3)))
+    air = _unit(_band(rnd.standard_normal(len(t)), 500, 4200)) * u ** 2.4
+    crackle = _sparks(t, rnd, 300, 0.006, 2000, 11000, u ** 2)
+    rush = _unit(_band(rnd.standard_normal(len(t)), 120, 2600)) * open_ * np.exp(-s / 0.24)
+    boom = np.sin(_sweep(s, 190, 42, 9)) * open_ * np.exp(-s / 0.26)
+    x = (0.34 * choir * (0.15 + 0.85 * u ** 1.4) + 0.16 * air) * (1 - 0.85 * open_) + 0.22 * crackle / np.max(np.abs(crackle)) + 0.34 * rush + 1.0 * boom
+    return _wav(_room(np.tanh(1.1 * x), rnd, 0.7, 0.40), 0.90)
+
+
+def sun_strikes(seed):
+    """The beam reaches the ground: a tear from high up, a blow deep in the stomach that rolls, earth raining down, glassy discharge."""
+    rnd = np.random.default_rng(seed)
+    t = _time(3.0)
+    hit = 0.10
+    s = np.maximum(t - hit, 0)
+    on = (t >= hit).astype(float)
+    tear = np.sin(_sweep(t, 5200, 180, 13) + 3.2 * np.sin(2 * np.pi * 93 * t)) * np.exp(-((t - hit) / 0.07) ** 2)
+    blast = _band(rnd.standard_normal(len(t)), 60, 3000) * np.exp(-s / 0.16) * on
+    boom = (np.sin(_sweep(s, 135, 27, 7)) * np.exp(-s / 0.55) + 0.5 * np.sin(_sweep(s, 260, 54, 9)) * np.exp(-s / 0.20)) * on
+    roll = _band(rnd.standard_normal(len(t)), 28, 220) * np.exp(-s / 0.8) * on
+    rain = _sparks(t, rnd, 150, 0.014, 900, 6500, np.clip((t - 0.35) / 0.2, 0, 1) * np.exp(-t / 0.75))
+    crackle = _sparks(t, rnd, 280, 0.007, 2000, 11000, on * np.exp(-s / 0.45))
+    x = 0.40 * tear + blast / np.max(np.abs(blast)) + 1.45 * boom + 0.6 * roll / np.max(np.abs(roll)) + 0.32 * rain / np.max(np.abs(rain)) + 0.34 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(np.tanh(1.35 * x), rnd, 1.1, 0.45), 0.97)
+
+
+def sun_burns(seed):
+    """The beam stands: a deep hum with slow beats, a roaring fire, crackle. Four seconds that end as they begin."""
+    rnd = np.random.default_rng(seed)
+    seconds, over = 4.0, 0.5
+    t = _time(seconds)
+    n, m = len(t), int(over * RATE)
+    whole = lambda f: round(f * seconds) / seconds              # whole waves only, so the loop has no seam  # noqa: E731
+    hum = sum(a * np.sin(2 * np.pi * whole(f) * t + 0.6 * np.sin(2 * np.pi * whole(v) * t)) for f, a, v in ((55, 1.0, 0.75), (82.5, 0.7, 1.25), (110.75, 0.6, 2.0), (165, 0.35, 3.0), (247, 0.22, 5.0), (494, 0.10, 6.25)))
+    long_ = _time(seconds + over)
+    fire = _unit(_band(rnd.standard_normal(len(long_)), 70, 900)) * (1 + 0.35 * _unit(_band(rnd.standard_normal(len(long_)), 0.5, 9)))
+    hiss = _unit(_band(rnd.standard_normal(len(long_)), 1800, 6500))
+    crackle = _sparks(long_, rnd, 150, 0.010, 1500, 10000, np.ones(len(long_)))
+    rough = 0.30 * fire + 0.07 * hiss + 0.36 * crackle / np.max(np.abs(crackle))
+    w = np.linspace(0, 1, m)
+    rough[:m] = rough[:m] * np.sqrt(w) + rough[n:n + m] * np.sqrt(1 - w)      # the end runs into the beginning
+    x = np.tanh(0.9 * (0.42 * hum + rough[:n]))
+    data = np.round(x / np.max(np.abs(x)) * 0.80 * 32767).astype("<i2").tobytes()
+    head = struct.pack("<HHIIHH", 1, 1, RATE, RATE * 2, 2, 16)
+    return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + head + b"data" + struct.pack("<I", len(data)) + data
+
+
 def _comb_clicks(t, rnd, count, when, low, high):
     """Glassy ticks, one per comb; when(u) = the moment of the comb u (0 the lowest, 1 the highest one)."""
     out = np.zeros(len(t))
@@ -455,6 +510,7 @@ def build_files():
         **{f"jghpuls{i + 1}": pulse_shot(p, 171 + i) for i, p in enumerate((1.0, 0.94, 1.07, 0.89))},
         **{f"jghstart{i + 1}": plasma_launch(p, 181 + i) for i, p in enumerate((1.0, 0.92, 1.08))},
         **{f"jghplasma{i + 1}": plasma_burst(p, 191 + i) for i, p in enumerate((1.0, 0.9, 1.1))},
+        "jgsladen": sun_swells(231), "jgseinschlag": sun_strikes(241), "jgsstrahl": sun_burns(251),
         "jggladen1": coils_charge(1.0, 201), "jggladen2": coils_charge(0.94, 202),
         **{f"jggschuss{i + 1}": heavy_rail(p, 211 + i) for i, p in enumerate((1.0, 0.93, 1.06))},
         **{f"jggtreffer{i + 1}": heavy_rail_hit(p, 221 + i) for i, p in enumerate((1.0, 0.91, 1.08))},

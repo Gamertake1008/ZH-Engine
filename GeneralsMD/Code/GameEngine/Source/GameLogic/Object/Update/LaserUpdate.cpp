@@ -95,6 +95,7 @@ LaserUpdate::LaserUpdate( Thing *thing, const ModuleData* moduleData ) : ClientU
 	m_targetParticleSystemID = INVALID_PARTICLE_SYSTEM_ID;
 	m_parentID = INVALID_DRAWABLE_ID;
 	m_targetID = INVALID_DRAWABLE_ID;
+	m_colourSourceID = INVALID_DRAWABLE_ID;
 	m_parentBoneName.clear();
 }
 
@@ -113,13 +114,20 @@ LaserUpdate::~LaserUpdate()
 //-------------------------------------------------------------------------------------------------
 Bool LaserUpdate::getPlayerColor( RGBColor *color ) const
 {
-	if( !getLaserUpdateModuleData()->m_playerColored || m_parentID == INVALID_DRAWABLE_ID )
+	const DrawableID sourceID = m_parentID != INVALID_DRAWABLE_ID ? m_parentID : m_colourSourceID;
+	if( !getLaserUpdateModuleData()->m_playerColored || sourceID == INVALID_DRAWABLE_ID )
 		return FALSE;
-	const Drawable *parent = TheGameClient->findDrawableByID( m_parentID );
+	const Drawable *parent = TheGameClient->findDrawableByID( sourceID );
 	if( parent == nullptr || parent->getObject() == nullptr )
 		return FALSE;
 	*color = getEnergyColour( parent->getObject()->getIndicatorColor() );
 	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void LaserUpdate::setColourSource( const Object *source )
+{
+	m_colourSourceID = source && source->getDrawable() ? source->getDrawable()->getID() : INVALID_DRAWABLE_ID;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -483,13 +491,14 @@ void LaserUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: Judgement: the source of the colour */
 // ------------------------------------------------------------------------------------------------
 void LaserUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -517,6 +526,9 @@ void LaserUpdate::xfer( Xfer *xfer )
 	xfer->xferDrawableID(&m_targetID);
 
 	xfer->xferAsciiString(&m_parentBoneName);
+
+	if( version >= 2 )
+		xfer->xferDrawableID(&m_colourSourceID);
 
 }
 

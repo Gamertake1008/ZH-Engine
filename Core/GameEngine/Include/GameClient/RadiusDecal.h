@@ -60,6 +60,7 @@ public:
 	void update();
 	void setPosition(const Coord3D& pos);
 	void setOpacity( const Real o );
+	void setColor( Color color );
 };
 
 // ------------------------------------------------------------------------------------------------

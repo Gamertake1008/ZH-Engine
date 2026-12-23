@@ -117,6 +117,10 @@ public:
 	Bool catchesBeam( const Object *source, const Coord3D *pos, Real radius, Real *height );
 	Bool isCoveredFromBeam( const Object *source, const Object *victim ) const;
 
+	/** The same for a beam that is no superweapon: no dome breaks at once, an open one pays with the damage. Height
+		is where the beam ends. Who is in there is protected by blocksDamage. */
+	void stopsBeam( const Object *source, const Coord3D *pos, Real damage, Real *height );
+
 	/// For the drawing: an explosion here is up at a hull and leaves no marks on the ground.
 	Bool isUpAtHull( const Coord3D *pos ) const;
 

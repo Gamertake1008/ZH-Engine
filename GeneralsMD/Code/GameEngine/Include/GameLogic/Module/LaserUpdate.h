@@ -70,6 +70,7 @@ public:
 	void setDecayFrames( UnsignedInt decayFrames );
 	void xfer( Xfer *xfer );
 	Real getWidthScale() const { return m_currentWidthScalar; }
+	void setWidthScale( Real scale ) { m_currentWidthScalar = scale; }		///< for a beam that somebody else makes wider and narrower
 
 private:
 	Bool m_widening;
@@ -101,6 +102,9 @@ public:
 	const LaserRadiusUpdate& getLaserRadiusUpdate() const { return m_laserRadius; }
 	void setDecayFrames( UnsignedInt decayFrames ) { m_laserRadius.setDecayFrames(decayFrames); }
 	Real getWidthScale() const { return m_laserRadius.getWidthScale(); }
+	void setWidthScale( Real scale ) { m_laserRadius.setWidthScale(scale); m_dirty = TRUE; }
+
+	void setColourSource( const Object *source );	///< whose player gives a PlayerColored beam its colour if it has no parent
 
 	const Coord3D* getStartPos() const { return &m_startPos; }
 	/// FALSE if the beam keeps the colors of its draw module, or nobody is there to ask any more.
@@ -126,6 +130,7 @@ protected:
 
 	DrawableID m_parentID;
 	DrawableID m_targetID;
+	DrawableID m_colourSourceID;
 
 	Bool m_dirty;
 	ParticleSystemID m_particleSystemID;

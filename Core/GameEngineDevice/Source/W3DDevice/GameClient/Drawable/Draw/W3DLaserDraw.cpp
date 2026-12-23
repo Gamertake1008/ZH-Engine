@@ -70,6 +70,7 @@ W3DLaserDrawModuleData::W3DLaserDrawModuleData()
 	m_arcHeight = 0.0f;
 	m_segmentOverlapRatio = 0.0f;
 	m_tilingScalar = 1.0f;
+	m_coreWhiteness = 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -100,6 +101,7 @@ void W3DLaserDrawModuleData::buildFieldParse(MultiIniFieldParse& p)
     { "ArcHeight",						INI::parseReal,									nullptr, offsetof( W3DLaserDrawModuleData, m_arcHeight ) },
 		{ "SegmentOverlapRatio",	INI::parseReal,									nullptr, offsetof( W3DLaserDrawModuleData, m_segmentOverlapRatio ) },
 		{ "TilingScalar",					INI::parseReal,									nullptr, offsetof( W3DLaserDrawModuleData, m_tilingScalar ) },
+		{ "CoreWhiteness",				INI::parsePercentToReal,				nullptr, offsetof( W3DLaserDrawModuleData, m_coreWhiteness ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
   p.add(dataFieldParse);
@@ -434,7 +436,14 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 				{
 					// As the constructor does it, with the same color inside and outside.
 					const Real strength = data->m_numBeams == 1 ? innerAlpha : 1.0f;
-					m_line3D[ index ]->Set_Color( Vector3( playerColor.red, playerColor.green, playerColor.blue ) * strength );
+					Vector3 color( playerColor.red, playerColor.green, playerColor.blue );
+					if( data->m_coreWhiteness > 0.0f )
+					{
+						// White hot in the middle, the color of the player further out.
+						const Real middle = data->m_numBeams == 1 ? 1.0f : 1.0f - i / ( data->m_numBeams - 1.0f );
+						Vector3::Lerp( color, Vector3( 1.0f, 1.0f, 1.0f ), data->m_coreWhiteness * middle * middle, &color );
+					}
+					m_line3D[ index ]->Set_Color( color * strength );
 				}
 #endif
 				m_line3D[ index ]->Set_Width( width );

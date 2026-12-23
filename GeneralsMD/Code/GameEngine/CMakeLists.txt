@@ -371,6 +371,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/ObjectWeaponStatusHelper.h
     Include/GameLogic/Module/OCLSpecialPower.h
     Include/GameLogic/Module/DomeSpecialPower.h
+    Include/GameLogic/Module/SkyBeamUpdate.h
     Include/GameLogic/Module/SystemScanUpdate.h
     Include/GameLogic/Module/TakeoverSpecialPower.h
     Include/GameLogic/Module/OCLUpdate.h
@@ -1054,6 +1055,7 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/StickyBombUpdate.cpp
     Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
     Source/GameLogic/Object/Update/StructureToppleUpdate.cpp
+    Source/GameLogic/Object/Update/SkyBeamUpdate.cpp
     Source/GameLogic/Object/Update/SystemScanUpdate.cpp
     Source/GameLogic/Object/Update/TensileFormationUpdate.cpp
     Source/GameLogic/Object/Update/ToppleUpdate.cpp

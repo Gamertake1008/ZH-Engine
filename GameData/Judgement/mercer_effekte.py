@@ -1,5 +1,5 @@
 """Effekte von Mercers Einheiten: Zenit (Mündungsfeuer, Leuchtspur, Luftexplosion, abgeschossenes Flugzeug, Dampf) , Hornisse (Pulskanone, Plasmaraketen, Triebwerke)
-und Goliath (Aufladen, Doppelschuss der Schienenkanone, Einschlag, Dampf).
+Goliath (Aufladen, Doppelschuss der Schienenkanone, Einschlag, Dampf) und Sonne (der Kern, der Strahl vom Himmel, der Brand am Boden).
 Alles mit farbe=True glüht in der Farbe des Spielers (PlayerColored, FXList.h und ParticleSys.cpp), der Rest ist echtes Feuer und Rauch.
 Bilder JGM…: scripts/models/mercer/effekte.py. Zeiten in Bildern (30 je Sekunde), Wege in Spieleinheiten je Bild.
 """
@@ -181,6 +181,51 @@ def goliath_partikel():
             tempo=((-0.25, 0.25), (-0.25, 0.25), (0.25, 0.7)), dreh=0.05, trift=(0, 0, 0.18), stufe='CONSTANT'))
 
 
+def sonne_partikel():
+    p = functools.partial(partikel, wer='Sonne')
+    kern = dict(system=0, stufe='CONSTANT')
+    return (
+        # ---- Der Kern in Ruhe: weicher Schein, kleine Flammen auf der Oberfläche, ab und zu ein Bogen
+        p('Schein', 'JGMBlende', True, leben=(8, 11), groesse=(17, 21), wuchs=0.2, alpha=((0, 0), (0.42, 4), (0, 11)), pause=(3, 4), **kern)
+        + p('Korona', 'JGMKugel', True, leben=(9, 16), groesse=(2.4, 4.2), wuchs=0.10, alpha=((0, 0), (0.7, 4), (0, 16)), pause=(1, 2), tempo=(0.10, 0.28), kugel=2.2, dreh=0.1, **kern)
+        + p('Bogen', 'JGMBlitze', True, leben=(2, 4), groesse=(6, 12), alpha=((1, 0), (0, 4)), pause=(9, 26), kugel=2.4, **kern)
+        + p('Weiss', 'JGMBlende', leben=(5, 7), groesse=(7.5, 9), alpha=((0, 0), (0.7, 2), (0, 7)), pause=(2, 3), **kern)                                     # weiß glühende Mitte
+        # ---- Laden (anderthalb Sekunden): Licht strömt hinein, der Kern schwillt an
+        + p('Wachsen', 'JGMBlende', True, leben=(44, 46), groesse=(8, 10), wuchs=0.85, alpha=((0.1, 0), (0.6, 24), (1, 42), (0, 46)), pause=100, **kern)
+        + p('Sog', 'EXFuzzyDot', True, leben=(8, 14), groesse=(1.0, 2.0), alpha=((0, 0), (1, 6), (0, 14)), anzahl=2, tempo=((-0.6, 0.6), (-0.6, 0.6), (-0.1, 1.3)), kugel=11, bremse=0.92, **kern)
+        # ---- Der Strahl steht: großer Lichthof, Flammen lodern rundum, dichte Bögen
+        + p('Glanz', 'JGMBlende', True, leben=(6, 9), groesse=(38, 48), wuchs=0.5, alpha=((0, 0), (0.55, 3), (0, 9)), pause=(2, 3), **kern)
+        + p('Flammen', 'JGMKugel', True, leben=(10, 20), groesse=(4, 7), wuchs=0.22, alpha=((0, 0), (0.85, 4), (0, 20)), anzahl=2, tempo=(0.2, 0.55), kugel=3.4, dreh=0.14, trift=(0, 0, 0.12), **kern)
+        + p('Glut', 'JGMBlende', leben=(4, 6), groesse=(17, 21), alpha=((0, 0), (0.9, 2), (0, 6)), pause=(1, 2), **kern)
+        + p('Bogengross', 'JGMBlitze', True, leben=(2, 4), groesse=(13, 26), wuchs=0.8, alpha=((1, 0), (0.3, 2), (0, 4)), pause=(1, 3), kugel=5, **kern)
+        # ---- Am Fuß des Strahls hinauf: Ringe steigen, Funken werden mitgerissen
+        + p('Aufring', 'JGMRing', True, leben=(12, 15), groesse=(9, 12), wuchs=1.2, alpha=((0.7, 0), (0.4, 7), (0, 15)), tempo=((0, 0), (0, 0), (2.4, 3.2)))
+        + p('Auffunken', 'EXFuzzyDot', True, leben=(18, 34), groesse=(1.0, 2.2), alpha=((1, 0), (0.8, 18), (0, 34)), anzahl=(4, 6), tempo=((-0.35, 0.35), (-0.35, 0.35), (2.0, 6.0)), kugel=4, bremse=0.98)
+        # ---- Einschlag: Blitz, drei Druckwellen, Erde und Glut spritzen
+        + p('Blitz', 'JGMStern', True, leben=(8, 10), groesse=(150, 185), wuchs=7, alpha=((1, 0), (0.8, 3), (0, 10)))
+        + p('Blitzkern', 'JGMBlende', leben=(7, 9), groesse=(80, 100), wuchs=-3, alpha=((1, 0), (1, 3), (0, 9)))
+        + p('Hof', 'JGMBlende', True, leben=(16, 20), groesse=(170, 210), wuchs=2, alpha=((0.55, 0), (0.3, 8), (0, 20)))
+        + p('Stoss', 'JGMRing', True, leben=(18, 21), system=12, groesse=(12, 18), wuchs=9, wuchsdaempfung=0.94, alpha=((1, 0), (0.6, 8), (0, 21)), pause=5)
+        + p('Brocken', 'JGMKugel', leben=(34, 60), groesse=(2.4, 4.8), wuchs=-0.03, alpha=((1, 0), (0.9, 36), (0, 60)), farben=(((255, 220, 150), 0), ((255, 130, 40), 18), ((160, 46, 10), 50)), anzahl=(12, 16),
+            tempo=((-3.4, 3.4), (-3.4, 3.4), (1.8, 5.6)), bremse=0.975, schwer=0.15, dreh=0.3, spur='Fahne')
+        + p('Fahne', 'EXSmokePuf07', shader='ALPHA', leben=(18, 36), system=50, groesse=(2.0, 3.8), wuchs=(0.16, 0.34), wuchsdaempfung=0.985, alpha=((0, 0), (0.30, 3), (0.14, 16), (0, 36)),
+            farben=(((255, 150, 60), 0), ((104, 90, 80), 5), ((80, 77, 76), 22)), tempo=(0.05, 0.25), dreh=0.05)
+        + p('Staub', 'EXSmokePuff', shader='ALPHA', leben=(50, 80), groesse=(14, 22), wuchs=1.5, wuchsdaempfung=0.95, alpha=((0, 0), (0.42, 6), (0.2, 36), (0, 80)), farben=(((226, 202, 164), 0), ((206, 186, 154), 40)), anzahl=(16, 20),
+            tempo=((-4.2, 4.2), (-4.2, 4.2), (0.1, 0.8)), bremse=0.91, dreh=0.04, trift=(0, 0, 0.05))
+        # ---- Der Brand unter dem Strahl, fünfmal je Sekunde; heiß kommt mehr dazu
+        + p('Fuss', 'JGMBlende', True, leben=(8, 10), groesse=(58, 72), wuchs=0.6, alpha=((0, 0), (0.6, 3), (0, 10)))
+        + p('Mitte', 'JGMBlende', leben=(8, 10), groesse=(22, 30), alpha=((0, 0), (0.8, 3), (0, 10)))
+        + p('Lohe', 'JGMKugel', True, leben=(12, 22), groesse=(8, 13), wuchs=0.7, wuchsdaempfung=0.94, alpha=((0, 0), (0.8, 4), (0, 22)), anzahl=(3, 4), tempo=((-0.7, 0.7), (-0.7, 0.7), (0.5, 1.9)), kugel=7, dreh=0.1)
+        + p('Feuer', 'JGMKugel', leben=(16, 28), groesse=(8, 13), wuchs=0.8, wuchsdaempfung=0.93, alpha=((0.9, 0), (0.7, 10), (0, 28)), farben=FEUER, anzahl=(2, 3), tempo=((-1.0, 1.0), (-1.0, 1.0), (0.4, 1.6)), kugel=9, dreh=0.08)
+        + p('Spritzer', 'EXFuzzyDot', True, leben=(16, 32), groesse=(1.2, 2.6), alpha=((1, 0), (1, 18), (0, 32)), anzahl=(8, 12), tempo=((-2.8, 2.8), (-2.8, 2.8), (1.4, 5.0)), kugel=5, bremse=0.96, schwer=0.15)
+        + p('Rauch', 'EXSmokePuf07', shader='ALPHA', leben=(70, 110), groesse=(12, 18), wuchs=0.8, wuchsdaempfung=0.97, alpha=((0, 0), (0.42, 10), (0.24, 50), (0, 110)),
+            farben=(((112, 92, 80), 0), ((44, 42, 43), 16), ((78, 77, 79), 80)), anzahl=1, tempo=((-0.9, 0.9), (-0.9, 0.9), (0.6, 1.4)), kugel=12, bremse=0.97, dreh=0.02, trift=(0, 0, 0.10), wind='PingPong')
+        + p('Ring', 'JGMRing', True, leben=(13, 16), groesse=(16, 22), wuchs=5, wuchsdaempfung=0.94, alpha=((0.8, 0), (0.45, 7), (0, 16)))
+        + p('Entladung', 'JGMBlitze', True, leben=(3, 5), system=6, groesse=(34, 60), wuchs=1.4, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 3), kugel=11)
+        + p('Schmelze', 'JGMKugel', leben=(24, 44), groesse=(1.8, 3.4), wuchs=-0.03, alpha=((1, 0), (0.9, 26), (0, 44)), farben=(((255, 236, 190), 0), ((255, 150, 50), 16), ((170, 50, 10), 40)), anzahl=(3, 5),
+            tempo=((-2.0, 2.0), (-2.0, 2.0), (1.6, 4.4)), kugel=6, bremse=0.98, schwer=0.15, dreh=0.3))
+
+
 def _licht(radius, dauer, hell=255, an=0):
     return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=an, DecreaseTime=dauer, PlayerColored='Yes')
 
@@ -218,3 +263,13 @@ def goliath_listen():
                     ('ParticleSystem', dict(Name=N + 'GoliathStaub', Offset='X:0.0 Y:0.0 Z:-14.0')))
             + liste('Treffer', _ton('JGGoliathEinschlag'), _licht(190, 620), ruck, ('TerrainScorch', dict(Type='RANDOM', Radius=17)),
                     'Blitz', 'Weiss', 'Schein', 'Plasma', 'Glut', 'Stoss', 'Bogen', 'Brocken', 'Regen', 'Rauch'))
+
+
+def sonne_listen():
+    liste = functools.partial(_liste, wer='Sonne')
+    return (liste('Laden', _ton('JGSonneLaden'), _licht(110, 300, an=1400))
+            + liste('Himmel', _licht(120, 260), 'Aufring', 'Auffunken')
+            + liste('Einschlag', _ton('JGSonneEinschlag'), _licht(260, 900), ('ViewShake', dict(Type='NORMAL')), 'Blitz', 'Blitzkern', 'Hof', 'Stoss', 'Brocken', 'Staub', 'Spritzer')
+            + liste('Brand', _licht(130, 260), 'Fuss', 'Mitte', 'Lohe', 'Feuer', 'Spritzer', 'Rauch')
+            + liste('Glut', _licht(210, 300), ('ViewShake', dict(Type='SUBTLE')), 'Fuss', 'Mitte', 'Lohe', 'Feuer', 'Spritzer', 'Rauch', 'Ring', 'Entladung', 'Schmelze')
+            + liste('Kuppel', _licht(150, 260), 'Fuss', 'Ring', 'Spritzer', 'Entladung'))

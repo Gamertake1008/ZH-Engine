@@ -55,6 +55,7 @@ public:
 	Real m_arcHeight;
 	Real m_segmentOverlapRatio;
 	Real m_tilingScalar;
+	Real m_coreWhiteness;
 
 	W3DLaserDrawModuleData();
 	virtual ~W3DLaserDrawModuleData() override;

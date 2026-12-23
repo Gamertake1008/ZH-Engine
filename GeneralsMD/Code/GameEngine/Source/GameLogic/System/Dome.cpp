@@ -646,6 +646,26 @@ Bool DomeManager::isCoveredFromBeam( const Object *source, const Object *victim 
 }
 
 //-------------------------------------------------------------------------------------------------
+void DomeManager::stopsBeam( const Object *source, const Coord3D *pos, Real damage, Real *height )
+{
+	for (Dome& dome : m_domes)
+	{
+		const Real distance = getDistance2D( dome, pos->x, pos->y );
+		if (distance >= dome.radius || dome.isDown() || isFriend( dome, source ) || isInside( dome, source ) || !holds( dome, getShooter( source ), FALSE ))
+			continue;
+
+		Coord3D hit;
+		hit.set( pos->x, pos->y, dome.center.z + WWMath::Sqrtf( sqr( dome.radius ) - sqr( distance ) ) );
+		*height = max( *height, hit.z );
+		if (TheDomeEffects)
+			TheDomeEffects->reportHit( dome.id, hit, 0.4f );
+		dome.blastSource = source->getID();		// blocksDamage does not count it again
+		dome.blastFrame = TheGameLogic->getFrame();
+		wear( dome, damage, &hit );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool DomeManager::isUpAtHull( const Coord3D *pos ) const
 {
 	for (const Dome& dome : m_domes)
