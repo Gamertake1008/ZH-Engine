@@ -84,6 +84,26 @@ private:
 		Bool stillThere;
 	};
 
+	/// A square of the ground, its corners and its middle.
+	struct Cell
+	{
+		Real x;
+		Real y;
+		Real size;
+		PathfindLayerEnum layer;
+		Real height[5];
+	};
+
+	/// The cells under a picture that stays where it is. Asking for their heights every time costs too much.
+	struct Ground
+	{
+		Vector3 middle;
+		Real radius;
+		std::vector<Cell> cells;
+		size_t next;					///< to be asked again next: the ground can change
+		Bool stillThere;
+	};
+
 	struct Ending
 	{
 		Kind kind;
@@ -98,8 +118,10 @@ private:
 	Known *findKnown( std::vector<Known>& list, UnsignedInt id );
 	void retire( std::vector<Known>& list, UnsignedInt frame, Kind ending );
 
-	void addPicture( const Picture& picture, const Vector3& eye );
-	void addCell( const Picture& picture, const Vector3& eye, Real x, Real y, Real size, PathfindLayerEnum layer );
+	Ground& getGround( const Picture& picture );
+	static void addCell( std::vector<Cell>& cells, Real x, Real y, Real size, PathfindLayerEnum layer );
+	static void collectCells( std::vector<Cell>& cells, const Vector3& middle, Real reach, const PathfindLayerEnum *only );
+	void addPicture( const Picture& picture, const std::vector<Cell>& cells, const Vector3& eye );
 	void flush();
 
 	std::vector<Known> m_fields;
@@ -107,6 +129,8 @@ private:
 	std::vector<Known> m_scans;
 	std::vector<Ending> m_endings;
 	std::vector<Picture> m_pictures;
+	std::vector<Ground> m_grounds;
+	std::vector<Cell> m_ringCells;
 	std::vector<VertexFormatXYZNDUV2> m_vertices;		///< of the cells of this picture, five each
 	DX8IndexBufferClass *m_indices;
 };

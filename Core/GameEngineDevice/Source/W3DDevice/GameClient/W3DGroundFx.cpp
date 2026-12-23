@@ -45,6 +45,8 @@
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/vertexbuffer.h"
 
+#include <algorithm>
+
 W3DGroundFx *TheW3DGroundFx = nullptr;
 
 namespace
@@ -58,7 +60,10 @@ constexpr const Real StrikeFrames = 27.0f;		// logic frames (30 per second)
 constexpr const Real RingEndFrames = 15.0f;
 constexpr const Real ScanEndFrames = 18.0f;
 constexpr const Real AboveGround = 0.4f;
+constexpr const size_t GroundCellsPerPicture = 24;	// so many heights of a ground are asked again in each picture
 constexpr const Real TowardsCamera = 2.5f;		// moves nothing on the screen, but the ground does not poke through
+
+constexpr const Real Corners[VerticesPerCell][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f }, { 0.5f, 0.5f } };
 
 static_assert(MaxCellsPerDraw * VerticesPerCell < 0x10000, "too many vertices for a buffer");
 static_assert(MaxCellsPerDraw * IndicesPerCell < 0x10000, "too many indices for a buffer");
@@ -158,6 +163,7 @@ void W3DGroundFx::reset()
 	m_scans.clear();
 	m_endings.clear();
 	m_pictures.clear();
+	m_grounds.clear();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -405,60 +411,45 @@ void W3DGroundFx::updateEndings( UnsignedInt frame, Real phase )
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DGroundFx::addCell( const Picture& picture, const Vector3& eye, Real x, Real y, Real size, PathfindLayerEnum layer )
+void W3DGroundFx::addCell( std::vector<Cell>& cells, Real x, Real y, Real size, PathfindLayerEnum layer )
 {
-	static const Real Corners[VerticesPerCell][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f }, { 0.5f, 0.5f } };
+	Cell cell;
+	cell.x = x;
+	cell.y = y;
+	cell.size = size;
+	cell.layer = layer;
 	for (Int i = 0; i < VerticesPerCell; ++i)
-	{
-		Vector3 pos(x + Corners[i][0] * size, y + Corners[i][1] * size, 0.0f);
-		pos.Z = getHeight(pos.X, pos.Y, layer) + AboveGround;
-		const Bool seen = picture.everywhere || isInSight(pos);
-		Vector3 toEye = eye - pos;
-		toEye.Normalize();
-
-		VertexFormatXYZNDUV2 v;
-		v.x = pos.X + toEye.X * TowardsCamera;
-		v.y = pos.Y + toEye.Y * TowardsCamera;
-		v.z = pos.Z + toEye.Z * TowardsCamera;
-		v.nx = picture.radius;
-		v.ny = picture.secondsLeft;
-		v.nz = picture.secondsInAll;
-		v.diffuse = (seen ? 0xFF000000 : 0) | (UnsignedInt)(picture.random * 255.0f) << 16;
-		v.u1 = pos.X - picture.middle.X;
-		v.v1 = pos.Y - picture.middle.Y;
-		v.u2 = (Real)picture.kind + clamp(0.0f, picture.age, 0.999f);
-		v.v2 = picture.seconds;
-		m_vertices.push_back(v);
-	}
+		cell.height[i] = getHeight(x + Corners[i][0] * size, y + Corners[i][1] * size, layer);
+	cells.push_back(cell);
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DGroundFx::addPicture( const Picture& picture, const Vector3& eye )
+/** The cells of the terrain: so the picture lies on it without a gap. */
+//-------------------------------------------------------------------------------------------------
+void W3DGroundFx::collectCells( std::vector<Cell>& cells, const Vector3& middle, Real reach, const PathfindLayerEnum *only )
 {
-	// The cells of the terrain: so the picture lies on it without a gap.
-	const Bool ring = picture.kind == KIND_RING || picture.kind == KIND_RING_ENDS;
-	const Int left = REAL_TO_INT_FLOOR((picture.middle.X - picture.reach) / CellSize);
-	const Int right = REAL_TO_INT_FLOOR((picture.middle.X + picture.reach) / CellSize);
-	const Int bottom = REAL_TO_INT_FLOOR((picture.middle.Y - picture.reach) / CellSize);
-	const Int top = REAL_TO_INT_FLOOR((picture.middle.Y + picture.reach) / CellSize);
-	const Real reachSqr = sqr(picture.reach);
+	const Int left = REAL_TO_INT_FLOOR((middle.X - reach) / CellSize);
+	const Int right = REAL_TO_INT_FLOOR((middle.X + reach) / CellSize);
+	const Int bottom = REAL_TO_INT_FLOOR((middle.Y - reach) / CellSize);
+	const Int top = REAL_TO_INT_FLOOR((middle.Y + reach) / CellSize);
+	const Real reachSqr = sqr(reach);
 	for (Int cy = bottom; cy <= top; ++cy)
 	{
 		for (Int cx = left; cx <= right; ++cx)
 		{
 			const Real x = cx * CellSize;
 			const Real y = cy * CellSize;
-			const Real nearX = clamp(x, picture.middle.X, x + CellSize) - picture.middle.X;
-			const Real nearY = clamp(y, picture.middle.Y, y + CellSize) - picture.middle.Y;
+			const Real nearX = clamp(x, middle.X, x + CellSize) - middle.X;
+			const Real nearY = clamp(y, middle.Y, y + CellSize) - middle.Y;
 			if (sqr(nearX) + sqr(nearY) > reachSqr)
 				continue;
-			if (ring)
+			if (only != nullptr)
 			{
-				addCell(picture, eye, x, y, CellSize, picture.layer);
+				addCell(cells, x, y, CellSize, *only);
 				continue;
 			}
 
-			addCell(picture, eye, x, y, CellSize, LAYER_GROUND);
+			addCell(cells, x, y, CellSize, LAYER_GROUND);
 
 			// On a bridge over it as well, in smaller cells: its edge goes across the cells.
 			const Real small = CellSize * 0.5f;
@@ -469,8 +460,71 @@ void W3DGroundFx::addPicture( const Picture& picture, const Vector3& eye )
 				const PathfindLayerEnum layer = getTopLayer(px + small * 0.5f, py + small * 0.5f);
 				if (layer != LAYER_GROUND && getTopLayer(px, py) == layer && getTopLayer(px + small, py) == layer
 					&& getTopLayer(px, py + small) == layer && getTopLayer(px + small, py + small) == layer)
-					addCell(picture, eye, px, py, small, layer);
+					addCell(cells, px, py, small, layer);
 			}
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The field and its strike, the scan and its end lie on the same ground. */
+//-------------------------------------------------------------------------------------------------
+W3DGroundFx::Ground& W3DGroundFx::getGround( const Picture& picture )
+{
+	for (Ground& ground : m_grounds)
+	{
+		if (ground.middle == picture.middle && ground.radius == picture.radius)
+		{
+			ground.stillThere = TRUE;
+			const size_t count = min(GroundCellsPerPicture, ground.cells.size());
+			for (size_t i = 0; i < count; ++i)
+			{
+				Cell& cell = ground.cells[ground.next];
+				for (Int corner = 0; corner < VerticesPerCell; ++corner)
+					cell.height[corner] = getHeight(cell.x + Corners[corner][0] * cell.size, cell.y + Corners[corner][1] * cell.size, cell.layer);
+				ground.next = (ground.next + 1) % ground.cells.size();
+			}
+			return ground;
+		}
+	}
+	m_grounds.push_back(Ground());
+	Ground& ground = m_grounds.back();
+	ground.middle = picture.middle;
+	ground.radius = picture.radius;
+	ground.next = 0;
+	ground.stillThere = TRUE;
+	collectCells(ground.cells, picture.middle, picture.radius * 1.05f, nullptr);
+	return ground;
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DGroundFx::addPicture( const Picture& picture, const std::vector<Cell>& cells, const Vector3& eye )
+{
+	const size_t first = m_vertices.size();
+	m_vertices.resize(first + cells.size() * VerticesPerCell);
+	VertexFormatXYZNDUV2 *v = m_vertices.data() + first;
+	const UnsignedInt random = (UnsignedInt)(picture.random * 255.0f) << 16;
+	const Real kindAndAge = (Real)picture.kind + clamp(0.0f, picture.age, 0.999f);
+	for (const Cell& cell : cells)
+	{
+		for (Int i = 0; i < VerticesPerCell; ++i, ++v)
+		{
+			const Vector3 pos(cell.x + Corners[i][0] * cell.size, cell.y + Corners[i][1] * cell.size, cell.height[i] + AboveGround);
+			const Bool seen = picture.everywhere || isInSight(pos);
+			const Vector3 toEye = eye - pos;
+			const Real towards = TowardsCamera / sqrtf(toEye.Length2());
+
+			v->x = pos.X + toEye.X * towards;
+			v->y = pos.Y + toEye.Y * towards;
+			v->z = pos.Z + toEye.Z * towards;
+			v->nx = picture.radius;
+			v->ny = picture.secondsLeft;
+			v->nz = picture.secondsInAll;
+			v->diffuse = (seen ? 0xFF000000 : 0) | random;
+			v->u1 = pos.X - picture.middle.X;
+			v->v1 = pos.Y - picture.middle.Y;
+			v->u2 = kindAndAge;
+			v->v2 = picture.seconds;
 		}
 	}
 }
@@ -504,7 +558,10 @@ void W3DGroundFx::render( RenderInfoClass &rinfo )
 		return;
 	if (TheTakeovers->getFields().empty() && TheTakeovers->getTakeovers().empty() && SystemScanUpdate::getScans().empty()
 		&& m_fields.empty() && m_rings.empty() && m_scans.empty() && m_endings.empty())
+	{
+		m_grounds.clear();
 		return;
+	}
 
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	const Real phase = TheFramePacer->getLogicFramePhase();
@@ -515,12 +572,27 @@ void W3DGroundFx::render( RenderInfoClass &rinfo )
 	updateEndings(frame, phase);
 
 	const Vector3 eye = rinfo.Camera.Get_Transform().Get_Translation();
+	for (Ground& ground : m_grounds)
+		ground.stillThere = FALSE;
 	for (const Picture& picture : m_pictures)
 	{
+		const Bool ring = picture.kind == KIND_RING || picture.kind == KIND_RING_ENDS;
+		const Ground *ground = ring ? nullptr : &getGround(picture);
+
 		// The ground can be higher or lower at its edge than in the middle.
-		if (!rinfo.Camera.Cull_Sphere(SphereClass(picture.middle, picture.reach * 1.5f)))
-			addPicture(picture, eye);
+		if (rinfo.Camera.Cull_Sphere(SphereClass(picture.middle, picture.reach * 1.5f)))
+			continue;
+		if (ground != nullptr)
+		{
+			addPicture(picture, ground->cells, eye);
+			continue;
+		}
+		// A ring goes with its object, and lies only where it is: on the bridge or below it.
+		m_ringCells.clear();
+		collectCells(m_ringCells, picture.middle, picture.reach, &picture.layer);
+		addPicture(picture, m_ringCells, eye);
 	}
+	m_grounds.erase(std::remove_if(m_grounds.begin(), m_grounds.end(), []( const Ground& ground ) { return !ground.stillThere; }), m_grounds.end());
 	if (m_vertices.empty())
 		return;
 
