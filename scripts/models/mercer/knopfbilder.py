@@ -13,6 +13,8 @@ import flugplatz  # noqa: E402
 import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
 import nachschub  # noqa: E402
+import strategiezentrum  # noqa: E402
+import tuerme  # noqa: E402
 import schildkuppel  # noqa: E402
 import waffenfabrik  # noqa: E402
 import zentrale  # noqa: E402
@@ -435,6 +437,68 @@ def flughafen():
         lampe(tuple(p), (0.40, 0.16, 1.0), 220, 0.5)
 
 
+def pose(drehungen):
+    """Teile an Knochen bewegen; drehungen = {Knochen: Matrix um seinen Ort}, Kinder gehen mit."""
+    fertig = {'ROOTTRANSFORM': Matrix()}
+    for n, (e, o) in k.KNOCHEN.items():
+        fertig[n] = fertig[e] @ Matrix.Translation(o) @ drehungen.get(n, Matrix()) @ Matrix.Translation(-o)
+    for o, kn, _ in k.TEILE:
+        o.matrix_world = fertig[kn]
+    return fertig
+
+
+def dreh(achse, grad):
+    return Matrix.Rotation(math.radians(grad), 4, achse)
+
+
+def strategie():
+    """Kommandobunker mit Lichtglobus, vorn das ausgefahrene Geschuetz, links das offene Radar."""
+    buehne((31, -29, 11.6), (0.0, -0.6, 3.9), 60, (SPERREN_WEG, *WEITE_RUINEN), 'platz(82, -20)')
+    z = strategiezentrum
+    for f in (z.basis, z.bunker, z.fluegel, z.eingang, z.schacht, z.radarturm, z.umfeld, z.radarkopf, z.geschuetz_offen):
+        f()
+    pose(dict(TURRET01=dreh('Z', -62), TURRETEL=dreh('Y', -34), KOPF=dreh('Z', 20)))
+    aufstellen(0.235)
+    lampe((3.5, 3.6, 9.6), (0.30, 0.06, 1.0), 420, 1.6)
+
+
+def railgunturm():
+    """Der Turm schiesst: ein lila Strahl quer durchs Bild."""
+    buehne((11.0, -10.2, 3.2), (1.7, 1.0, 1.9), 62)
+    tuerme.railgun(neu=False)
+    F = pose(dict(TURRET01=dreh('Z', 6), TURRETEL=dreh('Y', -5)))
+    W = aufstellen(0.19, 0)
+    a, b = (W @ F['WEAPONA01'] @ Vector((x, 0, 13.0)) for x in (23.2, 190))
+    for r, s in ((0.035, 'licht'),):
+        walze(a, b, r, s, seiten=10, schicht='licht')
+    n = (b - a).normalized()
+    for i in range(7):                                        # Blitze um die Muendung
+        p = a + n * R.uniform(0.0, 0.5)
+        blitz(p, p + n * R.uniform(0.5, 1.6) + Vector((0, R.uniform(-0.5, 0.5), R.uniform(-0.5, 0.5))), 0.018, 0.2, 2)
+    kugel(tuple(a), 0.16, 'licht', 14, 8, schicht='licht')
+    lampe(tuple(a + n * 0.4), (0.30, 0.06, 1.0), 420, 0.3)
+
+
+def phalanxturm():
+    """Der Turm holt ein Flugzeug vom Himmel."""
+    buehne((10.4, -9.6, 1.8), (1.2, 1.4, 3.1), 50)
+    tuerme.phalanx(neu=False)
+    F = pose(dict(TURRET01=dreh('Z', 30), TURRETEL=dreh('Y', -30)))
+    W = aufstellen(0.165, 0)
+    a = W @ F['WEAPONA01'] @ Vector((14.2, 0, 14.6))
+    n = ((W @ F['WEAPONA01'] @ Vector((34.2, 0, 14.6))) - a).normalized()
+    for v in (-0.05, 0.05):
+        walze(a + Vector((0, v, 0)), a + n * 3.3 + Vector((0, v * 0.3, 0)), 0.028, 'licht', seiten=8, schicht='licht')
+    kugel(tuple(a), 0.12, 'licht', 12, 8, schicht='licht')
+    ziel = a + n * 3.3
+    ab = len(k.TEILE)
+    duesenjaeger(Matrix(), 'oliv', 'graphit')                 # in voller Groesse bauen, sonst blaehen sich die gebrochenen Kanten auf
+    for o, _, _ in k.TEILE[ab:]:
+        o.matrix_world = Matrix.Translation(ziel - Vector((0, 0, 0.2))) @ dreh('Z', 28) @ dreh('Y', 10) @ dreh('X', 42) @ Matrix.Scale(0.085, 4)
+    einschlag(tuple(ziel), 0.8)
+    lampe(tuple(a + n * 0.3), (0.30, 0.06, 1.0), 200, 0.3)
+
+
 def aegis():
     buehne((40, 30, 8.6), (0, 0, 5.2), 58, (('ruine(platz(62, 11.5)', 'ruine(platz(86, 19)'), ('ruine(platz(70, 24)', 'ruine(platz(78, 31)')), 'platz(82, 9)')
     schildkuppel.plattform()
@@ -579,7 +643,7 @@ def turm():
     lampe((2.6, 1.8, 3.6), (0.26, 0.05, 1.0), 170, 0.5)
 
 
-SZENEN = dict(nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
+SZENEN = dict(strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]

@@ -192,7 +192,8 @@ def waffen_neu(s, *saetze):
 
 
 EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 'JGMKaserne', 'Waffenfabrik': 'JGMWaffenfabrik',
-                 'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel'}      # gilt für das Objekt und seinen Bauknopf
+                 'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
+                 'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm'}      # gilt für das Objekt und seinen Bauknopf
 
 
 def eigenes_bild(s, name):
@@ -215,17 +216,18 @@ def _arme():
 ROBOTERARME = _arme()       # Waffenfabrik: ruhig im Leerlauf, schnell und mit Funken, solange ein Fahrzeug gebaut wird
 
 
-def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4), dampf=(), ausbau=False):
+def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4), dampf=(), ausbau=False, turm=''):
     """Eigenes Gebäudemodell (scripts/models/mercer, Paket MercerZH.big) statt des geliehenen; Kräne und Gerüst der Baustelle bleiben.
     Modellnamen: <modell>, D beschädigt, E fast zerstört, mit Schnee ein S dahinter. Nachtfassungen braucht es nicht, die Lichter leuchten selbst.
-    dampf: Partikel, die immer laufen (nicht mehr bei fast zerstört). ausbau: Die Netze ZUSATZ01A/ZUSATZLICHT01A erscheinen erst mit den Steuerstäben."""
+    dampf: Partikel, die immer laufen (nicht mehr bei fast zerstört). ausbau: Die Netze ZUSATZ01A/ZUSATZLICHT01A erscheinen erst mit den Steuerstäben.
+    turm: Zeilen mit den Knochen eines Geschützturms; dann hat das Modell keine eigene Bewegung."""
     aus = '  Draw = W3DModelDraw ModuleTag_01\n    OkToChangeModelColor = Yes\n'
     def zustand(bed, endung, dreht, partikel=()):
         m = modell + endung
-        t = f'    ConditionState = {bed}\n      Model = {m}\n'
+        t = f'    ConditionState = {bed}\n      Model = {m}\n' + turm
         if ausbau:
             t += f"      {'Show' if 'UPGRADED' in bed else 'Hide'}SubObject = ZUSATZ01A{' ZUSATZLICHT01A' if dreht else ''}\n"
-        if dreht:
+        if dreht and not turm:
             t += f'      Animation = {m}.{m}\n      AnimationMode = LOOP\n      Flags = MAINTAIN_FRAME_ACROSS_STATES\n'
         nonlocal aus
         aus += t + ''.join(f'      ParticleSysBone = {k} {q}\n' for k, q in partikel) + '    End\n'
@@ -238,7 +240,7 @@ def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4), da
         zustand('DAMAGED' + schnee, 'D' + e, True, dampf + rauch[0])
         zustand('REALLYDAMAGED RUBBLE' + schnee, 'E' + e, False, rauch[1])
         for stufe, d in (('', ''), (' DAMAGED', 'D'), (' REALLYDAMAGED', 'E')):
-            aus += f'    ConditionState = AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED{stufe}{schnee}\n      Model = {modell}{d}{e}\n{versteckt[bool(d == "E")]}      Flags = ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT\n    End\n'
+            aus += f'    ConditionState = AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED{stufe}{schnee}\n      Model = {modell}{d}{e}\n{turm}{versteckt[bool(d == "E")]}      Flags = ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT\n    End\n'
     for bed in ('AWAITING_CONSTRUCTION', 'SOLD'):
         for schnee in ('', ' SNOW'):
             for stufe in ('', ' DAMAGED', ' REALLYDAMAGED'):
@@ -256,6 +258,13 @@ def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4), da
 RAUCH = ((('SMOKE01', 'SmolderingSmoke'), ('SMOKE02', 'SmolderingSmoke'), ('SPARK01', 'LiveWireSparks')),
          (('SMOKE01', 'SmolderingSmoke'), ('SMOKE02', 'SmolderingSmoke'), ('SMOKE03', 'SmolderingSmoke'), ('FIRE01', 'SmolderingFireLarge'), ('FIRE02', 'SmolderingFireLarge'),
           ('SPARK01', 'LiveWireSparks'), ('SPARK02', 'LiveWireSparks')))
+
+RAUCH_KLEIN = ((('SMOKE01', 'SmolderingSmoke'),), (('SMOKE01', 'SmolderingSmoke'), ('SMOKE02', 'SmolderingSmoke'), ('SPARK01', 'LiveWireSparks')))
+
+
+def turmknochen(*waffen):
+    return '      Turret = TURRET01\n      TurretPitch = TURRETEL\n' + ''.join(
+        f'      WeaponLaunchBone = {w} WeaponA\n      WeaponFireFXBone = {w} WeaponA\n      WeaponRecoilBone = {w} Barrel\n' for w in waffen)
 
 
 def groesser(s, name):
@@ -479,16 +488,28 @@ def gebaeude(ini, name):
     elif name == 'Strategiezentrum':
         # CIA-Aufklärung: dafür hat Mercer den System-Scan. Die drei Schlachtpläne bleiben.
         s = ohne_block(s, r'Behavior\s*=\s*(?:SpyVisionSpecialPower|SpyVisionUpdate)\b', 2)
+        # Modul 2 bis 4 sind Gerüst und Kran, 5 bis 9 die Aufbauten der drei Schlachtpläne
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMSTR', 62, 44, 24, RAUCH, geruest=range(2, 10))
+        for alt, neu in (('A1', '1'), ('A8', 'K'), ('A7', 'W'), ('A2', '2'), ('A3', '3')):
+            s = re.sub(rf'\bABStrategy_{alt}\b', 'JGMSTR' + neu, s)
+        s = re.sub(r'^(\s*(?:Hide|Show)SubObject\s*=\s*)Chassis[ \t]*$', r'\g<1>RUMPF01A', s, flags=re.M)
+        s = ersetze(s, r'^      WeaponMuzzleFlash[^\n]*\n', '      WeaponFireFXBone = PRIMARY Muzzle\n')
+        # Wall und Radar stehen im Modell ausgefahren: auf der Baustelle das erste Bild (eingefahren) zeigen
+        s, zahl = re.subn(r'^(\s*Model\s*=\s*(JGMSTR[W2])\s*\n)(\s*Flags\s*=\s*)(ADJUST_HEIGHT)', r'\1      Animation = \2.\2\n      AnimationMode = MANUAL\n\3START_FRAME_FIRST \4', s, flags=re.M)
+        if zahl != 2:
+            fehler(f'Strategiezentrum: {zahl} Baustellenzustände statt 2')
     elif name == 'RailgunTurm':
         s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}TurmRail']))
         s = ohne_block(s, r'Behavior\s*=\s*AssistedTargetingUpdate\b', 1)
         s = setze(setze(s, 'ControlledWeaponSlots', 'PRIMARY'), 'GroundUnitPitch', 0)
         s = setze(s, 'NaturalTurretPitch', 0)
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMRAG', 12, 1, 14, RAUCH_KLEIN, geruest=(2, 3), turm=turmknochen('PRIMARY'))
     elif name == 'PhalanxTurm':
         s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}PhalanxBoden', f'Weapon = SECONDARY {N}PhalanxLuft',
                                     'PreferredAgainst = PRIMARY INFANTRY', 'PreferredAgainst = SECONDARY BALLISTIC_MISSILE AIRCRAFT']))
         s = ohne_block(s, r'Behavior\s*=\s*AssistedTargetingUpdate\b', 1)
         s = setze(s, 'ControlledWeaponSlots', 'PRIMARY SECONDARY')
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMPHA', 12, 1, 14, RAUCH_KLEIN, geruest=(2, 3), turm=turmknochen('PRIMARY', 'SECONDARY'))
     elif name == 'Schildkuppel':
         s = ohne_block(s, r'Behavior\s*=\s*(?:PowerPlantUpgrade|PowerPlantUpdate)\b', 2)
         s = ersetze(s, r'^  EnergyBonus[^\n]*\n', '')
