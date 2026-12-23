@@ -1,4 +1,5 @@
-"""Sounds of General Mercer: energy shields (three hits, break, going out without power) and railgun (two shots).
+"""Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots)
+and dome (it closes, two hits, it holds a superweapon, it breaks, its time is over).
 
   py -3.14 toene.py <output folder>      (to listen to them)
 
@@ -150,12 +151,107 @@ def railgun(pitch, seed):
     return _wav(_room(x, rnd, 0.75, 0.42), 0.95)
 
 
+def _comb_clicks(t, rnd, count, when, low, high):
+    """Glassy ticks, one per comb; when(u) = the moment of the comb u (0 the lowest, 1 the highest one)."""
+    out = np.zeros(len(t))
+    for _ in range(count):
+        u = rnd.random()
+        k = int(np.clip(when(u) + 0.02 * rnd.standard_normal(), 0, t[-1] - 0.05) * RATE)
+        s = t[:len(t) - k]
+        f = low * (high / low) ** u * (1 + 0.02 * rnd.standard_normal())
+        tone = np.sin(2 * np.pi * f * s) + 0.4 * np.sin(2 * np.pi * f * 2.76 * s)
+        out[k:] += (0.3 + 0.7 * rnd.random()) * tone * np.exp(-s / (0.018 + 0.03 * rnd.random()))
+    return out
+
+
+def dome_up(seed):
+    """The dome closes from the ground to the top: a deep swell, ticks that climb, then it locks and rings."""
+    rnd = np.random.default_rng(seed)
+    t = _time(2.35)
+    lock = 1.55                                       # the last comb, as in the picture (W3DDomeFx.cpp)
+    s = np.maximum(t - lock, 0)
+    on = (t >= lock).astype(float)
+    rise = np.clip(t / lock, 0, 1)
+    phase = 2 * np.pi * np.cumsum(46 + 92 * rise ** 1.7) / RATE
+    swell = (np.sin(phase) + 0.55 * np.sin(2 * phase + 0.6 * np.sin(2 * np.pi * 6.5 * t)) + 0.3 * np.sin(3 * phase)) * rise ** 1.3
+    swell *= 1 - on * (1 - np.exp(-s / 0.22))
+    air = _unit(_band(rnd.standard_normal(len(t)), 300, 1500)) * rise ** 2 * (1 - on * (1 - np.exp(-s / 0.10)))
+    ticks = _comb_clicks(t, rnd, 190, lambda u: 0.04 + 1.45 * u ** 0.85, 620, 3300)
+    thump = np.sin(_sweep(s, 150, 47, 16)) * on * np.exp(-s / 0.20)
+    ring = sum(a * np.sin(2 * np.pi * f * s) * np.exp(-s / d) for f, a, d in ((294, 1.0, 0.42), (441, 0.7, 0.36), (588, 0.5, 0.27), (882, 0.3, 0.18))) * on
+    x = 0.55 * swell + 0.10 * air + 0.42 * ticks / np.max(np.abs(ticks)) + 0.95 * thump + 0.24 * ring
+    return _wav(_room(x, rnd, 0.80, 0.40), 0.90)
+
+
+def dome_hit(pitch, seed):
+    """A hit on a big hull: a dull push, then a deep bell of glass."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.80)
+    push = np.sin(_sweep(t, 165 * pitch, 52, 24)) * np.exp(-t / 0.085)
+    bell = sum(a * np.sin(2 * np.pi * f * pitch * t + 1.2 * np.exp(-t / 0.07) * np.sin(2 * np.pi * 131 * t)) * np.exp(-t / d)
+               for f, a, d in ((311, 1.0, 0.23), (517, 0.75, 0.18), (873, 0.55, 0.12), (1429, 0.40, 0.075), (2210, 0.25, 0.045)))
+    snap = _band(rnd.standard_normal(len(t)), 1100, 8000) * np.exp(-t / 0.013)
+    crackle = _sparks(t, rnd, 170, 0.007, 1900, 9000, np.exp(-t / 0.16))
+    x = 0.90 * push + 0.33 * bell + 0.45 * snap / np.max(np.abs(snap)) + 0.25 * crackle / (np.max(np.abs(crackle)) + 1e-9)
+    return _wav(_room(x, rnd, 0.50, 0.42), 0.80)
+
+
+def dome_holds(seed):
+    """It catches a superweapon: a huge blow, then the hull groans under the strain, higher and higher."""
+    rnd = np.random.default_rng(seed)
+    t = _time(2.25)
+    crack = _band(rnd.standard_normal(len(t)), 500, 8500) * np.exp(-t / 0.05)
+    boom = np.sin(_sweep(t, 170, 31, 7)) * np.exp(-t / 0.42)
+    rumble = _unit(_band(rnd.standard_normal(len(t)), 35, 190)) * np.exp(-t / 0.55)
+    strain = np.clip((t - 0.15) / 0.5, 0, 1) * np.clip((2.25 - t) / 0.12, 0, 1)
+    shake = 0.60 + 0.40 * np.sin(2 * np.pi * np.cumsum(9 + 7 * t) / RATE)
+    phase = 2 * np.pi * np.cumsum(118 + 74 * (t / 2.25) ** 1.6 + 3 * np.sin(2 * np.pi * 5.1 * t)) / RATE
+    groan = (np.sin(phase) + 0.6 * np.sin(1.503 * phase) + 0.45 * np.sin(2.01 * phase) + 0.25 * np.sin(4.03 * phase)) * strain * shake
+    crackle = _sparks(t, rnd, 300, 0.008, 1700, 10000, 0.25 + 0.75 * t / 2.25)
+    x = 0.95 * crack / np.max(np.abs(crack)) + 1.10 * boom + 0.20 * rumble + 0.30 * groan + 0.34 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(x, rnd, 0.70, 0.40), 0.95)
+
+
+def dome_breaks(seed):
+    """All combs burst: a crack, a deep boom, and for two seconds splinters of glass rain down."""
+    rnd = np.random.default_rng(seed)
+    t = _time(2.70)
+    crack = _band(rnd.standard_normal(len(t)), 600, 10000) * np.exp(-t / 0.045)
+    boom = np.sin(_sweep(t, 190, 34, 8)) * np.exp(-t / 0.38)
+    fall = np.sin(_sweep(t, 1500, 70, 4.2) + 2.8 * np.sin(2 * np.pi * 83 * t)) * np.exp(-t / 0.26)
+    splinters = np.zeros(len(t))
+    for _ in range(170):
+        k = int(min(0.03 + rnd.exponential(0.48), 2.2) * RATE)
+        f = 1150 * 2 ** (rnd.random() * 2.5)
+        s = t[:len(t) - k]
+        tone = np.sin(2 * np.pi * f * s) + 0.5 * np.sin(2 * np.pi * f * 2.76 * s) + 0.25 * np.sin(2 * np.pi * f * 5.4 * s)
+        splinters[k:] += (0.2 + rnd.random()) * tone * np.exp(-s / (0.02 + 0.075 * rnd.random())) * np.exp(-k / RATE / 0.85)
+    crackle = _sparks(t, rnd, 190, 0.008, 1800, 10000, np.exp(-t / 0.6))
+    x = 1.0 * crack / np.max(np.abs(crack)) + 1.15 * boom + 0.45 * fall + 0.62 * splinters / np.max(np.abs(splinters))
+    x += 0.30 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(x, rnd, 0.85, 0.42), 0.95)
+
+
+def dome_ends(seed):
+    """Its time is over: the hum sinks, the combs go out from the top to the ground."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.75)
+    phase = 2 * np.pi * np.cumsum(40 + 108 * np.exp(-1.9 * t)) / RATE
+    hum = (np.sin(phase) + 0.55 * np.sin(2 * phase) + 0.3 * np.sin(3 * phase)) * np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.75)
+    ticks = _comb_clicks(t, rnd, 130, lambda u: 0.05 + 1.25 * (1 - u) ** 0.9, 480, 2700) * np.exp(-t / 1.1)
+    air = _unit(_band(rnd.standard_normal(len(t)), 300, 2400)) * np.exp(-t / 0.55)
+    x = 0.60 * hum + 0.40 * ticks / np.max(np.abs(ticks)) + 0.07 * air
+    return _wav(_room(x, rnd, 0.70, 0.40), 0.80)
+
+
 def build_files():
     """{archive path: bytes} for JudgementDaten.big."""
     sounds = {
         "jgschild1": hit(1.00, 11), "jgschild2": hit(1.13, 12), "jgschild3": hit(0.88, 13),
         "jgschildbr": broken(21), "jgschildaus": out_of_power(31),
         "jgrail1": railgun(1.0, 41), "jgrail2": railgun(0.92, 42),
+        "jgkuppelauf": dome_up(51), "jgkuppel1": dome_hit(1.0, 61), "jgkuppel2": dome_hit(0.89, 62),
+        "jgkuppelhaelt": dome_holds(71), "jgkuppelbr": dome_breaks(81), "jgkuppelaus": dome_ends(91),
     }
     return {"Data\\Audio\\Sounds\\" + n + ".wav": d for n, d in sounds.items()}
 

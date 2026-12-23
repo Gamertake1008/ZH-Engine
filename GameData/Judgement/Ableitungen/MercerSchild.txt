@@ -22,19 +22,3 @@ Ende
 Aendere Weapon MOABDetonationWeapon
   Nach ^\s*DamageType\s*=    IgnoresShield = Yes
 Ende
-# Was eine Kuppel zerbricht (DomeManager). Die Atomrakete und der Strahl brauchen das nicht.
-Aendere Object DaisyCutterBomb
-  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
-Ende
-Aendere Object MOAB
-  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
-Ende
-Aendere Object ScudStormMissile
-  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
-Ende
-Aendere Object Chem_ScudStormMissile
-  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
-Ende
-Aendere Object Demo_ScudStormMissile
-  Nach ^\s*KindOf\s*=    IsSuperweapon = Yes
-Ende

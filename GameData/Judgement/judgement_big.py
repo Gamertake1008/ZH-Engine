@@ -38,7 +38,7 @@ lädt sie zusätzlich. Inhalt:
 - Modelle/MIRV_Silo_Complex.glb -> Art\\W3D\\JGMIRV*.w3d und Art\\Textures\\JGMirv*.tga (neues Atomsilo,
   scripts/models/mirv_silo.py; die alte Rakete kommt aus NBNMissle_A2.W3D in ZH_Generals\\W3D.big) und
   Data\\Audio\\Sounds\\jgsilo*.wav (Luken-Ton, scripts/models/mirv_sound.py).
-- scripts/models/mercer/toene.py -> Data\\Audio\\Sounds\\jgschild*.wav, jgrail*.wav (Töne von General Mercer: Schild, Railgun).
+- scripts/models/mercer/toene.py -> Data\\Audio\\Sounds\\jgschild*.wav, jgrail*.wav, jgkuppel*.wav (Töne von General Mercer).
 
 - ui_stile.py          -> Art\\Textures\\JGStil<N>Basis.tga / JGStil<N>Akzent.tga und
   Data\\INI\\MappedImages\\HandCreated\\JudgementStile.ini: die sechs Stile der Steuerleiste (Options.ini UIStil).

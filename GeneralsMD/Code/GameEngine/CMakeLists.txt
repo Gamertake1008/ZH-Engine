@@ -370,6 +370,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/ObjectSMCHelper.h
     Include/GameLogic/Module/ObjectWeaponStatusHelper.h
     Include/GameLogic/Module/OCLSpecialPower.h
+    Include/GameLogic/Module/DomeSpecialPower.h
     Include/GameLogic/Module/OCLUpdate.h
     Include/GameLogic/Module/OpenContain.h
     Include/GameLogic/Module/OverchargeBehavior.h
@@ -962,6 +963,7 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/SpecialPower/DemoralizeSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/FireWeaponPower.cpp
     Source/GameLogic/Object/SpecialPower/OCLSpecialPower.cpp
+    Source/GameLogic/Object/SpecialPower/DomeSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/SpecialAbility.cpp
     Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
     Source/GameLogic/Object/SpecialPower/SpyVisionSpecialPower.cpp
