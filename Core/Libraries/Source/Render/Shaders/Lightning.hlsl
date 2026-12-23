@@ -53,6 +53,11 @@ float flicker(float age, float seed)
 	return saturate((1.0f - age) * 1.8f) * beat;
 }
 
+/// Lightning must not blind the player: this is the most a bolt covers and how much of it goes into the glow.
+static const float BoltLight = 0.50f;
+static const float FlashLight = 0.22f;
+static const float BoltGlow = 0.12f;
+
 /// rgb and what it covers
 float4 energy(VSOut pin)
 {
@@ -66,8 +71,8 @@ float4 energy(VSOut pin)
 		const float hot = flicker(pin.state.x, seed) * pin.colour.a;
 		const float ball = exp(-r * r / 0.05f) * hot;
 		const float shine = edge * edge * 0.55f * hot;
-		const float light = min(ball * 1.3f + shine, 1.0f);
-		return float4(heatEnergyColour(pin.neon, ball * 1.4f, 0.9f) * light, saturate(light * 0.7f));
+		const float light = min(ball + shine, 1.0f) * FlashLight;
+		return float4(heatEnergyColour(pin.neon, ball, 0.35f) * light, light * 0.5f);
 	}
 
 	const float width = pin.ribbon.x;
@@ -79,9 +84,9 @@ float4 energy(VSOut pin)
 		const float core = softLine(away, width * 0.55f, pixel) * hot;
 		// To zero at the edge of the ribbon.
 		const float rim = saturate(1.0f - abs(away) / (width * 7.0f));
-		const float shine = exp(-abs(away) / (width * 1.7f)) * rim * hot * 0.65f;
-		const float light = min(core * 1.5f + shine, 1.0f);
-		return float4(heatEnergyColour(pin.neon, core * 1.6f, 0.92f) * light, saturate(light * 0.75f));
+		const float shine = exp(-abs(away) / (width * 1.7f)) * rim * hot * 0.30f;
+		const float light = min(core * 1.3f + shine, 1.0f) * BoltLight;
+		return float4(heatEnergyColour(pin.neon, core * 1.2f, 0.55f) * light, light * 0.9f);
 	}
 
 	// The cable itself is black rubber, a little lighter on its upper side.
@@ -116,7 +121,7 @@ PSOut psMain(VSOut pin)
 {
 	PSOut o;
 	o.colour = lightning(pin);
-	o.glow = float4(max(o.colour.rgb - 0.06f, 0.0f) * 0.55f, o.colour.a);
+	o.glow = float4(max(o.colour.rgb - 0.06f, 0.0f) * (pin.state.y < 1.5f ? BoltGlow : 0.55f), o.colour.a);
 	return o;
 }
 #else

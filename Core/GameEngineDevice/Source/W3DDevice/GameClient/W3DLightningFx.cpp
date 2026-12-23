@@ -169,7 +169,7 @@ void W3DLightningFx::reportBolt( const LightningBolt& report )
 	m_bolts.push_back(bolt);
 
 	// It lights up what is around it, for a moment.
-	const RGBColor light = getEnergyLight(colour, 0.6f, 0.3f);
+	const RGBColor light = getEnergyLight(colour, 0.2f, 0.1f);
 	Coord3D pos = report.end;
 	pos.z += 5.0f;
 	TheDisplay->createLightPulse(&pos, &light, 1.0f, 45.0f + 25.0f * report.width, 1, bolt.report.frames);
