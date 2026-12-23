@@ -945,6 +945,12 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		{
 			handled = TRUE;		// then let's just pretend like we did the fx by returning true
 		}
+		else if (fx == nullptr && sourceObj->getWeaponInWeaponSlot(wslot) != nullptr && sourceObj->getWeaponInWeaponSlot(wslot) != firingWeapon)
+		{
+			// A weapon of a module (FireWeaponUpdate) without an effect, such as the radiation around a tank.
+			// It only borrows the slot: the barrel of the real weapon in this slot must not recoil or flash.
+			handled = TRUE;
+		}
 		else
 		{
 			handled = sourceObj->getDrawable()->handleWeaponFireFX(wslot,
