@@ -39,10 +39,12 @@ def neu(schaden=0, schnee=0, bild=False):
 
 # ---- Material: alles landet als fertige Farbe im Leuchtkanal, damit es sich in einem Zug backen laesst ------------
 FARBEN = {
-    'weiss': (0.62, 0.635, 0.66), 'hell': (0.44, 0.455, 0.48), 'graphit': (0.075, 0.08, 0.092), 'stahl': (0.20, 0.205, 0.215),
-    'schwarz': (0.018, 0.018, 0.022), 'beton': (0.235, 0.23, 0.22), 'kupfer': (0.42, 0.19, 0.085), 'gelb': (0.62, 0.40, 0.035),
-    'glas': (0.035, 0.05, 0.085), 'team': (0.60, 0.60, 0.60), 'rohr': (0.30, 0.31, 0.33), 'schirm': (0.30, 0.10, 0.75), 'plasma': (0.3, 0.05, 1.0),
+    'weiss': (0.70, 0.685, 0.64), 'hell': (0.40, 0.392, 0.37), 'graphit': (0.066, 0.067, 0.070), 'stahl': (0.155, 0.150, 0.143),
+    'schwarz': (0.016, 0.016, 0.018), 'beton': (0.30, 0.275, 0.235), 'kupfer': (0.36, 0.150, 0.062), 'gelb': (0.56, 0.345, 0.030),
+    'glas': (0.030, 0.042, 0.066), 'team': (0.58, 0.58, 0.58), 'rohr': (0.22, 0.217, 0.21), 'schirm': (0.30, 0.10, 0.75), 'plasma': (0.3, 0.05, 1.0),
 }
+# Blankes Metall unter dem Lack, sichtbar an abgestossenen Kanten und Kratzern
+BLANK = {'weiss': (0.15, 0.135, 0.12), 'hell': (0.12, 0.11, 0.10), 'beton': (0.43, 0.40, 0.35), 'kupfer': (0.62, 0.33, 0.17), 'gelb': (0.14, 0.115, 0.09), 'team': (0.17, 0.17, 0.17)}
 MATERIAL = {}
 
 
@@ -89,14 +91,16 @@ class Baum:
 
 
 def stoff(art):
-    """Farbe eines Teils: Plattentoene, Kanten, Schatten in den Fugen, Regenspuren, Staub; je nach Zustand Russ und Schnee."""
+    """Farbe eines Teils nach Jahren im Einsatz: Platten mit Fugen, Rostfahnen, abgeplatzter Lack, Kratzer, Staub, Schlamm; je nach Zustand Russ und Schnee.
+
+    Der Nutzer will es realistisch wie die Originale, nicht glatt (Plan/General-Mercer.md, "Eigene Modelle")."""
     if art in MATERIAL:
         return MATERIAL[art]
     farbe = FARBEN[art.split('+')[0]]
     b = Baum(art)
     geo = b.k('ShaderNodeNewGeometry')
     pos, norm = geo.outputs['Position'], geo.outputs['Normal']
-    f = b.misch(b.rampe(b.rausch(pos, 0.16, 5), (0.35, 0.0), (0.65, 1.0)), tuple(c * 0.86 for c in farbe), tuple(min(1, c * 1.10) for c in farbe))
+    f = b.misch(b.rampe(b.rausch(pos, 0.16, 5), (0.35, 0.0), (0.65, 1.0)), tuple(c * 0.76 for c in farbe), tuple(min(1, c * 1.14) for c in farbe))
     if '+warn' in art:           # gelb-schwarze Schraegstreifen
         x = b.k('ShaderNodeSeparateXYZ', {0: pos})
         s = b.r('FRACT', b.r('MULTIPLY', b.r('ADD', b.r('ADD', x.outputs[0], x.outputs[1]), x.outputs[2]), 0.62))
@@ -112,25 +116,52 @@ def stoff(art):
         b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
         MATERIAL[art] = b.m
         return b.m
-    glatt = art.split('+')[0] in ('weiss', 'hell', 'team')
-    # Regenfahnen und feiner Schmutz
-    fahne = b.rausch(b.k('ShaderNodeMapping', {0: pos, 3: (2.1, 2.1, 0.16)}).outputs[0], 1.0, 5, 0.6)
-    f = b.misch(b.rampe(fahne, (0.52, 0.0), (0.78, 0.42)), f, tuple(c * 0.42 for c in farbe) if not glatt else (0.21, 0.195, 0.175))
-    f = b.misch(b.rampe(b.rausch(pos, 2.6, 6, 0.7), (0.56, 0.0), (0.74, 0.22)), f, (0.10, 0.09, 0.08))
+    grund = art.split('+')[0]
+    lackiert, haus = grund in ('weiss', 'hell', 'team', 'gelb'), grund == 'team'
+    def erd(*c):                 # die Hausfarbe wird im Spiel eingefaerbt: dort nur Grautoene
+        return (sum(c) / 3,) * 3 if haus else c
+    x = b.k('ShaderNodeSeparateXYZ', {0: pos})
+    oben = b.k('ShaderNodeSeparateXYZ', {0: norm}).outputs['Z']
+    seite = b.rampe(b.r('ABSOLUTE', oben), (0.55, 1.0), (0.80, 0.0))
+    fuge = None
+    if grund in ('weiss', 'hell', 'beton', 'graphit') and '+' not in art:
+        # Platten: waagerechte Fugen ueber die Hoehe, senkrechte rings um die Mitte; jede Platte mit eigenem Ton
+        hoch = b.r('DIVIDE', x.outputs[2], 5.2)
+        ring = b.r('MULTIPLY', b.r('ARCTAN2', x.outputs[1], x.outputs[0]), 12 / math.tau)
+        platte = b.k('ShaderNodeTexWhiteNoise', {0: b.k('ShaderNodeCombineXYZ', {0: b.r('FLOOR', hoch), 1: b.r('FLOOR', ring), 2: 3.0}).outputs[0]}, noise_dimensions='3D').outputs['Value']
+        f = b.misch(1.0, f, b.rampe(platte, (0.0, 0.88), (1.0, 1.0)), 'MULTIPLY')
+        def linie(wert, breit):
+            return b.r('LESS_THAN', b.r('ABSOLUTE', b.r('SUBTRACT', b.r('FRACT', wert), 0.5)), breit)
+        fuge = b.r('MULTIPLY', linie(b.r('ADD', hoch, 0.5), 0.010), seite)
+        f = b.misch(b.r('MULTIPLY', fuge, 0.82), f, erd(*(c * 0.16 for c in farbe)))
+    # feine Sprenkel und fleckiger Schmutz
+    f = b.misch(b.rampe(b.rausch(pos, 17, 4), (0.58, 0.0), (0.72, 0.34)), f, tuple(c * 0.45 for c in farbe))
+    f = b.misch(b.rampe(b.rausch(pos, 1.15, 8, 0.68), (0.47, 0.0), (0.70, 0.52)), f, erd(*(c * 0.50 + d for c, d in zip(farbe, (0.030, 0.021, 0.011)))))
+    # Regen- und Rostfahnen, unter den Fugen staerker
+    fahne = b.rausch(b.k('ShaderNodeMapping', {0: pos, 3: (4.2, 4.2, 0.20)}).outputs[0], 1.0, 6, 0.62)
+    staerke = b.r('MULTIPLY', b.rampe(fahne, (0.50, 0.0), (0.66, 0.92 if lackiert else 0.60)), b.r('ADD', 0.12, b.r('MULTIPLY', seite, 0.88)))
+    if fuge is not None:
+        staerke = b.r('MULTIPLY', staerke, b.r('ADD', 0.45, b.r('MULTIPLY', b.r('FRACT', hoch), 0.75)))
+    f = b.misch(staerke, f, erd(0.150, 0.062, 0.022) if grund != 'beton' else (0.12, 0.10, 0.08))
     # Schatten in Fugen (fein) und unter Vorspruengen (weit)
     fein = b.k('ShaderNodeAmbientOcclusion', {'Distance': 0.9}, samples=12).outputs['AO']
     weit = b.k('ShaderNodeAmbientOcclusion', {'Distance': 9.0}, samples=12).outputs['AO']
-    f = b.misch(1.0, f, b.rampe(fein, (0.30, 0.20), (0.90, 1.0)), 'MULTIPLY')
-    f = b.misch(1.0, f, b.rampe(weit, (0.10, 0.34), (0.85, 1.0)), 'MULTIPLY')
-    # helle, abgestossene Kanten
-    rund = b.k('ShaderNodeBevel', {'Radius': 0.16}, samples=4).outputs[0]
+    f = b.misch(1.0, f, b.rampe(fein, (0.30, 0.12), (0.92, 1.0)), 'MULTIPLY')
+    f = b.misch(1.0, f, b.rampe(weit, (0.10, 0.28), (0.85, 1.0)), 'MULTIPLY')
+    # Kanten und Kratzer: Lack ab bis aufs Metall, am Rand der Abplatzer ein Rostsaum
+    rund = b.k('ShaderNodeBevel', {'Radius': 0.20}, samples=6).outputs[0]
     eck = b.r('SUBTRACT', 1.0, b.k('ShaderNodeVectorMath', {0: rund, 1: norm}, operation='DOT_PRODUCT').outputs['Value'])
-    kante = b.rampe(b.r('ADD', eck, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 1.6, 6, 0.7), 0.5), 0.20)), (0.055, 0.0), (0.11, 0.8))
-    f = b.misch(kante, f, tuple(min(0.86, c * 1.35 + 0.10) for c in farbe))
-    x = b.k('ShaderNodeSeparateXYZ', {0: pos})
-    oben = b.k('ShaderNodeSeparateXYZ', {0: norm}).outputs['Z']
-    # Staub vom Boden herauf
-    f = b.misch(b.rampe(b.r('ADD', b.r('MULTIPLY', x.outputs[2], 0.16), b.r('MULTIPLY', b.rausch(pos, 0.7, 7, 0.65), 0.55)), (0.28, 0.55), (0.62, 0.0)), f, (0.215, 0.165, 0.11))
+    rauh = b.r('ADD', eck, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 3.4, 8, 0.72), 0.5), 0.42))
+    blank = BLANK.get(grund) or tuple(min(0.60, c * 1.9 + 0.09) for c in farbe)
+    if lackiert:
+        f = b.misch(b.rampe(eck, (0.02, 0.0), (0.09, 0.45)), f, tuple(min(0.80, c * 1.30) for c in farbe))
+        f = b.misch(b.rampe(rauh, (0.085, 0.0), (0.125, 0.75)), f, erd(0.165, 0.075, 0.032))
+    kratzer = b.rausch(b.k('ShaderNodeMapping', {0: pos, 2: (0.4, 0.9, 0.5), 3: (1.3, 21, 21)}).outputs[0], 1.0, 2, 0.5)
+    schramme = b.r('MULTIPLY', b.rampe(kratzer, (0.715, 0.0), (0.735, 0.9)), b.rampe(b.rausch(pos, 0.7, 2), (0.48, 0.0), (0.58, 1.0)))
+    f = b.misch(b.r('MAXIMUM', b.rampe(rauh, (0.125, 0.0), (0.155, 0.95)), schramme), f, blank)
+    # Staub liegt auf allem, was nach oben zeigt; unten Schlamm bis in Kniehoehe
+    f = b.misch(b.rampe(b.r('MULTIPLY', oben, b.rausch(pos, 1.5, 7, 0.62)), (0.36, 0.0), (0.66, 0.60)), f, erd(0.36, 0.265, 0.165))
+    f = b.misch(b.rampe(b.r('ADD', b.r('MULTIPLY', x.outputs[2], 0.13), b.r('MULTIPLY', b.rausch(pos, 1.1, 9, 0.68), 0.75)), (0.44, 0.80), (0.72, 0.0)), f, erd(0.205, 0.140, 0.083))
     if ZUSTAND['schaden']:
         s = ZUSTAND['schaden']
         russ = b.rausch(pos, 0.105, 7, 0.62)
