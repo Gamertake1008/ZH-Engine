@@ -52,7 +52,7 @@ public:
 
 private:
 
-	enum Kind { KIND_FIELD, KIND_STRIKE, KIND_RING, KIND_RING_ENDS };
+	enum Kind { KIND_FIELD, KIND_STRIKE, KIND_RING, KIND_RING_ENDS, KIND_SCAN, KIND_SCAN_ENDS };
 
 	/// One picture of this frame.
 	struct Picture
@@ -93,6 +93,7 @@ private:
 
 	void updateFields( UnsignedInt frame, Real phase );
 	void updateRings( UnsignedInt frame, Real phase );
+	void updateScans( UnsignedInt frame, Real phase );
 	void updateEndings( UnsignedInt frame, Real phase );
 	Known *findKnown( std::vector<Known>& list, UnsignedInt id );
 	void retire( std::vector<Known>& list, UnsignedInt frame, Kind ending );
@@ -103,6 +104,7 @@ private:
 
 	std::vector<Known> m_fields;
 	std::vector<Known> m_rings;
+	std::vector<Known> m_scans;
 	std::vector<Ending> m_endings;
 	std::vector<Picture> m_pictures;
 	std::vector<VertexFormatXYZNDUV2> m_vertices;		///< of the cells of this picture, five each

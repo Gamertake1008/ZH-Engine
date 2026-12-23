@@ -58,6 +58,8 @@
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
+#include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Module/SystemScanUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Module/BattlePlanUpdate.h"
@@ -2852,6 +2854,7 @@ void Drawable::drawIconUI()
 
 		//Moved this to last so that it shows up over contained and ammo icons.
 		drawVeterancy( healthBarRegion );
+		drawScannedProduction( healthBarRegion );
 	}
 }
 
@@ -3792,6 +3795,71 @@ void Drawable::drawCaption( const IRegion2D *healthBarRegion )
 	Color dropColor = GameMakeColor( 0, 0, 0, 255 );
 	m_captionDisplayString->draw( screen.x, screen.y, color, dropColor );
 
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The buildings of the enemy show what they produce, the first one with its progress. */
+// ------------------------------------------------------------------------------------------------
+void Drawable::drawScannedProduction( const IRegion2D *healthBarRegion )
+{
+	if( healthBarRegion == nullptr || SystemScanUpdate::getScans().empty() || isDrawableEffectivelyHidden() )
+		return;
+
+	Object *obj = getObject();
+	const Player *viewer = rts::getObservedOrLocalPlayer();
+	if( !obj->isKindOf( KINDOF_STRUCTURE ) || obj->getControllingPlayer() == viewer
+		|| obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->testStatus( OBJECT_STATUS_SOLD )
+		|| viewer->getRelationship( obj->getTeam() ) == ALLIES
+		|| obj->getShroudedStatus( viewer->getPlayerIndex() ) > OBJECTSHROUD_PARTIAL_CLEAR
+		|| !SystemScanUpdate::isScannedFor( obj, viewer ) )
+		return;
+
+	ProductionUpdateInterface *production = obj->getProductionUpdateInterface();
+	const Int count = production ? (Int)production->getProductionCount() : 0;
+	if( count == 0 )
+		return;
+
+	constexpr const Int PerRow = 5;
+	const Color FrameColor = GameMakeColor( 0x74, 0x1A, 0xFF, 0xFF );		// the violet of General Mercer
+	const Color PlateColor = GameMakeColor( 0x0C, 0x05, 0x1C, 0xD0 );
+	const Color WaitingColor = GameMakeColor( 0x08, 0x03, 0x14, 0x96 );
+	const Color ProgressColor = GameMakeColor( 0xC8, 0xA0, 0xFF, 0xFF );
+
+	const Real scale = max( TheDisplay->getHeight() / 1080.0f, 0.75f );
+	const Int width = REAL_TO_INT( 45.0f * scale );
+	const Int height = REAL_TO_INT( 36.0f * scale );		// 5:4, as on the buttons
+	const Int gap = REAL_TO_INT_CEIL( 3.0f * scale );
+	const Int line = REAL_TO_INT_CEIL( scale );
+	const Int rows = (count + PerRow - 1) / PerRow;
+	const Int middle = (healthBarRegion->lo.x + healthBarRegion->hi.x) / 2;
+	const Int top = healthBarRegion->lo.y - REAL_TO_INT( 10.0f * scale ) - rows * (height + gap);
+
+	Int index = 0;
+	for( const ProductionEntry *entry = production->firstProduction(); entry; entry = production->nextProduction( entry ), ++index )
+	{
+		const Int inRow = min( count - index / PerRow * PerRow, PerRow );
+		const Int x = middle - (inRow * (width + gap) - gap) / 2 + index % PerRow * (width + gap);
+		const Int y = top + index / PerRow * (height + gap);
+
+		const Image *image = nullptr;
+		if( entry->getProductionType() == PRODUCTION_UPGRADE )
+			image = entry->getProductionUpgrade()->getButtonImage();
+		else if( entry->getProductionObject() )
+			image = entry->getProductionObject()->getButtonImage();
+
+		TheDisplay->drawFillRect( x - line, y - line, width + 2 * line, height + 2 * line, PlateColor );
+		if( image )
+			TheDisplay->drawImage( image, x, y, x + width, y + height );
+		if( index == 0 )
+		{
+			// what is still missing is darker
+			const Int done = REAL_TO_INT( width * clamp( 0.0f, entry->getPercentComplete() / 100.0f, 1.0f ) );
+			const Int bar = REAL_TO_INT_CEIL( 3.0f * scale );
+			TheDisplay->drawFillRect( x + done, y, width - done, height, WaitingColor );
+			TheDisplay->drawFillRect( x, y + height - bar, done, bar, ProgressColor );
+		}
+		TheDisplay->drawOpenRect( x - line, y - line, width + 2 * line, height + 2 * line, (Real)line, FrameColor );
+	}
 }
 
 // ------------------------------------------------------------------------------------------------

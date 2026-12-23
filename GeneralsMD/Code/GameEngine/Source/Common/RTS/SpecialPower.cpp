@@ -133,6 +133,7 @@ const char* const SpecialPowerMaskType::s_bitNameList[] =
 	"SPECIAL_DOME",
 	"SPECIAL_TAKEOVER",
 	"SPECIAL_TAKEOVER_TURRET",
+	"SPECIAL_SYSTEM_SCAN",
 
 	nullptr
 };

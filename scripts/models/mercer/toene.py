@@ -1,6 +1,6 @@
 """Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots),
-dome (it closes, two hits, it holds a superweapon, it breaks, its time is over) and Overlord virus (the field
-before it strikes, it strikes, a vehicle goes back).
+dome (it closes, two hits, it holds a superweapon, it breaks, its time is over), Overlord virus (the field
+before it strikes, it strikes, a vehicle goes back) and system scan.
 
   py -3.14 toene.py <output folder>      (to listen to them)
 
@@ -295,6 +295,24 @@ def takeover_ends(seed):
     return _wav(_room(x, rnd, 0.40, 0.38), 0.70)
 
 
+def system_scan(seed):
+    """The scan opens: a sweep upwards, then two sonar pings with their echo, data runs quietly under them."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.9)
+    sweep = np.sin(2 * np.pi * np.cumsum(140 * 2 ** (2.6 * np.clip(t / 0.55, 0, 1))) / RATE)
+    sweep = (sweep + 0.4 * np.tanh(2 * sweep)) * np.clip(t / 0.05, 0, 1) * np.exp(-np.maximum(t - 0.40, 0) / 0.07)
+    ping = np.zeros(len(t))
+    for start, f, a in ((0.52, 1318, 1.0), (0.74, 1318, 0.30), (1.10, 1760, 0.75), (1.32, 1760, 0.22)):
+        s = np.maximum(t - start, 0)
+        ping += a * (t >= start) * (np.sin(2 * np.pi * f * s) + 0.30 * np.sin(4.01 * np.pi * f * s)) * np.exp(-s / 0.13) * np.clip(s / 0.003, 0, 1)
+    gate = np.repeat(rnd.random(int(1.9 / 0.038) + 2), int(0.038 * RATE))[:len(t)] < 0.35
+    gate = np.convolve(gate.astype(float), np.ones(60) / 60, "same")
+    data = _unit(_glitch(t, rnd, 0.038, 700, 3600)) * gate * np.exp(-((t - 0.75) / 0.55) ** 2)
+    hum = np.sin(2 * np.pi * 70 * t) * np.clip(t / 0.2, 0, 1) * np.exp(-t / 0.9)
+    x = 0.42 * sweep + 0.50 * ping + 0.055 * data + 0.35 * hum
+    return _wav(_room(x, rnd, 0.80, 0.45), 0.72)
+
+
 def build_files():
     """{archive path: bytes} for JudgementDaten.big."""
     sounds = {
@@ -304,6 +322,7 @@ def build_files():
         "jgkuppelauf": dome_up(51), "jgkuppel1": dome_hit(1.0, 61), "jgkuppel2": dome_hit(0.89, 62),
         "jgkuppelhaelt": dome_holds(71), "jgkuppelbr": dome_breaks(81), "jgkuppelaus": dome_ends(91),
         "jgvirusfeld": virus_scan(101), "jgvirus": virus_strike(111), "jgrueckgabe": takeover_ends(121),
+        "jgscan": system_scan(131),
     }
     return {"Data\\Audio\\Sounds\\" + n + ".wav": d for n, d in sounds.items()}
 

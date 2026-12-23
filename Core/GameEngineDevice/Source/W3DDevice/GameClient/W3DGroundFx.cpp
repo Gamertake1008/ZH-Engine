@@ -33,6 +33,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/Drawable.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Module/SystemScanUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Takeover.h"
@@ -55,6 +56,7 @@ constexpr const Int IndicesPerCell = 12;
 constexpr const Int MaxCellsPerDraw = 4096;
 constexpr const Real StrikeFrames = 27.0f;		// logic frames (30 per second)
 constexpr const Real RingEndFrames = 15.0f;
+constexpr const Real ScanEndFrames = 18.0f;
 constexpr const Real AboveGround = 0.4f;
 constexpr const Real TowardsCamera = 2.5f;		// moves nothing on the screen, but the ground does not poke through
 
@@ -65,6 +67,7 @@ static_assert(MaxCellsPerDraw * IndicesPerCell < 0x10000, "too many indices for 
 constexpr const char *const SoundField = "JGVirusScan";
 constexpr const char *const SoundStrike = "JGVirusStrike";
 constexpr const char *const SoundEnds = "JGTakeoverEnd";
+constexpr const char *const SoundScan = "JGSystemScan";
 
 inline Vector3 toVector3( const Coord3D& pos ) { return Vector3(pos.x, pos.y, pos.z); }
 
@@ -152,6 +155,7 @@ void W3DGroundFx::reset()
 {
 	m_fields.clear();
 	m_rings.clear();
+	m_scans.clear();
 	m_endings.clear();
 	m_pictures.clear();
 }
@@ -214,7 +218,8 @@ void W3DGroundFx::retire( std::vector<Known>& list, UnsignedInt frame, Kind endi
 		if (!gone.seen)
 			continue;
 		m_endings.push_back({ ending, frame, gone });
-		play(ending == KIND_STRIKE ? SoundStrike : SoundEnds, gone.middle, gone.everywhere);
+		if (ending != KIND_SCAN_ENDS)
+			play(ending == KIND_STRIKE ? SoundStrike : SoundEnds, gone.middle, gone.everywhere);
 		if (ending == KIND_STRIKE && (gone.everywhere || isInSight(gone.middle)))
 		{
 			const RGBColor light = { 0.17f, 0.08f, 0.62f };
@@ -319,6 +324,57 @@ void W3DGroundFx::updateRings( UnsignedInt frame, Real phase )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Only who sees more by it sees the scan itself. The others are not told. */
+//-------------------------------------------------------------------------------------------------
+void W3DGroundFx::updateScans( UnsignedInt frame, Real phase )
+{
+	const Player *viewer = rts::getObservedOrLocalPlayer();
+	for (const SystemScanUpdate *scan : SystemScanUpdate::getScans())
+	{
+		if (!scan->isFor(viewer))
+			continue;
+
+		const UnsignedInt id = (UnsignedInt)scan->getID();
+		Known *known = findKnown(m_scans, id);
+		if (known == nullptr)
+		{
+			const Coord3D *pos = scan->getMiddle();
+			Known add;
+			add.id = id;
+			add.startFrame = scan->getStartFrame();
+			add.endFrame = scan->getEndFrame();
+			add.middle.Set(pos->x, pos->y, getHeight(pos->x, pos->y, LAYER_GROUND));
+			add.radius = scan->getRadius();
+			add.layer = LAYER_GROUND;
+			add.everywhere = TRUE;
+			add.seen = TRUE;
+			m_scans.push_back(add);
+			known = &m_scans.back();
+			if (frame <= add.startFrame + 3)		// not again in a loaded game
+				play(SoundScan, known->middle, TRUE);
+		}
+		known->stillThere = TRUE;
+
+		const Real passed = (Real)(frame - known->startFrame) + phase;
+		const Real all = (Real)max(known->endFrame - known->startFrame, 1u);
+		Picture picture;
+		picture.kind = KIND_SCAN;
+		picture.age = passed / all;
+		picture.seconds = passed * SECONDS_PER_LOGICFRAME_REAL;
+		picture.secondsLeft = max(all - passed, 0.0f) * SECONDS_PER_LOGICFRAME_REAL;
+		picture.secondsInAll = all * SECONDS_PER_LOGICFRAME_REAL;
+		picture.middle = known->middle;
+		picture.radius = known->radius;
+		picture.reach = known->radius * 1.03f;
+		picture.random = 0.0f;
+		picture.layer = LAYER_GROUND;
+		picture.everywhere = TRUE;
+		m_pictures.push_back(picture);
+	}
+	retire(m_scans, frame, KIND_SCAN_ENDS);
+}
+
+//-------------------------------------------------------------------------------------------------
 void W3DGroundFx::updateEndings( UnsignedInt frame, Real phase )
 {
 	size_t kept = 0;
@@ -326,7 +382,7 @@ void W3DGroundFx::updateEndings( UnsignedInt frame, Real phase )
 	{
 		const Ending ending = m_endings[i];
 		const Real passed = frame < ending.startFrame ? 0.0f : (Real)(frame - ending.startFrame) + phase;
-		const Real all = ending.kind == KIND_STRIKE ? StrikeFrames : RingEndFrames;
+		const Real all = ending.kind == KIND_STRIKE ? StrikeFrames : ending.kind == KIND_SCAN_ENDS ? ScanEndFrames : RingEndFrames;
 		if (passed >= all)
 			continue;
 		m_endings[kept++] = ending;
@@ -339,7 +395,7 @@ void W3DGroundFx::updateEndings( UnsignedInt frame, Real phase )
 		picture.secondsInAll = all * SECONDS_PER_LOGICFRAME_REAL;
 		picture.middle = ending.what.middle;
 		picture.radius = ending.what.radius;
-		picture.reach = ending.what.radius * (ending.kind == KIND_STRIKE ? 1.02f : 1.8f);
+		picture.reach = ending.what.radius * (ending.kind == KIND_STRIKE ? 1.02f : ending.kind == KIND_SCAN_ENDS ? 1.03f : 1.8f);
 		picture.random = ending.kind == KIND_STRIKE ? (Real)(ending.what.id * 37 % 101) / 101.0f : 0.0f;
 		picture.layer = ending.what.layer;
 		picture.everywhere = ending.what.everywhere;
@@ -446,7 +502,8 @@ void W3DGroundFx::render( RenderInfoClass &rinfo )
 {
 	if (TheTakeovers == nullptr || m_indices == nullptr)
 		return;
-	if (TheTakeovers->getFields().empty() && TheTakeovers->getTakeovers().empty() && m_fields.empty() && m_rings.empty() && m_endings.empty())
+	if (TheTakeovers->getFields().empty() && TheTakeovers->getTakeovers().empty() && SystemScanUpdate::getScans().empty()
+		&& m_fields.empty() && m_rings.empty() && m_scans.empty() && m_endings.empty())
 		return;
 
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -454,6 +511,7 @@ void W3DGroundFx::render( RenderInfoClass &rinfo )
 	m_pictures.clear();
 	updateFields(frame, phase);
 	updateRings(frame, phase);
+	updateScans(frame, phase);
 	updateEndings(frame, phase);
 
 	const Vector3 eye = rinfo.Camera.Get_Transform().Get_Translation();

@@ -1,6 +1,6 @@
 // Ground.hlsl
-// Neon pictures on the ground (General Mercer, W3DGroundFx.cpp): the field of the Overlord virus and the
-// ring around what is taken over. No texture.
+// Neon pictures on the ground (General Mercer, W3DGroundFx.cpp): the field of the Overlord virus, the ring
+// around what is taken over and the system scan. No texture.
 //
 //   uv 0   = the place, in world units from the middle
 //   uv 1   = x: kind + age 0..1, y: seconds since it began
@@ -8,7 +8,7 @@
 //   colour = r: random number of the picture, alpha: 0 in the fog of war
 //
 // Kinds: 0 the field before it strikes, 1 it strikes, 2 the ring around an object (age: the part of its time
-// that has passed), 3 the ring goes out.
+// that has passed), 3 the ring goes out, 4 the scan, 5 the scan ends.
 //
 // Premultiplied (ONE / INV_SRC_ALPHA) and covering, like the shields (Shield.hlsl). GLOW: a part of the
 // colour goes into the glow target too.
@@ -157,6 +157,44 @@ float2 ring(VSOut pin, float passed, float pixel, bool goesOut)
 	return float2(light, saturate(tip + (1.0f - born) * 0.6f + band * lit * gap * 0.12f));
 }
 
+float2 scan(VSOut pin, float passed, float pixel, bool ends)
+{
+	const float radius = pin.size.x;
+	const float time = pin.state.y;
+	const float r = length(pin.place);
+	const float t = r / radius;
+	const float turn = frac(atan2(pin.place.x, pin.place.y) / TwoPi + 1.0f);
+
+	// It opens from the middle in a second, like the view of it. At its end it fades and leaves only its edge last.
+	const float open = ends ? 1.0f : 1.0f - pow(1.0f - saturate(time), 3.0f);
+	const float strength = ends ? pow(1.0f - passed, 2.0f) : 1.0f;
+	const float inside = smoothstep(-0.004f, 0.004f, open - t);
+	const float wave = ends ? 0.0f : exp(-pow((t - open) / 0.035f, 2.0f)) * (1.0f - saturate(time));
+
+	// The beam goes round once in four seconds and what it has passed fades. Only there one sees the grid:
+	// the ground has to stay readable.
+	const float beam = frac(time / 4.0f);
+	const float behind = frac(beam - turn + 1.0f);
+	const float trail = ends ? 0.0f : exp(-behind * 7.0f) * smoothstep(0.0f, 0.10f, t);
+	const float beamAway = min(behind, 1.0f - behind) * TwoPi * r;
+	const float beamLine = ends ? 0.0f : softLine(beamAway, 0.9f, pixel) + 0.30f * exp(-beamAway / 4.0f);
+	const float2 away = gridAway(pin.place, 20.0f);
+	const float lines = max(softLine(away.x, 0.30f, pixel), softLine(away.y, 0.30f, pixel));
+	const float2 cell = floor(pin.place / 20.0f);
+	const float found = step(0.90f, hash(cell + floor(time / 4.0f - turn) * 7.0f)) * step(max(away.x, away.y) * -1.0f, -6.5f);
+
+	// Circles of the distance, and the edge with the time that is left, clockwise like the rings.
+	const float circles = max(softLine(r - radius / 3.0f, 0.35f, pixel), softLine(r - radius * 2.0f / 3.0f, 0.35f, pixel));
+	const float lit = ends ? 0.0f : step(turn, 1.0f - passed);
+	const float edge = softLine(r - radius * 0.99f, 1.3f, pixel);
+	const float ticks = softLine(r - radius * 0.965f, 3.4f, pixel) * step(abs(frac(turn * 72.0f) - 0.5f), 0.07f);
+	const float near = exp(-abs(r - radius * 0.99f) / 4.0f);
+
+	const float light = strength * inside * (edge * (0.30f + 0.65f * lit) + near * 0.18f + ticks * 0.55f + circles * 0.16f
+		+ trail * (0.13f + 0.42f * lines + 0.30f * found) + beamLine * 0.75f) + wave * 0.7f * step(t, 1.0f);
+	return float2(light, saturate(beamLine * 0.35f + wave * 0.5f));
+}
+
 float4 ground(VSOut pin)
 {
 	const float kind = floor(pin.state.x + 0.0001f);
@@ -169,8 +207,10 @@ float4 ground(VSOut pin)
 		lightWhite = field(pin, age, pixel);
 	else if (kind < 1.5f)
 		lightWhite = strike(pin, age, pixel);
-	else
+	else if (kind < 3.5f)
 		lightWhite = ring(pin, age, pixel, kind > 2.5f);
+	else
+		lightWhite = scan(pin, age, pixel, kind > 4.5f);
 
 	const float light = lightWhite.x * pin.colour.a;
 	const float3 colour = lerp(GroundColour, GroundWhite, saturate(lightWhite.y) * 0.85f);
