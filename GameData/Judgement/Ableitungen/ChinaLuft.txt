@@ -1,0 +1,65 @@
+# Sechs neue Flugzeuge auf den Plätzen 4 bis 9 der chinesischen Flugplätze (vor und nach dem Minen-Kauf). Einheiten: china_luft.py
+Aendere CommandSet ChinaAirfieldCommandSet
+Nach 14\s*= 9 = Command_JudgementBaueChinaLuftschiff
+Nach 14\s*= 8 = Command_JudgementBaueChinaKopter
+Nach 14\s*= 7 = Command_JudgementBaueChinaHeli
+Nach 14\s*= 6 = Command_JudgementBaueChinaDrohne
+Nach 14\s*= 5 = Command_JudgementBaueChinaBomber
+Nach 14\s*= 4 = Command_JudgementBaueChinaJaeger
+Ende
+Aendere CommandSet ChinaAirfieldCommandSetUpgrade
+Nach 14\s*= 9 = Command_JudgementBaueChinaLuftschiff
+Nach 14\s*= 8 = Command_JudgementBaueChinaKopter
+Nach 14\s*= 7 = Command_JudgementBaueChinaHeli
+Nach 14\s*= 6 = Command_JudgementBaueChinaDrohne
+Nach 14\s*= 5 = Command_JudgementBaueChinaBomber
+Nach 14\s*= 4 = Command_JudgementBaueChinaJaeger
+Ende
+Aendere CommandSet Tank_ChinaAirfieldCommandSet
+Nach 14\s*= 9 = Tank_Command_JudgementBaueChinaKanonenflugzeug
+Nach 14\s*= 8 = Tank_Command_JudgementBaueChinaKopter
+Nach 14\s*= 7 = Tank_Command_JudgementBaueChinaHeli
+Nach 14\s*= 6 = Tank_Command_JudgementBaueChinaDrohne
+Nach 14\s*= 5 = Tank_Command_JudgementBaueChinaBomber
+Nach 14\s*= 4 = Tank_Command_JudgementBaueChinaJaeger
+Ende
+Aendere CommandSet Tank_ChinaAirfieldCommandSetUpgrade
+Nach 14\s*= 9 = Tank_Command_JudgementBaueChinaKanonenflugzeug
+Nach 14\s*= 8 = Tank_Command_JudgementBaueChinaKopter
+Nach 14\s*= 7 = Tank_Command_JudgementBaueChinaHeli
+Nach 14\s*= 6 = Tank_Command_JudgementBaueChinaDrohne
+Nach 14\s*= 5 = Tank_Command_JudgementBaueChinaBomber
+Nach 14\s*= 4 = Tank_Command_JudgementBaueChinaJaeger
+Ende
+Aendere CommandSet Infa_ChinaAirfieldCommandSet
+Nach 14\s*= 9 = Infa_Command_JudgementBaueChinaSturmheli
+Nach 14\s*= 8 = Infa_Command_JudgementBaueChinaKopter
+Nach 14\s*= 7 = Infa_Command_JudgementBaueChinaHeli
+Nach 14\s*= 6 = Infa_Command_JudgementBaueChinaDrohne
+Nach 14\s*= 5 = Infa_Command_JudgementBaueChinaBomber
+Nach 14\s*= 4 = Infa_Command_JudgementBaueChinaJaeger
+Ende
+Aendere CommandSet Infa_ChinaAirfieldCommandSetUpgrade
+Nach 14\s*= 9 = Infa_Command_JudgementBaueChinaSturmheli
+Nach 14\s*= 8 = Infa_Command_JudgementBaueChinaKopter
+Nach 14\s*= 7 = Infa_Command_JudgementBaueChinaHeli
+Nach 14\s*= 6 = Infa_Command_JudgementBaueChinaDrohne
+Nach 14\s*= 5 = Infa_Command_JudgementBaueChinaBomber
+Nach 14\s*= 4 = Infa_Command_JudgementBaueChinaJaeger
+Ende
+Aendere CommandSet Nuke_ChinaAirfieldCommandSet
+Nach 14\s*= 9 = Nuke_Command_JudgementBaueChinaNurfluegler
+Nach 14\s*= 8 = Nuke_Command_JudgementBaueChinaKopter
+Nach 14\s*= 7 = Nuke_Command_JudgementBaueChinaHeli
+Nach 14\s*= 6 = Nuke_Command_JudgementBaueChinaDrohne
+Nach 14\s*= 5 = Nuke_Command_JudgementBaueChinaBomber
+Nach 14\s*= 4 = Nuke_Command_JudgementBaueChinaJaeger
+Ende
+Aendere CommandSet Nuke_ChinaAirfieldCommandSetUpgrade
+Nach 14\s*= 9 = Nuke_Command_JudgementBaueChinaNurfluegler
+Nach 14\s*= 8 = Nuke_Command_JudgementBaueChinaKopter
+Nach 14\s*= 7 = Nuke_Command_JudgementBaueChinaHeli
+Nach 14\s*= 6 = Nuke_Command_JudgementBaueChinaDrohne
+Nach 14\s*= 5 = Nuke_Command_JudgementBaueChinaBomber
+Nach 14\s*= 4 = Nuke_Command_JudgementBaueChinaJaeger
+Ende

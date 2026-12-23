@@ -58,6 +58,7 @@ sys.path.insert(0, os.path.join(HIER, '..', '..', 'scripts', 'models'))
 from biglist import entries  # noqa: E402
 
 # Ordner ohne eigene INI-Dateien für Data\INI\<Ordner> (Ableitungen/*.ini sind Anhänge für "Anhaengen").
+CHINA = ('china_luft',)
 NICHT_INI_ORDNER = ('FXList', 'Ableitungen', 'Modelle')
 
 
@@ -399,6 +400,10 @@ def main(spielordner, ausgabe):
     dateien.update(gla_forschung.build_files(ini, dateien))
     import gla_bauten
     dateien.update(gla_bauten.build_files(ini, dateien))
+    # China: Luftwaffe, Infanterie, Panzer, Gebäude und Forschung, alles eigen und unabhängig von der GLA
+    import importlib
+    for teil in CHINA:
+        dateien.update(importlib.import_module(teil).build_files(ini, dateien))
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
     dateien[ai] = gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))
