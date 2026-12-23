@@ -140,6 +140,7 @@ ActiveBodyModuleData::ActiveBodyModuleData()
 	m_shieldRechargeDelay = 0;
 	m_shieldRechargeTime = 0;
 	m_shieldNeedsUpgrade = FALSE;
+	m_shieldOffWhileStealthed = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -161,6 +162,7 @@ void ActiveBodyModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "ShieldRechargeDelay",			INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_shieldRechargeDelay ) },
 		{ "ShieldRechargeTime",				INI::parseDurationUnsignedInt,	nullptr,		offsetof( ActiveBodyModuleData, m_shieldRechargeTime ) },
 		{ "ShieldNeedsUpgrade",				INI::parseBool,									nullptr,		offsetof( ActiveBodyModuleData, m_shieldNeedsUpgrade ) },
+		{ "ShieldOffWhileStealthed",	INI::parseBool,									nullptr,		offsetof( ActiveBodyModuleData, m_shieldOffWhileStealthed ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
   p.add(dataFieldParse);
@@ -396,8 +398,17 @@ void ActiveBody::activateShield()
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Bool ActiveBody::isShieldOffByStealth() const
+{
+	return getActiveBodyModuleData()->m_shieldOffWhileStealthed && getObject()->testStatus( OBJECT_STATUS_STEALTHED );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 Real ActiveBody::getShield() const
 {
+	if( isShieldOffByStealth() )
+		return 0.0f;
 	UnsignedInt rechargeFrame;
 	return getShieldOf( getObject()->getControllingPlayer(), rechargeFrame );
 }
@@ -483,7 +494,8 @@ Bool ActiveBody::canChargeShield() const
 	const Player *owner = obj->getControllingPlayer();
 	if( owner && ( owner->isBrownOut() || !owner->getEnergy()->hasSufficientPower() ) )
 		return FALSE;
-	return getShield() < maxShield;
+	UnsignedInt rechargeFrame;
+	return getShieldOf( owner, rechargeFrame ) < maxShield;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -522,8 +534,9 @@ Real ActiveBody::absorbWithShield( Real amount, const Object *damager )
 	if( maxShield <= 0.0f || amount <= 0.0f )
 		return 0.0f;
 
-	const Real shield = getShield();
-	const Real absorbed = min( shield, amount );
+	UnsignedInt rechargeFrame;
+	const Real shield = getShieldOf( getObject()->getControllingPlayer(), rechargeFrame );
+	const Real absorbed = isShieldOffByStealth() ? 0.0f : min( shield, amount );
 	const UnsignedInt now = TheGameLogic->getFrame();
 
 	// Every hit starts the wait anew, also one the empty shield could not stop.

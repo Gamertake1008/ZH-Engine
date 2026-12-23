@@ -59,6 +59,7 @@ public:
 	UnsignedInt m_shieldRechargeDelay;			///< frames without a hit before it recharges
 	UnsignedInt m_shieldRechargeTime;				///< frames from empty to full
 	Bool m_shieldNeedsUpgrade;							///< no shield until a ShieldUpgrade module activates it
+	Bool m_shieldOffWhileStealthed;					///< stealthed it does not protect, but keeps its strength and recharges
 
 	ActiveBodyModuleData();
 
@@ -145,6 +146,7 @@ protected:
 	void doDamageFX( const DamageInfo *damageInfo );
 	Real absorbWithShield( Real amount, const Object *damager );	///< takes damage off the shield, returns what it absorbed
 	Real getMaxShieldOf( const Player *owner ) const;
+	Bool isShieldOffByStealth() const;
 	Real getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) const;		///< also from when on it recharges
 
 	void createParticleSystems( const AsciiString &boneBaseName,
