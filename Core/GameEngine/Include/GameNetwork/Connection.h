@@ -93,9 +93,15 @@ protected:
 	time_t getRetryTime(Int sendCount) const;	///< How long to wait for the ack of a command sent this many times.
 	void updateRetryTime(Real roundTrip);			///< Adjust the retry time to a newly measured round trip.
 
+	void resetWrapperWindow();
+	void shrinkWrapperWindow(time_t now);
+
 	time_t m_retryTime;						///< The time until the first retry of a command.  Time is in milliseconds.
 	Real m_roundTrip;							///< Smoothed time from sending a command to its ack, negative before the first ack.
 	Real m_roundTripVariation;		///< Smoothed deviation of the round trip from its average.
+	Real m_wrapperWindow;					///< How many wrapper commands may be without an ack at the same time.
+	Real m_wrapperWindowGoal;			///< Up to here the window grows fast.
+	time_t m_wrapperWindowShrunk;	///< When the window was last made smaller.
 	Real m_averageLatency;			///< The average time between sending a command and receiving an ACK.
 	Real m_latencies[CONNECTION_LATENCY_HISTORY_LENGTH];	///< List of the last 100 latencies.
 
