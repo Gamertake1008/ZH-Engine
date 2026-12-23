@@ -63,7 +63,7 @@ CONTROLBAR:JudgementMercerTransporter = Schwebender &Transporter | Hover &Transp
 CONTROLBAR:ToolTipJudgementMercerTransporter = Sammelt Nachschub und trägt Infanterie und Fahrzeuge. | Gathers supplies and carries infantry and vehicles.
 # Gebäude
 OBJECT:JudgementMercerZentrale = Kommandozentrale | Command Center
-CONTROLBAR:JudgementMercerZentrale = Kommandoz&entrale | &Command Center
+CONTROLBAR:JudgementMercerZentrale = Kommand&ozentrale | &Command Center
 CONTROLBAR:ToolTipJudgementMercerZentrale = Baut Bulldozer. Von hier kommen System-Scan, Exosuit-Abwurf und Overlord-Virus. | Builds bulldozers. Provides System Scan, Exosuit Drop and Overlord Virus.
 OBJECT:JudgementMercerReaktor = Fusionsreaktor | Fusion Reactor
 CONTROLBAR:JudgementMercerReaktor = Fusions&reaktor | Fusion &Reactor
@@ -96,7 +96,7 @@ OBJECT:JudgementMercerServerfarm = Serverfarm | Server Farm
 CONTROLBAR:JudgementMercerServerfarm = Ser&verfarm | Ser&ver Farm
 CONTROLBAR:ToolTipJudgementMercerServerfarm = Macht aus überschüssigem Strom Geld. | Turns surplus power into money.
 OBJECT:JudgementMercerSchildkuppel = Schildkuppel | Shield Dome
-CONTROLBAR:JudgementMercerSchildkuppel = Schild&kuppel | Shield Do&me
+CONTROLBAR:JudgementMercerSchildkuppel = Schildk&uppel | Shield Do&me
 CONTROLBAR:ToolTipJudgementMercerSchildkuppel = Hält dauerhaft eine Kuppel über der Basis, die gegnerische Schüsse abfängt. Unter Dauerbeschuss bricht sie und lädt sich wieder auf. Bodeneinheiten können hineinlaufen, Superwaffen schlagen durch. Braucht sehr viel Strom, ohne Strom geht sie aus. | Keeps a dome over the base that stops enemy shots. It breaks under sustained fire and recharges. Ground units can walk in, superweapons punch through. Requires a great deal of power and goes out without it.
 OBJECT:JudgementMercerKuppelgenerator = Aegis-Generator | Aegis Generator
 CONTROLBAR:JudgementMercerKuppelgenerator = Ae&gis-Generator | Aegis &Generator

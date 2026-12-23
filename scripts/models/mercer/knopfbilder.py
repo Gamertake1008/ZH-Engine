@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -31,8 +31,10 @@ import serverfarm  # noqa: E402
 import strategiezentrum  # noqa: E402
 import tuerme  # noqa: E402
 import schildkuppel  # noqa: E402
+import schwerfabrik  # noqa: E402
 import vanguard  # noqa: E402
 import waffenfabrik  # noqa: E402
+import zenit  # noqa: E402
 import zentrale  # noqa: E402
 import schlachtfeld as feld  # noqa: E402
 from mathutils import Quaternion  # noqa: E402
@@ -390,6 +392,22 @@ def fabrik():
     kettenpanzer(lage((32, waffenfabrik.YM, 0.4), 0) @ Matrix.Scale(1.7, 4), 'sand', 'blech', False, 6)
     aufstellen(0.25)
     lampe((-1.0, waffenfabrik.YM * 0.25, 4.6), (0.55, 0.45, 1.0), 900, 0.8)
+    lampe((8.0, 1.8, 2.4), (1.0, 0.75, 0.45), 120, 0.2)
+
+
+def werft():
+    """Titanwerft: offene Halle mit Portalkran, daneben der gluehende Hochofen; ein schwerer Panzer faehrt heraus."""
+    buehne((44, 24, 13.5), (-0.2, -1.2, 5.3), 48, (SPERREN_WEG, *WEITE_RUINEN), 'platz(82, -20)')
+    schwerfabrik.basis()
+    schwerfabrik.halle()
+    schwerfabrik.hochofen()
+    schwerfabrik.gusswerk()
+    waffenfabrik.armsockel()
+    schwerfabrik.kran()
+    kettenpanzer(lage((33, schwerfabrik.YM, 0.4), 0) @ Matrix.Scale(1.8, 4), 'sand', 'blech', True, 6)
+    aufstellen(0.25)
+    lampe((-2.0, schwerfabrik.YM * 0.25, 5.0), (0.55, 0.45, 1.0), 1100, 0.8)
+    lampe((-4.6, 6.6, 3.6), (0.34, 0.08, 1.0), 420, 0.4)
     lampe((8.0, 1.8, 2.4), (1.0, 0.75, 0.45), 120, 0.2)
 
 
@@ -783,6 +801,57 @@ def laser_szene():
         strahl(a, b, 0.022, 3, 110)
 
 
+def schein(p, g, farbe, kraft):
+    """Weicher Lichtschein, eine Scheibe zur Kamera hin; g = Halbmesser in Metern."""
+    p = Vector(p)
+    b = k.Baum('schein')
+    d = b.k('ShaderNodeVectorMath', {0: b.k('ShaderNodeNewGeometry').outputs['Position'], 1: tuple(p)}, operation='DISTANCE').outputs['Value']
+    h = b.r('POWER', b.r('MAXIMUM', b.r('SUBTRACT', 1.0, b.r('DIVIDE', d, g)), 0.0), 2.6)
+    m = b.k('ShaderNodeAddShader', {0: b.k('ShaderNodeBsdfTransparent').outputs[0], 1: b.k('ShaderNodeEmission', {'Color': (*farbe, 1), 'Strength': b.r('MULTIPLY', h, kraft)}).outputs[0]})
+    b.l.new(m.outputs[0], b.n['Material Output'].inputs['Surface'])
+    bm = bmesh.new()
+    Q = (feld.RAUM['KAMERA'] - p).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=g, matrix=Matrix.Translation(p) @ Q)
+    objekt(bm, b.m, 'schein')
+
+
+def platzer(p, g):
+    """Granate platzt am Himmel: greller Kern, Entladung, Splitter. g = Groesse in Metern."""
+    p = Vector(p)
+    hell = k.leuchtstoff('blende', (0.80, 0.70, 1.0), 6.0)
+    kugel(tuple(p), g * 0.10, 'licht', 14, 8, schicht='licht').data.materials[0] = hell
+    schein(p, g * 1.5, (0.36, 0.13, 1.0), 2.2)
+    schein(p, g * 0.62, (1.0, 0.92, 1.0), 9.0)
+    for _ in range(9):
+        d = Vector([R.gauss(0, 1) for _ in range(3)]).normalized()
+        blitz(p, p + d * g * R.uniform(0.6, 1.1), g * 0.012, 0.18, 2)
+    for _ in range(46):
+        d = Vector([R.gauss(0, 1) for _ in range(3)]).normalized()
+        a = R.uniform(0.35, 0.95) * g
+        walze(p + d * a, p + d * (a + g * R.uniform(0.10, 0.34)), g * 0.012, 'licht', r2=g * 0.003, seiten=5, schicht='licht')
+    lampe(tuple(p), (0.42, 0.16, 1.0), 900 * g, g * 0.3)
+
+
+def zenit_szene():
+    """Der Zenit feuert steil nach oben, am Himmel platzen die Granaten."""
+    buehne((13.6, -10.2, 1.7), (-0.35, 0.35, 3.75), 42)
+    P = fahrzeug(zenit.baue, dict(TURRET=dreh('Z', -20), TURRETEL=dreh('Y', -30), RADAR=dreh('Z', 50)), 0.074, 4,
+                 lambda F: [setattr(o, 'hide_render', True) for o, _, s in k.TEILE if s == 'glut'])
+    for i in range(1, 5):
+        o = k.KNOCHEN[f'WEAPONA{i:02d}'][1]
+        a = P(f'WEAPONA{i:02d}', o)
+        n = (P(f'WEAPONA{i:02d}', o + Vector((100, 0, 0))) - a).normalized()
+        if i in (1, 4):
+            strahl(a, a + n * 60, 0.050, 7, 260, 2.4)
+            schein(a + n * 0.25, 1.5, (0.40, 0.14, 1.0), 2.6)
+            schein(a + n * 0.2, 0.75, (1.0, 0.72, 0.45), 9.0)
+            funken(tuple(a + n * 0.1), tuple(n), 60, 1.5, k.leuchtstoff('muendung', (1.0, 0.58, 0.20), 3.0), 0.014)
+            for _ in range(5):
+                blitz(a, a + n * R.uniform(0.3, 1.1) + Vector([R.uniform(-0.5, 0.5) for _ in range(3)]), 0.018, 0.2, 1)
+    for p, g in (((-15.0, 3.4, 11.6), 2.2), ((-9.0, 14.5, 13.5), 2.0), ((-16.0, -3.4, 8.2), 1.4)):
+        platzer(p, g)
+
+
 def naniten_szene():
     buehne((11.6, -9.6, 3.0), (0.9, 0.4, 1.35), 52)
     P = fahrzeug(naniten.baue, {}, 0.075, 8)
@@ -874,8 +943,8 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene,
-              serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
+SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene,
+              serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]
