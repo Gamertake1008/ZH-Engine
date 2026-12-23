@@ -79,6 +79,9 @@ public:
 	/// Is there a hull between the two that the first one cannot get through?
 	Bool separates( const Object *source, const Object *victim ) const;
 
+	/// Is the victim in the dome of somebody who is no friend of this player? For what comes from no object.
+	Bool covers( const Player *from, const Object *victim ) const;
+
 	/** Does a hull keep this damage from the victim? The source is what does the damage, for a projectile that is
 		the projectile itself. A superweapon breaks the dome. */
 	Bool blocksDamage( const Object *source, const Object *victim, Bool superweapon );

@@ -342,6 +342,7 @@ static PoolSizeRec PoolSizes[] =
 	{ "PowerPlantUpdate", 48, 16 },
 	{ "PowerIncomeUpdate", 16, 16 },
 	{ "DomeSpecialPower", 8, 8 },
+	{ "TakeoverSpecialPower", 8, 8 },
 	{ "PowerPlantUpgrade", 48, 16 },
 	{ "DefectorSpecialPower", 16, 16 },
 	{ "CheckpointUpdate", 16, 16 },

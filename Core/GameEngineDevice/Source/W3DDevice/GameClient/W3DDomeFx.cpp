@@ -591,9 +591,9 @@ void W3DDomeFx::flush()
 		}
 		Renderer::Set_Index_Buffer(m_indices, 0);
 		Renderer::Set_Vertex_Buffer(vb);
-		Renderer::Begin_Domes();
+		Renderer::Begin_Energy(Renderer::EnergyEffect::Dome);
 		Renderer::Draw_Triangles(0, combs * 6, 0, count);
-		Renderer::End_Domes();
+		Renderer::End_Energy();
 		next += count;
 	}
 	m_vertices.clear();

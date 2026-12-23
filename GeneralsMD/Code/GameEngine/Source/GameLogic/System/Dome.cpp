@@ -364,6 +364,19 @@ Bool DomeManager::separates( const Object *source, const Object *victim ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool DomeManager::covers( const Player *from, const Object *victim ) const
+{
+	for (const Dome& dome : m_domes)
+	{
+		const Player *owner = ThePlayerList->getNthPlayer( dome.owner );
+		const Bool friendly = owner && (owner == from || owner->getRelationship( from->getDefaultTeam() ) == ALLIES);
+		if (!friendly && dome.contains( getOutermost( victim )->getPosition() ))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool DomeManager::blocksDamage( const Object *source, const Object *victim, Bool superweapon )
 {
 	if (m_domes.empty() || !source || !victim || source == victim)

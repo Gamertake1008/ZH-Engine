@@ -354,8 +354,8 @@ void W3DShieldFx::render( RenderInfoClass &rinfo )
 
 		Renderer::Set_Index_Buffer(m_indices, 0);
 		Renderer::Set_Vertex_Buffer(vb);
-		Renderer::Begin_Shields();
+		Renderer::Begin_Energy(Renderer::EnergyEffect::Shield);
 		Renderer::Draw_Triangles(0, count * WallTriangles, 0, count * WallVertices);
-		Renderer::End_Shields();
+		Renderer::End_Energy();
 	}
 }

@@ -257,9 +257,9 @@ void W3DRailFx::flush()
 		}
 		Renderer::Set_Index_Buffer(m_indices, 0);
 		Renderer::Set_Vertex_Buffer(vb);
-		Renderer::Begin_Rail_Beams();
+		Renderer::Begin_Energy(Renderer::EnergyEffect::Rail);
 		Renderer::Draw_Triangles(0, count / 2, 0, count);
-		Renderer::End_Rail_Beams();
+		Renderer::End_Energy();
 		next += count;
 	}
 	m_vertices.clear();

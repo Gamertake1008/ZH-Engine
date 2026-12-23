@@ -1,0 +1,11 @@
+# Overlord-Virus von General Mercer (Plan/General-Mercer im Vault, TakeoverManager und TakeoverSpecialPower in der Engine).
+
+# Die Fähigkeit: 5 Minuten Aufladen, das Gebiet bleibt 10 s aufgedeckt. Größe des Feldes, Warnzeit, Dauer und wie viele
+# Fahrzeuge es nimmt, stehen beim Gebäude (Behavior = TakeoverSpecialPower).
+Kopie SpecialPower SuperweaponParticleUplinkCannon JudgementOverlordVirus
+  Setze Enum = SPECIAL_TAKEOVER
+  Setze ReloadTime = 300000
+  Setze ViewObjectDuration = 10000
+  Setze ViewObjectRange = 150
+  Nach ^\s*ViewObjectRange\s*=    RadiusCursorRadius = 100
+Ende

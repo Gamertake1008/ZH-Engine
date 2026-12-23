@@ -36,6 +36,7 @@ add_library(core_render STATIC
     Shaders/Shield.hlsl
     Shaders/Rail.hlsl
     Shaders/Dome.hlsl
+    Shaders/Ground.hlsl
     Shaders/PointSprite.hlsl
     Shaders/Grayscale.hlsl
     Shaders/Water.hlsl
@@ -54,7 +55,7 @@ add_library(core_render STATIC
     Shaders/ShadowMap.hlsl
 )
 set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/Layers.hlsli Shaders/PixelLights.hlsli
-    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/Shield.hlsl Shaders/Rail.hlsl Shaders/Dome.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl Shaders/PostEffects.hlsl Shaders/ShadowMap.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/Shield.hlsl Shaders/Rail.hlsl Shaders/Dome.hlsl Shaders/Ground.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl Shaders/PostEffects.hlsl Shaders/ShadowMap.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
@@ -108,18 +109,12 @@ rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS INCLUDE
 rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS_AlphaTest DEFINES ALPHA_TEST INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS_Screen DEFINES SCREEN INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Smudge.hlsl psMain ps_5_0 g_Smudge_PS_Screen_AlphaTest DEFINES SCREEN ALPHA_TEST INCLUDES ${_w3d_includes})
-# Energy shields: with GLOW into the glow target too.
-rhi_add_shader(core_render Shaders/Shield.hlsl vsMain vs_5_0 g_Shield_VS INCLUDES ${_w3d_includes})
-rhi_add_shader(core_render Shaders/Shield.hlsl psMain ps_5_0 g_Shield_PS INCLUDES ${_w3d_includes})
-rhi_add_shader(core_render Shaders/Shield.hlsl psMain ps_5_0 g_Shield_PS_Glow DEFINES GLOW INCLUDES ${_w3d_includes})
-# Railgun beams, the same way.
-rhi_add_shader(core_render Shaders/Rail.hlsl vsMain vs_5_0 g_Rail_VS INCLUDES ${_w3d_includes})
-rhi_add_shader(core_render Shaders/Rail.hlsl psMain ps_5_0 g_Rail_PS INCLUDES ${_w3d_includes})
-rhi_add_shader(core_render Shaders/Rail.hlsl psMain ps_5_0 g_Rail_PS_Glow DEFINES GLOW INCLUDES ${_w3d_includes})
-# Domes, the same way.
-rhi_add_shader(core_render Shaders/Dome.hlsl vsMain vs_5_0 g_Dome_VS INCLUDES ${_w3d_includes})
-rhi_add_shader(core_render Shaders/Dome.hlsl psMain ps_5_0 g_Dome_PS INCLUDES ${_w3d_includes})
-rhi_add_shader(core_render Shaders/Dome.hlsl psMain ps_5_0 g_Dome_PS_Glow DEFINES GLOW INCLUDES ${_w3d_includes})
+# The effects of energy (Renderer::EnergyEffect): with GLOW into the glow target too.
+foreach(_energy Shield Rail Dome Ground)
+    rhi_add_shader(core_render Shaders/${_energy}.hlsl vsMain vs_5_0 g_${_energy}_VS INCLUDES ${_w3d_includes})
+    rhi_add_shader(core_render Shaders/${_energy}.hlsl psMain ps_5_0 g_${_energy}_PS INCLUDES ${_w3d_includes})
+    rhi_add_shader(core_render Shaders/${_energy}.hlsl psMain ps_5_0 g_${_energy}_PS_Glow DEFINES GLOW INCLUDES ${_w3d_includes})
+endforeach()
 rhi_add_shader(core_render Shaders/Monochrome.hlsl psMain ps_5_0 g_Monochrome_PS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/PointSprite.hlsl vsMain vs_5_0 g_PointSprite_VS INCLUDES ${_w3d_includes})
 rhi_add_shader(core_render Shaders/Grayscale.hlsl psMain ps_5_0 g_Grayscale_PS INCLUDES ${_w3d_includes})

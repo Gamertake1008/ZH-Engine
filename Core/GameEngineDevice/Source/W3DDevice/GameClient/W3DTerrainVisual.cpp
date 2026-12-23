@@ -59,6 +59,7 @@
 #include "W3DDevice/GameClient/FlatHeightMap.h"
 #include "W3DDevice/GameClient/W3DRailFx.h"
 #include "W3DDevice/GameClient/W3DDomeFx.h"
+#include "W3DDevice/GameClient/W3DGroundFx.h"
 #include "W3DDevice/GameClient/W3DShieldFx.h"
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
@@ -199,6 +200,8 @@ W3DTerrainVisual::~W3DTerrainVisual()
 	TheRailEffects=nullptr;
 	delete TheDomeEffects;
 	TheDomeEffects=nullptr;
+	delete TheW3DGroundFx;
+	TheW3DGroundFx=nullptr;
 
 	REF_PTR_RELEASE( m_waterRenderObject );
 	TheWaterRenderObj=nullptr;
@@ -251,6 +254,9 @@ void W3DTerrainVisual::init()
 		// domes
 		TheDomeEffects = NEW W3DDomeFx;
 		TheDomeEffects->init();
+		// neon pictures on the ground
+		TheW3DGroundFx = NEW W3DGroundFx;
+		TheW3DGroundFx->init();
 
 #ifdef DO_UNIT_TIMINGS
 #pragma MESSAGE("********************* WARNING- Doing UNIT TIMINGS. ")
@@ -310,6 +316,8 @@ void W3DTerrainVisual::reset()
 		TheRailEffects->reset();
 	if (TheDomeEffects)
 		TheDomeEffects->reset();
+	if (TheW3DGroundFx)
+		TheW3DGroundFx->reset();
 
 	if (TheTerrainTracksRenderObjClassSystem)
 		TheTerrainTracksRenderObjClassSystem->Reset();

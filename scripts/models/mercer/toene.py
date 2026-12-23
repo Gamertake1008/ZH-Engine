@@ -1,5 +1,6 @@
-"""Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots)
-and dome (it closes, two hits, it holds a superweapon, it breaks, its time is over).
+"""Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots),
+dome (it closes, two hits, it holds a superweapon, it breaks, its time is over) and Overlord virus (the field
+before it strikes, it strikes, a vehicle goes back).
 
   py -3.14 toene.py <output folder>      (to listen to them)
 
@@ -244,6 +245,56 @@ def dome_ends(seed):
     return _wav(_room(x, rnd, 0.70, 0.40), 0.80)
 
 
+def _glitch(t, rnd, step, low, high):
+    """A square-ish tone that jumps to another pitch every step seconds, like data on a line."""
+    f = np.repeat(low * (high / low) ** rnd.random(int(t[-1] / step) + 2), int(step * RATE))[:len(t)]
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    return _band(np.tanh(3 * np.sin(phase)), low * 0.5, 7000)
+
+
+def virus_scan(seed):
+    """The field before it strikes, 3 s: data runs over a deep pulse that beats faster and faster."""
+    rnd = np.random.default_rng(seed)
+    t = _time(3.0)
+    age = t / 3.0
+    beat = (0.5 + 0.5 * np.cos(2 * np.pi * (1.2 * t + 2.2 * t * age))) ** 3      # as in Ground.hlsl
+    phase = 2 * np.pi * np.cumsum(62 + 46 * age ** 1.5) / RATE
+    pulse = (np.sin(phase) + 0.5 * np.sin(2.01 * phase) + 0.25 * np.sin(3 * phase)) * (0.25 + 0.75 * beat)
+    gate = np.repeat(rnd.random(int(3.0 / 0.045) + 2), int(0.045 * RATE))[:len(t)] < 0.25 + 0.45 * age
+    gate = np.convolve(gate.astype(float), np.ones(60) / 60, "same")
+    data = _unit(_glitch(t, rnd, 0.045, 520, 2900)) * gate * (0.35 + 0.65 * age)
+    whine = np.sin(2 * np.pi * np.cumsum(330 * 2 ** (1.6 * age)) / RATE + 0.8 * np.sin(2 * np.pi * 17 * t)) * age ** 2
+    x = (0.62 * pulse + 0.13 * data + 0.16 * whine) * np.clip(t / 0.12, 0, 1)
+    return _wav(_room(x, rnd, 0.45, 0.35), 0.75)
+
+
+def virus_strike(seed):
+    """It takes them: a blow, a torn chord that falls, and the lines go silent one by one."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.35)
+    snap = _band(rnd.standard_normal(len(t)), 700, 9500) * np.exp(-t / 0.022)
+    boom = np.sin(_sweep(t, 185, 40, 11)) * np.exp(-t / 0.24)
+    tear = sum(a * np.tanh(2.2 * np.sin(_sweep(t, f, f * 0.22, 5.5))) for f, a in ((880, 1.0), (1108, 0.7), (1661, 0.5))) * np.exp(-t / 0.20)
+    tear = _band(tear, 150, 6500) * (0.65 + 0.35 * np.sign(np.sin(2 * np.pi * (34 * t + 9 * t ** 2))))
+    data = _unit(_glitch(t, rnd, 0.032, 420, 3400)) * (rnd.random(int(1.35 / 0.032) + 2).repeat(int(0.032 * RATE))[:len(t)] < np.exp(-t / 0.45)) * np.exp(-t / 0.5)
+    crackle = _sparks(t, rnd, 260, 0.007, 1800, 9500, np.exp(-t / 0.25))
+    x = 0.70 * snap / np.max(np.abs(snap)) + 1.00 * boom + 0.36 * tear / np.max(np.abs(tear)) + 0.09 * data + 0.32 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(x, rnd, 0.65, 0.42), 0.90)
+
+
+def takeover_ends(seed):
+    """A vehicle goes back: two soft tones down, the ring lets go."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.60)
+    x = np.zeros(len(t))
+    for start, f in ((0.0, 740), (0.13, 494)):
+        s = np.maximum(t - start, 0)
+        x += (t >= start) * (np.sin(2 * np.pi * f * s) + 0.35 * np.sin(4.02 * np.pi * f * s)) * np.exp(-s / 0.11) * np.clip(s / 0.004, 0, 1)
+    hum = np.sin(_sweep(t, 210, 58, 9)) * np.exp(-t / 0.16)
+    x = 0.45 * x + 0.60 * hum + 0.05 * _unit(_band(rnd.standard_normal(len(t)), 900, 5000)) * np.exp(-t / 0.05)
+    return _wav(_room(x, rnd, 0.40, 0.38), 0.70)
+
+
 def build_files():
     """{archive path: bytes} for JudgementDaten.big."""
     sounds = {
@@ -252,6 +303,7 @@ def build_files():
         "jgrail1": railgun(1.0, 41), "jgrail2": railgun(0.92, 42),
         "jgkuppelauf": dome_up(51), "jgkuppel1": dome_hit(1.0, 61), "jgkuppel2": dome_hit(0.89, 62),
         "jgkuppelhaelt": dome_holds(71), "jgkuppelbr": dome_breaks(81), "jgkuppelaus": dome_ends(91),
+        "jgvirusfeld": virus_scan(101), "jgvirus": virus_strike(111), "jgrueckgabe": takeover_ends(121),
     }
     return {"Data\\Audio\\Sounds\\" + n + ".wav": d for n, d in sounds.items()}
 

@@ -521,16 +521,18 @@ public:
     // buffer was copied into. Sets the shader, material and texture of stage 0. Not for nesting.
     static void Begin_Smudges(TextureClass * copy);
     static void End_Smudges();
-    // Energy shields (rendereffect.h) for the draws until End_Shields. Sets the shader, material
-    // and texture of stage 0. Not for nesting.
-    static void Begin_Shields();
-    static void End_Shields();
-    // The beams of railguns, the same way.
-    static void Begin_Rail_Beams();
-    static void End_Rail_Beams();
-    // Domes (W3DDomeFx, Shaders/Dome.hlsl), the same way.
-    static void Begin_Domes();
-    static void End_Domes();
+    // Effects of energy (rendereffect.h), each with a shader of its own, for the draws until End_Energy.
+    // Sets the shader, material and texture of stage 0. Not for nesting.
+    enum class EnergyEffect
+    {
+        Shield, // W3DShieldFx
+        Rail,   // W3DRailFx
+        Dome,   // W3DDomeFx
+        Ground, // W3DGroundFx
+        Count
+    };
+    static void Begin_Energy(EnergyEffect effect);
+    static void End_Energy();
     // Terrain particles (rendereffect.h): Begin_Terrain_Particles after the shader, material
     // and texture of stage 0 are set (only with a texture); then the draws;
     // End_Terrain_Particles with the same texture. Not for nesting.

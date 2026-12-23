@@ -524,14 +524,13 @@ enum class DrawEffect : uint8_t
     Trees,    // the tree shader's vertex part, the material's pixel shader
     VertexAlpha, // stage 0's alpha from the vertex colour (smudges, zoom blur): until End_Smudges
                  // or the stage operations are set again (Apply_Shader)
-    Shields,     // energy shields (Shaders/Shield.hlsl): until End_Shields
-    RailBeams,   // railgun beams (Shaders/Rail.hlsl): until End_Rail_Beams
-    Domes,       // domes (Shaders/Dome.hlsl): until End_Domes
+    Energy,      // an effect of energy (ActiveEnergy): until End_Energy
     Monochrome,  // the black and white filter's pixel shader (Draw_Monochrome)
     Grayscale, // until the stage operations are set again (Apply_Shader after ShaderClass::Invalidate)
     Water,    // during a draw of Draw_Water / Draw_Water_Grid (WaterKind)
 };
 static DrawEffect ActiveEffect = DrawEffect::Material;
+static unsigned ActiveEnergy = 0;                       // Renderer::EnergyEffect
 static unsigned EffectLayers = 0;                       // projected layers in use (0 to 2)
 static unsigned FlatLayers = 0;                         // of the flat terrain: 0 to 3, on stages 0, 2, 3
 static render::ProjectedLayerConstants LayerEffect;     // their matrices, of the effect begun last
@@ -3230,23 +3229,11 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.id = 0x600 | alpha_test;
         shaders.name = "Smudge";
         break;
-    case DrawEffect::Shields:
-        shaders.vertexShader = EffectShaders.shieldVertexShader.get();
-        shaders.pixelShader = EffectShaders.shieldPixelShader[0].get();
-        shaders.id = 0xD00;
-        shaders.name = "Shield";
-        break;
-    case DrawEffect::RailBeams:
-        shaders.vertexShader = EffectShaders.railVertexShader.get();
-        shaders.pixelShader = EffectShaders.railPixelShader[0].get();
-        shaders.id = 0xE00;
-        shaders.name = "Rail";
-        break;
-    case DrawEffect::Domes:
-        shaders.vertexShader = EffectShaders.domeVertexShader.get();
-        shaders.pixelShader = EffectShaders.domePixelShader[0].get();
-        shaders.id = 0xF00;
-        shaders.name = "Dome";
+    case DrawEffect::Energy:
+        shaders.vertexShader = EffectShaders.energyVertexShader[ActiveEnergy].get();
+        shaders.pixelShader = EffectShaders.energyPixelShader[ActiveEnergy][0].get();
+        shaders.id = 0xD00 | ActiveEnergy;
+        shaders.name = "Energy";
         break;
     case DrawEffect::Grayscale:
         // The opaque preset has no alpha test; ALPHATESTENABLE does not change the grayscale.
@@ -3337,14 +3324,13 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, 
 // glow target must then be bound for the draw).
 static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
 {
-    if (ActiveEffect == DrawEffect::Shields || ActiveEffect == DrawEffect::RailBeams || ActiveEffect == DrawEffect::Domes)
+    if (ActiveEffect == DrawEffect::Energy)
     {
         if (!Glow_Collects())
         {
             return false;
         }
-        shaders.pixelShader = ActiveEffect == DrawEffect::Shields ? EffectShaders.shieldPixelShader[1].get()
-            : ActiveEffect == DrawEffect::Domes ? EffectShaders.domePixelShader[1].get() : EffectShaders.railPixelShader[1].get();
+        shaders.pixelShader = EffectShaders.energyPixelShader[ActiveEnergy][1].get();
         shaders.id |= 0x1000;
         return true;
     }
@@ -5274,8 +5260,8 @@ void Renderer::End_Smudges()
     }
 }
 
-// W3DShieldFx::render, W3DRailFx::render, W3DDomeFx::render: premultiplied, no texture, both sides.
-static void Begin_Energy_Effect(DrawEffect effect)
+// W3DShieldFx, W3DRailFx, W3DDomeFx, W3DGroundFx: premultiplied, no texture, both sides.
+void Renderer::Begin_Energy(EnergyEffect effect)
 {
     ShaderClass shader = ShaderClass::_PresetAlphaShader;
     shader.Set_Src_Blend_Func(ShaderClass::SRCBLEND_ONE);
@@ -5290,45 +5276,17 @@ static void Begin_Energy_Effect(DrawEffect effect)
     REF_PTR_RELEASE(vmat);
     Renderer::Apply_Render_State_Changes();
 
-    ActiveEffect = effect;
+    static_assert(static_cast<int>(EnergyEffect::Count) == render::W3DEffectShaders::ENERGY_EFFECTS, "a shader for each effect");
+    ActiveEffect = DrawEffect::Energy;
+    ActiveEnergy = static_cast<unsigned>(effect);
 }
 
-static void End_Energy_Effect(DrawEffect effect)
+void Renderer::End_Energy()
 {
-    if (ActiveEffect == effect)
+    if (ActiveEffect == DrawEffect::Energy)
     {
         ActiveEffect = DrawEffect::Material;
     }
-}
-
-void Renderer::Begin_Shields()
-{
-    Begin_Energy_Effect(DrawEffect::Shields);
-}
-
-void Renderer::End_Shields()
-{
-    End_Energy_Effect(DrawEffect::Shields);
-}
-
-void Renderer::Begin_Rail_Beams()
-{
-    Begin_Energy_Effect(DrawEffect::RailBeams);
-}
-
-void Renderer::End_Rail_Beams()
-{
-    End_Energy_Effect(DrawEffect::RailBeams);
-}
-
-void Renderer::Begin_Domes()
-{
-    Begin_Energy_Effect(DrawEffect::Domes);
-}
-
-void Renderer::End_Domes()
-{
-    End_Energy_Effect(DrawEffect::Domes);
 }
 
 // W3DTerrainParticles::updateSettings / restoreSettings: the states in the game's order.

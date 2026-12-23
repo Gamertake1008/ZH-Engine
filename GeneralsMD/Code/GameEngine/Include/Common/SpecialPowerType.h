@@ -129,6 +129,7 @@ enum SpecialPowerType CPP_11(: Int)
 	SPECIAL_BATTLESHIP_BOMBARDMENT,
 
 	SPECIAL_DOME,			// Judgement 23/12/2026: DomeSpecialPower
+	SPECIAL_TAKEOVER,	// and TakeoverSpecialPower
 
 	SPECIALPOWER_COUNT,
 	// don't forget to add new strings to SpecialPowerMaskType::s_bitNameList[]

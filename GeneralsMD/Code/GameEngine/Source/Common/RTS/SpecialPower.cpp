@@ -131,6 +131,7 @@ const char* const SpecialPowerMaskType::s_bitNameList[] =
 	"SPECIAL_BATTLESHIP_BOMBARDMENT",
 
 	"SPECIAL_DOME",
+	"SPECIAL_TAKEOVER",
 
 	nullptr
 };

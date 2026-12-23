@@ -36,6 +36,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/Eva.h"
 #include "GameLogic/AI.h"
+#include "GameLogic/Dome.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BehaviorModule.h"
@@ -43,12 +44,14 @@
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SlavedUpdate.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/PartitionManager.h"
 #include "GameLogic/Takeover.h"
 
 TakeoverManager *TheTakeovers = nullptr;
 
 //-------------------------------------------------------------------------------------------------
 TakeoverManager::TakeoverManager() :
+	m_nextFieldID(1),
 	m_switching(FALSE)
 {
 }
@@ -57,11 +60,13 @@ TakeoverManager::TakeoverManager() :
 void TakeoverManager::reset()
 {
 	m_takeovers.clear();
+	m_fields.clear();
+	m_nextFieldID = 1;
 	m_switching = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
-const TakeoverManager::Takeover *TakeoverManager::find( ObjectID id ) const
+const Takeover *TakeoverManager::find( ObjectID id ) const
 {
 	for (const Takeover& takeover : m_takeovers)
 	{
@@ -116,7 +121,7 @@ Bool TakeoverManager::takeOver( Object *obj, Player *by, UnsignedInt frames )
 		return FALSE;
 
 	const Takeover takeover = { obj->getID(), obj->getTeam()->getID(), obj->getControllingPlayer()->getPlayerIndex(),
-		by->getPlayerIndex(), TheGameLogic->getFrame() + frames };
+		by->getPlayerIndex(), TheGameLogic->getFrame(), TheGameLogic->getFrame() + frames };
 
 	// Tell the victim, like when a vehicle is stolen for good.
 	TheRadar->tryInfiltrationEvent( obj );
@@ -222,12 +227,70 @@ void TakeoverManager::update()
 		if (!gone)
 			giveBack( takeover );
 	}
+
+	for (size_t i = 0; i < m_fields.size(); )
+	{
+		if (now < m_fields[i].strikeFrame)
+		{
+			++i;
+			continue;
+		}
+		const TakeoverField field = m_fields[i];
+		m_fields.erase( m_fields.begin() + i );
+		strike( field );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void TakeoverManager::addField( const Player *player, const Coord3D *center, Real radius, UnsignedInt warningFrames, UnsignedInt frames, Int maxTargets )
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const TakeoverField field = { m_nextFieldID++, player->getPlayerIndex(), *center, radius, now, now + warningFrames, frames, maxTargets };
+	m_fields.push_back( field );
+}
+
+//-------------------------------------------------------------------------------------------------
+void TakeoverManager::strike( const TakeoverField& field )
+{
+	Player *player = ThePlayerList->getNthPlayer( field.player );
+	if (!player)
+		return;
+
+	struct Target
+	{
+		Real distanceSqr;
+		Object *obj;
+	};
+	std::vector<Target> targets;
+	{
+		SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &field.center, field.radius, FROM_CENTER_2D );
+		MemoryPoolObjectHolder hold( iter );
+		for (Object *obj = iter->first(); obj; obj = iter->next())
+		{
+			if (!obj->isKindOf( KINDOF_VEHICLE ) || !canTakeOver( obj, player ) || TheDomes->covers( player, obj ))
+				continue;
+			const Coord3D *pos = obj->getPosition();
+			targets.push_back( { sqr( pos->x - field.center.x ) + sqr( pos->y - field.center.y ), obj } );
+		}
+	}
+	std::sort( targets.begin(), targets.end(), []( const Target& a, const Target& b )
+		{ return a.distanceSqr != b.distanceSqr ? a.distanceSqr < b.distanceSqr : a.obj->getID() < b.obj->getID(); } );
+
+	Int taken = 0;
+	for (const Target& target : targets)
+	{
+		if (taken >= field.maxTargets)
+			break;
+		if (takeOver( target.obj, player, field.frames ))
+			++taken;
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
 void TakeoverManager::endAllOf( const Player *player )
 {
 	const Int index = player->getPlayerIndex();
+	m_fields.erase( std::remove_if( m_fields.begin(), m_fields.end(), [index]( const TakeoverField& field ) { return field.player == index; } ), m_fields.end() );
 	for (size_t i = 0; i < m_takeovers.size(); )
 	{
 		const Takeover takeover = m_takeovers[i];
@@ -267,16 +330,22 @@ void TakeoverManager::crc( Xfer *xfer )
 		xfer->xferObjectID( &takeover.object );
 		xfer->xferUnsignedInt( &takeover.endFrame );
 	}
+	for (TakeoverField& field : m_fields)
+	{
+		xfer->xferUnsignedInt( &field.id );
+		xfer->xferUnsignedInt( &field.strikeFrame );
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: When a takeover began, the fields */
 // ------------------------------------------------------------------------------------------------
 void TakeoverManager::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -291,5 +360,26 @@ void TakeoverManager::xfer( Xfer *xfer )
 		xfer->xferInt( &takeover.homePlayer );
 		xfer->xferInt( &takeover.borrower );
 		xfer->xferUnsignedInt( &takeover.endFrame );
+		if (version >= 2)
+			xfer->xferUnsignedInt( &takeover.startFrame );
+	}
+	if (version < 2)
+		return;
+
+	xfer->xferUnsignedInt( &m_nextFieldID );
+	count = (UnsignedShort)m_fields.size();
+	xfer->xferUnsignedShort( &count );
+	if (xfer->getXferMode() == XFER_LOAD)
+		m_fields.assign( count, TakeoverField() );
+	for (TakeoverField& field : m_fields)
+	{
+		xfer->xferUnsignedInt( &field.id );
+		xfer->xferInt( &field.player );
+		xfer->xferCoord3D( &field.center );
+		xfer->xferReal( &field.radius );
+		xfer->xferUnsignedInt( &field.startFrame );
+		xfer->xferUnsignedInt( &field.strikeFrame );
+		xfer->xferUnsignedInt( &field.frames );
+		xfer->xferInt( &field.maxTargets );
 	}
 }

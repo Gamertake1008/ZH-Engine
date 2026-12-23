@@ -369,11 +369,12 @@ struct RenderTreeDesc
 
 // ----------------------------------------------------------------------------
 //
-// Energy shields (W3DShieldFx, Renderer::Begin_Shields ... End_Shields): pieces of ellipsoids
-// around units, in world space with the camera's view set. Depth tested but not written, both
-// sides drawn, no texture; the picture is made in Shaders/Shield.hlsl, which also says what the
-// vertices hold. Blended premultiplied (ONE / INV_SRC_ALPHA), glowing when the glow is on.
-// The beams of railguns are drawn the same way (W3DRailFx, Shaders/Rail.hlsl).
+// Effects of energy (Renderer::Begin_Energy ... End_Energy): the shields of units (W3DShieldFx,
+// Shaders/Shield.hlsl), the beams of railguns (W3DRailFx, Rail.hlsl), domes (W3DDomeFx, Dome.hlsl)
+// and neon pictures on the ground (W3DGroundFx, Ground.hlsl). In world space with the camera's
+// view set, depth tested but not written, both sides drawn, no texture; the picture is made in the
+// shader, which also says what the vertices hold. Blended premultiplied (ONE / INV_SRC_ALPHA),
+// glowing when the glow is on.
 //
 // ----------------------------------------------------------------------------
 //

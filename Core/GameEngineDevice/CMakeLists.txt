@@ -65,6 +65,7 @@ set(GAMEENGINEDEVICE_SRC
 #    Include/W3DDevice/GameClient/W3DShadow.h
 #    Include/W3DDevice/GameClient/W3DShroud.h
     Include/W3DDevice/GameClient/W3DDomeFx.h
+    Include/W3DDevice/GameClient/W3DGroundFx.h
     Include/W3DDevice/GameClient/W3DRailFx.h
     Include/W3DDevice/GameClient/W3DShieldFx.h
     Include/W3DDevice/GameClient/W3DSmudge.h
@@ -168,6 +169,7 @@ set(GAMEENGINEDEVICE_SRC
     Source/W3DDevice/GameClient/W3DShaderManager.cpp
 #    Source/W3DDevice/GameClient/W3DShroud.cpp
     Source/W3DDevice/GameClient/W3DDomeFx.cpp
+    Source/W3DDevice/GameClient/W3DGroundFx.cpp
     Source/W3DDevice/GameClient/W3DRailFx.cpp
     Source/W3DDevice/GameClient/W3DShieldFx.cpp
     Source/W3DDevice/GameClient/W3DSmudge.cpp

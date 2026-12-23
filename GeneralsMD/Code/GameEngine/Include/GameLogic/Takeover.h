@@ -24,7 +24,8 @@
 
 // FILE: Takeover.h ///////////////////////////////////////////////////////////////////////////////
 // Judgement 23/12/2026: a player controls enemy turrets and vehicles for some seconds (General
-// Mercer: Ghost, Overlord-Virus). Afterwards they go back to the team they came from.
+// Mercer: Ghost, Overlord-Virus). Afterwards they go back to the team they came from. The virus is
+// a field on the ground that one sees some seconds before it takes the vehicles in it.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -37,6 +38,31 @@
 
 class Object;
 class Player;
+
+//-------------------------------------------------------------------------------------------------
+struct Takeover
+{
+	ObjectID object;
+	TeamID homeTeam;
+	Int homePlayer;
+	Int borrower;
+	UnsignedInt startFrame;
+	UnsignedInt endFrame;
+};
+
+//-------------------------------------------------------------------------------------------------
+/** Takes some of the enemy vehicles in it when its time has come, the ones closest to its middle. */
+struct TakeoverField
+{
+	UnsignedInt id;
+	Int player;
+	Coord3D center;
+	Real radius;
+	UnsignedInt startFrame;
+	UnsignedInt strikeFrame;
+	UnsignedInt frames;				///< so long he has the vehicles
+	Int maxTargets;
+};
 
 //-------------------------------------------------------------------------------------------------
 class TakeoverManager : public SubsystemInterface, public Snapshot
@@ -53,6 +79,12 @@ public:
 		tunnels, motorcycles without their driver, and what a player can only have once. */
 	Bool canTakeOver( const Object *obj, const Player *by ) const;
 	Bool takeOver( Object *obj, Player *by, UnsignedInt frames );
+
+	void addField( const Player *player, const Coord3D *center, Real radius, UnsignedInt warningFrames, UnsignedInt frames, Int maxTargets );
+
+	/// For the drawing.
+	const std::vector<Takeover>& getTakeovers() const { return m_takeovers; }
+	const std::vector<TakeoverField>& getFields() const { return m_fields; }
 
 	/// Everything that this player has borrowed or lent goes back now, for example because he has lost.
 	void endAllOf( const Player *player );
@@ -74,20 +106,14 @@ protected:
 
 private:
 
-	struct Takeover
-	{
-		ObjectID object;
-		TeamID homeTeam;
-		Int homePlayer;
-		Int borrower;
-		UnsignedInt endFrame;
-	};
-
 	const Takeover *find( ObjectID id ) const;
 	void giveBack( const Takeover& takeover );
 	void switchTeam( Object *obj, Team *team );
+	void strike( const TakeoverField& field );
 
 	std::vector<Takeover> m_takeovers;		///< In the order they happened, the same on all computers
+	std::vector<TakeoverField> m_fields;	///< The same
+	UnsignedInt m_nextFieldID;
 	Bool m_switching;
 
 };
