@@ -136,6 +136,14 @@ def ohne_block(text, muster, anzahl=None):
     return text
 
 
+def tausche_block(text, muster, neu):
+    """Setzt einen Block an die Stelle eines anderen. Das KI-Modul muss vor der Zeile Locomotor stehen, sonst bricht das Spiel ab."""
+    alt = bloecke(text, muster)
+    if len(alt) != 1:
+        fehler(f'Block {muster}: {len(alt)} Treffer, erwartet 1')
+    return text.replace(alt[0], neu.strip('\n') + '\n', 1)
+
+
 def bloecke(text, muster):
     return re.findall(rf'^  (?:{muster})[^\n]*\n(?:.*\n)*?^  End\b[^\n]*\n', text, re.M)
 
@@ -251,20 +259,18 @@ def einheit(ini, name):
         s = setze(s, 'Locomotor', f'SET_NORMAL {N}PhantomLocomotor')
         s = dran(s, '  ImmuneToMines = Yes')
     elif name == 'Laserfahrzeug':
-        s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}LaserZielBoden', f'Weapon = SECONDARY {N}LaserZielLuft']))
+        s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}LaserBoden', f'Weapon = SECONDARY {N}LaserZielLuft']))
         s = setze(s, 'PayloadTemplateName', N + 'LaserTurm')
     elif name == 'Naniten':
         s = ohne_block(s, r'WeaponSet\b', 1)
         s = ohne_block(s, r'Behavior\s*=\s*(?:CleanupHazardUpdate|CleanupAreaPower|TransportContain)\b', 3)
         s = ohne_block(s, r'Behavior\s*=\s*AutoHealBehavior\s+ModuleTag_22\b', 1)              # heilt keine Infanterie
-        s = ohne_block(s, r'Behavior\s*=\s*TransportAIUpdate\b', 1)
+        s = tausche_block(s, r'Behavior\s*=\s*TransportAIUpdate\b', '  Behavior = AIUpdateInterface ModuleTag_05\n    AutoAcquireEnemiesWhenIdle = No\n  End')
         s = ersetze(s, r'^(    SkipSelfForHealing = Yes)$', r'\1\n    ShieldCharge = 10%')
-        s = dran(s, '  Behavior = AIUpdateInterface ModuleTag_05\n    AutoAcquireEnemiesWhenIdle = No\n  End')
         s = s.replace(' TRANSPORT\n', '\n')
     elif name == 'Artillerie':
         s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}ArtillerieRail']))
-        s = ohne_block(s, r'Behavior\s*=\s*AIUpdateInterface\b', 1)
-        s = dran(s, '''  Behavior = DeployStyleAIUpdate ModuleTag_03
+        s = tausche_block(s, r'Behavior\s*=\s*AIUpdateInterface\b', '''  Behavior = DeployStyleAIUpdate ModuleTag_03
     Turret
       TurretTurnRate = 90
       TurretPitchRate = 60
@@ -408,7 +414,7 @@ def hilfsobjekte(ini):
     s = original(ini, 'Object', 'AmericaTankAvengerLaserTurret')
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}LaserTurm')
     s = re.sub(r'^  UpgradeCameo\d[ \t]*=[^\n]*\n', '', s, flags=re.M)
-    s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}LaserLuft', f'Weapon = SECONDARY {N}LaserBoden']))
+    s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}LaserLuft', f'Weapon = SECONDARY {N}LaserLuft2']))
     aus = s + '\n\n'
     s = original(ini, 'Object', 'TNTStickyBomb')
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}ZeckeHaftet')
@@ -468,11 +474,11 @@ def waffen(ini):
     aus += kopie('CrusaderTankGun', 'VanguardKanone', PrimaryDamage='85.0', AttackRange='160.0', WeaponSpeed=600)
     aus += kopie('Lazr_CrusaderTankGun', 'PhantomLaser', PrimaryDamage='60.0', DelayBetweenShots=1800, LaserName=N + 'Strahl')
     aus += rail('ArtillerieRail', PrimaryDamage='170.0', AttackRange='360.0', MinimumAttackRange='80.0', WeaponRecoil=10, DelayBetweenShots=6000, PierceDistance='150.0', RailBeamWidth='1.4')
-    # Der Rumpf des Laserfahrzeugs trägt nur Zielwaffen ohne Wirkung, geschossen wird vom Aufbau (wie beim Avenger)
+    # Gegen Infanterie schießt das Laserfahrzeug selbst, gegen Flugzeuge der Aufbau (wie beim Avenger; LaserZielLuft führt ihn nur ans Ziel)
     aus += kopie('AvengerAirLaserDummy', 'LaserZielLuft', AntiAirborneInfantry='Yes', AttackRange='280.0')
-    aus += kopie('AvengerAirLaserDummy', 'LaserZielBoden', AntiAirborneVehicle='No', AntiGround='Yes', AttackRange='170.0')
-    aus += kopie('AvengerAirLaserOne', 'LaserLuft', **laser, DelayBetweenShots=100, AntiAirborneInfantry='Yes')
-    aus += kopie('AvengerAirLaserTwo', 'LaserBoden', **laser, PrimaryDamage='14.0', AttackRange='180.0', AntiAirborneVehicle='No', AntiGround='Yes')
+    aus += kopie('AvengerAirLaserOne', 'LaserLuft', **laser, AntiAirborneInfantry='Yes')
+    aus += kopie('AvengerAirLaserTwo', 'LaserLuft2', **laser, AntiAirborneInfantry='Yes')
+    aus += kopie('AvengerAirLaserTwo', 'LaserBoden', **laser, LaserBoneName='TurretFX03', PrimaryDamage='14.0', AttackRange='180.0', AntiAirborneVehicle='No', AntiGround='Yes')
     aus += kopie('CrusaderTankGun', 'AtlasPlasma', PrimaryDamage='110.0', PrimaryDamageRadius='10.0', AttackRange='175.0', DelayBetweenShots=300, ClipSize=2, ClipReloadTime=2300,
                  AutoReloadsClip='Yes', FireSound='OverlordTankWeapon')
     aus += kopie('CrusaderTankGun', 'SuperMechPlasma', PrimaryDamage='190.0', PrimaryDamageRadius='16.0', AttackRange='210.0', DelayBetweenShots=350, ClipSize=2, ClipReloadTime=2300,
