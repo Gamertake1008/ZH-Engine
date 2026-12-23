@@ -264,6 +264,7 @@ public:
 	virtual void setFramesTillCountermeasureDiversionOccurs( UnsignedInt frames ) = 0; ///< Number of frames till missile diverts to countermeasures.
 	virtual void projectileNowJammed() = 0;
 	virtual Bool projectileIsSuperweapon() const = 0;										///< breaks a dome (DomeManager)
+	virtual ObjectID projectileGetVictimID() const { return INVALID_ID; }			///< the object it was shot at, if it follows one
 	virtual Real projectileGetDamage() const = 0;													///< what it would do to its target
 	virtual void projectileShowDetonation( const Coord3D *pos ) const = 0;	///< only what one sees and hears, it does no damage
 };

@@ -578,7 +578,8 @@ def einheit(ini, name):
       ControlledWeaponSlots = PRIMARY
     End
     AutoAcquireEnemiesWhenIdle = Yes
-  End''')
+    MoodAttackCheckRate = 100
+  End''')          # beim Fahren verliert jeder Turm nach dem Schuss sein Ziel; ohne diesen Takt sucht er erst nach 2 s neu
         s = setze(s, 'Locomotor', f'SET_NORMAL {N}ZenitLocomotor')
         s = setze(setze(s, 'VisionRange', 320), 'ShroudClearingRange', 340)
         s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
@@ -881,7 +882,7 @@ def waffen(ini):
     aus += felder('Weapon', N + 'ZenitFlak', PrimaryDamage='30.0', PrimaryDamageRadius='10.0', SecondaryDamage='18.0', SecondaryDamageRadius='40.0', AttackRange='320.0',
                   MinTargetPitch=-10, MaxTargetPitch=88, DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=750, WeaponRecoil=3, ProjectileObject=N + 'ZenitGranate',
                   ProjectileExhaust=N + 'ZenitSpur', FireFX=N + 'ZenitFeuer', ProjectileDetonationFX=N + 'ZenitLuft', AirKillFX=N + 'ZenitAbschuss', FireSound='JGZenitShot',
-                  RadiusDamageAffects='ENEMIES', ProjectileCollidesWith='STRUCTURES', DelayBetweenShots=300, ShotsPerBarrel=1, ClipSize=20, ClipReloadTime=7500, AutoReloadsClip='Yes',
+                  RadiusDamageAffects='ENEMIES', AlwaysHitsVictim='Yes', ProjectileCollidesWith='STRUCTURES', DelayBetweenShots=300, ShotsPerBarrel=1, ClipSize=20, ClipReloadTime=7500, AutoReloadsClip='Yes',
                   AutoReloadWhenIdle=2500, ContinuousFireOne=4, ContinuousFireTwo=9, ContinuousFireCoast=3500,
                   WeaponBonus='CONTINUOUS_FIRE_MEAN RATE_OF_FIRE 200%\n  WeaponBonus = CONTINUOUS_FIRE_FAST RATE_OF_FIRE 300%',
                   AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiBallisticMissile='Yes', AntiGround='No')

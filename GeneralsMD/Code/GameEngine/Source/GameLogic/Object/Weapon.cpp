@@ -190,6 +190,7 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "PierceDamage",							INI::parsePercentToReal,								nullptr,							offsetof(WeaponTemplate, m_pierceDamage) },
 	{ "PierceDistance",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceDistance) },
 	{ "PierceWidth",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceWidth) },
+	{ "AlwaysHitsVictim",					INI::parseBool,													nullptr,							offsetof(WeaponTemplate, m_alwaysHitsVictim) },
 	{ "AirKillFX",								INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_airKillFX) },
 	{ "PierceFX",									INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_pierceFX) },
 	{ "JamTime",									INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_jamFrames) },
@@ -345,6 +346,7 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_pierceDistance								= 0.0f;
 	m_pierceWidth										= 4.0f;
 	m_pierceFX											= nullptr;
+	m_alwaysHitsVictim							= FALSE;
 	m_airKillFX											= nullptr;
 	m_jamFrames											= 0;
 	m_jamMinRange										= 0.0f;
@@ -2094,6 +2096,13 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 		Real secondaryDamage = getSecondaryDamage(bonus);
 		Int affects = getAffectsMask();
 
+		// TheSuperHackers @feature Judgement 23/12/2026 A shell bursts at a position, so it has no primary victim. Whoever is ordered
+		// to shoot at an own unit wants to hit it, though; the ones next to it are still spared.
+		ObjectID chosenVictimID = INVALID_ID;
+		if (m_alwaysHitsVictim && source != nullptr)
+			if (const ProjectileUpdateInterface* projectile = source->getProjectileUpdateInterface())
+				chosenVictimID = projectile->projectileGetVictimID();
+
 		DEBUG_ASSERTCRASH(secondaryRadius >= primaryRadius || secondaryRadius == 0.0f, ("secondary radius should be >= primary radius (or zero)"));
 
 		Real primaryRadiusSqr = sqr(primaryRadius);
@@ -2139,7 +2148,7 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			{
 				// anytime something is designated as the "primary victim" (ie, the direct target
 				// of the weapon), we ignore all the "affects" flags.
-				if (curVictim != primaryVictim)
+				if (curVictim != primaryVictim && (chosenVictimID == INVALID_ID || curVictim->getID() != chosenVictimID))
 				{
 
 					if( (affects & WEAPON_KILLS_SELF) && source == curVictim )

@@ -98,6 +98,7 @@ public:
 	virtual void setFramesTillCountermeasureDiversionOccurs( UnsignedInt frames ) override; ///< Number of frames till missile diverts to countermeasures.
 	virtual void projectileNowJammed() override;///< We lose our Object target and scatter to the ground
 	virtual Bool projectileIsSuperweapon() const override;
+	virtual ObjectID projectileGetVictimID() const override { return m_victimID; }
 	virtual Real projectileGetDamage() const override;
 	virtual void projectileShowDetonation( const Coord3D *pos ) const override;
 
