@@ -132,6 +132,17 @@ enum SpecialPowerType CPP_11(: Int)
 	SPECIAL_TAKEOVER,	// and TakeoverSpecialPower
 	SPECIAL_TAKEOVER_TURRET,	// SpecialAbilityUpdate of a unit (Ghost): an enemy turret is his for a while
 	SPECIAL_SYSTEM_SCAN,	// OCLSpecialPower, SystemScanUpdate
+	SPECIAL_SCRAP_LEVEL,	// ScrapSpecialPower, no target
+	SPECIAL_SCRAP_COLLECT,
+	SPECIAL_SCRAP_REVIVE,
+	SPECIAL_SCRAP_WELD,
+	SPECIAL_SCRAP_SLING,
+	SPECIAL_SCRAP_CONVOY,	// OCLSpecialPower
+	SPECIAL_GRID_OVERCHARGE,	// GridSpecialPower, no target
+	SPECIAL_GRID_LEAP,
+	SPECIAL_THUNDERBOLT,	// OCLSpecialPower
+	SPECIAL_MAST_DROP,		// OCLSpecialPower
+	SPECIAL_SKY_PILLAR,		// ParticleUplinkCannonUpdate
 
 	SPECIALPOWER_COUNT,
 	// don't forget to add new strings to SpecialPowerMaskType::s_bitNameList[]

@@ -820,7 +820,7 @@ void Locomotor::crc( Xfer *xfer )
 void Locomotor::xfer( Xfer *xfer )
 {
 	// version
-	const XferVersion currentVersion = 2;
+	const XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -844,6 +844,11 @@ void Locomotor::xfer( Xfer *xfer )
 	xfer->xferReal(&m_preferredHeightDamping);
 	xfer->xferReal(&m_angleOffset);
 	xfer->xferReal(&m_offsetIncrement);
+	if (version >= 3)
+	{
+		xfer->xferReal(&m_slowFactor);
+		xfer->xferUnsignedInt(&m_slowUntil);
+	}
 
 }
 
@@ -875,6 +880,8 @@ Real Locomotor::getMaxSpeedForCondition(BodyDamageType condition) const
 	Real maxSpeed = getMaxSpeedOverride();
 	if (speed > maxSpeed)
 		speed = maxSpeed;
+	if (m_slowUntil != 0 && TheGameLogic->getFrame() < m_slowUntil)
+		speed *= m_slowFactor;
 
 	return speed;
 }

@@ -58,6 +58,7 @@
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/FlatHeightMap.h"
 #include "W3DDevice/GameClient/W3DRailFx.h"
+#include "W3DDevice/GameClient/W3DLightningFx.h"
 #include "W3DDevice/GameClient/W3DDomeFx.h"
 #include "W3DDevice/GameClient/W3DGroundFx.h"
 #include "W3DDevice/GameClient/W3DShieldFx.h"
@@ -198,6 +199,8 @@ W3DTerrainVisual::~W3DTerrainVisual()
 	TheShieldEffects=nullptr;
 	delete TheRailEffects;
 	TheRailEffects=nullptr;
+	delete TheLightningEffects;
+	TheLightningEffects=nullptr;
 	delete TheDomeEffects;
 	TheDomeEffects=nullptr;
 	delete TheW3DGroundFx;
@@ -251,6 +254,9 @@ void W3DTerrainVisual::init()
 		// railgun beams
 		TheRailEffects = NEW W3DRailFx;
 		TheRailEffects->init();
+		// lightning and power cables
+		TheLightningEffects = NEW W3DLightningFx;
+		TheLightningEffects->init();
 		// domes
 		TheDomeEffects = NEW W3DDomeFx;
 		TheDomeEffects->init();
@@ -314,6 +320,8 @@ void W3DTerrainVisual::reset()
 		TheShieldEffects->reset();
 	if (TheRailEffects)
 		TheRailEffects->reset();
+	if (TheLightningEffects)
+		TheLightningEffects->reset();
 	if (TheDomeEffects)
 		TheDomeEffects->reset();
 	if (TheW3DGroundFx)

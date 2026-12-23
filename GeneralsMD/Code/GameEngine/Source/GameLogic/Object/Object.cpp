@@ -103,6 +103,7 @@
 #include "GameLogic/Module/UpgradeModule.h"
 
 #include "GameLogic/Object.h"
+#include "GameLogic/Scrapyard.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/ScriptEngine.h"
@@ -1257,7 +1258,7 @@ Bool Object::canCrushOrSquish(Object *otherObj, CrushSquishTestType testType ) c
 //-------------------------------------------------------------------------------------------------
 UnsignedByte Object::getCrusherLevel() const
 {
-	return getTemplate()->getCrusherLevel();
+	return max( getTemplate()->getCrusherLevel(), m_raisedCrusherLevel );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4779,6 +4780,8 @@ void Object::onDie( DamageInfo *damageInfo )
 #endif
 
 	Bool selfInflicted = (damageInfo->in.m_sourceID == getID());
+
+	TheScrapyards->onDeath(this);
 
 	// FIRST, call our die modules.
 	for (BehaviorModule** d = m_behaviors; *d; ++d)

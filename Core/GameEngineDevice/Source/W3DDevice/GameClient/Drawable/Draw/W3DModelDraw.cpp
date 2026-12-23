@@ -1154,6 +1154,14 @@ AsciiString W3DModelDrawModuleData::getBestModelNameForWB(const ModelConditionFl
 	return AsciiString::TheEmptyString;
 }
 
+//-------------------------------------------------------------------------------------------------
+AsciiString W3DModelDrawModuleData::getWreckModelName() const
+{
+	ModelConditionFlags flags;
+	flags.set( MODELCONDITION_REALLY_DAMAGED );
+	return getBestModelNameForWB( flags );
+}
+
 #ifdef CACHE_ATTACH_BONE
 //-------------------------------------------------------------------------------------------------
 const Vector3* W3DModelDrawModuleData::getAttachToDrawableBoneOffset(const Drawable* draw) const

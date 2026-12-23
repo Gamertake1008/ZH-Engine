@@ -33,6 +33,7 @@
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DRailFx.h"
+#include "W3DDevice/GameClient/W3DLightningFx.h"
 #include "W3DDevice/GameClient/W3DDomeFx.h"
 #include "W3DDevice/GameClient/W3DGroundFx.h"
 #include "W3DDevice/GameClient/W3DShieldFx.h"
@@ -486,6 +487,8 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		((W3DShieldFx *)TheShieldEffects)->render(rinfo);
 	if (TheRailEffects)
 		((W3DRailFx *)TheRailEffects)->render(rinfo);
+	if (TheLightningEffects)
+		((W3DLightningFx *)TheLightningEffects)->render(rinfo);
 }
 
 Bool W3DParticleSystemManager::finishedBatch(const ParticleSystem& system, const RefCountPtr<TextureClass>& texture, const ShaderClass& shader)

@@ -94,6 +94,7 @@
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/FlatHeightMap.h"
 #include "W3DDevice/GameClient/W3DRailFx.h"
+#include "W3DDevice/GameClient/W3DLightningFx.h"
 #include "W3DDevice/GameClient/W3DGroundFx.h"
 #include "GameClient/DomeEffects.h"
 #include "W3DDevice/GameClient/W3DShieldFx.h"
@@ -438,6 +439,8 @@ void BaseHeightMapRenderObjClass::ReleaseResources()
 		TheShieldEffects->ReleaseResources();
 	if (TheRailEffects)
 		TheRailEffects->ReleaseResources();
+	if (TheLightningEffects)
+		TheLightningEffects->ReleaseResources();
 	if (TheDomeEffects)
 		TheDomeEffects->ReleaseResources();
 	if (TheW3DGroundFx)
@@ -499,6 +502,8 @@ void BaseHeightMapRenderObjClass::ReAcquireResources()
 		TheShieldEffects->ReAcquireResources();
 	if (TheRailEffects)
 		TheRailEffects->ReAcquireResources();
+	if (TheLightningEffects)
+		TheLightningEffects->ReAcquireResources();
 	if (TheDomeEffects)
 		TheDomeEffects->ReAcquireResources();
 	if (TheW3DGroundFx)

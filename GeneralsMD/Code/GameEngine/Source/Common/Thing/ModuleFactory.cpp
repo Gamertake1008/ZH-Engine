@@ -216,6 +216,9 @@
 #include "GameLogic/Module/ExperienceScalarUpgrade.h"
 #include "GameLogic/Module/MaxHealthUpgrade.h"
 #include "GameLogic/Module/ShieldDomeUpdate.h"
+#include "GameLogic/Module/GridUpdate.h"
+#include "GameLogic/Module/ScrapWeaponUpdate.h"
+#include "GameLogic/Module/WreckUpdate.h"
 #include "GameLogic/Module/ShieldUpgrade.h"
 
 // create includes
@@ -268,6 +271,8 @@
 #include "GameLogic/Module/CashHackSpecialPower.h"
 #include "GameLogic/Module/DefectorSpecialPower.h"
 #include "GameLogic/Module/DomeSpecialPower.h"
+#include "GameLogic/Module/GridSpecialPower.h"
+#include "GameLogic/Module/ScrapSpecialPower.h"
 #include "GameLogic/Module/SystemScanUpdate.h"
 #include "GameLogic/Module/TakeoverSpecialPower.h"
 #ifdef ALLOW_DEMORALIZE
@@ -577,9 +582,23 @@ void ModuleFactory::init()
 		addModule( TakeoverSpecialPower );
 		addModule( SystemScanUpdate );
 		addModule( ShieldDomeUpdate );
+		addModule( WreckUpdate );
+		addModule( WreckHaulerUpdate );
+		addModule( WreckWelderUpdate );
+		addModule( ScrapYardUpdate );
+		addModule( SideGunUpdate );
+		addModule( AttachmentUpgrade );
+		addModule( MagnetCraneUpdate );
+		addModule( ScrapSlingUpdate );
+		addModule( ScrapSpecialPower );
+		addModule( GridNodeUpdate );
+		addModule( GridUserUpdate );
+		addModule( GroundingUpdate );
+		addModule( GridSpecialPower );
 
 		// Object::findModule asks for the plain names, too. Not only then, in the middle of a game.
-		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate" })
+		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate",
+			"WreckUpdate", "WreckHaulerUpdate", "WreckWelderUpdate", "ScrapYardUpdate", "SideGunUpdate", "AttachmentUpgrade", "MagnetCraneUpdate", "ScrapSlingUpdate", "ScrapSpecialPower", "GridNodeUpdate", "GridUserUpdate", "GroundingUpdate", "GridSpecialPower" })
 			TheNameKeyGenerator->nameToKey( name );
 	}
 

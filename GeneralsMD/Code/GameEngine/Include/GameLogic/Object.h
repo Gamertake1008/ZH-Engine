@@ -386,6 +386,7 @@ public:
 	/// returns true iff the object can run over the other object.
 	Bool canCrushOrSquish(Object *otherObj, CrushSquishTestType testType = TEST_CRUSH_OR_SQUISH) const;
 	UnsignedByte getCrusherLevel() const;
+	void raiseCrusherLevel( UnsignedByte level ) { m_raisedCrusherLevel = max( m_raisedCrusherLevel, level ); }		///< by an upgrade, which does it again after loading
 	UnsignedByte getCrushableLevel() const;
 
 	Bool hasUpgrade( const UpgradeTemplate *upgradeT ) const ;			///< does this object already have this upgrade
@@ -822,6 +823,7 @@ private:
 #endif
 	UnsignedByte									m_scriptStatus;					///< status as set by scripting, corresponds to ORed ObjectScriptStatusBits
 	UnsignedByte									m_privateStatus;					///< status bits that are never directly accessible to outside world
+	UnsignedByte									m_raisedCrusherLevel = 0;	///< see raiseCrusherLevel, not saved
 	Byte													m_numTriggerAreasActive;
 	Bool													m_singleUseCommandUsed;
 	Bool													m_isReceivingDifficultyBonus;

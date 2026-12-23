@@ -139,6 +139,9 @@ public:
 	// picked nor by random. For a general without scripts and build list for the computer.
 	Bool canComputerPlay() const { return m_computerCanPlay; }
 
+	// Judgement 23/12/2026 CollectsWrecks = Yes: as long as this side plays vehicles leave wrecks (Scrapyard.h).
+	Bool collectsWrecks() const { return m_collectsWrecks; }
+
 	static const FieldParse* getFieldParse();
 
 
@@ -178,6 +181,7 @@ private:
 	Bool							m_playableSide;
   Bool              m_oldFaction;                       ///< Faction existed in the original Generals
 	Bool							m_computerCanPlay;									///< a computer opponent may play this side
+	Bool							m_collectsWrecks;										///< see Scrapyard.h
 
 	Int								m_intrinsicSPP;
 

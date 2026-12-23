@@ -103,6 +103,8 @@
 #include "GameLogic/SidesList.h"
 #include "GameLogic/Dome.h"
 #include "GameLogic/Takeover.h"
+#include "GameLogic/PowerGrid.h"
+#include "GameLogic/Scrapyard.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/GhostObject.h"
@@ -3844,6 +3846,10 @@ void GameLogic::update()
 
 	// what the hulls of the domes stop
 	TheDomes->update();
+
+	// wrecks of what is gone now, and which masts have power
+	TheScrapyards->update();
+	TheGrids->update();
 
 #ifdef ALLOW_NONSLEEPY_UPDATES
 	{

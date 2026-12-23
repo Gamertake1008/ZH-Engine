@@ -113,6 +113,8 @@ public:
 	// ugh, hack
 	virtual const W3DTreeDrawModuleData* getAsW3DTreeDrawModuleData() const { return nullptr; }
 	virtual StaticGameLODLevel getMinimumRequiredGameLOD() const { return (StaticGameLODLevel)0;}
+	/// Drawing modules: the model that it has when it is almost destroyed. For its wreck (WreckUpdate).
+	virtual AsciiString getWreckModelName() const { return AsciiString::TheEmptyString; }
 
 	static void buildFieldParse(MultiIniFieldParse& p)
 	{
