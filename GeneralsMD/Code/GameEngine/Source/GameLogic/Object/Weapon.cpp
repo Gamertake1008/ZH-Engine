@@ -69,6 +69,8 @@
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/Module/SpecialPowerCompletionDie.h"
 #include "GameLogic/Module/AssaultTransportAIUpdate.h"
+#include "GameLogic/Module/LifetimeUpdate.h"
+#include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/PartitionManager.h"
@@ -189,6 +191,10 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "PierceDistance",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceDistance) },
 	{ "PierceWidth",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_pierceWidth) },
 	{ "PierceFX",									INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_pierceFX) },
+	{ "JamTime",									INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_jamFrames) },
+	{ "JamMinRange",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_jamMinRange) },
+	{ "LatchObject",							INI::parseAsciiString,									nullptr,							offsetof(WeaponTemplate, m_latchName) },
+	{ "LatchTime",								INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_latchFrames) },
 	{ "RailBeamWidth",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_railBeamWidth) },
 	{ "DeathType",								INI::parseIndexList,										TheDeathNames,		offsetof(WeaponTemplate, m_deathType) },
 	{ "WeaponSpeed",							INI::parseVelocityReal,									nullptr,							offsetof(WeaponTemplate, m_weaponSpeed) },
@@ -338,6 +344,10 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_pierceDistance								= 0.0f;
 	m_pierceWidth										= 4.0f;
 	m_pierceFX											= nullptr;
+	m_jamFrames											= 0;
+	m_jamMinRange										= 0.0f;
+	m_latchName.clear();
+	m_latchFrames										= 0;
 	m_railBeamWidth									= 0.0f;
 	m_suspendFXDelay								= 0;
 	m_dieOnDetonate						= FALSE;
@@ -606,6 +616,9 @@ Real WeaponTemplate::estimateWeaponTemplateDamage(
 	{
 		return damageAmount;
 	}
+
+	if (m_latchName.isNotEmpty())
+		return canLatchOnto(sourceObj, victimObj) ? 1.0f : 0.0f;		// nonzero: a target
 
 	DamageType damageType = getDamageType();
 	DeathType deathType = getDeathType();
@@ -1985,6 +1998,60 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Judgement 23/12/2026: ion missiles (General Mercer: Ionen-Raptor). It keeps its orders and its target,
+	* moves and turns, and shoots again when the time is over. */
+//-------------------------------------------------------------------------------------------------
+void WeaponTemplate::jamWeapons(const Object *source, Object *victim) const
+{
+	if (source == nullptr || victim->isEffectivelyDead() || victim->getRelationship(source) != ENEMIES
+		|| !victim->isKindOf(KINDOF_VEHICLE) || victim->isKindOf(KINDOF_AIRCRAFT) || victim->isKindOf(KINDOF_STRUCTURE))
+		return;
+
+	Bool artillery = FALSE;
+	for (Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot)
+	{
+		const Weapon *weapon = victim->getWeaponInWeaponSlot((WeaponSlotType)slot);
+		if (weapon && (weapon->getAntiMask() & WEAPON_ANTI_GROUND) && weapon->getAttackRange(victim) >= m_jamMinRange)
+			artillery = TRUE;
+	}
+	if (artillery)
+		victim->jamWeaponsUntil(TheGameLogic->getFrame() + m_jamFrames);
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Judgement 23/12/2026: General Mercer's EMP tick. Not a second one as long as the vehicle is paralysed. */
+//-------------------------------------------------------------------------------------------------
+Bool WeaponTemplate::canLatchOnto(const Object *source, const Object *victim) const
+{
+	return victim->isKindOf(KINDOF_VEHICLE) && !victim->isKindOf(KINDOF_AIRCRAFT) && !victim->isKindOf(KINDOF_STRUCTURE)
+		&& !victim->isEffectivelyDead() && !victim->isDisabledByType(DISABLED_EMP) && victim->getRelationship(source) == ENEMIES;
+}
+
+//-------------------------------------------------------------------------------------------------
+void WeaponTemplate::latchOnto(Object *source, Object *victim) const
+{
+	if (source == nullptr || source->isEffectivelyDead() || !canLatchOnto(source, victim))
+		return;
+
+	const ThingTemplate *latch = TheThingFactory->findTemplate(m_latchName);
+	Object *object = latch ? TheThingFactory->newObject(latch, source->getTeam()) : nullptr;
+	if (object == nullptr)
+		return;
+	static NameKeyType key_LifetimeUpdate = NAMEKEY("LifetimeUpdate");
+	static NameKeyType key_StickyBombUpdate = NAMEKEY("StickyBombUpdate");
+	LifetimeUpdate *lifetime = (LifetimeUpdate *)object->findUpdateModule(key_LifetimeUpdate);
+	StickyBombUpdate *sticky = (StickyBombUpdate *)object->findUpdateModule(key_StickyBombUpdate);
+	if (lifetime)
+		lifetime->setLifetimeRange(m_latchFrames, m_latchFrames);
+	object->setOrientation(source->getOrientation());
+	if (sticky)
+		sticky->initStickyBomb(victim, source);
+
+	victim->setDisabledUntil(DISABLED_EMP, TheGameLogic->getFrame() + m_latchFrames);
+	TheGameLogic->destroyObject(source);
+}
+
+//-------------------------------------------------------------------------------------------------
 void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, const Coord3D *pos, const WeaponBonus& bonus, Bool isProjectileDetonation) const
 {
 	if (sourceID == 0)	// must have a source
@@ -2228,6 +2295,11 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			}
 
 			curVictim->attemptDamage(&damageInfo);
+
+			if (m_jamFrames > 0)
+				jamWeapons(source, curVictim);
+			if (m_latchName.isNotEmpty() && curVictim == primaryVictim)
+				latchOnto(source, curVictim);
 
 			// TheSuperHackers @feature Judgement 16/12/2026 Damage marks on buildings, drawing only (see reportDamageMark).
 			if ((TheGlobalData->m_useDamageMarks || TheGlobalData->m_useDamageDebris || TheGlobalData->m_useSmolder) && damageInfo.out.m_actualDamageDealt > 0.0f
@@ -2517,6 +2589,7 @@ Weapon::Weapon(const WeaponTemplate* tmpl, WeaponSlotType wslot)
 	m_whenWeCanFireAgain = 0;
 	m_whenPreAttackFinished = 0;
 	m_whenLastReloadStarted = 0;
+	m_jammedUntil = 0;
 	m_projectileStreamID = INVALID_ID;
 	m_leechWeaponRangeActive = false;
 	m_pitchLimited = (m_template->getMinTargetPitch() > -PI || m_template->getMaxTargetPitch() < PI);
@@ -2538,6 +2611,7 @@ Weapon::Weapon(const Weapon& that)
 	this->m_whenPreAttackFinished = 0;
 	this->m_whenLastReloadStarted = 0;
 	this->m_whenWeCanFireAgain = 0;
+	this->m_jammedUntil = 0;
 	this->m_projectileStreamID = INVALID_ID;
 	this->m_leechWeaponRangeActive = false;
 	this->m_pitchLimited = (m_template->getMinTargetPitch() > -PI || m_template->getMaxTargetPitch() < PI);
@@ -2561,6 +2635,7 @@ Weapon& Weapon::operator=(const Weapon& that)
 		this->m_whenPreAttackFinished = 0;
 		this->m_whenLastReloadStarted = 0;
 		this->m_whenWeCanFireAgain = 0;
+		this->m_jammedUntil = 0;
 		this->m_leechWeaponRangeActive = false;
 		this->m_pitchLimited = (m_template->getMinTargetPitch() > -PI || m_template->getMaxTargetPitch() < PI);
 		this->m_maxShotCount = NO_MAX_SHOTS_LIMIT;
@@ -2741,12 +2816,12 @@ void Weapon::onWeaponBonusChange(const Object *source)
 	Int newDelay;
 	Bool needUpdate = FALSE;
 
-	if( getStatus() == RELOADING_CLIP )
+	if( getStatusIgnoringJam() == RELOADING_CLIP )
 	{
 		newDelay = m_template->getClipReloadTime(bonus);
 		needUpdate = TRUE;
 	}
-	else if( getStatus() == BETWEEN_FIRING_SHOTS )
+	else if( getStatusIgnoringJam() == BETWEEN_FIRING_SHOTS )
 	{
 		newDelay = m_template->getDelayBetweenShots(bonus);
 		needUpdate = TRUE;
@@ -3089,7 +3164,7 @@ Bool Weapon::isGoalPosWithinAttackRange(const Object *source, const Coord3D* goa
 //-------------------------------------------------------------------------------------------------
 Real Weapon::getPercentReadyToFire() const
 {
-	switch (getStatus())
+	switch (getStatusIgnoringJam())
 	{
 		case OUT_OF_AMMO:
 		case PRE_ATTACK:
@@ -3536,6 +3611,17 @@ Object* Weapon::forceFireWeapon( const Object *source, const Coord3D *pos)
 //-------------------------------------------------------------------------------------------------
 WeaponStatus Weapon::getStatus() const
 {
+	const WeaponStatus status = getStatusIgnoringJam();
+	if( (status == READY_TO_FIRE || status == BETWEEN_FIRING_SHOTS) && TheGameLogic->getFrame() < m_jammedUntil )
+	{
+		return RELOADING_CLIP;
+	}
+	return status;
+}
+
+//-------------------------------------------------------------------------------------------------
+WeaponStatus Weapon::getStatusIgnoringJam() const
+{
 	UnsignedInt now = TheGameLogic->getFrame();
 	if( now < m_whenPreAttackFinished )
 	{
@@ -3929,7 +4015,8 @@ void Weapon::transferNextShotStatsFrom( const Weapon &weapon )
 {
 	m_whenWeCanFireAgain = weapon.getPossibleNextShotFrame();
 	m_whenLastReloadStarted = weapon.getLastReloadStartedFrame();
-	m_status = weapon.getStatus();
+	m_jammedUntil = weapon.getJammedUntil();
+	m_status = weapon.getStatusIgnoringJam();
 }
 
 
@@ -3950,6 +4037,10 @@ void Weapon::crc( Xfer *xfer )
 
 	AsciiString tmplName = m_template->getName();
 	xfer->xferAsciiString(&tmplName);
+
+	// only once it was jammed: without that the sums stay what they were
+	if( m_jammedUntil != 0 )
+		xfer->xferUnsignedInt( &m_jammedUntil );
 
 	// slot
 	xfer->xferUser( &m_wslot, sizeof( WeaponSlotType ) );
@@ -4142,7 +4233,7 @@ void Weapon::crc( Xfer *xfer )
 void Weapon::xfer( Xfer *xfer )
 {
 	// version
-	const XferVersion currentVersion = 3;
+	const XferVersion currentVersion = 4;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4184,6 +4275,11 @@ void Weapon::xfer( Xfer *xfer )
 		xfer->xferUnsignedInt( &m_suspendFXFrame );
 	else
 		m_suspendFXFrame = 0;
+
+	if( version >= 4 )
+		xfer->xferUnsignedInt( &m_jammedUntil );
+	else
+		m_jammedUntil = 0;
 
 	// projectile stream object
 	xfer->xferObjectID( &m_projectileStreamID );

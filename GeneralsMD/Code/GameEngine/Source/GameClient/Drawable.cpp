@@ -3654,7 +3654,8 @@ void Drawable::drawDisabled(const IRegion2D* healthBarRegion)
 		obj->isDisabledByType( DISABLED_PARALYZED ) ||
 		obj->isDisabledByType( DISABLED_EMP ) ||
 		obj->isDisabledByType( DISABLED_SUBDUED ) ||
-		obj->isDisabledByType( DISABLED_UNDERPOWERED )
+		obj->isDisabledByType( DISABLED_UNDERPOWERED ) ||
+		obj->getWeaponsJammedUntil() > TheGameLogic->getFrame()
 		)
 	{
 		// create icon if necessary

@@ -486,6 +486,8 @@ public:
 	UnsignedInt getMostPercentReadyToFireAnyWeapon() const;
 
 	Weapon* getWeaponInWeaponSlot(WeaponSlotType wslot) const { return m_weaponSet.getWeaponInWeaponSlot(wslot); }
+	void jamWeaponsUntil( UnsignedInt frame ) { m_weaponSet.jamUntil( frame ); }		///< until then it cannot shoot
+	UnsignedInt getWeaponsJammedUntil() const { return m_weaponSet.getJammedUntil(); }
 	UnsignedInt getWeaponInWeaponSlotCommandSourceMask( WeaponSlotType wSlot ) const { return m_weaponSet.getNthCommandSourceMask( wSlot ); }
 
 	// see if this current weapon set's weapons has shared reload times

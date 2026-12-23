@@ -488,6 +488,9 @@ protected:
 
 	// actually deal out the damage.
 	void dealDamageInternal(ObjectID sourceID, ObjectID victimID, const Coord3D *pos, const WeaponBonus& bonus, Bool isProjectileDetonation) const;
+	Bool canLatchOnto(const Object *source, const Object *victim) const;	///< see m_latchName
+	void latchOnto(Object *source, Object *victim) const;
+	void jamWeapons(const Object *source, Object *victim) const;	///< see m_jamFrames
 	void fireRailShot(const Object *source, WeaponSlotType wslot, Int specificBarrelToUse, const Object *victim, const Coord3D *victimPos, const WeaponBonus& bonus, Bool inflictDamage) const;
 	void trimOldHistoricDamage() const;
 	void trimTriggeredHistoricDamage() const;
@@ -578,6 +581,10 @@ private:
 	Real m_pierceDistance;									///< railguns: how far the shot flies on behind its target
 	Real m_pierceWidth;											///< railguns: how wide the line is in which it hits
 	const FXList *m_pierceFX;								///< railguns: played at everything the shot hits
+	UnsignedInt m_jamFrames;								///< enemy artillery that it hits cannot shoot for so long
+	Real m_jamMinRange;											///< artillery: vehicles that shoot at the ground at least this far
+	AsciiString m_latchName;								///< who shoots clings to the enemy vehicle as this object (StickyBombUpdate, LifetimeUpdate) and is gone
+	UnsignedInt m_latchFrames;							///< so long it clings and paralyses the vehicle, then the object dies (and explodes)
 	Real m_railBeamWidth;										///< railguns: how wide the beam is drawn (0: no beam)
 	UnsignedInt m_suspendFXDelay;						///< The fx can be suspended for any delay, in frames, then they will execute as normal
 	Bool m_dieOnDetonate;
@@ -678,7 +685,8 @@ public:
 	void loadAmmoNow(const Object *source);
 	void reloadAmmo(const Object *source);
 
-	WeaponStatus getStatus() const;
+	WeaponStatus getStatus() const;							///< a jammed weapon is not ready, for everything that decides whether it shoots
+	WeaponStatus getStatusIgnoringJam() const;	///< for what shows the state or counts the reload time
 
 	/// Some AI needs to know when the soonest I can possibly next shoot.  Bonuses have been figured into this number already.
 	UnsignedInt getPossibleNextShotFrame() const { return m_whenWeCanFireAgain; }
@@ -688,6 +696,8 @@ public:
 
 	// do not ever use this unless you are weaponset.cpp
 	void setPossibleNextShotFrame( UnsignedInt frameNum ) { m_whenWeCanFireAgain = frameNum; }
+	void jamUntil( UnsignedInt frame ) { m_jammedUntil = max( m_jammedUntil, frame ); }		///< until then it does not shoot, but keeps its target
+	UnsignedInt getJammedUntil() const { return m_jammedUntil; }
 	void setPreAttackFinishedFrame( UnsignedInt frameNum ) { m_whenPreAttackFinished = frameNum; }
 	void setLastReloadStartedFrame( UnsignedInt frameNum ) { m_whenLastReloadStarted = frameNum; }
 
@@ -713,7 +723,7 @@ public:
 	AsciiString getName() const { return m_template->getName(); }
 	UnsignedInt getLastShotFrame() const { return m_lastFireFrame; }						///< frame a shot was last fired on
 	// If we are "reloading", then m_ammoInClip is a lie.  It will say full.
-	UnsignedInt getRemainingAmmo() const { return (getStatus() == RELOADING_CLIP) ? 0 : m_ammoInClip; }
+	UnsignedInt getRemainingAmmo() const { return (getStatusIgnoringJam() == RELOADING_CLIP) ? 0 : m_ammoInClip; }
 	WeaponReloadType getReloadType() const { return m_template->getReloadType(); }
 	Bool getAutoReloadsClip() const { return m_template->getAutoReloadsClip(); }
 	Real getAimDelta() const { return m_template->getAimDelta(); }
@@ -821,6 +831,7 @@ private:
 	UnsignedInt								m_whenPreAttackFinished;		///< the frame the pre attack will complete.
 	UnsignedInt								m_whenLastReloadStarted;		///< the frame the current reload/between-shots began. (only valid if status is RELOADING_CLIP or BETWEEN_FIRING_SHOTS)
 	UnsignedInt								m_lastFireFrame;						///< frame a shot was last fired on
+	UnsignedInt								m_jammedUntil;							///< the first frame it is not jammed any more (WeaponTemplate::m_jamFrames)
 	UnsignedInt								m_suspendFXFrame;						///< The fireFX can be suspended for any delay, in frames, then they will execute as normal
 	ObjectID									m_projectileStreamID;				///< the object that is tracking our stream if we have one.  It can't go away without us.
 	Int												m_maxShotCount;							///< used for limiting consecutive firing

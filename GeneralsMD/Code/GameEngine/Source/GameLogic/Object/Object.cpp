@@ -1605,7 +1605,7 @@ void Object::preFireCurrentWeapon( const Object *victim )
 	//If we are going to be capable of firing our weapon NEXT frame, set the pre-attack
 	//up now. This gets called by AIAttackFireWeaponState::onEnter().. but the update happens
 	//next frame.
-	if (weapon && TheGameLogic->getFrame() + 1 >= weapon->getPossibleNextShotFrame() )
+	if (weapon && TheGameLogic->getFrame() + 1 >= weapon->getPossibleNextShotFrame() && TheGameLogic->getFrame() + 1 >= weapon->getJammedUntil() )
 	{
 		weapon->preFireWeapon( this, victim );
 		friend_setUndetectedDefector( FALSE );// My secret is out
@@ -4963,7 +4963,7 @@ void Object::adjustModelConditionForWeaponStatus()
 		}
 		else
 		{
-			WeaponStatus newStatus = w->getStatus();
+			WeaponStatus newStatus = w->getStatusIgnoringJam();
 
 			const static WeaponSetConditionType s_wsfLookup[] =
 			{
