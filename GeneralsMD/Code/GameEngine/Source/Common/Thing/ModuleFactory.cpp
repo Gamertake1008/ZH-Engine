@@ -267,6 +267,7 @@
 #include "GameLogic/Module/DefectorSpecialPower.h"
 #include "GameLogic/Module/DomeSpecialPower.h"
 #include "GameLogic/Module/SkyBeamUpdate.h"
+#include "GameLogic/Module/DevourUpdate.h"
 #include "GameLogic/Module/SystemScanUpdate.h"
 #include "GameLogic/Module/TakeoverSpecialPower.h"
 #ifdef ALLOW_DEMORALIZE
@@ -575,9 +576,10 @@ void ModuleFactory::init()
 		addModule( SystemScanUpdate );
 		addModule( ShieldDomeUpdate );
 		addModule( SkyBeamUpdate );
+		addModule( DevourUpdate );
 
 		// Object::findModule asks for the plain names, too. Not only then, in the middle of a game.
-		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate", "SkyBeamUpdate" })
+		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate", "SkyBeamUpdate", "DevourUpdate" })
 			TheNameKeyGenerator->nameToKey( name );
 	}
 

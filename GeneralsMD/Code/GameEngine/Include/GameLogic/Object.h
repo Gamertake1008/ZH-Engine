@@ -486,6 +486,9 @@ public:
 	UnsignedInt getMostPercentReadyToFireAnyWeapon() const;
 
 	Weapon* getWeaponInWeaponSlot(WeaponSlotType wslot) const { return m_weaponSet.getWeaponInWeaponSlot(wslot); }
+	ObjectID getParasiteID() const { return m_parasiteID; }				///< who eats me up from within (DevourUpdate)
+	void setParasiteID( ObjectID id ) { m_parasiteID = id; }
+
 	void jamWeaponsUntil( UnsignedInt frame ) { m_weaponSet.jamUntil( frame ); }		///< until then it cannot shoot
 	UnsignedInt getWeaponsJammedUntil() const { return m_weaponSet.getJammedUntil(); }
 	UnsignedInt getWeaponInWeaponSlotCommandSourceMask( WeaponSlotType wSlot ) const { return m_weaponSet.getNthCommandSourceMask( wSlot ); }
@@ -792,6 +795,7 @@ private:
 	SpecialPowerMaskType					m_specialPowerBits; ///< bits determining what kind of special abilities this object has access to.
 
 	//////////////////////////////////////< for the non-stacking healers like ambulance and propaganda
+	ObjectID m_parasiteID;							///< see DevourUpdate, which also restores it after loading
 	ObjectID m_soleHealingBenefactorID; ///< who is the only other object that can give me this non-stacking heal benefit?
 	UnsignedInt m_soleHealingBenefactorExpirationFrame; ///< on what frame can I accept healing (thus to switch) from a new benefactor
 	///////////////////////////////////

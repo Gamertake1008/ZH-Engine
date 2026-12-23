@@ -590,6 +590,7 @@ private:
 	Real m_jamMinRange;											///< artillery: vehicles that shoot at the ground at least this far
 	AsciiString m_latchName;								///< who shoots clings to the enemy vehicle as this object (StickyBombUpdate, LifetimeUpdate) and is gone
 	UnsignedInt m_latchFrames;							///< so long it clings and paralyses the vehicle, then the object dies (and explodes)
+	Bool m_leapsAtTarget;										///< who shoots leaps at the target itself (DevourUpdate), the weapon alone does no damage
 	Real m_railBeamWidth;										///< railguns: how wide the beam is drawn (0: no beam)
 	UnsignedInt m_suspendFXDelay;						///< The fx can be suspended for any delay, in frames, then they will execute as normal
 	Bool m_dieOnDetonate;

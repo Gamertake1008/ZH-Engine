@@ -39,6 +39,7 @@
 #include "GameClient/Anim2D.h"
 #include "GameClient/InGameUI.h"
 #include "GameLogic/Module/AutoHealBehavior.h"
+#include "GameLogic/Module/DevourUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -297,6 +298,8 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 		obj->attemptHealing(data->m_healingAmount, getObject());
 	else
 	{
+		if( data->m_expelsParasites )
+			DevourUpdate::expelFrom( obj );
 		// Several of them do not add up, for the shield neither.
 		if( obj->attemptHealingFromSoleBenefactor( data->m_healingAmount, getObject(), data->m_healingDelay ) && data->m_shieldCharge > 0.0f )
 			obj->getBodyModule()->chargeShield( data->m_shieldCharge );

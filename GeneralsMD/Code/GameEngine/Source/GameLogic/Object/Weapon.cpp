@@ -70,6 +70,7 @@
 #include "GameLogic/Module/SpecialPowerCompletionDie.h"
 #include "GameLogic/Module/AssaultTransportAIUpdate.h"
 #include "GameLogic/Module/LifetimeUpdate.h"
+#include "GameLogic/Module/DevourUpdate.h"
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
@@ -198,6 +199,7 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "JamMinRange",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_jamMinRange) },
 	{ "LatchObject",							INI::parseAsciiString,									nullptr,							offsetof(WeaponTemplate, m_latchName) },
 	{ "LatchTime",								INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_latchFrames) },
+	{ "LeapsAtTarget",						INI::parseBool,													nullptr,							offsetof(WeaponTemplate, m_leapsAtTarget) },
 	{ "RailBeamWidth",						INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_railBeamWidth) },
 	{ "DeathType",								INI::parseIndexList,										TheDeathNames,		offsetof(WeaponTemplate, m_deathType) },
 	{ "WeaponSpeed",							INI::parseVelocityReal,									nullptr,							offsetof(WeaponTemplate, m_weaponSpeed) },
@@ -354,6 +356,7 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_jamMinRange										= 0.0f;
 	m_latchName.clear();
 	m_latchFrames										= 0;
+	m_leapsAtTarget									= FALSE;
 	m_railBeamWidth									= 0.0f;
 	m_suspendFXDelay								= 0;
 	m_dieOnDetonate						= FALSE;
@@ -622,6 +625,9 @@ Real WeaponTemplate::estimateWeaponTemplateDamage(
 	{
 		return damageAmount;
 	}
+
+	if (m_leapsAtTarget)
+		return DevourUpdate::canLeapAt(sourceObj, victimObj) ? damageAmount : 0.0f;
 
 	if (m_latchName.isNotEmpty())
 		return canLatchOnto(sourceObj, victimObj) ? 1.0f : 0.0f;		// nonzero: a target
@@ -2092,6 +2098,15 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 	if (primaryVictim)
 	{
 		pos = primaryVictim->getPosition();
+	}
+
+	if (m_leapsAtTarget)
+	{
+		static NameKeyType key_DevourUpdate = NAMEKEY("DevourUpdate");
+		DevourUpdate *devour = source ? (DevourUpdate *)source->findUpdateModule(key_DevourUpdate) : nullptr;
+		if (devour && primaryVictim)
+			devour->leapAt(primaryVictim);
+		return;
 	}
 
 	DamageType damageType = getDamageType();

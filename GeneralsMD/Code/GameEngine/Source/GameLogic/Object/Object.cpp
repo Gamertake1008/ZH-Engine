@@ -501,6 +501,7 @@ Object::Object( const ThingTemplate *tt, const ObjectStatusMaskType &objectStatu
 	m_safeOcclusionFrame = TheGameLogic->getFrame()+tt->getOcclusionDelay();
 
 
+	m_parasiteID = INVALID_ID;
 	m_soleHealingBenefactorID = INVALID_ID; ///< who is the only other object that can give me this non-stacking heal benefit?
 	m_soleHealingBenefactorExpirationFrame = 0; ///< on what frame can I accept healing (thus to switch) from a new benefactor
 

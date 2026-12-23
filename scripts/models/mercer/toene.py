@@ -1,6 +1,7 @@
 """Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots),
 heavy flak (shot, burst, an aircraft comes apart), the Goliath's railgun (charging, shot, hit),
 the Sonne (its core swells, the beam strikes, it burns: a loop),
+the Fressdrohne (it leaps, bites, breaks into a vehicle, eats: a loop, and breaks out again),
 dome (it closes, two hits, it holds a superweapon, it breaks, its time is over), Overlord virus (the field
 before it strikes, it strikes, a vehicle goes back) and system scan.
 
@@ -334,6 +335,102 @@ def sun_burns(seed):
     return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + head + b"data" + struct.pack("<I", len(data)) + data
 
 
+def _loop(make, seed, seconds, over=0.4):
+    """A sound that ends as it begins: its last piece runs into the first."""
+    rnd = np.random.default_rng(seed)
+    x = make(_time(seconds + over), rnd)
+    n, m = int(seconds * RATE), int(over * RATE)
+    w = np.linspace(0, 1, m)
+    y = x[:n].copy()
+    y[:m] = x[:m] * np.sqrt(w) + x[n:n + m] * np.sqrt(1 - w)
+    return y
+
+
+def _saw(t, rnd, f0, wobble):
+    """A saw blade in steel: a howl with ragged teeth, screeching overtones."""
+    slow = _unit(_band(rnd.standard_normal(len(t)), 0.8, 7))
+    f = f0 * (1 + wobble * slow)
+    p = 2 * np.pi * np.cumsum(f) / RATE
+    teeth = np.tanh(3.0 * np.sin(p)) + 0.6 * np.tanh(2.0 * np.sin(2.02 * p + 0.4)) + 0.35 * np.sin(5.03 * p)
+    screech = np.sin(7.1 * p + 2.0 * np.sin(2 * np.pi * 61 * t)) * np.clip(0.4 + 0.5 * slow, 0, 1.5)
+    grit = _unit(_band(rnd.standard_normal(len(t)), 1400, 9000)) * (0.5 + 0.5 * np.sin(p) ** 2)
+    return _band(teeth, 120, 5200) + 0.5 * screech + 0.5 * grit
+
+
+def drone_leaps(pitch, seed):
+    """Six legs push off: a servo snaps upwards, claws scrape, the blades spin up."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.62)
+    servo = np.tanh(2 * np.sin(2 * np.pi * np.cumsum(170 * pitch * 2 ** (2.2 * np.clip(t / 0.30, 0, 1))) / RATE)) * np.exp(-((t - 0.13) / 0.12) ** 2)
+    scrape = _band(rnd.standard_normal(len(t)), 1800, 8000) * np.exp(-t / 0.035)
+    push = np.sin(_sweep(t, 150 * pitch, 55, 20)) * np.exp(-t / 0.07)
+    spin = _saw(t, rnd, 260 * pitch, 0.02) * np.clip(t / 0.45, 0, 1) ** 2
+    x = 0.42 * servo + 0.5 * scrape / np.max(np.abs(scrape)) + 0.7 * push + 0.16 * spin
+    return _wav(_room(x, rnd, 0.35, 0.30), 0.80)
+
+
+def drone_enters(seed):
+    """It breaks through the armor: a blow on the hull, tearing sheet metal, the saw bites."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.35)
+    blow = np.sin(_sweep(t, 210, 48, 14)) * np.exp(-t / 0.13)
+    hull = sum(a * np.sin(2 * np.pi * f * t + 1.4 * np.exp(-t / 0.05) * np.sin(2 * np.pi * 97 * t)) * np.exp(-t / d) for f, a, d in ((173, 1.0, 0.30), (291, 0.8, 0.24), (467, 0.6, 0.17), (811, 0.45, 0.11), (1373, 0.3, 0.07)))
+    tear = _saw(t, rnd, 410, 0.10) * np.clip((t - 0.06) / 0.05, 0, 1) * np.exp(-np.maximum(t - 0.35, 0) / 0.30)
+    crackle = _sparks(t, rnd, 320, 0.007, 2000, 10000, np.exp(-t / 0.4))
+    x = 1.0 * blow + 0.34 * hull + 0.24 * tear + 0.34 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(np.tanh(1.2 * x), rnd, 0.6, 0.38), 0.93)
+
+
+def drone_eats(seed):
+    """Inside: the saws work behind armor plate, it rumbles, something breaks off now and then. A loop."""
+    def make(t, rnd):
+        load = 0.6 + 0.4 * np.clip(_unit(_band(rnd.standard_normal(len(t)), 0.7, 4)), -1.2, 1.2)
+        saw = _band(_saw(t, rnd, 300, 0.05), 90, 2600) * load
+        second = _band(_saw(t, rnd, 233, 0.07), 90, 1900) * (1.5 - load)
+        rumble = _unit(_band(rnd.standard_normal(len(t)), 35, 160))
+        knock = np.zeros(len(t))
+        for _ in range(int(len(t) / RATE * 4)):
+            k = int(rnd.random() * (len(t) - 0.3 * RATE))
+            s = t[:int(0.3 * RATE)]
+            f = 120 * 2 ** (rnd.random() * 1.8)
+            knock[k:k + len(s)] += (0.4 + 0.6 * rnd.random()) * (np.sin(2 * np.pi * f * s) + 0.6 * np.sin(2 * np.pi * f * 2.71 * s)) * np.exp(-s / 0.05)
+        crackle = _sparks(t, rnd, 160, 0.008, 1800, 9000, np.ones(len(t)))
+        return 0.26 * saw + 0.20 * second + 0.16 * rumble + 0.42 * knock + 0.26 * crackle / np.max(np.abs(crackle))
+    x = np.tanh(_loop(make, seed, 3.0))
+    data = np.round(x / np.max(np.abs(x)) * 0.72 * 32767).astype("<i2").tobytes()
+    head = struct.pack("<HHIIHH", 1, 1, RATE, RATE * 2, 2, 16)
+    return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + head + b"data" + struct.pack("<I", len(data)) + data
+
+
+def drone_leaves(seed):
+    """It bursts out of the wreck: steel gives way, a servo howl of triumph, bits of metal fall."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.5)
+    crack = _band(rnd.standard_normal(len(t)), 400, 8500) * np.exp(-t / 0.05)
+    boom = np.sin(_sweep(t, 180, 42, 11)) * np.exp(-t / 0.22)
+    howl = _band(np.tanh(2 * np.sin(2 * np.pi * np.cumsum(240 * 2 ** (1.7 * np.sin(np.pi * np.clip((t - 0.10) / 0.6, 0, 1)))) / RATE)), 150, 4000) * np.clip((t - 0.10) / 0.05, 0, 1) * np.exp(-np.maximum(t - 0.45, 0) / 0.12)
+    fall = np.zeros(len(t))
+    for _ in range(26):
+        k = int((0.15 + rnd.exponential(0.30)) * RATE)
+        if k < len(t) - 2000:
+            s = t[:len(t) - k]
+            f = 700 * 2 ** (rnd.random() * 2)
+            fall[k:] += (0.3 + rnd.random()) * (np.sin(2 * np.pi * f * s) + 0.5 * np.sin(2 * np.pi * f * 2.76 * s)) * np.exp(-s / (0.02 + 0.05 * rnd.random()))
+    x = 0.8 * crack / np.max(np.abs(crack)) + 0.95 * boom + 0.26 * howl + 0.34 * fall / np.max(np.abs(fall))
+    return _wav(_room(np.tanh(1.2 * x), rnd, 0.6, 0.38), 0.92)
+
+
+def drone_bites(pitch, seed):
+    """One bite: a short rip of the saw and a snap."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.42)
+    rip = _saw(t, rnd, 480 * pitch, 0.06) * np.clip(t / 0.01, 0, 1) * np.exp(-np.maximum(t - 0.09, 0) / 0.05)
+    snap = _band(rnd.standard_normal(len(t)), 700, 7000) * np.exp(-np.maximum(t - 0.06, 0) / 0.02) * (t > 0.05)
+    thud = np.sin(_sweep(t, 170 * pitch, 60, 18)) * np.exp(-t / 0.06)
+    x = 0.28 * rip + 0.55 * snap / np.max(np.abs(snap)) + 0.7 * thud
+    return _wav(_room(x, rnd, 0.3, 0.3), 0.82)
+
+
 def _comb_clicks(t, rnd, count, when, low, high):
     """Glassy ticks, one per comb; when(u) = the moment of the comb u (0 the lowest, 1 the highest one)."""
     out = np.zeros(len(t))
@@ -511,6 +608,9 @@ def build_files():
         **{f"jghstart{i + 1}": plasma_launch(p, 181 + i) for i, p in enumerate((1.0, 0.92, 1.08))},
         **{f"jghplasma{i + 1}": plasma_burst(p, 191 + i) for i, p in enumerate((1.0, 0.9, 1.1))},
         "jgsladen": sun_swells(231), "jgseinschlag": sun_strikes(241), "jgsstrahl": sun_burns(251),
+        **{f"jgfsprung{i + 1}": drone_leaps(p, 261 + i) for i, p in enumerate((1.0, 0.92, 1.1))},
+        "jgfeintritt": drone_enters(271), "jgffrisst": drone_eats(281), "jgfheraus": drone_leaves(291),
+        **{f"jgfbiss{i + 1}": drone_bites(p, 301 + i) for i, p in enumerate((1.0, 0.9, 1.12))},
         "jggladen1": coils_charge(1.0, 201), "jggladen2": coils_charge(0.94, 202),
         **{f"jggschuss{i + 1}": heavy_rail(p, 211 + i) for i, p in enumerate((1.0, 0.93, 1.06))},
         **{f"jggtreffer{i + 1}": heavy_rail_hit(p, 221 + i) for i, p in enumerate((1.0, 0.91, 1.08))},

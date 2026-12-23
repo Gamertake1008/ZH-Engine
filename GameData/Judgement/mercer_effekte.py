@@ -226,6 +226,32 @@ def sonne_partikel():
             tempo=((-2.0, 2.0), (-2.0, 2.0), (1.6, 4.4)), kugel=6, bremse=0.98, schwer=0.15, dreh=0.3))
 
 
+def fressdrohne_partikel():
+    p = functools.partial(partikel, wer='Fressdrohne')
+    span = dict(farben=(((255, 236, 190), 0), ((255, 160, 60), 10), ((190, 62, 12), 24)))
+    return (
+        p('Schein', 'JGMBlende', True, leben=(6, 8), system=0, groesse=(12, 15), alpha=((0, 0), (0.42, 3), (0, 8)), pause=(2, 3), stufe='CONSTANT')
+        + p('Schneide', 'EXFuzzyDot', leben=(6, 12), system=0, groesse=(0.6, 1.3), alpha=((1, 0), (0, 12)), **span, anzahl=(2, 3), pause=1, tempo=((-1.6, 0.2), (-0.6, 0.6), (0.2, 1.6)), schwer=0.12)
+        # ---- Absprung und Biss
+        + p('Staub', 'EXSmokePuff', shader='ALPHA', leben=(22, 38), groesse=(5, 9), wuchs=0.6, wuchsdaempfung=0.95, alpha=((0, 0), (0.34, 4), (0, 38)), farben=(((214, 192, 156), 0), ((196, 176, 146), 24)), anzahl=(6, 8),
+            tempo=((-1.6, 1.6), (-1.6, 1.6), (0.1, 0.5)), bremse=0.90, dreh=0.05)
+        + p('Blitz', 'JGMStern', True, leben=(4, 6), groesse=(26, 36), alpha=((1, 0), (0, 6)))
+        + p('Spritzer', 'EXFuzzyDot', leben=(10, 22), groesse=(0.9, 1.9), alpha=((1, 0), (0.9, 12), (0, 22)), **span, anzahl=(14, 18), tempo=((-2.2, 2.2), (-2.2, 2.2), (0.6, 3.2)), bremse=0.96, schwer=0.16)
+        # ---- Es bohrt sich hinein: Funkenkranz, aufgerissenes Blech, Ring
+        + p('Kern', 'JGMBlende', leben=(6, 8), groesse=(34, 44), alpha=((1, 0), (0, 8)))
+        + p('Hof', 'JGMBlende', True, leben=(12, 16), groesse=(60, 76), wuchs=1, alpha=((0.6, 0), (0, 16)))
+        + p('Ring', 'JGMRing', True, leben=(12, 14), groesse=(8, 12), wuchs=4.5, wuchsdaempfung=0.93, alpha=((0.9, 0), (0, 14)))
+        + p('Fetzen', 'JGMKugel', leben=(24, 44), groesse=(1.4, 2.8), alpha=((1, 0), (0.9, 24), (0, 44)), **span, anzahl=(9, 12), tempo=((-2.4, 2.4), (-2.4, 2.4), (1.4, 4.2)), bremse=0.975, schwer=0.15, dreh=0.3, spur='Fahne')
+        + p('Fahne', 'EXSmokePuf07', shader='ALPHA', leben=(12, 24), system=36, groesse=(1.2, 2.2), wuchs=0.14, alpha=((0, 0), (0.28, 3), (0, 24)), farben=(((255, 150, 60), 0), ((100, 90, 84), 5)), tempo=(0.05, 0.2))
+        # ---- Es frisst: Funkenfontäne aus dem Dach, Glut aus allen Ritzen, Entladungen, Qualm
+        + p('Fontaene', 'EXFuzzyDot', leben=(12, 26), system=9, groesse=(0.8, 1.8), alpha=((1, 0), (0.95, 14), (0, 26)), **span, anzahl=(3, 5), pause=1, tempo=((-1.0, 1.0), (-1.0, 1.0), (1.8, 4.2)), kugel=2, bremse=0.97, schwer=0.17)
+        + p('Glimmen', 'JGMBlende', True, leben=(9, 12), groesse=(38, 50), alpha=((0, 0), (0.5, 4), (0, 12)))
+        + p('Bogen', 'JGMBlitze', True, leben=(3, 5), system=8, groesse=(16, 26), wuchs=0.8, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(2, 5), kugel=7)
+        + p('Qualm', 'EXSmokePuf07', shader='ALPHA', leben=(40, 66), groesse=(6, 10), wuchs=0.5, wuchsdaempfung=0.97, alpha=((0, 0), (0.42, 8), (0.2, 34), (0, 66)), farben=(((96, 84, 76), 0), ((36, 35, 36), 14), ((70, 70, 72), 50)),
+            tempo=((-0.4, 0.4), (-0.4, 0.4), (0.5, 1.1)), kugel=4, bremse=0.98, dreh=0.03, trift=(0, 0, 0.08), wind='PingPong')
+        + p('Oel', 'JGMKugel', shader='ALPHA', leben=(20, 34), groesse=(1.0, 2.0), alpha=((0.9, 0), (0.9, 20), (0, 34)), farben=(((24, 20, 18), 0), ((24, 20, 18), 30)), anzahl=(1, 3), tempo=((-1.4, 1.4), (-1.4, 1.4), (1.0, 2.8)), schwer=0.16))
+
+
 def _licht(radius, dauer, hell=255, an=0):
     return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=an, DecreaseTime=dauer, PlayerColored='Yes')
 
@@ -253,6 +279,18 @@ def hornisse_listen():
             + liste('Treffer', _licht(34, 90), 'Einschlag', 'Spritzer', 'Staub')
             + liste('Start', _licht(80, 180), 'Startblitz', vorn('Startrauch', -14))
             + liste('Plasma', _ton('JGHornisseEinschlag'), _licht(130, 420), brand, 'Blitz', 'Weiss', 'Schein', 'Plasma', 'Feuer', 'Welle', 'Entladung', 'Funken', 'Rauch'))
+
+
+def fressdrohne_listen():
+    liste = functools.partial(_liste, wer='Fressdrohne')
+
+    def oben(name):
+        return 'ParticleSystem', dict(Name=N + 'Fressdrohne' + name, Offset='X:0.0 Y:0.0 Z:9.0')
+    return (liste('Sprung', _ton('JGFressSprung'), _licht(40, 160), 'Staub')
+            + liste('Eintritt', _ton('JGFressEintritt'), _licht(120, 380), ('ViewShake', dict(Type='SUBTLE')), oben('Kern'), oben('Hof'), oben('Ring'), oben('Fetzen'), oben('Spritzer'))
+            + liste('Frisst', _licht(60, 260), oben('Fontaene'), oben('Glimmen'), oben('Bogen'), oben('Qualm'), oben('Oel'))
+            + liste('Heraus', _ton('JGFressHeraus'), _licht(130, 460), oben('Kern'), oben('Hof'), oben('Ring'), oben('Fetzen'), oben('Spritzer'), 'Staub')
+            + liste('Biss', _ton('JGFressBiss'), _licht(46, 140), 'Blitz', 'Spritzer'))
 
 
 def goliath_listen():

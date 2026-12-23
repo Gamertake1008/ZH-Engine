@@ -33,6 +33,7 @@
 #include "Common/Xfer.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/Module/DevourUpdate.h"
 #include "GameLogic/Module/RepairDockUpdate.h"
 
 // ------------------------------------------------------------------------------------------------
@@ -133,6 +134,8 @@ Bool RepairDockUpdate::action( Object *docker, Object *drone )
 		return FALSE;
 
 	}
+
+	DevourUpdate::expelFrom( docker );
 
 	// give us some health buddy
 	DamageInfo healingInfo;
