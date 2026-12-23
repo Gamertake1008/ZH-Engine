@@ -241,6 +241,9 @@ static void parseResearchMilestone(INI* ini, void* /*instance*/, void* store, co
 		{ "FallbackSciences", INI::parseScienceVector, nullptr, offsetof( ResearchTree, m_fallbackSciences ) },
 		{ "Milestone", parseResearchMilestone, nullptr, offsetof( ResearchTree, m_milestones ) },
 		{ "Background", INI::parseAsciiString, nullptr, offsetof( ResearchTree, m_background ) },
+		{ "IconPrefix", INI::parseAsciiString, nullptr, offsetof( ResearchTree, m_iconPrefix ) },
+		{ "BarColor", INI::parseRGBColor, nullptr, offsetof( ResearchTree, m_barColor ) },
+		{ "FrameColor", INI::parseRGBColor, nullptr, offsetof( ResearchTree, m_frameColor ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	ResearchTree tree;
