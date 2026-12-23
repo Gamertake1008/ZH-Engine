@@ -35,7 +35,9 @@
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
@@ -80,6 +82,7 @@ OCLSpecialPowerModuleData::OCLSpecialPowerModuleData()
 	m_mirvOCL = nullptr;
 	m_mirvMarkRadius = 0.0f;
 	m_mirvSplit = FALSE;
+	m_driveToTarget = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -113,6 +116,7 @@ static void parseOCLUpgradePair( INI* ini, void * /*instance*/, void *store, con
 		{ "MirvOCL", INI::parseObjectCreationList, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvOCL ) },
 		{ "MirvMarkRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvMarkRadius ) },
 		{ "StrikeObject", INI::parseAsciiString, nullptr, offsetof( OCLSpecialPowerModuleData, m_strikeObject ) },
+		{ "DriveToTarget", INI::parseBool, nullptr, offsetof( OCLSpecialPowerModuleData, m_driveToTarget ) },
 		{ "MirvSplit", INI::parseBool, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvSplit ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
@@ -336,6 +340,7 @@ void OCLSpecialPower::createOCLAt( const ObjectCreationList *ocl, const Coord3D 
 {
 	const OCLSpecialPowerModuleData *modData = getOCLSpecialPowerModuleData();
 	Coord3D targetCoord = targetCoordIn;
+	const ObjectID firstNew = TheGameLogic->getObjectIDCounter();
 
 	// at what point will the "deliverer" come in
 	Coord3D creationCoord;
@@ -369,6 +374,14 @@ void OCLSpecialPower::createOCLAt( const ObjectCreationList *ocl, const Coord3D 
 			creationCoord.z += CREATE_ABOVE_LOCATION_HEIGHT;
 			ObjectCreationList::create( ocl, getObject(), &creationCoord, &targetCoord, angle );
 			break;
+	}
+
+	if (!modData->m_driveToTarget)
+		return;
+	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+	{
+		if (obj->getID() >= firstNew && obj->getControllingPlayer() == getObject()->getControllingPlayer() && obj->getAI())
+			obj->getAI()->aiAttackMoveToPosition( &targetCoord, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
 	}
 }
 

@@ -97,7 +97,8 @@ WreckUpdate::WreckUpdate( Thing *thing, const ModuleData* moduleData ) : UpdateM
 	m_origins(0),
 	m_claimedBy(INVALID_ID),
 	m_fading(FALSE),
-	m_painted(FALSE)
+	m_painted(FALSE),
+	m_placed(FALSE)
 {
 	const WreckUpdateModuleData *data = getWreckUpdateModuleData();
 	m_scrap = data->m_scrap;
@@ -172,6 +173,11 @@ UpdateSleepTime WreckUpdate::update()
 		draw->colorTint( &Rust );
 		m_painted = TRUE;
 	}
+
+	// The big pieces of the scrap rain are in the way.
+	if (!m_placed && obj->isKindOf( KINDOF_STRUCTURE ))
+		TheAI->pathfinder()->addObjectToPathfindMap( obj );
+	m_placed = TRUE;
 
 	const UnsignedInt now = TheGameLogic->getFrame();
 	if (now < m_endFrame)

@@ -82,6 +82,7 @@ protected:
 	UnsignedInt m_endFrame;
 	Bool m_fading;
 	Bool m_painted;							///< drawing only, not saved
+	Bool m_placed;							///< in the map of the pathfinder; not saved, after loading the game puts everything there itself
 
 };
 
