@@ -135,6 +135,10 @@ public:
 
   Bool isOldFaction() const { return m_oldFaction; }
 
+	// TheSuperHackers @feature Judgement 23/12/2026 ComputerCanPlay = No: a computer opponent never gets this side, neither
+	// picked nor by random. For a general without scripts and build list for the computer.
+	Bool canComputerPlay() const { return m_computerCanPlay; }
+
 	static const FieldParse* getFieldParse();
 
 
@@ -173,6 +177,7 @@ private:
 	Bool							m_observer;
 	Bool							m_playableSide;
   Bool              m_oldFaction;                       ///< Faction existed in the original Generals
+	Bool							m_computerCanPlay;									///< a computer opponent may play this side
 
 	Int								m_intrinsicSPP;
 

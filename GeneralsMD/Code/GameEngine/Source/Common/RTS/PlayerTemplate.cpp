@@ -96,6 +96,7 @@
 		{ "SpecialPowerShortcutButtonCount",INI::parseInt,												nullptr, offsetof( PlayerTemplate, m_specialPowerShortcutButtonCount ) },
 		{ "IsObserver",								INI::parseBool,																	nullptr, offsetof( PlayerTemplate, m_observer ) },
     { "OldFaction",               INI::parseBool,                                 nullptr, offsetof( PlayerTemplate, m_oldFaction ) },
+		{ "ComputerCanPlay",					INI::parseBool,																	nullptr, offsetof( PlayerTemplate, m_computerCanPlay ) },
 		{ "IntrinsicSciencePurchasePoints",				INI::parseInt,												nullptr, offsetof( PlayerTemplate, m_intrinsicSPP ) },
 		{ "ScoreScreenImage",					INI::parseAsciiString,													nullptr, offsetof( PlayerTemplate, m_scoreScreenImage ) },
 		{ "LoadScreenImage",					INI::parseAsciiString,													nullptr, offsetof( PlayerTemplate, m_loadScreenImage ) },
@@ -194,6 +195,7 @@ PlayerTemplate::PlayerTemplate() :
 	m_observer(false),
 	m_playableSide(false),
   m_oldFaction(false),
+	m_computerCanPlay(true),
 	m_intrinsicSPP(0),
 	m_specialPowerShortcutButtonCount(0)
 {

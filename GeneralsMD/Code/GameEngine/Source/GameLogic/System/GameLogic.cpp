@@ -717,6 +717,7 @@ static void populateRandomSideAndColor( GameInfo *game )
 #define MORE_RANDOM
 #ifdef MORE_RANDOM
 	std::vector<Int> startSlots;
+	std::vector<Int> computerStartSlots;	// the ones a computer opponent can play
 	for (i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i)
 	{
 		const PlayerTemplate* ptTest = ThePlayerTemplateStore->getNthPlayerTemplate(i);
@@ -739,6 +740,8 @@ static void populateRandomSideAndColor( GameInfo *game )
 			continue;
 
 		startSlots.push_back(i);
+		if (ptTest->canComputerPlay())
+			computerStartSlots.push_back(i);
 	}
 #endif
 
@@ -752,6 +755,13 @@ static void populateRandomSideAndColor( GameInfo *game )
 		// clean up random factions
 		Int playerTemplateIdx = slot->getPlayerTemplate();
 		DEBUG_LOG(("Player %d has playerTemplate index %d", i, playerTemplateIdx));
+		// A computer opponent in the slot of a player who had picked a general that the computer can not play: random.
+		if (slot->isAI() && playerTemplateIdx >= 0)
+		{
+			const PlayerTemplate* chosen = ThePlayerTemplateStore->getNthPlayerTemplate(playerTemplateIdx);
+			if (chosen && !chosen->canComputerPlay())
+				playerTemplateIdx = PLAYERTEMPLATE_RANDOM;
+		}
 		while (playerTemplateIdx != PLAYERTEMPLATE_OBSERVER && (playerTemplateIdx < 0 || playerTemplateIdx >= ThePlayerTemplateStore->getPlayerTemplateCount()))
 		{
 			DEBUG_ASSERTCRASH(playerTemplateIdx == PLAYERTEMPLATE_RANDOM, ("Non-random bad playerTemplate %d in slot %d", playerTemplateIdx, i));
@@ -764,8 +774,9 @@ static void populateRandomSideAndColor( GameInfo *game )
 			{
 				GameLogicRandomValue(0, 1);	// ignore result
 			}
-			Int idxIdx = GameLogicRandomValue(0, 1000) % startSlots.size();
-			playerTemplateIdx = startSlots[idxIdx];
+			const std::vector<Int>& possible = slot->isAI() ? computerStartSlots : startSlots;
+			Int idxIdx = GameLogicRandomValue(0, 1000) % possible.size();
+			playerTemplateIdx = possible[idxIdx];
 #else
 			playerTemplateIdx = GameLogicRandomValue(0, ThePlayerTemplateStore->getPlayerTemplateCount()-1);
 #endif

@@ -415,6 +415,8 @@ def main(spielordner, ausgabe):
     dateien.update(gla_forschung.build_files(ini, dateien))
     import gla_bauten
     dateien.update(gla_bauten.build_files(ini, dateien))
+    import mercer_general
+    dateien.update(mercer_general.build_files(ini, dateien))
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
     dateien[ai] = gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))
