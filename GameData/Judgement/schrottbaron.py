@@ -212,7 +212,7 @@ def waffen():
     aus += waffe(N + 'Orgelrakete', 42, 320, 'EXPLOSION', 'EXPLODED', 22, 220, 8, 9000, MinimumAttackRange='90.0', ScatterRadius='26.0', FireSound='ComancheRocketPodWeaponSound', AutoReloadsClip='Yes', **rakete('OrgelGeschoss', 260))
     aus += waffe(N + 'Abrisskugel', 260, 22, 'EXPLOSION', 'CRUSHED', 14, 2600, PreAttackDelay=700, PreAttackType='PER_SHOT', FireFX=f'FX_{N}Kugel', RadiusDamageAffects='ENEMIES NEUTRALS', ShockWaveAmount='20.0', ShockWaveRadius='20.0', ShockWaveTaperOff='0.5')
     aus += waffe(N + 'Magnetzug', 55, 170, 'ARMOR_PIERCING', takt=1500, FireFX=f'FX_{N}Magnet', FireSound='MicrowaveWeaponLoop')
-    aus += waffe(N + 'Wurfeinschlag', 450, 1000, 'EXPLOSION', 'CRUSHED', 22, SecondaryDamage='150.0', SecondaryDamageRadius='45.0', FireFX=f'FX_{N}Brocken')
+    aus += waffe(N + 'Wurfeinschlag', 450, 1000, 'EXPLOSION', 'CRUSHED', 22, SecondaryDamage='150.0', SecondaryDamageRadius='45.0', RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', FireFX=f'FX_{N}Brocken')
     aus += waffe(N + 'AnbauKanone', 28, 150, 'ARMOR_PIERCING', radius=5, takt=100, **granate('ScorpionTankWeapon')) + waffe(N + 'AnbauRaketen', 34, 200, 'INFANTRY_MISSILE', 'EXPLODED', 5, 100, AntiAirborneVehicle='Yes', FireSound='RocketBuggyWeapon', **rakete('RaketeKlein', 600))
     aus += waffe(N + 'AnbauLaser', 100, 130, 'LASER', 'LASERED', takt=100, LaserName='PointDefenseLaserBeam', LaserBoneName='MUZZLEA', FireFX='WeaponFX_PaladinPointDefenseLaser', AntiSmallMissile='Yes', AntiAirborneInfantry='Yes', **plus)
     aus += waffe(N + 'AnbauGattling', 9, 150, 'GATTLING', takt=100, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', **mg('GattlingTankWeapon', 'WeaponFX_GattlingTankMachineGunFire'))

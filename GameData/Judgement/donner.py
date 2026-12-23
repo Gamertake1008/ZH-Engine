@@ -169,7 +169,7 @@ def gebaeude(ini):
     z += G.gebaeude('Wolkenturm', hausbild('JDBWTURM', turm='TURRET TURRETEL', waffen=m, rauch=2), 1000, 14, 1000, (13, 13, 22), wehr, turm('PRIMARY SECONDARY', 200, 'TurretPitchRate = 180', 'AllowsPitch = Yes', 'MinPhysicalPitch = -5') + netz,
                     strom=-2, voraus=G.braucht(['Kaserne']), waffen=paar('TurmBoden', 'TurmLuft', mehr=['PreferredAgainst = SECONDARY AIRCRAFT']), sicht=400, panzer='BaseDefenseArmor', tod='Small', zylinder=True)
     bluete = (('', 'AUF', 'MANUAL', 'START_FRAME_FIRST'), ('UNPACKING', 'AUF', 'ONCE', 'START_FRAME_FIRST'), ('DEPLOYED', 'AUF', 'MANUAL', 'START_FRAME_LAST'), ('PACKING', 'ZU', 'ONCE', 'START_FRAME_FIRST'))
-    saeule = modul('ParticleUplinkCannonUpdate', '22', SpecialPowerTemplate=N + 'Himmelssaeule', BeginChargeTime=5000, RaiseAntennaTime=3000, ReadyDelayTime=2000, TotalFiringTime=12000, DamagePerSecond=360, TotalDamagePulses=60,
+    saeule = modul('ParticleUplinkCannonUpdate', '22', SpecialPowerTemplate=N + 'Himmelssaeule', BeginChargeTime=5000, RaiseAntennaTime=3000, ReadyDelayTime=2000, TotalFiringTime=12000, DamagePerSecond=480, TotalDamagePulses=60,
                    WidthGrowTime=1500, BeamTravelTime=2000, DamageType='PARTICLE_BEAM', DamageRadiusScalar=3.4, RevealRange='50.0', OuterEffectBoneName='BLATT', OuterEffectNumBones=8, ConnectorBoneName='MUZZLE', FireBoneName='MUZZLE',
                    OuterNodesLightFlareParticleSystem=N + 'OuterNodeLightFlare', OuterNodesMediumFlareParticleSystem=N + 'OuterNodeMediumFlare',
                    OuterNodesIntenseFlareParticleSystem=N + 'OuterNodeIntenseFlare', LaserBaseLightFlareParticleSystemName=N + 'LaserBaseReadyToFire', ParticleBeamLaserName=N + 'Saeulenlicht',
@@ -201,6 +201,9 @@ def helfer(ini):
 
 
 # ---------------------------------------------------------------- Waffen, Fahrwerke, Wirkungen
+ALLE = 'ALLIES ENEMIES NEUTRALS'      # Geschosse gelten beim Einschlag als Schuss auf eine Stelle: ohne ALLIES tun sie erzwungen angegriffenen eigenen Zielen nichts
+
+
 def waffen():
     plus = dict(WeaponBonus='PLAYER_UPGRADE DAMAGE 125%')
     luft = dict(AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiGround='No')
@@ -213,30 +216,30 @@ def waffen():
         schwach = {k: (f'{float(v) / 2:.1f}' if k == 'SecondaryDamage' else v + 'Schwach' if k in ohne else v) for k, v in w.items()}
         aus += waffe(N + name + 'Schwach', schaden / 2, weite, art, tod, **schwach)
     blitz = lambda art='', ton='PaladinPointDefenseLaserPulse': dict(FireFX=f'FX_{N}Blitz{art}', FireSound=ton)
-    beide('Blitzstab', 13, 120, 'SMALL_ARMS', takt=600, lad=8, **blitz('Klein'))
-    beide('Speer', 42, 185, 'INFANTRY_MISSILE', 'EXPLODED', radius=5, takt=2200, lad=30, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', WeaponSpeed=600, ProjectileObject=N + 'SpeerGeschoss', ProjectileDetonationFX=f'FX_{N}Einschlag',
-          ProjectileCollidesWith='STRUCTURES', FireSound='TankHunterWeapon')
-    beide('Tochter', 30, 170, 'SMALL_ARMS', takt=450, lad=13, **blitz('Klein'))
-    beide('Blitzruf', 420, 260, 'EXPLOSION', radius=22, takt=14000, lad=100, zeit=5000, FireFX=f'FX_{N}VomHimmel', RadiusDamageAffects='ENEMIES NEUTRALS')
-    beide('Spule', 48, 160, 'ARMOR_PIERCING', takt=1700, lad=40, WeaponRecoil=3, **blitz('', 'LaserCrusaderWeapon'))
-    beide('Gong', 60, 95, 'SMALL_ARMS', 'SPLATTED', radius=42, takt=2300, lad=22, PreAttackDelay=467, PreAttackType='PER_SHOT', FireFX=f'FX_{N}Gong', RadiusDamageAffects='ENEMIES NEUTRALS', ShockWaveAmount='22.0', ShockWaveRadius='45.0',
+    beide('Blitzstab', 22, 120, 'SMALL_ARMS', takt=600, lad=8, **blitz('Klein'))
+    beide('Speer', 80, 185, 'INFANTRY_MISSILE', 'EXPLODED', radius=5, takt=2200, lad=30, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', WeaponSpeed=600, ProjectileObject=N + 'SpeerGeschoss', ProjectileDetonationFX=f'FX_{N}Einschlag',
+          ProjectileCollidesWith='STRUCTURES', RadiusDamageAffects=ALLE, FireSound='TankHunterWeapon')
+    beide('Tochter', 52, 170, 'SMALL_ARMS', takt=450, lad=13, **blitz('Klein'))
+    beide('Blitzruf', 600, 260, 'EXPLOSION', radius=22, takt=14000, lad=100, zeit=5000, FireFX=f'FX_{N}VomHimmel', RadiusDamageAffects='ENEMIES NEUTRALS')
+    beide('Spule', 100, 160, 'ARMOR_PIERCING', takt=1700, lad=40, WeaponRecoil=3, **blitz('', 'LaserCrusaderWeapon'))
+    beide('Gong', 115, 95, 'SMALL_ARMS', 'SPLATTED', radius=42, takt=2300, lad=22, PreAttackDelay=467, PreAttackType='PER_SHOT', FireFX=f'FX_{N}Gong', RadiusDamageAffects='ENEMIES NEUTRALS', ShockWaveAmount='22.0', ShockWaveRadius='45.0',
           ShockWaveTaperOff='0.5')
-    beide('Kugelblitz', 130, 320, 'EXPLOSION', 'BURNED', radius=28, takt=7000, lad=60, zeit=4000, ohne=('ProjectileObject',), MinimumAttackRange='70.0', WeaponSpeed=70, ProjectileObject=N + 'Kugel', ProjectileDetonationFX=f'FX_{N}Kugelknall',
-          SecondaryDamage='50.0', SecondaryDamageRadius='50.0', FireSound='EMPPulseWhoosh', RadiusDamageAffects='ENEMIES NEUTRALS', ProjectileCollidesWith='STRUCTURES')
-    beide('Kugelfunken', 16, 1000, 'EXPLOSION', radius=45, takt=400, lad=8, FireFX=f'FX_{N}Funken', RadiusDamageAffects='ENEMIES NEUTRALS')
-    beide('WolkeBoden', 11, 150, 'SMALL_ARMS', takt=250, lad=4, **blitz('Klein'))
-    beide('WolkeLuft', 26, 400, 'SMALL_ARMS', takt=350, **luft, **blitz('Klein', 'AvengerAirLaserWeapon'))
-    beide('Trommel', 120, 130, 'EXPLOSION', radius=150, takt=3400, lad=60, zeit=3000, PreAttackDelay=533, PreAttackType='PER_SHOT', DamageDealtAtSelfPosition='Yes', FireFX=f'FX_{N}Trommel', RadiusDamageAffects='ENEMIES NEUTRALS')
-    beide('TrommelSpule', 75, 220, 'ARMOR_PIERCING', takt=1300, lad=32, **blitz('', 'LaserCrusaderWeapon'))
-    beide('Blitzturm', 90, 210, 'ARMOR_PIERCING', takt=1700, lad=45, **blitz('', 'LaserCrusaderWeapon'))
-    beide('TurmBoden', 16, 170, 'SMALL_ARMS', takt=250, lad=5, **blitz('Klein'))
-    beide('TurmLuft', 40, 450, 'SMALL_ARMS', takt=350, **luft, **blitz('Klein', 'AvengerAirLaserWeapon'))
+    beide('Kugelblitz', 280, 320, 'EXPLOSION', 'BURNED', radius=35, takt=6000, lad=60, zeit=4000, ohne=('ProjectileObject',), MinimumAttackRange='70.0', WeaponSpeed=70, ProjectileObject=N + 'Kugel', ProjectileDetonationFX=f'FX_{N}Kugelknall',
+          SecondaryDamage='120.0', SecondaryDamageRadius='60.0', FireSound='EMPPulseWhoosh', RadiusDamageAffects=ALLE, ProjectileCollidesWith='STRUCTURES')
+    beide('Kugelfunken', 32, 1000, 'EXPLOSION', radius=45, takt=400, lad=8, FireFX=f'FX_{N}Funken', RadiusDamageAffects='ENEMIES NEUTRALS')
+    beide('WolkeBoden', 19, 150, 'SMALL_ARMS', takt=250, lad=4, **blitz('Klein'))
+    beide('WolkeLuft', 38, 400, 'SMALL_ARMS', takt=350, **luft, **blitz('Klein', 'AvengerAirLaserWeapon'))
+    beide('Trommel', 210, 130, 'EXPLOSION', radius=150, takt=3400, lad=60, zeit=3000, PreAttackDelay=533, PreAttackType='PER_SHOT', DamageDealtAtSelfPosition='Yes', FireFX=f'FX_{N}Trommel', RadiusDamageAffects='ENEMIES NEUTRALS')
+    beide('TrommelSpule', 140, 220, 'ARMOR_PIERCING', takt=1300, lad=32, **blitz('', 'LaserCrusaderWeapon'))
+    beide('Blitzturm', 155, 210, 'ARMOR_PIERCING', takt=1700, lad=45, **blitz('', 'LaserCrusaderWeapon'))
+    beide('TurmBoden', 27, 170, 'SMALL_ARMS', takt=250, lad=5, **blitz('Klein'))
+    beide('TurmLuft', 56, 450, 'SMALL_ARMS', takt=350, **luft, **blitz('Klein', 'AvengerAirLaserWeapon'))
     # Flugzeuge laden im Wolkenhof und tragen ihren Strom bei sich
-    aus += waffe(N + 'Reiher', 45, 280, 'JET_MISSILES', takt=250, magazin=6, laden=7000, AutoReloadsClip='RETURN_TO_BASE', AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', ShockCharge=22, ShockTime=3000, ShowsAmmoPips='Yes',
+    aus += waffe(N + 'Reiher', 80, 280, 'JET_MISSILES', takt=250, magazin=6, laden=7000, AutoReloadsClip='RETURN_TO_BASE', AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', ShockCharge=22, ShockTime=3000, ShowsAmmoPips='Yes',
                  AcceptableAimDelta=30, **blitz(), **plus)
-    aus += waffe(N + 'Drache', 80, 120, 'EXPLOSION', 'BURNED', 32, 120, 10, 12000, AutoReloadsClip='RETURN_TO_BASE', SecondaryDamage='35.0', SecondaryDamageRadius='55.0', ScatterRadius='38.0', ShockCharge=20, ShockTime=4000, ShowsAmmoPips='Yes',
+    aus += waffe(N + 'Drache', 135, 120, 'EXPLOSION', 'BURNED', 32, 120, 10, 12000, AutoReloadsClip='RETURN_TO_BASE', SecondaryDamage='60.0', SecondaryDamageRadius='55.0', RadiusDamageAffects=ALLE, ScatterRadius='38.0', ShockCharge=20, ShockTime=4000, ShowsAmmoPips='Yes',
                  AcceptableAimDelta=40, FireFX=f'FX_{N}Drachenspur', **plus)
-    aus += waffe(N + 'Blitzschlag', 220, 1000, 'EXPLOSION', 'BURNED', 22, SecondaryDamage='70.0', SecondaryDamageRadius='45.0', ShockCharge=70, ShockTime=6000, FireFX=f'FX_{N}VomHimmel')
+    aus += waffe(N + 'Blitzschlag', 360, 1000, 'EXPLOSION', 'BURNED', 22, SecondaryDamage='120.0', SecondaryDamageRadius='45.0', ShockCharge=70, ShockTime=6000, FireFX=f'FX_{N}VomHimmel')
     return aus + waffe(N + 'Saeulenblitz', 25, 1000, 'PARTICLE_BEAM', 'BURNED', 70, 1000, ShockCharge=25, ShockTime=5000, FireFX=f'FX_{N}Saeule')
 
 
