@@ -406,11 +406,12 @@ def main(spielordner, ausgabe):
     for teil in CHINA:
         dateien.update(importlib.import_module(teil).build_files(ini, dateien))
     import china_forschung
+    import china_ki
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
-    dateien[ai] = china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai]))))
+    dateien[ai] = china_ki.aidata(china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))))
     with open(os.path.join(spielordner, 'Data', 'Scripts', 'SkirmishScripts.scb'), 'rb') as f:
-        dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = gla_luft_ki.skripte(f.read())
+        dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = china_ki.skripte(gla_luft_ki.skripte(f.read()))
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]
