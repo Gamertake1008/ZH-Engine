@@ -1,7 +1,7 @@
 # Label = Deutsch | Englisch   (Chinas Gebäude, china_bauten.py)
 UPGRADE:JudgementChinaLautsprecher = Lautsprecher | Loudspeakers
 CONTROLBAR:JudgementChinaLautsprecher = &Lautsprecher | &Loudspeakers
-CONTROLBAR:ToolTipJudgementChinaLautsprecher = Stellt Masten mit Lautsprechern an diesem Gebäude auf. Eigene Soldaten und Fahrzeuge in der Nähe werden geheilt. | Puts up loudspeaker masts on this structure. Friendly soldiers and vehicles nearby are healed.
+CONTROLBAR:ToolTipJudgementChinaLautsprecher = Stellt Masten mit Lautsprechern an diesem Gebäude auf. Eigene Soldaten und Fahrzeuge in der Nähe erhalten jede Sekunde 4 % ihres Lebens zurück. | Puts up loudspeaker masts on this structure. Friendly soldiers and vehicles nearby regain 4% of their health every second.
 UPGRADE:JudgementChinaPanzerplatten = Panzerplatten | Armor Plates
 CONTROLBAR:JudgementChinaPanzerplatten = &Panzerplatten | Armor &Plates
 CONTROLBAR:ToolTipJudgementChinaPanzerplatten = Verkleidet dieses Gebäude mit Panzerstahl. Es nimmt ein Viertel weniger Schaden. | Covers this structure with armor steel. It takes a quarter less damage.

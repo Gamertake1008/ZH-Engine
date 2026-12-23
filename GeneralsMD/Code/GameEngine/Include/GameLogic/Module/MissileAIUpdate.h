@@ -44,6 +44,7 @@ class MissileAIUpdateModuleData : public AIUpdateModuleData
 {
 public:
 	Bool						m_tryToFollowTarget;	///< if true, attack object, not pos
+	Bool						m_aimDownAtTarget;		///< if true, start downwards when the target is lower than the muzzle, instead of level
 	UnsignedInt			m_fuelLifetime;				///< num frames till missile runs out of motive power (0 == inf)
 	UnsignedInt			m_ignitionDelay;			///< delay in frames from when missile is 'fired', to when it starts moving		15
 	Real						m_initialVel;

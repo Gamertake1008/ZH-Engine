@@ -58,7 +58,7 @@ sys.path.insert(0, os.path.join(HIER, '..', '..', 'scripts', 'models'))
 from biglist import entries  # noqa: E402
 
 # Ordner ohne eigene INI-Dateien für Data\INI\<Ordner> (Ableitungen/*.ini sind Anhänge für "Anhaengen").
-CHINA = ('china_luft', 'china_infanterie', 'china_panzer', 'china_forschung', 'china_superwaffen', 'china_bauten')
+CHINA = ('china_luft', 'china_infanterie', 'china_panzer', 'china_forschung', 'china_superwaffen', 'china_bauten', 'china_napalm')
 
 NICHT_INI_ORDNER = ('FXList', 'Ableitungen', 'Modelle')
 

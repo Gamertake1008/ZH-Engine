@@ -220,11 +220,13 @@ def wirkung(v, name, text):
         return text, f'''  Behavior = AutoHealBehavior ModuleTag_JC11
     StartsActive = No
     TriggeredBy = {u}
-    HealingAmount = 4
+    HealingPercent = 4%
     HealingDelay = 1000
-    Radius = 180.0
+    Radius = 260.0
     KindOf = INFANTRY VEHICLE
     ForbiddenKindOf = AIRCRAFT
+    RadiusParticleSystemName = JudgementChinaSchallwelle
+    UnitHealPulseParticleSystemName = JudgementChinaHeilung
     SkipSelfForHealing = Yes
   End
 '''
@@ -393,6 +395,15 @@ def objekt_ersetzen(text, name, f):
     return text[:m.start()] + f(alt).rstrip('\n') + text[m.end():]
 
 
+def lautsprecher_teilchen():
+    """Schallwelle, die die Reichweite der Lautsprecher zeigt, und Funken an jedem, der gerade geheilt wird"""
+    from china_superwaffen import S0, teilchen
+    return (teilchen('JudgementChinaSchallwelle', 'EXSonic2.tga', 'ADDITIVE', (46, 46), (30, 30), (16.5, 16.5), [((150, 120, 30), 0), ((90, 60, 12), 26), (S0, 46)], (1, 1), ('PUNKT',),
+                     ('AUSSEN', 0, 0, 0, 0), takt=(60, 60), boden='Yes', dreh=(0, 0), drift=(0, 0, .12))
+            + teilchen('JudgementChinaHeilung', 'EXSpark02.tga', 'ADDITIVE', (22, 30), (3.4, 5.2), (-.04, 0), [((90, 255, 120), 0), ((60, 190, 80), 16), (S0, 30)], (5, 7), ('RING', 7, 6),
+                       ('ORTHO', -.05, .05, -.05, .05, .3, .6), dauer=1))
+
+
 def build_files(ini, dateien):
     aus = {}
     pfad_sets, sets = lies('CommandSet.ini', dateien, ini)
@@ -444,7 +455,7 @@ def build_files(ini, dateien):
     aus[pfad_sets], aus[pfad_kn] = sets, kn
     kopf, d, P = '; Chinas Gebäude, erzeugt von GameData/Judgement/china_bauten.py\n\n', 'JudgementChinaBauten.ini', 'Data\\INI\\'
     bilder = ''.join(bild(f'JCBSymbol{n}', 'JCBSYMB.tga', i % 8 * 256, i // 8 * 204, 256, 204, 2048, 2048) for i, n in enumerate(SYMBOLE))
-    for o, t in (('Weapon', waffen(ini)), ('Armor', panzerungen(ini, sorted(set(arten)))), ('Upgrade', ups), ('CommandButton', buttons), ('CommandSet', neue_sets), ('MappedImages\\HandCreated', bilder)):
+    for o, t in (('ParticleSystem', lautsprecher_teilchen()), ('Weapon', waffen(ini)), ('Armor', panzerungen(ini, sorted(set(arten)))), ('Upgrade', ups), ('CommandButton', buttons), ('CommandSet', neue_sets), ('MappedImages\\HandCreated', bilder)):
         aus[f'{P}{o}\\{d}'] = kopf + t
     return aus
 

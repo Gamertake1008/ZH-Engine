@@ -211,7 +211,7 @@ def waffen():
                  FireFX='WeaponFX_GenericMachineGunFire', VeterancyFireFX='HEROIC WeaponFX_GenericMachineGunFireWithRedTracers')
     gatling = {**kugel, 'FireFX': 'WeaponFX_GattlingTankMachineGunFire', 'VeterancyFireFX': 'HEROIC WeaponFX_GattlingTankMachineGunFireWithRedTracers'}
     flamme = dict(PrimaryDamageRadius='5.0', SecondaryDamage='1.0', SecondaryDamageRadius='10.0', DamageType='FLAME', DeathType='BURNED', WeaponSpeed='600',
-                  ProjectileObject='DragonTankFlameProjectile', FireFX='WeaponFX_DragonTankFlameWeapon', ProjectileDetonationFX='WeaponFX_DragonTankMissileDetonation',
+                  ProjectileObject=N + 'Flamme', FireFX='WeaponFX_DragonTankFlameWeapon', ProjectileDetonationFX='WeaponFX_DragonTankMissileDetonation',
                   FireSound='DragonTankWeaponLoop', FireSoundLoopTime='80', RadiusDamageAffects=ALLE, DelayBetweenShots='40', ProjectileStreamName='FlamethrowerProjectileStream',
                   ProjectileCollidesWith='ENEMIES STRUCTURES WALLS SHRUBBERY', AllowAttackGarrisonedBldgs='Yes')
     bogen = dict(RadiusDamageAffects=ALLE, DamageType='EXPLOSION', DeathType='EXPLODED', ProjectileCollidesWith='STRUCTURES WALLS',
@@ -324,6 +324,16 @@ def vorhandene(text):
     return re.sub(r'^(Object|ObjectReskin)[ \t]+(\S+)[^\n]*\n.*?^End\b', tausch, text, flags=re.S | re.M)
 
 
+def flammen(ini):
+    """Flammen aus der Hand: die Mündung liegt höher als ein Panzer, deshalb zielen sie nach unten auf das Ziel, statt darüber hinwegzufliegen."""
+    aus = ''
+    for art in ('', 'Upgraded'):
+        t = original(ini, 'Object', 'DragonTankFlameProjectile' + art)
+        t = ersetze(t, r'^Object[ \t]+[^\n]*', f'Object {N}Flamme{"Napalm" if art else ""}')
+        aus += ersetze(t, r'^(\s*TryToFollowTarget\s*=[^\n]*\n)', lambda m: m[1] + '    AimDownAtTarget = Yes\n') + '\n'
+    return aus
+
+
 def build_files(ini, dateien=None):
     """dateien: was schon für die .big bereitliegt; geänderte Originale werden dort weiter geändert."""
     dateien = dateien or {}
@@ -354,7 +364,7 @@ def build_files(ini, dateien=None):
     aus[n] = t
     k = '; Chinas Infanterie, erzeugt von GameData/Judgement/china_infanterie.py\n\n'
     d = '\\JudgementChinaInfanterie.ini'
-    objekte = geschosse() + strahl(ini) + '\n' + '\n'.join(einheit(ini, v, e) for v in GENERAELE for e in TRUPPE[v])
+    objekte = geschosse() + flammen(ini) + strahl(ini) + '\n' + '\n'.join(einheit(ini, v, e) for v in GENERAELE for e in TRUPPE[v])
     bilder = ''.join(bild('JCISymbol' + s, 'JCISYMB.tga', i % 8 * 256, i // 8 * 204, 256, 204, 2048, 1024) for i, s in enumerate(SYMBOLE))
     aus.update({P + a + d: k + x for a, x in (('Object', objekte), ('Weapon', waffen()), ('Armor', panzerungen(ini)), ('CommandButton', knoepfe()),
                                               ('CommandSet', knopfleisten()), ('MappedImages\\HandCreated', bilder))})
