@@ -87,6 +87,11 @@ def _stoff(art):
                     e.default_value *= 0.55
         return m
     farbe, abrieb, rau, metall, staub = LACKE[name]
+    if 'asphalt' in muster or 'strich' in muster:        # Fahrbahn und Markierung: rauer Belag, wenig Staub
+        metall, rau, staub = 0.0, 0.85, staub * 0.35
+        if name == 'graphit':
+            farbe = (0.085, 0.085, 0.088)
+        muster = 'warn' if 'warn' in muster else ''
     m = RAUM['lack'](art, farbe, abrieb, rau, metall, staub)
     if muster:            # Warnstreifen und Gitter ueber den fertigen Lack legen, der Schmutz scheint durch
         n, l = m.node_tree.nodes, m.node_tree.links

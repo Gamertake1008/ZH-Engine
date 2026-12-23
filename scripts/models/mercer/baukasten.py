@@ -24,6 +24,7 @@ sc = None
 LEUCHTET = ('licht', 'zusatzlicht')
 TEILE = []          # (Objekt, Knochen, Schicht)
 KNOCHEN = {}        # Name -> (Eltern, Ort)
+DREHUNG = {}        # Name -> Quaternion, nur fuer Marken
 ZUSTAND = dict(schaden=0, schnee=0, bild=False)     # bild: ohne Backen direkt fuer ein Knopfbild, Materialien nehmen Licht an
 
 
@@ -34,6 +35,7 @@ def neu(schaden=0, schnee=0, bild=False):
     sc = bpy.context.scene
     TEILE.clear()
     KNOCHEN.clear()
+    DREHUNG.clear()
     MATERIAL.clear()
     ZUSTAND.update(schaden=schaden, schnee=schnee, bild=bild)
 
@@ -117,6 +119,12 @@ def stoff(art):
         b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
         MATERIAL[art] = b.m
         return b.m
+    flach = '+asphalt' in art or '+strich' in art            # gefegter Boden: wenig Staub und Schlamm, damit Belag und Farbe zu sehen sind
+    if '+asphalt' in art:        # Reifenspuren laengs (x), Flicken, Oelflecken
+        spur = b.rausch(b.k('ShaderNodeMapping', {0: pos, 3: (0.030, 0.95, 1.0)}).outputs[0], 1.0, 5, 0.6)
+        f = b.misch(b.rampe(spur, (0.46, 0.0), (0.66, 0.72)), f, tuple(c * 0.36 for c in farbe))
+        f = b.misch(b.rampe(b.rausch(b.k('ShaderNodeMapping', {0: pos, 1: (3, 9, 0)}).outputs[0], 0.34, 4, 0.6), (0.60, 0.0), (0.68, 0.70)), f, tuple(c * 0.28 for c in farbe))
+        f = b.misch(b.rampe(b.rausch(b.k('ShaderNodeMapping', {0: pos, 1: (13, 2, 0)}).outputs[0], 0.12, 5, 0.6), (0.50, 0.0), (0.70, 0.40)), f, tuple(min(1, c * 1.9 + 0.02) for c in farbe))
     grund = art.split('+')[0]
     lackiert, haus = grund in ('weiss', 'hell', 'team', 'gelb'), grund == 'team'
     def erd(*c):                 # die Hausfarbe wird im Spiel eingefaerbt: dort nur Grautoene
@@ -154,15 +162,15 @@ def stoff(art):
     eck = b.r('SUBTRACT', 1.0, b.k('ShaderNodeVectorMath', {0: rund, 1: norm}, operation='DOT_PRODUCT').outputs['Value'])
     rauh = b.r('ADD', eck, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 3.4, 8, 0.72), 0.5), 0.42))
     blank = BLANK.get(grund) or tuple(min(0.60, c * 1.9 + 0.09) for c in farbe)
-    if lackiert:
+    if lackiert and not flach:
         f = b.misch(b.rampe(eck, (0.02, 0.0), (0.09, 0.45)), f, tuple(min(0.80, c * 1.30) for c in farbe))
         f = b.misch(b.rampe(rauh, (0.085, 0.0), (0.125, 0.75)), f, erd(0.165, 0.075, 0.032))
     kratzer = b.rausch(b.k('ShaderNodeMapping', {0: pos, 2: (0.4, 0.9, 0.5), 3: (1.3, 21, 21)}).outputs[0], 1.0, 2, 0.5)
     schramme = b.r('MULTIPLY', b.rampe(kratzer, (0.715, 0.0), (0.735, 0.9)), b.rampe(b.rausch(pos, 0.7, 2), (0.48, 0.0), (0.58, 1.0)))
     f = b.misch(b.r('MAXIMUM', b.rampe(rauh, (0.125, 0.0), (0.155, 0.95)), schramme), f, blank)
     # Staub liegt auf allem, was nach oben zeigt; unten Schlamm bis in Kniehoehe
-    f = b.misch(b.rampe(b.r('MULTIPLY', oben, b.rausch(pos, 1.5, 7, 0.62)), (0.36, 0.0), (0.66, 0.60)), f, erd(0.36, 0.265, 0.165))
-    f = b.misch(b.rampe(b.r('ADD', b.r('MULTIPLY', x.outputs[2], 0.13), b.r('MULTIPLY', b.rausch(pos, 1.1, 9, 0.68), 0.75)), (0.44, 0.80), (0.72, 0.0)), f, erd(0.205, 0.140, 0.083))
+    f = b.misch(b.rampe(b.r('MULTIPLY', oben, b.rausch(pos, 1.5, 7, 0.62)), (0.36, 0.0), (0.66, 0.16 if flach else 0.60)), f, erd(0.36, 0.265, 0.165))
+    f = b.misch(b.rampe(b.r('ADD', b.r('MULTIPLY', x.outputs[2], 0.13), b.r('MULTIPLY', b.rausch(pos, 1.1, 9, 0.68), 0.75)), (0.44, 0.17 if flach else 0.80), (0.72, 0.0)), f, erd(0.205, 0.140, 0.083))
     if ZUSTAND['schaden']:
         s = ZUSTAND['schaden']
         russ = b.rausch(pos, 0.105, 7, 0.62)
@@ -172,7 +180,11 @@ def stoff(art):
         f = b.misch(b.rampe(loch, (0.695 - 0.05 * s, 0.0), (0.715 - 0.05 * s, 0.75), (0.735 - 0.05 * s, 0.0)), f, (0.24, 0.10, 0.04))
     if ZUSTAND['schnee']:
         d = b.r('ADD', oben, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 0.45, 6, 0.65), 0.5), 0.9))
-        f = b.misch(b.rampe(d, (0.62, 0.0), (0.74, 0.96)), f, (0.74, 0.79, 0.88))
+        decke = b.rampe(d, (0.62, 0.0), (0.74, 0.96))
+        if flach:                # geraeumte Flaechen: Schneereste in Streifen und Flecken
+            rest = b.rausch(b.k('ShaderNodeMapping', {0: pos, 3: (0.045, 0.28, 1.0)}).outputs[0], 1.0, 7, 0.66)
+            decke = b.r('MULTIPLY', decke, b.rampe(rest, (0.46, 0.10), (0.60, 0.92)))
+        f = b.misch(decke, f, (0.74, 0.79, 0.88))
         f = b.misch(b.rampe(b.r('MULTIPLY', oben, b.rampe(fein, (0.5, 1.0), (0.85, 0.0))), (0.2, 0.0), (0.5, 0.8)), f, (0.60, 0.65, 0.74))
     if ZUSTAND['bild']:
         p = b.n['Principled BSDF']
@@ -347,8 +359,12 @@ def truemmer(gebiet, zahl, z, seed=3, gross=1.9, wo=None):
         quader((0, 0, 0), (s * 1.5, s, s * 0.35), r.choice(('weiss', 'graphit', 'hell', 'stahl', 'beton')), 0.05, wo=m, schicht='klein')
 
 
-def knochen(name, ort, eltern='ROOTTRANSFORM'):
+def knochen(name, ort, eltern='ROOTTRANSFORM', dreh=0):
+    """dreh (Grad um z) nur fuer Marken ohne Teile und ohne Kinder, etwa Parkplaetze: Die Netze werden nicht mitgedreht."""
     KNOCHEN[name] = (eltern, Vector(ort))
+    if dreh:
+        assert not any(kn == name for _, kn, _ in TEILE)
+        DREHUNG[name] = (0, 0, math.sin(math.radians(dreh) / 2), math.cos(math.radians(dreh) / 2))
 
 
 # ---- Backen und Schreiben ----------------------------------------------------------------------------------------
@@ -461,7 +477,7 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
     for k, (e, o) in KNOCHEN.items():
         nr[k] = len(piv)
         ort[k] = o
-        piv.append((k, nr[e], tuple(o - ort[e]), (0, 0, 0, 1)))
+        piv.append((k, nr[e], tuple(o - ort[e]), DREHUNG.get(k, (0, 0, 0, 1))))
     netze = []
     for schicht in ('rumpf', 'klein', 'zusatz', 'team', 'plasma', 'licht', 'zusatzlicht'):
         for k in nr:

@@ -192,7 +192,7 @@ def waffen_neu(s, *saetze):
 
 
 EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 'JGMKaserne', 'Waffenfabrik': 'JGMWaffenfabrik',
-                 'Schildkuppel': 'JGMKuppel'}      # gilt für das Objekt und seinen Bauknopf
+                 'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel'}      # gilt für das Objekt und seinen Bauknopf
 
 
 def eigenes_bild(s, name):
@@ -464,6 +464,18 @@ def gebaeude(ini, name):
         s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_03\b', ROBOTERARME)
     elif name == 'Nachschub':
         s = setze(s, 'SpawnTemplateName', N + 'Transporter')
+        # Transporter steigen vom Landeplatz auf, nicht aus der Gebäudemitte: Dort läuft das Förderband
+        s = ersetze(s, r'^(    UnitCreatePoint[ \t]*=)[^\n]*', r'\g<1> X: 20.2  Y: -16.0  Z:0.0')
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMNAS', 46, 48, 24, RAUCH)
+    elif name == 'Flugplatz':
+        # Modul 2 sind die Warnlichter beim Bauen, 3 bis 6 die vier Hangartore, 7 bis 9 Gerüst und Kran
+        marken = re.findall(r'^    ExtraPublicBone[^\n]*\n', s, re.M)
+        if len(marken) != 17:
+            fehler(f'Flugplatz: {len(marken)} öffentliche Knochen statt 17')
+        s = eigenes_modell(eigenes_bild(s, name), 'JGMFLU', 112, 74, 25, RAUCH, geruest=(2, 3, 4, 5, 6, 7, 8, 9))
+        s = ersetze(s, r'^(  Draw = W3DModelDraw ModuleTag_01\n)', lambda m: m.group(1) + ''.join(marken))
+        for alt, neu in (('A7', '1'), ('A8', '2'), ('A2', '3'), ('A3', '4'), ('A9', 'W')):
+            s = re.sub(rf'\bABArFrcCmd_{alt}\b', 'JGMFLU' + neu, s)
     elif name == 'Strategiezentrum':
         # CIA-Aufklärung: dafür hat Mercer den System-Scan. Die drei Schlachtpläne bleiben.
         s = ohne_block(s, r'Behavior\s*=\s*(?:SpyVisionSpecialPower|SpyVisionUpdate)\b', 2)

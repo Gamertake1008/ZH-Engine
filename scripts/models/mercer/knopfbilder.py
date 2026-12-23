@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <kaserne|waffenfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <nachschub|flugplatz|kaserne|waffenfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -9,8 +9,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baukasten as k  # noqa: E402
+import flugplatz  # noqa: E402
 import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
+import nachschub  # noqa: E402
 import schildkuppel  # noqa: E402
 import waffenfabrik  # noqa: E402
 import zentrale  # noqa: E402
@@ -372,6 +374,67 @@ def fabrik():
     lampe((8.0, 1.8, 2.4), (1.0, 0.75, 0.45), 120, 0.2)
 
 
+def duesenjaeger(W, haupt='hell', neben='graphit'):
+    """Tarnkappenjaeger, Nase nach +x, etwa 36 lang; steht auf z = 0."""
+    zug([((-14, 0, 4.0), 2.6, 1.2), ((-6, 0, 4.2), 3.4, 1.7), ((4, 0, 4.2), 2.9, 1.8), ((11, 0, 4.0), 1.7, 1.2), ((19, 0, 3.6), 0.15, 0.12)], haupt, seiten=8, eck=0.7, quer=(0, 1, 0), wo=W)
+    zug([((3.0, 0, 5.4), 0.7, 0.4), ((6.0, 0, 6.2), 1.05, 0.9), ((9.0, 0, 5.7), 0.9, 0.7), ((12.4, 0, 4.7), 0.2, 0.2)], 'glas', seiten=10, quer=(0, 1, 0), wo=W)
+    def platte(P, z0, z1, art):
+        bm = bmesh.new()
+        u, o = ([bm.verts.new((x, y, z)) for x, y in P] for z in (z0, z1))
+        bm.faces.new(u)
+        bm.faces.new(o)
+        for i in range(len(P)):
+            j = (i + 1) % len(P)
+            bm.faces.new((u[i], u[j], o[j], o[i]))
+        bm.transform(W)
+        k.teil(bm, art, fase=0.06)
+    for v in (1, -1):
+        platte([(5, v * 2.4), (-6.5, v * 13.4), (-9.5, v * 13.4), (-10, v * 2.4)], 3.9, 4.3, haupt)
+        platte([(-1.0, v * 8.4), (-6.5, v * 13.4), (-9.5, v * 13.4), (-9.6, v * 8.4)], 3.88, 4.34, 'team')
+        platte([(-11, v * 2.2), (-15.4, v * 7.6), (-18, v * 7.6), (-16.6, v * 2.2)], 3.9, 4.2, haupt)
+        zug([((-10.0, v * 2.3, 4.8), 2.6, 0.22), ((-12.6, v * 3.9, 8.0), 1.9, 0.18), ((-14.6, v * 5.2, 10.6), 1.0, 0.12)], neben, seiten=6, eck=0.6, quer=(1, 0, 0), wo=W)
+        quader((3.2, v * 3.1, 3.7), (5.0, 1.5, 2.1), neben, 0.25, wo=W)
+        walze(W @ Vector((-14, v * 1.4, 4.0)), W @ Vector((-17, v * 1.4, 4.0)), 1.25, 'graphit', 0.95, 14)
+        kugel((-16.6, v * 1.4, 4.0), 0.85, 'licht', 12, 8, wo=W, schicht='licht')
+        walze(W @ Vector((-4, v * 2.6, 3.4)), W @ Vector((-4, v * 2.8, 0.9)), 0.28, 'stahl', seiten=6)
+        walze(W @ Vector((-4, v * 2.4, 0.9)), W @ Vector((-4, v * 3.2, 0.9)), 0.9, 'schwarz', seiten=14)
+    walze(W @ Vector((10, 0, 3.4)), W @ Vector((10.3, 0, 0.8)), 0.24, 'stahl', seiten=6)
+    walze(W @ Vector((10.3, -0.35, 0.8)), W @ Vector((10.3, 0.35, 0.8)), 0.8, 'schwarz', seiten=14)
+
+
+def lager():
+    """Blick ueber den Landeplatz auf Halle, Kran und Containerhof."""
+    buehne((31, -29, 12.0), (0.2, -0.6, 2.7), 55, (SPERREN_WEG, *WEITE_RUINEN), 'platz(82, -20)')
+    nachschub.basis()
+    nachschub.halle()
+    nachschub.hof()
+    nachschub.kran()
+    nachschub.last()
+    nachschub.band()
+    nachschub.ausruestung()
+    for i, art in enumerate(('team', 'weiss')):               # frisch abgesetzte Ladung
+        nachschub.container(16 + i * 9, -19 + i * 7, 0.55, art, 14 - 40 * i, 9.0)
+    aufstellen(0.27)
+    lampe((5.0, -4.0, 5.0), (0.30, 0.06, 1.0), 260, 1.2)
+
+
+def flughafen():
+    """Zwei Jaeger rollen vor den Hangars, dahinter der Kontrollturm."""
+    buehne((27, -26, 8.6), (-1.6, -1.4, 3.9), 53, (SPERREN_WEG, *WEITE_RUINEN), 'platz(82, -20)')
+    flugplatz.bahnen()
+    flugplatz.hangars()
+    flugplatz.turm()
+    flugplatz.ausruestung()
+    G = Matrix.Scale(1.45, 4)                                 # etwas groesser als im Spiel, damit man sie auf dem Knopf erkennt
+    duesenjaeger(lage((26, flugplatz.BAHN[0] - 2, 0.4), -14) @ G)
+    duesenjaeger(lage((-26, flugplatz.BAHN[1] - 2, 0.4), -6) @ G)
+    duesenjaeger(lage((9.5, 32, 0.4), -90) @ Matrix.Scale(1.15, 4))
+    aufstellen(0.17)
+    for W, *_ in flugplatz.HANGARS:
+        p = (W @ Vector((-10, 0, 9))) * 0.17
+        lampe(tuple(p), (0.40, 0.16, 1.0), 220, 0.5)
+
+
 def aegis():
     buehne((40, 30, 8.6), (0, 0, 5.2), 58, (('ruine(platz(62, 11.5)', 'ruine(platz(86, 19)'), ('ruine(platz(70, 24)', 'ruine(platz(78, 31)')), 'platz(82, 9)')
     schildkuppel.plattform()
@@ -516,7 +579,7 @@ def turm():
     lampe((2.6, 1.8, 3.6), (0.26, 0.05, 1.0), 170, 0.5)
 
 
-SZENEN = dict(kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
+SZENEN = dict(nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]
