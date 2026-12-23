@@ -78,6 +78,7 @@ public:
 
 	FXList					*m_groundHitFX;
 	FXList					*m_beamLaunchFX;
+	Real					m_lensFlare;	///< Judgement: how bright the lens flare is where the beam hits, 0 for none
 
 	Real						m_swathOfDeathDistance;
 	Real						m_swathOfDeathAmplitude;

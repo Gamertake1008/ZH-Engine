@@ -85,6 +85,7 @@ ParticleUplinkCannonUpdateModuleData::ParticleUplinkCannonUpdateModuleData()
 	m_damageRadiusScalar						= 1.0f;
 	m_groundHitFX										= nullptr;
 	m_beamLaunchFX									= nullptr;
+	m_lensFlare											= 1.0f;
 	m_framesBetweenLaunchFXRefresh  = 30;
 	m_totalDamagePulses							= 0;
 	m_damagePerSecond								= 0.0f;
@@ -137,6 +138,7 @@ ParticleUplinkCannonUpdateModuleData::ParticleUplinkCannonUpdateModuleData()
 		{ "SwathOfDeathAmplitude",								INI::parseReal,									nullptr, offsetof( ParticleUplinkCannonUpdateModuleData, m_swathOfDeathAmplitude ) },
 		{ "TotalScorchMarks",											INI::parseUnsignedInt,					nullptr, offsetof( ParticleUplinkCannonUpdateModuleData, m_totalScorchMarks ) },
 		{ "ScorchMarkScalar",											INI::parseReal,									nullptr, offsetof( ParticleUplinkCannonUpdateModuleData, m_scorchMarkScalar ) },
+		{ "LensFlare",														INI::parseReal,									nullptr, offsetof( ParticleUplinkCannonUpdateModuleData, m_lensFlare ) },
 		{ "BeamLaunchFX",													INI::parseFXList,								nullptr, offsetof( ParticleUplinkCannonUpdateModuleData, m_beamLaunchFX ) },
 		{ "DelayBetweenLaunchFX",									INI::parseDurationUnsignedInt,  nullptr, offsetof( ParticleUplinkCannonUpdateModuleData, m_framesBetweenLaunchFXRefresh ) },
 		{ "GroundHitFX",													INI::parseFXList,								nullptr, offsetof( ParticleUplinkCannonUpdateModuleData, m_groundHitFX ) },
@@ -712,9 +714,9 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 			}
 			// TheSuperHackers @feature Judgement 16/12/2026 Lens flare where the beam hits (W3DView::addLensFlare,
 			// Plan/Grafik-Gesamtplan E1), as bright as the beam is wide. Drawing only: nothing is read back.
-			if( TheGlobalData->m_useLensFlare && TheTacticalView != nullptr )
+			if( TheGlobalData->m_useLensFlare && data->m_lensFlare > 0.0f && TheTacticalView != nullptr )
 			{
-				TheTacticalView->addLensFlare( &beamEnd, m_orbitToTargetLaserRadius.getWidthScale(), beamColor );
+				TheTacticalView->addLensFlare( &beamEnd, m_orbitToTargetLaserRadius.getWidthScale() * data->m_lensFlare, beamColor );
 			}
 
 			//Create scorch marks periodically

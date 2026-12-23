@@ -64,6 +64,7 @@ from biglist import entries  # noqa: E402
 # Ordner ohne eigene INI-Dateien für Data\INI\<Ordner> (Ableitungen/*.ini sind Anhänge für "Anhaengen").
 CHINA = ('china_luft', 'china_infanterie', 'china_panzer', 'china_forschung', 'china_superwaffen', 'china_bauten', 'china_napalm')
 
+NEUE_GENERAELE = ('infanterie_wappen', 'schrottbaron', 'donner')
 NICHT_INI_ORDNER = ('FXList', 'Ableitungen', 'Modelle')
 
 
@@ -425,6 +426,9 @@ def main(spielordner, ausgabe):
     import china_ki
     import mercer_general
     dateien.update(mercer_general.build_files(ini, dateien))
+    # Schrottbaron (GLA) sowie Donner und Blitz (China): ganz neue Generäle
+    for general in NEUE_GENERAELE:
+        dateien.update(importlib.import_module(general).build_files(ini, dateien))
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
     dateien[ai] = china_ki.aidata(china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))))
