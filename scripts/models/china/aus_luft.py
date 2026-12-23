@@ -53,4 +53,7 @@ if __name__=='__main__':
     with ProcessPoolExecutor(4) as ex:
         for q in ex.map(modell,FLIEGER+GESCHOSSE): P.update(q)
         I=symbolbild(ex)
-    P['Art/Textures/JCASYMB.tga']=tga(I); write_png('D:/ZH-Messung/china/luft_symbole.png',np.ascontiguousarray(I)); big(P,sys.argv[1])
+    P['Art/Textures/JCASYMB.tga']=tga(I)
+    import forschung; tga32=lambda b: struct.pack('<BBBHHBHHHHBB',0,0,2,0,0,0,0,0,b.shape[1],b.shape[0],32,8)+b[::-1,:,[2,1,0,3]].tobytes()
+    for n,b in zip(('HINT','SYMB','BILD'),forschung.bilder()): P[f'Art/Textures/JCF{n}.tga']=tga32(b)
+    write_png('D:/ZH-Messung/china/luft_symbole.png',np.ascontiguousarray(I)); big(P,sys.argv[1])

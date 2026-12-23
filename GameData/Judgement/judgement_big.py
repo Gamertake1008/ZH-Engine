@@ -58,7 +58,8 @@ sys.path.insert(0, os.path.join(HIER, '..', '..', 'scripts', 'models'))
 from biglist import entries  # noqa: E402
 
 # Ordner ohne eigene INI-Dateien für Data\INI\<Ordner> (Ableitungen/*.ini sind Anhänge für "Anhaengen").
-CHINA = ('china_luft',)
+CHINA = ('china_luft', 'china_infanterie', 'china_panzer', 'china_forschung')
+
 NICHT_INI_ORDNER = ('FXList', 'Ableitungen', 'Modelle')
 
 
@@ -404,9 +405,10 @@ def main(spielordner, ausgabe):
     import importlib
     for teil in CHINA:
         dateien.update(importlib.import_module(teil).build_files(ini, dateien))
+    import china_forschung
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
-    dateien[ai] = gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))
+    dateien[ai] = china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai]))))
     with open(os.path.join(spielordner, 'Data', 'Scripts', 'SkirmishScripts.scb'), 'rb') as f:
         dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = gla_luft_ki.skripte(f.read())
 
