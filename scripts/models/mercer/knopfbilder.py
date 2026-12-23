@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -11,9 +11,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baukasten as k  # noqa: E402
 import artillerie  # noqa: E402
 import bulldozer  # noqa: E402
+import cyborg  # noqa: E402
 import fahrwerk  # noqa: E402
 import feinheit  # noqa: E402
 import flugplatz  # noqa: E402
+import ghost  # noqa: E402
 import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
 import kuppelgenerator  # noqa: E402
@@ -22,6 +24,9 @@ import laserfahrzeug  # noqa: E402
 import nachschub  # noqa: E402
 import naniten  # noqa: E402
 import phantom  # noqa: E402
+import soldat  # noqa: E402
+import tempfile  # noqa: E402
+import titan  # noqa: E402
 import serverfarm  # noqa: E402
 import strategiezentrum  # noqa: E402
 import tuerme  # noqa: E402
@@ -835,7 +840,41 @@ def bulldozer_szene():
         lampe(tuple(p), (0.6, 0.35, 1.0), 60, 0.2)
 
 
-SZENEN = dict(vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene,
+def soldaten(F, baue, vorlage, bewegung, bild, groesse, wendung=0.0):
+    """Soldat in einer Haltung des Spiels. Rueckgabe: (Muendung, Punkt weit vorn in Schussrichtung) in der Szene."""
+    for art in ('weiss', 'hell', 'graphit', 'stahl', 'kupfer', 'rot'):
+        feld.LACKE[art] = (k.FAHRZEUGFARBEN[art],) + feld.LACKE[art][1:]
+    baue(F)
+    for t in [t for t in k.TEILE if t[2] == 'blitz']:
+        k.TEILE.remove(t)
+        bpy.data.objects.remove(t[0])
+    soldat.haltung(F, vorlage, bewegung, bild)
+    W = aufstellen(groesse, wendung)
+    P = F.stellung(vorlage, bewegung, bild)
+    a = Vector(P[F.nr['MUENDUNG']][:3, 3]) / soldat.MASS
+    v = Vector(P[F.nr['GEWEHR']][:3, 0])
+    return W @ a, W @ (a + v * 300)
+
+
+def cyborg_szene():
+    buehne((8.6, -6.4, 1.95), (0.45, 0.18, 2.42), 104)
+    G, _ = soldat.skelett.vervollstaendigt('AIRngr', ['ATA'], 'JGMCYB', tempfile.mkdtemp(), ('STA', 'RNA', 'ATA', 'ATBA', 'DTA', 'IDA'))
+    a, b = soldaten(soldat.Figur('JGMCYB_SKL', 2, G), cyborg.cyborg, 'AIRngr', 'ATA', 2, 0.112, -6)
+    strahl(a, b, 0.014, 7, 34, 2.6)
+
+
+def titan_szene():
+    buehne((9.2, -6.2, 1.8), (0.1, -0.35, 2.62), 92)
+    a, b = soldaten(soldat.Figur('NITHNT_SKL', 2), titan.titan, 'NITHNT', 'STA', 5, 0.128, -68)
+    strahl(a, b, 0.026, 10, 40, 2.2)
+
+
+def ghost_szene():
+    buehne((7.6, -6.6, 1.75), (0.55, 0.1, 1.98), 96)
+    soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
+
+
+SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':

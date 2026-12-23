@@ -28,7 +28,7 @@ ROLLEN = {                                      # Rolle -> Namensenden in den ve
     'OARM_R': (' R UPPERA', ' R UPPER'), 'UARM_R': ('R ELLENB', ' R FOREAR', ' R FOREA'), 'HAND_R': (' R HAND',),
     'OBEIN_L': (' L THIGH',), 'UBEIN_L': ('L KNIE', ' L CALF'), 'FUSS_L': (' L FOOT',),
     'OBEIN_R': (' R THIGH',), 'UBEIN_R': ('R KNIE', ' R CALF'), 'FUSS_R': (' R FOOT',),
-    'GEWEHR': ('BONE-GUN', 'BONE_GUN'), 'MUENDUNG': ('MUZZLE01',),
+    'GEWEHR': ('BONE-GUN', 'BONE_GUN'), 'MUENDUNG': ('MUZZLE01',), 'FEUER': ('MUZZLEFX01', 'MUZZLE01'),       # Feuer am eigenen Knochen, sonst leuchtet es dauernd
 }
 
 
@@ -182,7 +182,7 @@ def blitz(F, laenge, hoch, name='MUZZLEFX01'):
     o = bpy.data.objects.new('blitz', me)
     k.sc.collection.objects.link(o)
     me.materials.append(k.leuchtstoff())
-    k.TEILE.append((o, 'MUENDUNG', 'blitz'))
+    k.TEILE.append((o, 'FEUER', 'blitz'))
 
 
 # ---- Haltung und Ausgabe -----------------------------------------------------------------------------------------------

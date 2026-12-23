@@ -194,7 +194,7 @@ EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
                  'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
-                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer')}}
+                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost')}}
 
 
 def eigenes_bild(s, name):
@@ -440,7 +440,7 @@ End
 
 # Eigene Infanterie (scripts/models/mercer/soldat.py): Modell, Vorbild des Skeletts, eigenes Skelett mit denselben Bewegungen?,
 # Größe. Größer gezeichnet macht ein Schritt auch mehr Weg, sonst rutschen die Füße.
-INFANTERIE = {'Cyborg': ('JGMCYB', 'AIRngr', True, 1.2)}
+INFANTERIE = {'Cyborg': ('JGMCYB', 'AIRngr', True, 1.2), 'Titan': ('JGMTIT', 'NITHNT', False, 1.45), 'Ghost': ('JGMGHO', 'AIPFDR', False, 1.2)}
 
 
 def fussvolk(s, name):
@@ -548,7 +548,7 @@ def einheit(ini, name):
         s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}PlasmaBombe']))
 
     if name in INFANTERIE:
-        s = fussvolk(s, name)
+        s = fussvolk(eigenes_bild(s, name), name)
     if name in FAHRZEUGE:
         s = fahrzeug(eigenes_bild(s, name), name)
 
