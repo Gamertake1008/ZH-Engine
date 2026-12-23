@@ -701,7 +701,7 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
                 zahl['team'] += 1
                 nm = f'HOUSECOLOR{zahl["team"]:02d}'
             else:
-                nm = f'{schicht.upper()}{nr[k]:02d}{"ABCDEFGHIJ"[nummer]}'
+                nm = f'{schicht.upper()}{nr[k]:02d}{"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[nummer]}'
             if schicht in LEUCHTET:
                 v = gluehen(licht)
                 M.append(w.mesh(name, nm, P, No, U, T, v))

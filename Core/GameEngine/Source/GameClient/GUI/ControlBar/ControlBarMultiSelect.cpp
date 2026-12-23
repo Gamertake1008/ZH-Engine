@@ -106,6 +106,9 @@ void ControlBar::addCommonCommands( Drawable *draw, Bool firstDrawable )
 	}
 
 
+	// the normal size unless all of them have the extra slots
+	layoutCommandWindows( commandSet->hasExtraSlots() && (firstDrawable || m_extraSlotsShown) );
+
 	//
 	// easy case, if we're adding the first drawable we simply just add any of the commands
 	// in its set that can be multi-select commands to the common command set
@@ -123,6 +126,8 @@ void ControlBar::addCommonCommands( Drawable *draw, Bool firstDrawable )
 			command = commandSet->getCommandButton(i);
 
 			// add if present and can be used in a multi select
+			if( i >= NORMAL_COMMANDS_PER_SET && !commandSet->hasExtraSlots() )
+				continue;
 			if( command && BitIsSet( command->getOptions(), OK_FOR_MULTI_SELECT ) == TRUE )
 			{
 
@@ -152,7 +157,7 @@ void ControlBar::addCommonCommands( Drawable *draw, Bool firstDrawable )
 			if (! m_commandWindows[ i ]) continue;
 
 			// get the command
-			command = commandSet->getCommandButton(i);
+			command = (i < NORMAL_COMMANDS_PER_SET || commandSet->hasExtraSlots()) ? commandSet->getCommandButton(i) : nullptr;
 
 			Bool attackMove = (command && command->getCommandType() == GUI_COMMAND_ATTACK_MOVE) ||
 												(m_commonCommands[ i ] && m_commonCommands[ i ]->getCommandType() == GUI_COMMAND_ATTACK_MOVE);

@@ -30,7 +30,7 @@ EINHEITEN = {
     'Naniten': ('AmericaVehicleMedic', 800, 10, 260, 'Waffenfabrik', ()),
     'Artillerie': ('AmericaVehicleTomahawk', 1600, 18, 240, 'Waffenfabrik', ('Strategiezentrum',)),
     'Atlas': ('AmericaTankPaladin', 2800, 25, 1500, 'Waffenfabrik', ('Strategiezentrum',)),
-    'Zenit': ('AmericaTankPaladin', 2200, 20, 900, 'Waffenfabrik', ()),
+    'Zenit': ('AmericaTankPaladin', 2200, 20, 900, 'Schwerfabrik', ()),
     'SuperMech': ('AmericaTankPaladin', 7500, 60, 3600, 'Waffenfabrik', ('Strategiezentrum',)),
     'Raptor': ('AmericaJetRaptor', 1400, 18, 180, 'Flugplatz', ()),
     'Abfangjaeger': ('AirF_AmericaJetRaptor', 1200, 16, 200, 'Flugplatz', ()),
@@ -44,6 +44,7 @@ GEBAEUDE = {
     'Kaserne': ('AmericaBarracks', 600, 10, 0, ()),
     'Nachschub': ('AmericaSupplyCenter', 2000, 10, -1, ('Reaktor',)),
     'Waffenfabrik': ('AmericaWarFactory', 2000, 15, -1, ('Nachschub',)),
+    'Schwerfabrik': ('AmericaWarFactory', 2500, 25, -2, ('Waffenfabrik',)),      # „Titanwerft“, die zweite Waffenfabrik für schwere Panzer
     'Flugplatz': ('AmericaAirfield', 1000, 30, -1, ('Nachschub',)),
     'Strategiezentrum': ('AmericaStrategyCenter', 2500, 60, -2, ('Waffenfabrik Flugplatz',)),   # eins von beiden
     'RailgunTurm': ('AmericaPatriotBattery', 1200, 25, -4, ('Reaktor',)),
@@ -59,7 +60,8 @@ LEISTEN = {
     'Reaktor': {1: 'Command_UpgradeAmericaAdvancedControlRods', 14: 'Command_Sell'},
     'Kaserne': {1: 'Cyborg', 3: 'Titan', 5: 'Ghost', 7: 'Zecke', 2: 'Command_UpgradeAmericaRangerCaptureBuilding', **UNTEN},
     'Nachschub': {1: 'Transporter', **UNTEN},
-    'Waffenfabrik': {1: 'Vanguard', 3: 'Phantom', 5: 'Laserfahrzeug', 7: 'Naniten', 2: 'Artillerie', 4: 'Atlas', 6: 'SuperMech', 8: 'Zenit', **UNTEN},
+    'Waffenfabrik': {1: 'Vanguard', 3: 'Phantom', 5: 'Laserfahrzeug', 7: 'Naniten', 2: 'Artillerie', 4: 'Atlas', 6: 'SuperMech', **UNTEN},
+    'Schwerfabrik': {1: 'Zenit', **UNTEN},
     'Flugplatz': {1: 'Raptor', 3: 'Abfangjaeger', 5: 'Bomber', **UNTEN},
     'Strategiezentrum': {1: 'Command_InitiateBattlePlanBombardment', 3: 'Command_InitiateBattlePlanHoldTheLine',
                          5: 'Command_InitiateBattlePlanSearchAndDestroy', 11: 'Command_StrategyCenter_Stop', 14: 'Command_Sell'},
@@ -74,7 +76,8 @@ KAMPF = {1: SCHILDKNOPF, 11: 'Command_AttackMove', 13: 'Command_Guard', 14: 'Com
 JET = {**KAMPF, 10: 'Command_GuardFlyingUnitsOnly'}
 EINHEITSLEISTEN = {
     'Bulldozer': {1: 'Reaktor', 2: 'Strategiezentrum', 3: 'Kaserne', 4: 'Serverfarm', 5: 'Nachschub', 6: 'Kuppelgenerator', 7: 'RailgunTurm',
-                  8: 'Zentrale', 9: 'PhalanxTurm', 10: SCHILDKNOPF, 11: 'Waffenfabrik', 12: 'Schildkuppel', 13: 'Flugplatz', 14: 'Command_DisarmMinesAtPosition'},
+                  8: 'Zentrale', 9: 'PhalanxTurm', 10: SCHILDKNOPF, 11: 'Waffenfabrik', 12: 'Schildkuppel', 13: 'Flugplatz', 14: 'Command_DisarmMinesAtPosition',
+                  20: 'Schwerfabrik'},          # Platz 15 bis 27: bauleiste.py, 20 liegt unter Waffenfabrik und Schildkuppel,
     'Cyborg': {**KAMPF, 3: 'Command_AmericaRangerCaptureBuilding'},
     'Ghost': {**KAMPF, 3: '@TurmUebernehmen'},
     'Raptor': JET, 'Abfangjaeger': JET,
@@ -193,7 +196,7 @@ def waffen_neu(s, *saetze):
     return ersetze(s, r'^  VisionRange\b', lambda m: neu + m.group(0))
 
 
-EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 'JGMKaserne', 'Waffenfabrik': 'JGMWaffenfabrik',
+EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 'JGMKaserne', 'Waffenfabrik': 'JGMWaffenfabrik', 'Schwerfabrik': 'JGMSchwerfabrik',
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
                  'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
@@ -204,20 +207,21 @@ def eigenes_bild(s, name):
     return setze(setze(s, 'ButtonImage', EIGENE_BILDER[name]), 'SelectPortrait', EIGENE_BILDER[name])
 
 
-def _arme():
+def _arme(modell='JGMWAFK', fleissig=2.0):
     def zustand(bed, tempo=None, funken=False):
-        t = f'    ConditionState = {bed}\n      Model = {"JGMWAFK" if tempo else "NONE"}\n'
+        t = f'    ConditionState = {bed}\n      Model = {modell if tempo else "NONE"}\n'
         if tempo:
-            t += f'      Animation = JGMWAFK.JGMWAFK\n      AnimationMode = LOOP\n      AnimationSpeedFactorRange = {tempo} {tempo}\n      Flags = MAINTAIN_FRAME_ACROSS_STATES\n'
+            t += f'      Animation = {modell}.{modell}\n      AnimationMode = LOOP\n      AnimationSpeedFactorRange = {tempo} {tempo}\n      Flags = MAINTAIN_FRAME_ACROSS_STATES\n'
         if funken:
             t += '      ParticleSysBone = SCHWEISS01 LiveWireSparks\n      ParticleSysBone = SCHWEISS02 LiveWireSparks\n'
         return t + '    End\n'
-    return ('  Draw = W3DModelDraw ModuleTag_03\n    OkToChangeModelColor = Yes\n' + zustand('NONE', 0.5) + zustand('ACTIVELY_CONSTRUCTING', 2.0, True)
+    return ('  Draw = W3DModelDraw ModuleTag_03\n    OkToChangeModelColor = Yes\n' + zustand('NONE', 0.5) + zustand('ACTIVELY_CONSTRUCTING', fleissig, True)
             + ''.join(zustand(b) for b in ('REALLYDAMAGED RUBBLE', 'ACTIVELY_CONSTRUCTING REALLYDAMAGED RUBBLE', 'AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED',
                                                'AWAITING_CONSTRUCTION', 'SOLD', 'SOLD REALLYDAMAGED')) + '  End')
 
 
-ROBOTERARME = _arme()       # Waffenfabrik: ruhig im Leerlauf, schnell und mit Funken, solange ein Fahrzeug gebaut wird
+# Waffenfabriken: ruhig im Leerlauf, schnell und mit Funken, solange ein Fahrzeug gebaut wird. In der Titanwerft gehört der Portalkran dazu.
+ROBOTERARME = {'JGMWAF': _arme(), 'JGMSWF': _arme('JGMSWFK', 1.8)}
 
 
 def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4), dampf=(), ausbau=False, turm=''):
@@ -688,12 +692,13 @@ def gebaeude(ini, name):
   End''')
     elif name == 'Kaserne':
         s = eigenes_modell(eigenes_bild(s, name), 'JGMKAS', 55, 45, 20, RAUCH)
-    elif name == 'Waffenfabrik':
+    elif name in ('Waffenfabrik', 'Schwerfabrik'):
+        modell = 'JGMWAF' if name == 'Waffenfabrik' else 'JGMSWF'
         # Modul 2 ist das Tor, 3 die Roboterarme (im Original ein Kran), 5 das Warnlicht bei Fertigstellung, 6 bis 8 Gerüst und Kran
-        s = eigenes_modell(eigenes_bild(s, name), 'JGMWAF', 53, 60, 40, RAUCH, geruest=(2, 3, 5, 6, 7, 8), dampf=(('DAMPF01', 'SteamVent'), ('DAMPF02', 'SteamVent')))
-        s = re.sub(r'\bABWarFact_A8[DE]?\b', 'JGMWAFT', s)
-        s = re.sub(r'\bABWarFact_A2\b', 'JGMWAFW', s)
-        s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_03\b', ROBOTERARME)
+        s = eigenes_modell(eigenes_bild(s, name), modell, 53, 60, 40, RAUCH, geruest=(2, 3, 5, 6, 7, 8), dampf=(('DAMPF01', 'SteamVent'), ('DAMPF02', 'SteamVent')))
+        s = re.sub(r'\bABWarFact_A8[DE]?\b', modell + 'T', s)
+        s = re.sub(r'\bABWarFact_A2\b', modell + 'W', s)
+        s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_03\b', ROBOTERARME[modell])
     elif name == 'Nachschub':
         s = setze(s, 'SpawnTemplateName', N + 'Transporter')
         # Transporter steigen vom Landeplatz auf, nicht aus der Gebäudemitte: Dort läuft das Förderband

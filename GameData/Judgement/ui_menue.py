@@ -24,10 +24,10 @@ import numpy as np
 HIER = os.path.dirname(os.path.abspath(__file__))
 NAME = 'JudgementOberflaeche.wnd'
 TASTEN = 'JudgementTasten.wnd'
-# Knopffeld der Tastenbelegung: Lage von Knopf n (1..14) wie ControlBar.wnd ButtonCommand<n>
+# Knopffeld der Tastenbelegung: Lage von Knopf n (1..27) wie in der Leiste der Bauarbeiter (bauleiste.py)
 RASTER_X, RASTER_Y = 340, 146       # linke obere Ecke
-RASTER_W, RASTER_H = 40, 35         # Knopf (Seitenverhältnis wie in der Leiste, 50x44)
-RASTER_DX, RASTER_DY = 42, 56       # Abstand der Spalten / Zeilen (darunter die Taste)
+RASTER_W, RASTER_H = 31, 27         # Knopf (Seitenverhältnis wie in der Leiste, 50x44)
+RASTER_DX, RASTER_DY = 33, 46       # Abstand der Spalten / Zeilen (darunter die Taste)
 FARBRAD = 128            # Pixel; im Menü 160x160 Punkte
 
 
@@ -216,8 +216,9 @@ def build_files(lies_aus_big, spielordner):
     tk[-1].setze('STATUS', 'ENABLED+WRAP_CENTERED')
     knopf = leiste.suche('ControlBar.wnd:ButtonCommand01')
     assert knopf is not None
-    for n in range(1, 15):
-        sp, ze = (n - 1) // 2, (n - 1) % 2
+    import bauleiste
+    for n in range(1, bauleiste.PLAETZE + 1):
+        sp, ze = bauleiste.spalte_reihe(n)
         x, y = RASTER_X + sp * RASTER_DX, RASTER_Y + ze * RASTER_DY
         k = knopf.kopie(TASTEN + f':Knopf{n:02d}', mit_kindern=False)
         k.rechteck(x, y, x + RASTER_W, y + RASTER_H)
@@ -228,11 +229,11 @@ def build_files(lies_aus_big, spielordner):
         t.setze('STATUS', 'ENABLED+WRAP_CENTERED')
         tk.append(t)
     tk += [
-        tb(opt, 'OptionsMenu.wnd:GammaLabel', 'Gewaehlt', (338, 262, 635, 286), 'GUI:JudgementTastenWaehleKnopf'),
-        tb(opt, 'OptionsMenu.wnd:ButtonDefaults', 'ButtonTasteAendern', (340, 292, 484, 320), 'GUI:JudgementUITasteAendern'),
-        tb(opt, 'OptionsMenu.wnd:ButtonDefaults', 'ButtonTasteZurueck', (490, 292, 635, 320), 'GUI:JudgementUITasteZurueck'),
+        tb(opt, 'OptionsMenu.wnd:GammaLabel', 'Gewaehlt', (338, 288, 635, 312), 'GUI:JudgementTastenWaehleKnopf'),
+        tb(opt, 'OptionsMenu.wnd:ButtonDefaults', 'ButtonTasteAendern', (340, 318, 484, 346), 'GUI:JudgementUITasteAendern'),
+        tb(opt, 'OptionsMenu.wnd:ButtonDefaults', 'ButtonTasteZurueck', (490, 318, 635, 346), 'GUI:JudgementUITasteZurueck'),
         # TEXT darf nicht leer sein (parseText in GameWindowManagerScript.cpp stürzt sonst ab); der Code leert ihn.
-        tb(opt, 'OptionsMenu.wnd:GammaLabel', 'Hinweis', (338, 328, 635, 400), 'GUI:JudgementUIDoppelt'),
+        tb(opt, 'OptionsMenu.wnd:GammaLabel', 'Hinweis', (338, 354, 635, 426), 'GUI:JudgementUIDoppelt'),
         tb(opt, 'OptionsMenu.wnd:ButtonDefaults', 'ButtonStandard', (152, 528, 308, 560), 'GUI:JudgementUIStandard'),
         tb(opt, 'OptionsMenu.wnd:ButtonAccept', 'ButtonAccept', (312, 528, 471, 560)),
         tb(opt, 'OptionsMenu.wnd:ButtonBack', 'ButtonBack', (476, 528, 635, 560)),

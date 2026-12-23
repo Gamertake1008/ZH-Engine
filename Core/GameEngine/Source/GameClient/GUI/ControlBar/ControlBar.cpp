@@ -742,6 +742,16 @@ const FieldParse CommandSet::m_commandSetFieldParseTable[] =
 	{ "16",			CommandSet::parseCommandButton, (void *)15,		offsetof( CommandSet, m_command ) },
 	{ "17",			CommandSet::parseCommandButton, (void *)16,		offsetof( CommandSet, m_command ) },
 	{ "18",			CommandSet::parseCommandButton, (void *)17,		offsetof( CommandSet, m_command ) },
+	{ "19",			CommandSet::parseCommandButton, (void *)18,		offsetof( CommandSet, m_command ) },
+	{ "20",			CommandSet::parseCommandButton, (void *)19,		offsetof( CommandSet, m_command ) },
+	{ "21",			CommandSet::parseCommandButton, (void *)20,		offsetof( CommandSet, m_command ) },
+	{ "22",			CommandSet::parseCommandButton, (void *)21,		offsetof( CommandSet, m_command ) },
+	{ "23",			CommandSet::parseCommandButton, (void *)22,		offsetof( CommandSet, m_command ) },
+	{ "24",			CommandSet::parseCommandButton, (void *)23,		offsetof( CommandSet, m_command ) },
+	{ "25",			CommandSet::parseCommandButton, (void *)24,		offsetof( CommandSet, m_command ) },
+	{ "26",			CommandSet::parseCommandButton, (void *)25,		offsetof( CommandSet, m_command ) },
+	{ "27",			CommandSet::parseCommandButton, (void *)26,		offsetof( CommandSet, m_command ) },
+	{ "ExtraSlots",	INI::parseBool, nullptr, offsetof( CommandSet, m_extraSlots ) },
 	{ nullptr,			nullptr,														 nullptr,				0	}
 
 };
@@ -843,6 +853,7 @@ void CommandSet::parseCommandButton( INI* ini, void *instance, void *store, cons
 //-------------------------------------------------------------------------------------------------
 CommandSet::CommandSet(const AsciiString& name) :
 	m_name(name),
+	m_extraSlots(FALSE),
 	m_next(nullptr)
 {
 	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
@@ -893,6 +904,12 @@ ControlBar::ControlBar()
 	m_observedPlayer = nullptr;
 	m_buildToolTipLayout = nullptr;
 	m_showBuildToolTipLayout = FALSE;
+	m_extraSlotsShown = FALSE;
+	for( i = 0; i < NORMAL_COMMANDS_PER_SET; i++ )
+	{
+		m_commandWindowPos[ i ].x = m_commandWindowPos[ i ].y = 0;
+		m_commandWindowSize[ i ].x = m_commandWindowSize[ i ].y = 0;
+	}
 
 	m_animateDownWin1Pos.x = m_animateDownWin1Pos.y = 0;
 	m_animateDownWin1Size.x = m_animateDownWin1Size.y = 0;
@@ -1129,6 +1146,7 @@ void ControlBar::init()
 		Int i;
 		ICoord2D commandSize, commandPos;
 		AsciiString windowName;
+		m_extraSlotsShown = FALSE;
 		for( i = 0; i < MAX_COMMANDS_PER_SET; i++ )
 		{
 
@@ -1141,6 +1159,11 @@ void ControlBar::init()
 				m_commandWindows[ i ]->winGetPosition(&commandPos.x, &commandPos.y);
 				m_commandWindows[ i ]->winGetSize(&commandSize.x, &commandSize.y);
 				m_commandWindows[ i ]->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
+				if (i < NORMAL_COMMANDS_PER_SET)
+				{
+					m_commandWindowPos[ i ] = commandPos;
+					m_commandWindowSize[ i ] = commandSize;
+				}
 			}
 
 	// removed from multiplayer branch

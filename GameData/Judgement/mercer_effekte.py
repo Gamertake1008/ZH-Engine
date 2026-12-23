@@ -52,9 +52,10 @@ def partikelsysteme():
     p = partikel
     return (
         # ---- Schuss: heller Stern, Feuerzunge, Funken nach vorn, Pulverrauch zur Seite, ausgeworfene Hülse
-        p('Stern', 'JGMStern', True, leben=(3, 4), groesse=(34, 44), wuchs=5, alpha=((1, 0), (0.85, 1), (0, 4)))
-        + p('Kern', 'EXLnzFlar3', leben=3, groesse=(22, 26), alpha=((1, 0), (0, 3)))
-        + p('Zunge', 'JGMKugel', True, leben=(4, 6), groesse=(9, 12), wuchs=1.2, alpha=((0.9, 0), (0, 6)), anzahl=7, tempo=((2, 9), (-0.5, 0.5), (-0.5, 0.5)), bremse=0.80, dreh=0.2)
+        p('Stern', 'JGMStern', True, leben=(5, 7), groesse=(58, 74), wuchs=3, alpha=((1, 0), (0.9, 2), (0, 7)))
+        + p('Kern', 'JGMBlende', leben=(4, 5), groesse=(38, 46), alpha=((1, 0), (0.8, 2), (0, 5)))
+        + p('Flamme', 'JGMKugel', leben=(5, 8), groesse=(9, 13), wuchs=1.1, alpha=((1, 0), (0.8, 3), (0, 8)), farben=(((255, 240, 205), 0), ((255, 160, 60), 3), ((190, 60, 15), 8)), anzahl=6, tempo=((0.4, 4.5), (-0.7, 0.7), (-0.7, 0.7)), bremse=0.80, dreh=0.2)
+        + p('Zunge', 'JGMKugel', True, leben=(5, 8), groesse=(12, 17), wuchs=1.6, alpha=((0.8, 0), (0.5, 3), (0, 8)), anzahl=7, tempo=((1, 6.5), (-0.9, 0.9), (-0.9, 0.9)), bremse=0.80, dreh=0.2)
         + p('Funken', 'EXFuzzyDot', True, leben=(8, 16), groesse=(1.0, 2.2), alpha=((1, 0), (0.9, 6), (0, 16)), anzahl=(10, 16), tempo=((3, 11), (-1.9, 1.9), (-1.9, 1.9)), bremse=0.90, schwer=0.05)
         + p('Pulver', 'EXSmokePuff', shader='ALPHA', leben=(26, 42), groesse=(7, 11), wuchs=1.0, wuchsdaempfung=0.95, alpha=((0.0, 0), (0.42, 3), (0.24, 16), (0, 42)),
             farben=(((150, 146, 142), 0), ((105, 103, 102), 20)), anzahl=(3, 4), tempo=((0.2, 1.6), (-1.7, 1.7), (-0.8, 1.2)), bremse=0.90, dreh=0.05, trift=(0, 0, 0.12))
@@ -86,9 +87,9 @@ def partikelsysteme():
         + p('TodWelle', 'JGMRing', True, leben=(18, 21), system=7, groesse=(16, 22), wuchs=11, wuchsdaempfung=0.94, alpha=((1, 0), (0.6, 8), (0, 21)), pause=5)
         + p('TodTeile', 'JGMKugel', leben=(48, 80), groesse=(3.4, 6.0), wuchs=-0.03, alpha=((1, 0), (0.9, 50), (0, 80)), farben=(((255, 214, 140), 0), ((255, 128, 36), 30), ((170, 50, 10), 70)), anzahl=(9, 12), tempo=(1.6, 3.9),
             bremse=0.975, schwer=0.095, dreh=0.3, spur='TodFahne')
-        + p('TodFahne', 'EXSmokePuff', shader='ALPHA', leben=(26, 46), system=66, groesse=(2.6, 4.0), wuchs=0.30, wuchsdaempfung=0.98, alpha=((0.0, 0), (0.55, 3), (0.32, 20), (0, 46)),
-            farben=(((230, 130, 50), 0), ((70, 62, 58), 5), ((40, 39, 39), 24)), anzahl=2, dreh=0.03)
-        + p('TodRauch', 'EXSmokePuf07', shader='ALPHA', leben=(90, 150), system=8, groesse=(16, 24), wuchs=1.2, wuchsdaempfung=0.965, alpha=((0, 0), (0.72, 8), (0.46, 60), (0, 150)),
+        + p('TodFahne', 'EXSmokePuf07', shader='ALPHA', leben=(20, 44), system=66, groesse=(2.2, 4.4), wuchs=(0.16, 0.36), wuchsdaempfung=0.985, alpha=((0.0, 0), (0.30, 3), (0.15, 18), (0, 44)),
+            farben=(((255, 150, 60), 0), ((112, 92, 80), 5), ((84, 80, 78), 24)), tempo=(0.05, 0.28), dreh=0.05, trift=(0.03, 0.02, 0.04))
+        + p('TodRauch', 'EXSmokePuf07', shader='ALPHA', leben=(90, 150), system=8, groesse=(16, 24), wuchs=1.2, wuchsdaempfung=0.965, alpha=((0, 0), (0.52, 8), (0.32, 60), (0, 150)),
             farben=(((130, 92, 62), 0), ((38, 36, 36), 18), ((66, 65, 66), 110)), anzahl=2, tempo=(0.3, 1.1), kugel=9, bremse=0.95, dreh=0.02, trift=(0, 0, 0.06), wind='PingPong')
         # ---- Heiße Rohre: leichter Dampf beim Dauerfeuer, kräftiger in der Ladepause
         + p('Dampf', 'EXSmokePuff', shader='ALPHA', leben=(22, 34), system=0, groesse=(1.8, 2.8), wuchs=0.24, alpha=((0, 0), (0.20, 4), (0, 34)), farben=(((225, 225, 228), 0),), pause=2, tempo=((-0.15, 0.15), (-0.15, 0.15), (0.2, 0.5)),
@@ -115,6 +116,6 @@ def effektlisten():
 
     def ton(name):
         return 'Sound', dict(Name=name)
-    return (_liste('Feuer', licht(95, 230), 'Stern', 'Kern', vorn('Zunge'), vorn('Funken'), vorn('Pulver', -2), vorn('Huelse', -29))
+    return (_liste('Feuer', licht(130, 260), 'Stern', 'Kern', vorn('Zunge'), vorn('Flamme'), vorn('Funken'), vorn('Pulver', -2), vorn('Huelse', -29))
             + _liste('Luft', ton('JGZenitBurst'), licht(210, 420), 'Blitz', 'Weiss', 'Nachblitz', 'Schein', 'Ball', 'Welle', 'Entladung', 'Splitter', 'Schweife', 'Knistern', 'Wolke', 'Nachglut')
             + _liste('Abschuss', ton('JGZenitKill'), ('ViewShake', dict(Type='NORMAL')), licht(230, 900), 'TodBall', 'TodWelle', 'TodTeile', 'TodRauch', 'Blitz', 'Weiss', 'Nachblitz', 'Schein', 'Entladung', 'Schweife', 'Knistern'))

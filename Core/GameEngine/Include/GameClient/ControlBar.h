@@ -410,7 +410,10 @@ private:
 /** Command sets are collections of configurable command buttons.  They are used in the
 	* command context sensitive window in the battle user interface */
 //-------------------------------------------------------------------------------------------------
-enum { MAX_COMMANDS_PER_SET = 18 };  // user interface max is 14 (but internally it's 18 for script only buttons!)
+// The user interface shows 14 (the rest is for scripts), or all of them in sets with ExtraSlots = Yes.
+// TheSuperHackers @tweak Kollege 23/12/2026 27 instead of 18: three rows of nine buttons for dozers and workers.
+enum { MAX_COMMANDS_PER_SET = 27 };
+enum { NORMAL_COMMANDS_PER_SET = 14 };
 enum { MAX_RIGHT_HUD_UPGRADE_CAMEOS = 5};
 enum {
 			 MAX_PURCHASE_SCIENCE_RANK_1 = 4,
@@ -432,6 +435,7 @@ public:
 
 	const AsciiString& getName() const { return m_name; }
 	const CommandButton* getCommandButton(Int i) const;
+	Bool hasExtraSlots() const { return m_extraSlots; }
 
 	// only for the control bar.
 	CommandSet* friend_getNext() { return m_next; }
@@ -445,6 +449,7 @@ private:
 
 	AsciiString m_name;															  ///< name of this command set
 	const CommandButton *m_command[ MAX_COMMANDS_PER_SET ]; ///< the set of command buttons that make this set
+	Bool m_extraSlots;														///< shown as three rows of smaller buttons, with the slots above 14
 
 	CommandSet *m_next;
 
@@ -844,6 +849,7 @@ protected:
 	void populatePurchaseScience(Player* player);
 	void populateCommand( Object *obj );
 	void populateMultiSelect();
+	void layoutCommandWindows( Bool extraSlots );	///< place the command buttons: two rows of seven or three rows of nine
 	void populateBuildQueue( Object *producer );
 	void populateStructureInventory( Object *building );
 	void populateBeacon( Object *beacon );
@@ -927,6 +933,9 @@ protected:
 	GameWindow *m_specialPowerShortcutParent;
 
 	GameWindow *m_commandWindows[ MAX_COMMANDS_PER_SET ];			///< command window controls for easy access
+	ICoord2D m_commandWindowPos[ NORMAL_COMMANDS_PER_SET ];		///< where ControlBar.wnd puts them
+	ICoord2D m_commandWindowSize[ NORMAL_COMMANDS_PER_SET ];
+	Bool m_extraSlotsShown;
 	const CommandButton *m_commonCommands[ MAX_COMMANDS_PER_SET ];	///< shared commands we will use for multi-selection
 
 		// removed from multiplayer branch
