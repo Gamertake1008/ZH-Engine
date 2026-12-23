@@ -10,3 +10,6 @@ SCIENCE:JudgementOverlordVirus = Overlord-Virus | Overlord Virus
 CONTROLBAR:ToolTipJudgementOverlordVirus = Legt ein Gitter auf den Boden. Nach 3 Sekunden übernimmt es bis zu 3 gegnerische Fahrzeuge für 15 Sekunden. Einmalige Einheiten sind immun. | Lays a grid on the ground. After 3 seconds it takes over up to 3 enemy vehicles for 15 seconds. Unique units are immune.
 SCIENCE:JudgementSystemScan = System-Scan | System Scan
 CONTROLBAR:ToolTipJudgementSystemScan = Deckt 20 Sekunden lang ein Gebiet auf, auch getarnte Einheiten. Gegnerische Gebäude darin zeigen, was sie gerade produzieren. | Reveals an area for 20 seconds, including stealthed units. Enemy buildings in it show what they are currently producing.
+# Die Uhr oben rechts (PublicTimer) sucht GUI:<Name der Fähigkeit>
+GUI:JudgementAegisDome = Aegis-Kuppel | Aegis Dome
+GUI:JudgementOverlordVirus = Overlord-Virus | Overlord Virus
