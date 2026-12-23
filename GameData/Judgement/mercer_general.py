@@ -93,7 +93,7 @@ RAENGE = {
     'Rank3': {1: ('ExosuitAbwurf', 'SACParatroopers')},
     'Rank8': {1: ('Schildverstaerkung', 'JGMVerstaerkung'), 2: ('OverlordVirus', 'JGMVirus'), 3: ('SuperMech', 'SAPaladin')},
 }
-GROESSE = {'Atlas': 1.4, 'SuperMech': 1.9, 'Zecke': 0.45}     # wie groß das geliehene Modell gezeichnet wird
+GROESSE = {'Zecke': 0.45}     # wie groß das geliehene Modell gezeichnet wird
 SCHILD = '''    ShieldPercent = 50%
     ShieldRechargeDelay = 5000
     ShieldRechargeTime = 4000
@@ -194,7 +194,8 @@ def waffen_neu(s, *saetze):
 EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 'JGMKaserne', 'Waffenfabrik': 'JGMWaffenfabrik',
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
-                 'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator'}      # gilt für das Objekt und seinen Bauknopf
+                 'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
+                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer')}}
 
 
 def eigenes_bild(s, name):
@@ -298,11 +299,144 @@ def groesser(s, name):
     return s
 
 
-def koerper(s, faktor):
-    """Die Trefferzone wächst mit dem Modell."""
-    for feld in ('GeometryMajorRadius', 'GeometryMinorRadius', 'GeometryHeight'):
-        s = ersetze(s, rf'^(  {feld}[ \t]*=[ \t]*)([\d.]+)', lambda m: f'{m.group(1)}{float(m.group(2)) * faktor:.1f}')
-    return ersetze(s, r'^(  GeometryIsSmall[ \t]*=)[^\n]*', r'\g<1> No')
+# Eigene Fahrzeugmodelle (scripts/models/mercer): <Modell> heil, D fast zerstört, E Wrack
+FAHRZEUGE = {'Vanguard': 'JGMVAN', 'Phantom': 'JGMPHT', 'Laserfahrzeug': 'JGMLAS', 'Naniten': 'JGMNAN', 'Artillerie': 'JGMART',
+             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ'}
+SCHRITT = {'Atlas': 25.2, 'SuperMech': 25.1}      # so weit trägt ein ganzer Schrittzyklus, siehe laeufer.py
+# Halbe Länge, halbe Breite, Höhe im Spiel: Klicken, Treffer, Überrollen. Die Läufer sind keine "kleinen" Objekte.
+KOERPER = {'Vanguard': (18.5, 11.5, 12.0), 'Phantom': (19.0, 12.0, 12.0), 'Laserfahrzeug': (19.0, 10.5, 13.0), 'Naniten': (19.0, 10.5, 13.0),
+           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0)}
+RAEDER = '''    Dust = RocketBuggyDust
+    DirtSpray = RocketBuggyDirtSpray
+    PowerslideSpray = RocketBuggyDirtPowerSlide
+    LeftFrontTireBone = TIRE01
+    RightFrontTireBone = TIRE02
+    LeftRearTireBone = TIRE03
+    RightRearTireBone = TIRE04
+    TireRotationMultiplier = {}
+    PowerslideRotationAddition = 0
+'''
+KETTEN = '''    TrackMarks = EXTnkTrack.tga
+    TreadAnimationRate = 3.5
+    TreadDriveSpeedFraction = 0.3
+    TreadPivotSpeedFraction = 0.6
+'''
+
+
+def rohr(waffe='PRIMARY', knochen='TurretMS', rueckstoss='Barrel', feuer=''):
+    return (f'      WeaponFireFXBone = {waffe} {knochen}\n      WeaponLaunchBone = {waffe} {knochen}\n' + (f'      WeaponRecoilBone = {waffe} {rueckstoss}\n' if rueckstoss else '')
+            + (f'      WeaponMuzzleFlash = {waffe} {feuer}\n' if feuer else ''))
+
+
+def fahrzeugbild(name):
+    """Das Zeichenmodul eines Fahrzeugs mit eigenem Modell."""
+    m = FAHRZEUGE[name]
+    aus = ''
+
+    def zustand(bed, endung='', zeilen='', bewegung='', art='', flagge='', weg='', art2='ConditionState'):
+        nonlocal aus
+        aus += f'    {art2} = {bed}\n      Model = {m}{endung}\n{zeilen}'
+        if bewegung is not None and art:
+            aus += f'      Animation = {m}{endung}.{m}{endung}{bewegung}{weg}\n      AnimationMode = {art}\n' + (f'      Flags = {flagge}\n' if flagge else '')
+        aus += '    End\n'
+    beide = (('', ''), (' REALLYDAMAGED RUBBLE', 'D'))
+    kopf, fuss = '', ''
+    if name in ('Vanguard', 'Phantom'):
+        kopf = 'W3DTankDraw' if name == 'Vanguard' else 'W3DModelDraw'          # der Phantom schwebt: keine Ketten, keine Spuren
+        for bed, d in beide:
+            zustand(bed.strip() or 'NONE', d, '      Turret = TURRET\n' + rohr(feuer='TurretFX' if name == 'Vanguard' else ''))
+        fuss = KETTEN if name == 'Vanguard' else ''
+    elif name == 'Laserfahrzeug':
+        kopf = 'W3DOverlordTruckDraw'
+        aus = '    ExtraPublicBone = TurretFX03\n    ExtraPublicBone = LazerSpot01\n    ExtraPublicBone = LazerSpot02\n'
+        for bed, d in beide:
+            zustand(bed.strip() or 'NONE', d)
+        fuss = '    TrackMarks = EXTireTrack.tga\n' + RAEDER.format(0.26)
+    elif name == 'Naniten':
+        kopf = 'W3DTruckDraw'
+        for bed, d in beide:
+            zustand(bed.strip() or 'NONE', d)
+        fuss = '    TrackMarks = EXTireTrack.tga\n' + RAEDER.format(0.26)
+    elif name == 'Artillerie':
+        kopf = 'W3DTankDraw'
+        aus = '    InitialRecoilSpeed = 90\n    MaxRecoilDistance = 5\n    RecoilSettleSpeed = 5\n'
+        turm = '      Turret = TURRET\n      TurretPitch = TURRETEL\n' + rohr(knochen='WeaponA')
+        for bed, d in beide:                     # Aufbau 2 s = 60 Bilder, Abbau 1,5 s
+            zustand(bed.strip() or 'NONE', d, turm, '', 'MANUAL', 'START_FRAME_FIRST')
+            zustand('UNPACKING' + bed, d, turm, '', 'ONCE', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('DEPLOYED' + bed, d, turm, '', 'ONCE', 'START_FRAME_LAST MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('PACKING' + bed, d, turm + '      AnimationSpeedFactorRange = 1.34 1.34\n', '', 'ONCE_BACKWARDS', 'MAINTAIN_FRAME_ACROSS_STATES')
+        fuss = KETTEN
+    elif name in ('Atlas', 'SuperMech'):
+        kopf = 'W3DModelDraw'
+        aus = '    ExtraPublicBone = Laser\n    InitialRecoilSpeed = 75\n    MaxRecoilDistance = 3.5\n    RecoilSettleSpeed = 6\n'
+        turm = '      Turret = TURRET01\n' + rohr(feuer='TurretFX') + (rohr('SECONDARY', 'WeaponB', '') if name == 'SuperMech' else '')
+        for bed, d in beide:                     # Anhalten: Schritt zu Ende gehen, dann die Füße in die Ruhehaltung setzen
+            q = d or 'H'
+            zustand(bed.strip() or 'NONE', d, turm + f'      TransitionKey = STEHT{q}\n      WaitForStateToFinishIfPossible = GEHT{q}\n', 'H', 'ONCE', 'START_FRAME_LAST')
+            zustand('MOVING' + bed, d, turm + f'      TransitionKey = GEHT{q}\n', '', 'ONCE', 'RESTART_ANIM_WHEN_COMPLETE', f' {SCHRITT[name]}')
+        for _, d in beide:
+            q = d or 'H'
+            zustand(f'GEHT{q} STEHT{q}', d, turm, 'H', 'ONCE', 'START_FRAME_FIRST', art2='TransitionState')
+            zustand(f'STEHT{q} GEHT{q}', d, turm + '      AnimationSpeedFactorRange = 2.0 2.0\n', 'H', 'ONCE_BACKWARDS', 'START_FRAME_LAST', art2='TransitionState')
+    elif name == 'Bulldozer':
+        kopf = 'W3DTruckDraw'
+        for bed, d in beide:
+            q = f'GRABEN{d}'
+            rauch = '      ParticleSysBone = EXHAUSTFX01 DozerSmoke{}\n'
+            zustand(bed.strip() or 'NONE', d, rauch.format('Heavy' if d else 'Light') + f'      WaitForStateToFinishIfPossible = {q}\n', '', 'MANUAL', 'START_FRAME_FIRST')
+            zustand('MOVING' + bed, d, rauch.format('Heavy') + f'      WaitForStateToFinishIfPossible = {q}\n', '', 'MANUAL', 'START_FRAME_FIRST')
+            zustand('PREATTACK_A' + bed, d, rauch.format('Heavy') + f'      ParticleSysBone = DIRTFX01 DozerDirtFall\n      TransitionKey = {q}\n', '', 'ONCE', 'START_FRAME_FIRST')
+        fuss = '    TrackMarks = EXTireTrack2.tga\n' + RAEDER.format(0.22) + '    ParticlesAttachedToAnimatedBones = Yes\n'
+    return f'  Draw = {kopf} ModuleTag_01\n    OkToChangeModelColor = Yes\n{aus}{fuss}  End'
+
+
+def fahrzeug(s, name):
+    """Eigenes Modell, eigenes Wrack. Die Todeseinträge der Vorbilder zeigen Wracks und Türme der normalen USA."""
+    s = tausche_block(s, r'Draw\s*=\s*\w+ ModuleTag_01\b', fahrzeugbild(name))
+    s = re.sub(r'^    OCL[ \t]*=[ \t]*\w+[ \t]+OCL_CrusaderTurret[^\n]*\n', '', s, flags=re.M)
+    s, n = re.subn(r'\bOCL_(?:(?:Generic|Laser|Paladin|Avenger)TankDeathEffect|FinalAmbulanceDebris|AmericaVehicleTomahawkDie|AmericaDozerExplode|CrusaderTank_CrushEffect)\b',
+                   f'OCL_{N}{name}Wrack', s)
+    if not n:
+        fehler('kein Todeseintrag gefunden')
+    if name in KOERPER:
+        for feld, wert in zip(('GeometryMajorRadius', 'GeometryMinorRadius', 'GeometryHeight'), KOERPER[name]):
+            s = setze(s, feld, wert)
+        s = ersetze(s, r'^(  GeometryIsSmall[ \t]*=)[^\n]*', r'\g<1> ' + ('No' if name in SCHRITT else 'Yes'))
+    return s
+
+
+def wracks(ini):
+    """Je Fahrzeug das liegende Wrack (vom Wrack des Crusaders: gleiche Dauer, versinkt gleich) und der Eintrag, der es mit etwas Schrott hinlegt."""
+    GERADE[0] = 'Wracks'
+    vorlage = original(ini, 'Object', 'DeadCrusaderHulk')
+    objekte, listen = '', ''
+    for name, m in FAHRZEUGE.items():
+        s = ersetze(vorlage, r'^Object[ \t]+\S+', f'Object {N}{name}Wrack')
+        s = setze(s, 'Model', f'{m}E\n      ParticleSysBone = SMOKE01 SmolderingSmoke')
+        s = dran(s, '  Shadow = SHADOW_VOLUME')
+        objekte += s + '\n'
+        listen += f'''ObjectCreationList OCL_{N}{name}Wrack
+  CreateObject
+    ObjectNames = {N}{name}Wrack
+    Offset = X:0 Y:0 Z:0
+    Count = 1
+    Disposition = SEND_IT_FLYING
+    DispositionIntensity = 0.1
+  End
+  CreateDebris
+    ModelNames = AVScrap2 AVScrap3 AVScrap4 AVScrap5
+    Offset = X:0 Y:0 Z:8
+    Count = {8 if name == 'SuperMech' else 4}
+    Mass = 5.0
+    Disposition = SEND_IT_FLYING
+    DispositionIntensity = 1.0
+    BounceSound = VehicleDebris
+  End
+End
+
+'''
+    return objekte, listen
 
 
 def einheit(ini, name):
@@ -378,6 +512,7 @@ def einheit(ini, name):
       TurretPitchRate = 60
       AllowsPitch = Yes
       ControlledWeaponSlots = PRIMARY
+      InitiallyDisabled = Yes
     End
     AutoAcquireEnemiesWhenIdle = Yes
     PackTime = 1500
@@ -394,6 +529,9 @@ def einheit(ini, name):
         s = ohne_block(s, r'Behavior\s*=\s*(?:PointDefenseLaserUpdate|StealthDetectorUpdate)\b', 3)
     elif name == 'Bomber':
         s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}PlasmaBombe']))
+
+    if name in FAHRZEUGE:
+        s = fahrzeug(eigenes_bild(s, name), name)
 
     # Der Schild, den jede Einheit einzeln kauft. Ohne ProductionUpdate kann eine Einheit nichts kaufen.
     s = ersetze(s, r'^(  Body[ \t]*=[ \t]*ActiveBody\b[^\n]*\n)', lambda m: m.group(1) + SCHILD)
@@ -447,7 +585,7 @@ def laeufer(s, name):
     s = setze(s, 'TurretTurnRate', 60 if gross else 100)
     s = setze(s, 'Locomotor', f'SET_NORMAL {N}{name}Locomotor')
     s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
-    return koerper(groesser(s, name), GROESSE[name])
+    return s
 
 
 def gebaeude(ini, name):
@@ -575,6 +713,8 @@ def hilfsobjekte(ini):
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}LaserTurm')
     s = re.sub(r'^  UpgradeCameo\d[ \t]*=[^\n]*\n', '', s, flags=re.M)
     s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}LaserLuft', f'Weapon = SECONDARY {N}LaserLuft2']))
+    s = setze(s, 'Model', 'JGMLAT', 2)
+    s = ersetze(s, r'^(    ConditionState = REALLYDAMAGED[^\n]*\n\s*Model[ \t]*=)[^\n]*', r'\g<1> JGMLATD')
     aus = s + '\n\n'
     s = original(ini, 'Object', 'TNTStickyBomb')
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}ZeckeHaftet')
@@ -786,10 +926,11 @@ def build_files(ini, dateien):
     pad = original(ini, 'ObjectCreationList', 'OCL_LGen_ReinforcementPadUSAVehicle')
     pad = ersetze(pad, r'^ObjectCreationList[ \t]+\S+', f'ObjectCreationList OCL_{N}Verstaerkung')
     pad = setze(pad, 'Payload', f'{N}Vanguard 1')
+    wrackteile, wracklisten = wracks(ini)
     neu = {
-        'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini),
+        'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
         'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
-        'ObjectCreationList': abwurf + '\n' + pad, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
+        'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }
     GERADE[0] = 'Prüfung'
     pruefe(neu, dateien, ini)

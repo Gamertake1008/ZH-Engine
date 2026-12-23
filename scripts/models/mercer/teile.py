@@ -80,11 +80,11 @@ def rolltor(x, y, breite, hoehe, felder=5, wo=None, fest=False):
             leuchte((xi + 0.36, y, z), (0.12, breite * 0.54, 0.5), **q)
 
 
-def rolltor_animation(hoehe, felder=5, bilder=46):
-    """Die unterste Lamelle nimmt die naechste mit, bis alle oben im Sturz stehen."""
+def rolltor_animation(hoehe, felder=5, bilder=46, ganz=False):
+    """Die unterste Lamelle nimmt die naechste mit, bis alle oben im Sturz stehen; ganz: auch die oberste verschwindet hinter dem Giebel."""
     h = hoehe / felder
-    weg = lambda b: (felder - 1) * h * (lambda t: t * t * (3 - 2 * t))(b / (bilder - 1))
-    return bilder, [(f'TOR{i + 1:02d}', k.w.ANIM_CHANNEL_Z, [max(0.0, weg(b) - i * h) if i < felder - 1 else 0.0 for b in range(bilder)]) for i in range(felder)]
+    weg = lambda b: (felder - (0 if ganz else 1)) * h * (lambda t: t * t * (3 - 2 * t))(b / (bilder - 1))
+    return bilder, [(f'TOR{i + 1:02d}', k.w.ANIM_CHANNEL_Z, [max(0.0, weg(b) - i * h) if ganz or i < felder - 1 else 0.0 for b in range(bilder)]) for i in range(felder)]
 
 
 def halle(wo, hb, l, hw, hd, tor_b, tor_h, n=4, kurz=0.62, loch=None, tor=False, innen=True):

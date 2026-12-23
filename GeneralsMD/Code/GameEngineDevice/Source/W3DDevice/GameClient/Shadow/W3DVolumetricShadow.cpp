@@ -434,6 +434,11 @@ Int W3DShadowGeometry::initFromHLOD(RenderObjClass *robj)
 			// CNC3 (gth) skin meshes should never cast a volumetric shadow
 			if (geomMesh->m_mesh->Peek_Model()->Get_Flag(MeshGeometryClass::SKIN))
 				continue;
+			// Small parts of detailed models (rivets, grilles, handles) are meshes named DETAIL*. Their shadow falls within that of
+			// the hull, but every silhouette edge would cost CPU time each frame.
+			const char *partName = strchr(geomMesh->m_mesh->Get_Name(), '.');
+			if (partName != nullptr && strnicmp(partName + 1, "DETAIL", 6) == 0)
+				continue;
 
 			MeshModelClass *mm = geomMesh->m_mesh->Peek_Model();
 			geomMesh->m_numVerts=mm->Get_Vertex_Count();

@@ -4,6 +4,7 @@ Einheit = Spieleinheit, x = vorn, y = links, z = oben. Jedes Stueck haengt an ei
   'rumpf'  gebackene Textur, die grossen Formen  'klein'  dieselbe Textur, Kleinteile
   'team'   graue Textur, bekommt die Spielerfarbe 'licht'  leuchtet selbst (Neon-Lila), ohne Textur
   'plasma' leuchtet selbst mit eigener Textur (helle Adern)
+  'kette'  laufende Panzerkette, 'blitz' Muendungsfeuer: eigene Texturkoordinaten, werden nicht gebacken (fahrwerk.py)
 Glatte helle Science-Fiction (Plan/General-Mercer.md), aber mit vielen Einzelheiten und Spuren vom Einsatz.
 """
 import math
@@ -20,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import w3dlib as w  # noqa: E402
 
 LILA = (150, 62, 255)
+EIGENE_UV = ('kette', 'blitz')
 sc = None
 LEUCHTET = ('licht', 'zusatzlicht')
 TEILE = []          # (Objekt, Knochen, Schicht)
@@ -93,12 +95,84 @@ class Baum:
         return q.outputs[2]
 
 
+# Fahrzeuge: dunkler und kontrastreicher als die Gebaeude. Der Nutzer hat den dunklen Lack ausdruecklich bestaetigt (2026-12-23), nicht aufhellen
+FAHRZEUGFARBEN = {
+    'weiss': (0.40, 0.375, 0.315), 'hell': (0.225, 0.215, 0.190), 'graphit': (0.072, 0.072, 0.073), 'stahl': (0.185, 0.175, 0.160), 'schwarz': (0.012, 0.012, 0.013),
+    'kupfer': (0.115, 0.070, 0.045), 'gelb': (0.50, 0.31, 0.030), 'glas': (0.018, 0.030, 0.050), 'team': (0.62, 0.62, 0.62),
+    'holz': (0.190, 0.120, 0.062), 'plane': (0.150, 0.138, 0.088), 'rot': (0.300, 0.030, 0.020), 'gummi': (0.030, 0.029, 0.028),
+}
+TON = {'fuge': 0.10, 'rand': 1.62, 'niete': 1.30, 'a': 0.80, 'b': 1.16}       # Feinzeichnung, siehe feinheit.py
+
+
+def fahrzeuglack(art):
+    """Oberflaeche der Fahrzeuge: klare Farbe, eingemaltes Licht von oben, helle Kanten, tiefe Schatten; Schmutz nur, wo er hingehoert."""
+    grund, _, muster = art.partition('+')
+    haus, farbe = grund == 'team', FAHRZEUGFARBEN[grund]
+    ton = TON.get(muster, 1.0)
+    def grau(*c):
+        return (sum(c) / 3,) * 3 if haus else c
+    b = Baum(art)
+    geo = b.k('ShaderNodeNewGeometry')
+    pos, norm = geo.outputs['Position'], geo.outputs['Normal']
+    x, nz = b.k('ShaderNodeSeparateXYZ', {0: pos}), b.k('ShaderNodeSeparateXYZ', {0: norm}).outputs['Z']
+    c = tuple(min(0.92, q * ton) for q in farbe)
+    f = b.misch(b.rampe(b.rausch(pos, 0.16, 5), (0.36, 0.0), (0.64, 1.0)), tuple(q * 0.90 for q in c), tuple(min(1, q * 1.08) for q in c))
+    if muster in ('warn', 'gitter'):
+        if muster == 'warn':
+            s = b.r('GREATER_THAN', b.r('FRACT', b.r('MULTIPLY', b.r('ADD', b.r('ADD', x.outputs[0], x.outputs[1]), x.outputs[2]), 0.24)), 0.5)
+        else:
+            s = b.r('GREATER_THAN', b.r('FRACT', b.r('MULTIPLY', x.outputs[0], 0.62)), 0.45)
+        f = b.misch(s, f, FARBEN['schwarz'])
+    if muster not in ('fuge',) and grund not in ('schwarz', 'glas'):
+        # Rost- und Regenfahnen nur an Seiten, Schmutzflecken sparsam
+        seite = b.rampe(b.r('ABSOLUTE', nz), (0.45, 1.0), (0.80, 0.0))
+        fahne = b.rausch(b.k('ShaderNodeMapping', {0: pos, 3: (3.4, 3.4, 0.16)}).outputs[0], 1.0, 5, 0.6)
+        f = b.misch(b.r('MULTIPLY', b.rampe(fahne, (0.52, 0.0), (0.70, 0.60)), seite), f, grau(*(q * 0.40 + d for q, d in zip(farbe, (0.030, 0.018, 0.006)))))
+        f = b.misch(b.rampe(b.rausch(pos, 0.95, 9, 0.68), (0.54, 0.0), (0.72, 0.38)), f, grau(*(q * 0.45 for q in farbe)))
+        # Kanten: Lack bis aufs helle Metall abgestossen
+        rund = b.k('ShaderNodeBevel', {'Radius': 0.17}, samples=6).outputs[0]
+        eck = b.r('SUBTRACT', 1.0, b.k('ShaderNodeVectorMath', {0: rund, 1: norm}, operation='DOT_PRODUCT').outputs['Value'])
+        hell = tuple(min(0.86, q * 1.75 + 0.05) for q in farbe)
+        f = b.misch(b.rampe(eck, (0.012, 0.0), (0.07, 0.85)), f, hell)
+        rauh = b.r('ADD', eck, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 3.4, 8, 0.7), 0.5), 0.36))
+        f = b.misch(b.rampe(rauh, (0.115, 0.0), (0.14, 0.80)), f, grau(0.150, 0.125, 0.100))
+    if grund == 'glas':                                       # Spiegelung des Himmels
+        s = b.r('SINE', b.r('ADD', b.r('MULTIPLY', x.outputs[1], 0.55), b.r('MULTIPLY', x.outputs[2], 0.9)))
+        f = b.misch(b.rampe(s, (0.55, 0.0), (0.75, 0.8)), f, (0.12, 0.17, 0.25))
+    # Schatten in Winkeln und unter Vorspruengen
+    fein = b.k('ShaderNodeAmbientOcclusion', {'Distance': 0.9}, samples=16).outputs['AO']
+    weit = b.k('ShaderNodeAmbientOcclusion', {'Distance': 13.0}, samples=16).outputs['AO']
+    f = b.misch(1.0, f, b.rampe(fein, (0.30, 0.16), (0.90, 1.0)), 'MULTIPLY')
+    f = b.misch(1.0, f, b.rampe(weit, (0.12, 0.16), (0.90, 1.0)), 'MULTIPLY')
+    # Eingemaltes Licht: oben hell, Seiten dunkler, unten fast schwarz
+    f = b.misch(1.0, f, b.rampe(b.r('ADD', b.r('MULTIPLY', nz, 0.5), 0.5), (0.0, 0.30), (0.5, 0.70), (0.80, 0.98), (1.0, 1.0)), 'MULTIPLY')
+    # Staub unten herum, duenn auf den Decks
+    if muster != 'fuge':
+        f = b.misch(b.rampe(b.r('ADD', b.r('MULTIPLY', x.outputs[2], 0.055), b.r('MULTIPLY', b.rausch(pos, 0.7, 8, 0.66), 0.7)), (0.42, 0.62), (0.78, 0.0)), f, grau(0.200, 0.145, 0.090))
+        f = b.misch(b.rampe(b.r('MULTIPLY', nz, b.rausch(pos, 1.3, 9, 0.64)), (0.50, 0.0), (0.70, 0.30)), f, grau(0.33, 0.26, 0.165))
+    if ZUSTAND['schaden']:
+        s = ZUSTAND['schaden']
+        f = b.misch(b.rampe(b.rausch(pos, 0.085, 7, 0.62), (0.51 - 0.07 * s, 0.0), (0.64 - 0.07 * s, 0.94)), f, (0.017, 0.015, 0.014))
+        loch = b.rausch(b.k('ShaderNodeMapping', {0: pos, 1: (7, 3, 1)}).outputs[0], 0.22, 3, 0.5)
+        f = b.misch(b.rampe(loch, (0.70 - 0.05 * s, 0.0), (0.72 - 0.05 * s, 1.0)), f, (0.020, 0.018, 0.017))
+        f = b.misch(b.rampe(loch, (0.685 - 0.05 * s, 0.0), (0.70 - 0.05 * s, 0.9), (0.72 - 0.05 * s, 0.0)), f, grau(0.30, 0.13, 0.055))
+        if s == 2:                                            # ausgebrannt: Russ, darunter Rost
+            f = b.misch(b.rampe(b.rausch(pos, 0.24, 7, 0.66), (0.36, 0.92), (0.64, 0.45)), f, grau(0.030, 0.025, 0.021))
+            f = b.misch(b.rampe(b.rausch(pos, 0.45, 8, 0.7), (0.54, 0.0), (0.68, 0.6)), f, grau(0.115, 0.050, 0.022))
+    e = b.k('ShaderNodeEmission', {'Color': f, 'Strength': 1.0})
+    b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
+    MATERIAL[art] = b.m
+    return b.m
+
+
 def stoff(art):
     """Farbe eines Teils nach Jahren im Einsatz: Platten mit Fugen, Rostfahnen, abgeplatzter Lack, Kratzer, Staub, Schlamm; je nach Zustand Russ und Schnee.
 
     Der Nutzer will es realistisch wie die Originale, nicht glatt (Plan/General-Mercer.md, "Eigene Modelle")."""
     if art in MATERIAL:
         return MATERIAL[art]
+    if ZUSTAND.get('fahrzeug') and art.split('+')[0] in FAHRZEUGFARBEN:
+        return fahrzeuglack(art)
     farbe = FARBEN[art.split('+')[0]]
     b = Baum(art)
     geo = b.k('ShaderNodeNewGeometry')
@@ -396,8 +470,44 @@ def _cycles(proben):
     sc.view_settings.view_transform = 'Standard'
 
 
-def backe(gruppen, groesse, datei, proben=24, rand=6):
-    """gruppen: Liste von Objekten, die sich eine Textur teilen. Legt die UVs an und schreibt das Bild als PNG."""
+def _pixel(bild):
+    import numpy as np
+    a = np.empty(bild.size[0] * bild.size[1] * 4, np.float32)
+    bild.pixels.foreach_get(a)
+    return a.reshape(bild.size[1], bild.size[0], 4)
+
+
+def _unten_klein(o, faktor=0.22):
+    """UV-Inseln, die nach unten zeigen, sieht im Spiel niemand: Sie bekommen kaum Platz in der Textur."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    uv = bm.loops.layers.uv.active
+    offen = set(bm.faces)
+    N = o.matrix_world.to_3x3()
+    while offen:
+        f = offen.pop()
+        insel, rand = [f], [f]
+        while rand:
+            f = rand.pop()
+            for l in f.loops:
+                for m in l.edge.link_loops:
+                    if m.face in offen and (m[uv].uv - l.link_loop_next[uv].uv).length < 1e-6 and (m.link_loop_next[uv].uv - l[uv].uv).length < 1e-6:
+                        offen.discard(m.face)
+                        insel.append(m.face)
+                        rand.append(m.face)
+        flaeche = sum(q.calc_area() for q in insel) or 1
+        if sum((N @ q.normal).z * q.calc_area() for q in insel) / flaeche < -0.6:
+            L = [l for q in insel for l in q.loops]
+            c = sum((l[uv].uv for l in L), Vector((0, 0))) / len(L)
+            for l in L:
+                l[uv].uv = c + (l[uv].uv - c) * faktor
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+def backe(gruppen, groesse, datei, proben=24, rand=6, feines=()):
+    """gruppen: Liste von Objekten, die sich eine Textur teilen. Legt die UVs an und schreibt das Bild als PNG.
+    feines: Feinzeichnung (feinheit.py), die auf die grossen Flaechen (Netze rumpf*, team*) gebacken wird."""
     bpy.ops.object.select_all(action='DESELECT')
     for o in gruppen:
         o.select_set(True)
@@ -409,9 +519,17 @@ def backe(gruppen, groesse, datei, proben=24, rand=6):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(58), island_margin=0.0, area_weight=0.0)
     bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=1.5 / groesse)
+    if feines:                                                # sehr viele Inseln: der schnelle Packer mit festem Abstand
+        bpy.ops.object.mode_set(mode='OBJECT')
+        for o in gruppen:
+            _unten_klein(o)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.uv.pack_islands(rotate=True, margin_method='ADD', margin=0.6 / groesse, shape_method='AABB')
+    else:
+        bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=1.5 / groesse)
     bpy.ops.object.mode_set(mode='OBJECT')
-    bild = bpy.data.images.new('Ziel', groesse, groesse)
+    bild = bpy.data.images.new('Ziel', groesse, groesse, alpha=True)
+    bild.generated_color = (0, 0, 0, 0)
     for o in gruppen:
         for s in o.material_slots:
             n = s.material.node_tree.nodes
@@ -419,7 +537,66 @@ def backe(gruppen, groesse, datei, proben=24, rand=6):
             z.name, z.image = 'Ziel', bild
             n.active = z
     _cycles(proben)
-    bpy.ops.object.bake(type='EMIT', margin=rand, margin_type='EXTEND')
+    if not feines:
+        bpy.ops.object.bake(type='EMIT', margin=rand, margin_type='EXTEND')
+        bild.filepath_raw, bild.file_format = datei, 'PNG'
+        bild.save()
+        return
+    import numpy as np
+    # Erst alles fuer sich, dann die grossen Flaechen mit der Feinzeichnung. Zu einem Netz verbunden, denn ohne Rand ueberschreibt
+    # Blender beim Backen mehrerer Objekte jedes mit dem naechsten.
+    for o in gruppen:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = gruppen[0]
+    bpy.ops.object.duplicate()
+    if len(gruppen) > 1:
+        bpy.ops.object.join()
+    eins = bpy.context.view_layer.objects.active
+    for o in gruppen:
+        o.hide_render = True
+    bpy.ops.object.bake(type='EMIT', margin=0, use_clear=False)
+    bpy.data.objects.remove(eins)
+    for o in gruppen:
+        o.hide_render = False
+    alles = _pixel(bild)
+    gross = [o for o in gruppen if o.name.startswith(('rumpf', 'team'))]
+    if gross:
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in gross:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = gross[0]
+        bpy.ops.object.duplicate()
+        if len(gross) > 1:
+            bpy.ops.object.join()
+        ziel = bpy.context.view_layer.objects.active
+        ziel.data.materials.clear()                           # eigenes Material, sonst waere das Ziel zugleich Quelle
+        m = bpy.data.materials.new('Empfang')
+        m.use_nodes = True
+        zweit = bpy.data.images.new('Zweit', groesse, groesse, alpha=True)
+        zweit.generated_color = (0, 0, 0, 0)
+        z = m.node_tree.nodes.new('ShaderNodeTexImage')
+        z.image = zweit
+        m.node_tree.nodes.active = z
+        ziel.data.materials.append(m)
+        for a in ('camera', 'diffuse', 'glossy', 'transmission', 'volume_scatter', 'shadow'):
+            setattr(ziel, 'visible_' + a, False)
+        for o in (*gross, *feines):
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = ziel
+        bpy.ops.object.bake(type='EMIT', margin=0, use_clear=False, use_selected_to_active=True, cage_extrusion=0.55, max_ray_distance=1.3)
+        q = _pixel(zweit)
+        treffer = q[..., 3] > 0.5
+        alles[treffer] = q[treffer]
+        bpy.data.objects.remove(ziel)
+    voll = alles[..., 3] > 0.5                                # Raender auffuellen, damit die Verkleinerungen nicht ausbluten
+    for _ in range(rand):
+        for achse, weg in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            v, n = np.roll(voll, weg, achse), np.roll(alles, weg, achse)
+            neu_ = v & ~voll
+            alles[neu_] = n[neu_]
+            voll |= neu_
+    alles[..., 3] = 1
+    bild.pixels.foreach_set(alles.ravel())
     bild.filepath_raw, bild.file_format = datei, 'PNG'
     bild.save()
 
@@ -449,12 +626,13 @@ def eckdaten(o, ort):
 
 
 def aufgeteilt(P, No, U, T, grenze=8000):
-    """Zerlegt grosse Netze. Hat ein Netz mehr als 16384 Ecken, wirft im Spiel das ganze Modell keinen Schatten (W3DVolumetricShadow)."""
+    """Zerlegt grosse Netze. Hat ein Netz mehr als 16384 Ecken, wirft im Spiel das ganze Modell keinen Schatten
+    (W3DVolumetricShadow). Mehr als 21845 Dreiecke lassen das Spiel abstuerzen: Der Indexpuffer zaehlt mit 16 Bit (meshrenderer.cpp)."""
     # Dreiecke nach ihrer Lage ordnen, damit benachbarte zusammen bleiben und kaum Ecken doppelt sind
     T = sorted(T, key=lambda t: (round(math.atan2(sum(P[i][1] for i in t), sum(P[i][0] for i in t)), 1), t))
     stueck, neu_ = ([], [], [], []), {}
     for t in T:
-        if len(neu_) > grenze - 3:
+        if len(neu_) > grenze - 3 or len(stueck[3]) >= 20000:
             yield stueck
             stueck, neu_ = ([], [], [], []), {}
         d = []
@@ -467,37 +645,45 @@ def aufgeteilt(P, No, U, T, grenze=8000):
     yield stueck
 
 
-def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA, plasmatex='JGMPlasma'):
+def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA, plasmatex='JGMPlasma', mass=1.0, teamgroesse=512):
     """Alles zusammen: verbinden, backen, W3D nach ordner. Rueckgabe: Zahl der Dreiecke.
 
     Die Schichten zusatz/zusatzlicht werden eigene Netze (ZUSATZ01A, ZUSATZLICHT01A), die das Spiel erst nach
-    einem Ausbau zeigt. Sie brauchen einen eigenen Knochen: Das Spiel blendet alles mit aus, was am selben Knochen haengt."""
+    einem Ausbau zeigt. Sie brauchen einen eigenen Knochen: Das Spiel blendet alles mit aus, was am selben Knochen haengt.
+    mass verkleinert beim Schreiben: Fahrzeuge sind dreimal so gross gebaut, damit Kanten, Rost und Fugen dieselbe Feinheit haben."""
     ort = {'ROOTTRANSFORM': Vector((0, 0, 0))}
     piv, nr = [('ROOTTRANSFORM', -1, (0, 0, 0), (0, 0, 0, 1))], {'ROOTTRANSFORM': 0}
     for k, (e, o) in KNOCHEN.items():
         nr[k] = len(piv)
         ort[k] = o
-        piv.append((k, nr[e], tuple(o - ort[e]), DREHUNG.get(k, (0, 0, 0, 1))))
+        piv.append((k, nr[e], tuple((o - ort[e]) * mass), DREHUNG.get(k, (0, 0, 0, 1))))
+    if ZUSTAND.get('fahrzeug'):
+        import feinheit
+        feinheit.zeichne()
+    fein, feinteam = ([o for o, _, s in TEILE if s == n] for n in ('fein', 'feinteam'))
     netze = []
-    for schicht in ('rumpf', 'klein', 'zusatz', 'team', 'plasma', 'licht', 'zusatzlicht'):
+    for schicht in ('rumpf', 'klein', 'detail', 'zusatz', 'team', 'plasma', 'licht', 'zusatzlicht', *EIGENE_UV):
         for k in nr:
             l = [o for o, kn, s in TEILE if kn == k and s == schicht]
             if l:
                 netze.append((_verbinde(l, f'{schicht}{nr[k]}'), k, schicht))
-    haupt = [o for o, _, s in netze if s in ('rumpf', 'klein', 'zusatz')]
+    haupt = [o for o, _, s in netze if s in ('rumpf', 'klein', 'detail', 'zusatz')]
     if haupt:
-        backe(haupt, groesse, os.path.join(ordner, tex + '.png'), proben)
+        backe(haupt, groesse, os.path.join(ordner, tex + '.png'), proben, feines=fein)
     team = [o for o, _, s in netze if s == 'team']
     if team:
-        backe(team, 512, os.path.join(ordner, texteam + '.png'), proben)
+        backe(team, teamgroesse, os.path.join(ordner, texteam + '.png'), proben, feines=feinteam)
     plasma = [o for o, _, s in netze if s == 'plasma']
     if plasma:
         backe(plasma, 512, os.path.join(ordner, plasmatex + '.png'), 4)
     M, H, summe, zahl = [], [], 0, dict(team=0)
     for o, k, schicht in netze:
-        for nummer, (P, No, U, T) in enumerate(aufgeteilt(*eckdaten(o, ort[k]))):
+        for nummer, (P, No, U, T) in enumerate(aufgeteilt(*eckdaten(o, ort[k]), 60000 if schicht == 'detail' else 8000)):
             summe += len(T)
-            if schicht == 'team':
+            P = [tuple(c * mass for c in p) for p in P] if mass != 1 else P
+            if schicht in EIGENE_UV:             # heissen wie ihr Knochen: TREADSL01, TURRETFX01
+                nm = k
+            elif schicht == 'team':
                 zahl['team'] += 1
                 nm = f'HOUSECOLOR{zahl["team"]:02d}'
             else:
@@ -505,6 +691,13 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
             if schicht in LEUCHTET:
                 v = w.vertex_material('licht', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=licht)
                 M.append(w.mesh(name, nm, P, No, U, T, v))
+            elif schicht == 'kette':
+                v = w.vertex_material('kette', attrs=0x00040000)          # verschiebbare Textur, W3DTankDraw laesst sie laufen
+                v.children.append(w.Chunk(w.VERTEX_MAPPER_ARGS0, b'UPerSec=0.0\r\n\0'))
+                M.append(w.mesh(name, nm, P, No, U, T, v, texture='JGMKette.tga'))
+            elif schicht == 'blitz':
+                v = w.vertex_material('blitz', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=(255, 255, 255))
+                M.append(w.mesh(name, nm, P, No, U, T, v, shader=w.SHADER_ADDITIVE, texture='JGMBlitz.tga', attrs=w.MESH_FLAG_TWO_SIDED))
             elif schicht == 'plasma':
                 v = w.vertex_material('plasma', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=(255, 255, 255))
                 M.append(w.mesh(name, nm, P, No, U, T, v, texture=plasmatex + '.tga'))
@@ -514,8 +707,12 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
             H.append((nr[k], f'{name}.{nm}'))
     st = [w.hierarchy(name, piv)] + M + [w.hlod(name, name, H)]
     if animation:
-        bilder, kanaele = animation
-        st.append(w.animation(name, name, bilder, 30, [(nr[k], art, werte) for k, art, werte in kanaele]))
+        bilder, kanaele, *mehr = animation
+        def bewegung(n, b, kan):
+            return w.animation(n, name, b, 30, [(nr[k], art, werte if art == w.ANIM_CHANNEL_Q else [x * mass for x in werte]) for k, art, werte in kan])
+        st.append(bewegung(name, bilder, kanaele))
+        for endung, b, kan in mehr:              # weitere Bewegungen desselben Geruests, je eine eigene Datei
+            open(os.path.join(ordner, name + endung + '.W3D'), 'wb').write(w.write([bewegung(name + endung, b, kan)]))
     open(os.path.join(ordner, name + '.W3D'), 'wb').write(w.write(st))
     print(f'{name}: {summe} Dreiecke, {len(M)} Netze, {len(piv)} Knochen', flush=True)
     return summe
@@ -550,6 +747,12 @@ def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12
     for o in sc.objects:
         if o.type == 'MESH':
             if o.name.startswith('plasma'):
+                continue
+            if o.name.startswith(('blitz', 'fein', 'schrift')):
+                o.hide_render = True
+                continue
+            if o.name.startswith('kette'):
+                o.material_slots[0].material = mat('kette', 'JGMKette')
                 continue
             x = B if o.name.startswith('team') else C if o.name.startswith(LEUCHTET) else A
             for s in o.material_slots:
@@ -672,13 +875,13 @@ def wueste(datei, abstand=60, winkel=32, neig=9, hoehe=5, breite=1280, proben=16
     bpy.ops.render.render(write_still=True)
 
 
-def haupt(kurz, baue, animation=None, sicht=None):
+def haupt(kurz, baue, animation=None, sicht=None, **mehr):
     """Gemeinsamer Aufruf der Modelldateien: -- <Ordner> <Zustand> <Schnee> [groesse] [proben] [schaubild.png]"""
     arg = sys.argv[sys.argv.index('--') + 1:]
     ordner, schaden, schnee = arg[0], int(arg[1]), int(arg[2])
     os.makedirs(ordner, exist_ok=True)
     baue(schaden, schnee)
     n = kurz + ('', 'D', 'E')[schaden] + 'S' * schnee
-    schreibe(n, ordner, n, n + 'g', int(arg[3]) if len(arg) > 3 else 2048, int(arg[4]) if len(arg) > 4 else 24, animation() if animation and schaden < 2 else None, plasmatex=kurz + 'p')
+    schreibe(n, ordner, n, n + 'g', int(arg[3]) if len(arg) > 3 else 2048, int(arg[4]) if len(arg) > 4 else 24, animation() if animation and schaden < 2 else None, plasmatex=kurz + 'p', **mehr)
     if len(arg) > 5:
         schau(arg[5], n, n + 'g', ordner, **(sicht or {}))

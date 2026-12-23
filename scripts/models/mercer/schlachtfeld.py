@@ -72,6 +72,8 @@ LACKE = {   # Baukasten-Art -> (Farbe, Abrieb, Rauheit, Metall, Staub)
     'rohr': ((0.17, 0.17, 0.17), (0.40, 0.39, 0.37), 0.42, 0.6, 0.6), 'oliv': ((0.105, 0.112, 0.054), (0.26, 0.24, 0.20), 0.62, 0.0, 1.0),
     'rot': ((0.20, 0.030, 0.018), (0.30, 0.25, 0.20), 0.6, 0.0, 0.8), 'sand': ((0.40, 0.30, 0.175), (0.44, 0.34, 0.21), 0.95, 0.0, 0.7),
     'blech': ((0.17, 0.155, 0.13), (0.36, 0.32, 0.27), 0.68, 0.2, 0.9), 'schirm': ((0.05, 0.02, 0.16), (0.1, 0.05, 0.3), 0.2, 0.0, 0.0),
+    'holz': ((0.19, 0.12, 0.062), (0.30, 0.22, 0.14), 0.7, 0.0, 0.8), 'plane': ((0.150, 0.138, 0.088), (0.24, 0.22, 0.16), 0.85, 0.0, 0.9),
+    'gummi': ((0.030, 0.029, 0.028), (0.09, 0.085, 0.08), 0.75, 0.0, 0.9),
 }
 
 
@@ -87,6 +89,8 @@ def _stoff(art):
                     e.default_value *= 0.55
         return m
     farbe, abrieb, rau, metall, staub = LACKE[name]
+    if muster in k.TON:                                  # Feinzeichnung der Fahrzeuge (feinheit.py): Fuge, Rand, Schraube, Feldton
+        farbe, muster = tuple(min(0.9, q * k.TON[muster]) for q in farbe), ''
     if 'asphalt' in muster or 'strich' in muster:        # Fahrbahn und Markierung: rauer Belag, wenig Staub
         metall, rau, staub = 0.0, 0.85, staub * 0.35
         if name == 'graphit':

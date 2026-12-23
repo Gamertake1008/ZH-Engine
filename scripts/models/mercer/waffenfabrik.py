@@ -19,8 +19,8 @@ from baukasten import Matrix, Vector, bolzen, drehteil, knochen, kugel, lage, qu
 from teile import an, lampe, leuchte, prisma  # noqa: E402
 
 X0, X1 = -47.0, 35.0                 # Halle von, bis
-YM, HB, HW, HD = -31.0, 23.0, 19.0, 29.0       # Mitte, halbe Breite, Wandhoehe, Dachhoehe
-TOR_X, TOR_B, TOR_H = 33.6, 34.0, 21.0
+YM, HB, HW, HD = -31.0, 23.0, 26.0, 36.0       # Mitte, halbe Breite, Wandhoehe, Dachhoehe
+TOR_X, TOR_B, TOR_H = 33.6, 36.0, 27.0
 PLATZ = Vector((38.0, 16.2, 0))
 ARME = ((21.0, 6.0, 40), (21.0, 26.6, -40))    # x, y, Blickrichtung
 DOCK = dict(DOCKACTION=(46.47, 16.19), DOCKSTART=(66.93, 16.19), DOCKEND=(73.12, 16.19), DOCKWAITING01=(116.54, 44.72), DOCKWAITING02=(116.46, 98.77),
@@ -84,10 +84,13 @@ def halle():
                         quader((0, t, 0.45), (l - 6.0, 1.7, 0.4), 'team' if t == 0 else 'stahl', 0.06, wo=W, schicht='klein')
         for v in (1, -1):                                     # Wandfelder und Pfeiler
             y = YM + v * (HB - 0.5)
-            quader((x, y, 9.6), (l - 1.0, 1.2, 17.6), 'weiss' if i % 2 == 0 else 'hell', 0.25)
+            quader((x, y, HW / 2 + 0.1), (l - 1.0, 1.2, HW - 1.4), 'weiss' if i % 2 == 0 else 'hell', 0.25)
             quader((x, y + v * 0.6, 7.0), (l - 5.0, 0.8, 7.0), ('team', 'stahl+gitter')[i % 2], 0.12)
-            leuchte((x, y + v * 0.72, 13.8), (l - 5.6, 0.3, 1.5))
-            quader((a + 0.1, y + v * 0.5, 9.5), (2.0, 2.4, 18.6), 'graphit', 0.3)
+            quader((x, y + v * 0.6, 13.4), (l - 5.0, 0.8, 3.4), 'graphit', 0.12)
+            for q in (-0.3, -0.1, 0.1, 0.3):                  # Lueftungsklappen
+                quader((x + q * (l - 5.0), y + v * 1.0, 13.4), (1.6, 0.3, 2.4), 'stahl', 0.06, schicht='klein')
+            leuchte((x, y + v * 0.72, HW - 5.2), (l - 5.6, 0.3, 1.5))
+            quader((a + 0.1, y + v * 0.5, HW / 2), (2.0, 2.4, HW - 0.4), 'graphit', 0.3)
             quader((x, y + v * 0.5, 1.5), (l, 2.0, 2.6), 'graphit', 0.25)
     # Lueftertuerme auf dem flachen Dach, zwei drehen sich
     for i in range(4):
@@ -110,10 +113,10 @@ def halle():
     for v in (1, -1):
         y = YM + v * (TOR_B / 2 + 2.6)
         quader((X1 - 0.2, y, TOR_H / 2 + 0.3), (4.6, 5.6, TOR_H + 0.2), 'graphit', 0.45)
-        quader((X1 + 2.0, y + v * 0.9, 9.4), (0.9, 2.8, 13.0), 'weiss', 0.25)
-        leuchte((X1 + 2.35, y - v * 1.4, 10.4), (0.3, 0.8, 16.0))
+        quader((X1 + 2.0, y + v * 0.9, 12.4), (0.9, 2.8, 19.0), 'weiss', 0.25)
+        leuchte((X1 + 2.35, y - v * 1.4, 13.4), (0.3, 0.8, 22.0))
         quader((X1 + 2.0, y + v * 0.5, 2.2), (2.2, 5.0, 3.8), 'gelb+warn', 0.3)
-        quader((X1 + 2.5, y + v * 0.9, 12.6), (0.3, 2.0, 3.4), 'team', 0.08)
+        quader((X1 + 2.5, y + v * 0.9, 17.6), (0.3, 2.0, 3.4), 'team', 0.08)
         drehteil([(1.3, 0), (1.3, 0.9), (0, 0.9)], 'graphit', wo=lage((X1 + 1.2, y, TOR_H + 0.4)), seiten=12, schicht='klein')
     quader((X1 + 0.6, YM, TOR_H + 1.0), (3.4, TOR_B + 1, 2.2), 'graphit', 0.3)
     quader((X1 + 2.4, YM, TOR_H + 1.0), (0.3, TOR_B - 1, 1.2), 'gelb+warn', 0, schicht='klein')
@@ -126,12 +129,12 @@ def halle():
         quader((X1 + 1.0, YM + v * 9.2, TOR_H + 6.8), (0.6, 6.4, 1.1), 'graphit', 0.1, schicht='klein')
     # Drinnen: Kranbahn, Werkbaenke, Licht
     for v in (1, -1):
-        walze((X0 + 4, YM + v * 17.4, 18.0), (X1 - 6, YM + v * 17.4, 18.0), 0.7, 'gelb', seiten=6, schicht='klein')
+        walze((X0 + 4, YM + v * 17.4, 27.6), (X1 - 6, YM + v * 17.4, 27.6), 0.7, 'gelb', seiten=6, schicht='klein')
         for i in range(4):
             quader((X0 + 14 + i * 16, YM + v * 18.8, 2.4), (10, 3.0, 4.4), ('stahl', 'graphit')[i % 2], 0.2, schicht='klein')
         if an():
             quader((-4, YM + v * 8, HD - 2.6), (64, 1.0, 0.3), 'licht', 0, schicht='licht')
-    quader((6, YM, 18.0), (2.2, 35, 1.8), 'gelb', 0.2, schicht='klein')
+    quader((6, YM, 28.6), (2.2, 35, 1.8), 'gelb', 0.2, schicht='klein')
 
 
 def werk():
@@ -294,14 +297,14 @@ def baue(schaden, schnee):
         k.truemmer((8, 50, 0, 34), 26, 0.4, gross=3.0)
         k.truemmer((-14, 4, YM - 14, YM + 14), 22, 0.4, seed=5, gross=3.2)
         k.truemmer((-40, 2, 2, 38), 24, 17.4, seed=8, gross=2.8)
-    for n, p in dict(DAMPF01=(-38, 50.6, 45), DAMPF02=(-24, 50.6, 45), SMOKE01=(-10, YM + 4, 29), SMOKE02=(-12, 30, 18), SMOKE03=(20, YM - 6, 29), FIRE01=(-6, YM, 22), FIRE02=(8, 22, 4),
-                     SPARK01=(33, YM + 19, 18), SPARK02=(-16, -7, 16)).items():
+    for n, p in dict(DAMPF01=(-38, 50.6, 45), DAMPF02=(-24, 50.6, 45), SMOKE01=(-10, YM + 4, 36), SMOKE02=(-12, 30, 18), SMOKE03=(20, YM - 6, 36), FIRE01=(-6, YM, 28), FIRE02=(8, 22, 4),
+                     SPARK01=(33, YM + 19, 24), SPARK02=(-16, -7, 16)).items():
         knochen(n, p)
 
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]
-    neben = dict(tor=('JGMWAFT', lambda: teile.rolltor(TOR_X, YM, TOR_B, TOR_H, 6), lambda: teile.rolltor_animation(TOR_H, 6), k.LILA),
+    neben = dict(tor=('JGMWAFT', lambda: teile.rolltor(TOR_X, YM, TOR_B, TOR_H, 6), lambda: teile.rolltor_animation(TOR_H, 6, ganz=True), k.LILA),
                  arme=('JGMWAFK', arme, arm_animation, k.LILA), warnlicht=('JGMWAFW', warnlicht, lambda: dreher(('WARN01', 'WARN02'), 31), (255, 150, 20)))
     if arg[1] in neben:
         name, bau, bewegung, licht = neben[arg[1]]

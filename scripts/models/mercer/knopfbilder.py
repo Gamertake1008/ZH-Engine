@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <nachschub|flugplatz|kaserne|waffenfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -9,18 +9,28 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baukasten as k  # noqa: E402
+import artillerie  # noqa: E402
+import bulldozer  # noqa: E402
+import fahrwerk  # noqa: E402
+import feinheit  # noqa: E402
 import flugplatz  # noqa: E402
 import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
 import kuppelgenerator  # noqa: E402
+import laeufer  # noqa: E402
+import laserfahrzeug  # noqa: E402
 import nachschub  # noqa: E402
+import naniten  # noqa: E402
+import phantom  # noqa: E402
 import serverfarm  # noqa: E402
 import strategiezentrum  # noqa: E402
 import tuerme  # noqa: E402
 import schildkuppel  # noqa: E402
+import vanguard  # noqa: E402
 import waffenfabrik  # noqa: E402
 import zentrale  # noqa: E402
 import schlachtfeld as feld  # noqa: E402
+from mathutils import Quaternion  # noqa: E402
 from baukasten import Matrix, Vector, bmesh, bolzen, bpy, drehteil, kugel, lage, quader, reifen, schlauch, walze, zug  # noqa: E402
 
 R = random.Random(11)
@@ -669,7 +679,164 @@ def turm():
     lampe((2.6, 1.8, 3.6), (0.26, 0.05, 1.0), 170, 0.5)
 
 
-SZENEN = dict(serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
+# ---- Fahrzeuge (11 Bauweiten = 1 m, darum kleine Groessen) -----------------------------------------------------
+def kettenstoff():
+    """Die Kettentextur des Spiels mit Tiefe."""
+    fahrwerk.eigene_bilder(os.path.dirname(os.path.abspath(ZIEL)))
+    m = bpy.data.materials.new('kettenbild')
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    b, t, h = n['Principled BSDF'], n.new('ShaderNodeTexImage'), n.new('ShaderNodeBump')
+    t.image = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(ZIEL)), 'JGMKette.png'))
+    h.inputs['Strength'].default_value, h.inputs['Distance'].default_value = 0.8, 0.05
+    b.inputs['Roughness'].default_value, b.inputs['Metallic'].default_value = 0.6, 0.5
+    l.new(t.outputs['Color'], b.inputs['Base Color'])
+    l.new(t.outputs['Color'], h.inputs['Height'])
+    l.new(h.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+
+def fahrzeug(baue, drehungen, groesse, wendung=0.0, dazu=None, zeichnen=True):
+    """Fahrzeug bauen, Haltung geben, aufstellen. Rueckgabe: Funktion (Knochen, Ort in Bauweite) -> Ort in der Szene."""
+    for art in ('weiss', 'hell', 'graphit', 'stahl', 'kupfer', 'rot'):         # Lack der Fahrzeuge im Spiel
+        feld.LACKE[art] = (k.FAHRZEUGFARBEN[art],) + feld.LACKE[art][1:]
+    baue(neu=False)
+    if zeichnen:
+        feinheit.zeichne()
+    for t in [t for t in k.TEILE if t[2] == 'blitz']:         # das Feuer der Muendung wird hier eigens gemalt
+        k.TEILE.remove(t)
+        bpy.data.objects.remove(t[0])
+    stoff = kettenstoff()
+    for o, _, schicht in k.TEILE:
+        if schicht == 'kette':
+            o.data.materials[0] = stoff
+    F = pose(drehungen)
+    if dazu:
+        dazu(F)
+    W = aufstellen(groesse, wendung)
+    return lambda n, p: W @ F[n] @ Vector(p)
+
+
+def strahl(a, b, r, blitze=6, hell=300, ball=3.4):
+    n = (b - a).normalized()
+    walze(a, b, r, 'licht', seiten=10, schicht='licht')
+    for _ in range(blitze):
+        p = a + n * R.uniform(0.0, 0.6)
+        blitz(p, p + n * R.uniform(0.4, 1.4) + Vector([R.uniform(-0.4, 0.4) for _ in range(3)]), 0.014, 0.2, 2)
+    kugel(tuple(a), r * ball, 'licht', 14, 8, schicht='licht')
+    lampe(tuple(a + n * 0.3), (0.30, 0.06, 1.0), hell, 0.3)
+
+
+def gang(bewegung, bild):
+    """Haltung aus dem Schrittzyklus des Laeufers."""
+    aus = {}
+    for n, art, werte in bewegung()[1]:
+        w = werte[bild]
+        aus[n] = Quaternion((w[3], w[0], w[1], w[2])).to_matrix().to_4x4() if art == k.w.ANIM_CHANNEL_Q else Matrix.Translation((0, 0, w))
+    return aus
+
+
+def vanguard_szene():
+    buehne((11.4, -8.4, 2.3), (2.1, -0.1, 1.45), 46)
+    P = fahrzeug(vanguard.baue, dict(TURRET=dreh('Z', -6)), 0.083)
+    o = k.KNOCHEN['TURRETMS01'][1]
+    a, b = P('TURRETMS01', o), P('TURRETMS01', o + Vector((400, 0, 6)))
+    strahl(a, b, 0.022, 8, 260)
+
+
+def phantom_szene():
+    buehne((10.4, -9.2, 2.9), (1.2, 0.0, 1.05), 50)
+    P = fahrzeug(phantom.baue, dict(TURRET=dreh('Z', 13)), 0.080)
+    o = k.KNOCHEN['TURRETMS01'][1]
+    strahl(P('TURRETMS01', o), P('TURRETMS01', o + Vector((500, 0, 8))), 0.045, 9, 320)
+    for v in (1, -1):
+        for x in (24, 2, -22):
+            lampe(tuple(P('ROOTTRANSFORM', (x, v * 18.4, 1.2))), (0.30, 0.05, 1.0), 26, 0.25)
+
+
+def laser_szene():
+    buehne((10.6, -9.0, 1.9), (0.6, 0.5, 2.0), 50)
+    ab = []
+    def baue(neu):
+        laserfahrzeug.wagen()
+        feinheit.zeichne()
+        unten = k.TEILE[:]
+        k.TEILE.clear()
+        laserfahrzeug.aufbau()
+        feinheit.zeichne()
+        ab.append(len(unten))
+        k.TEILE[:0] = unten
+    T = Matrix.Translation(laserfahrzeug.SITZ)
+    def setze(F):
+        for o, _, _ in k.TEILE[ab[0]:]:
+            o.matrix_world = T @ o.matrix_world
+    P = fahrzeug(baue, dict(TURRET01=dreh('Z', 24), TURRETEL01=dreh('Y', -34)), 0.080, 0, setze, False)
+    # Muendungen des Aufbaus: erst Turm und Neigung, dann der Sitz auf dem Wagen
+    M = Matrix.Rotation(math.radians(24), 4, 'Z') @ Matrix.Translation((-2, 0, 14.5)) @ dreh('Y', -34) @ Matrix.Translation((2, 0, -14.5))
+    for v in (1, -1):
+        a, b = (P('ROOTTRANSFORM', T @ M @ Vector((x, v * 10.8, 14.5))) for x in (28.5, 420))
+        strahl(a, b, 0.022, 3, 110)
+
+
+def naniten_szene():
+    buehne((11.6, -9.6, 3.0), (0.9, 0.4, 1.35), 52)
+    P = fahrzeug(naniten.baue, {}, 0.075, 8)
+    ab = len(k.TEILE)
+    kettenpanzer(lage((4.9, 2.6, 0), 118), 'sand', 'blech', False, 30)
+    for o, _, _ in k.TEILE[ab:]:
+        o.matrix_world = Matrix.Translation((5.0, 2.9, 0)) @ Matrix.Scale(0.40, 4) @ Matrix.Translation((-4.9, -2.6, 0))
+    for v in (1, -1):
+        a = P('ROOTTRANSFORM', (40, v * 13, 24.2))
+        for _ in range(4):
+            z = Vector((4.4 + R.uniform(-0.6, 0.6), 1.9 + R.uniform(-0.9, 0.9), R.uniform(0.7, 1.7)))
+            blitz(a, z, 0.014, 0.16, 2)
+        funken(tuple(z), (0, 0, 1), 26, 0.9, k.leuchtstoff('schweiss', (1.0, 0.62, 0.22), 2.4), 0.010)
+        lampe(tuple(a), (0.30, 0.06, 1.0), 60, 0.2)
+
+
+def artillerie_szene():
+    buehne((13.6, -9.8, 2.6), (1.7, 0.0, 2.55), 50)
+    h = dict(TURRET=dreh('Z', -8), TURRETEL=dreh('Y', -13), SCHIENE=Matrix.Translation((artillerie.WEG, 0, 0)))
+    for i, (x, v) in enumerate(artillerie.STUETZEN):
+        h[f'STUETZE{i + 1:02d}'] = Matrix.Rotation(-v * artillerie.KLAPP, 4, 'X')
+    P = fahrzeug(artillerie.baue, h, 0.078)
+    o = k.KNOCHEN['WEAPONA01'][1]
+    strahl(P('WEAPONA01', o), P('WEAPONA01', o + Vector((600, 0, 0))), 0.045, 12, 420)
+
+
+def atlas_szene():
+    buehne((9.6, -7.8, 1.5), (0.6, 0.0, 2.55), 46)
+    P = fahrzeug(laeufer.atlas, {**gang(laeufer.atlas_bewegung, 5), 'TURRET01': dreh('Z', -10)}, 0.078)
+    for i in (1, 2):
+        o = k.KNOCHEN[f'TURRETMS{i:02d}'][1]
+        a = P(f'TURRETMS{i:02d}', o)
+        if i == 1:                                            # Plasmakugel verlaesst das Rohr
+            strahl(a, P('TURRETMS01', o + Vector((26, 0, 0))), 0.07, 14, 300, 1.7)
+            kugel(tuple(P('TURRETMS01', o + Vector((26, 0, 0)))), 0.15, 'licht', 16, 10, schicht='licht')
+
+
+def supermech_szene():
+    buehne((13.6, -10.8, 1.7), (0.6, 0.0, 2.9), 44)
+    P = fahrzeug(laeufer.supermech, {**gang(laeufer.supermech_bewegung, 9), 'TURRET01': dreh('Z', -9)}, 0.088)
+    for i in (1, 2):
+        o = k.KNOCHEN[f'TURRETMS{i:02d}'][1]
+        strahl(P(f'TURRETMS{i:02d}', o), P(f'TURRETMS{i:02d}', o + Vector((24, 0, 0))), 0.08, 12, 260, 1.7)
+        kugel(tuple(P(f'TURRETMS{i:02d}', o + Vector((24, 0, 0)))), 0.19, 'licht', 16, 10, schicht='licht')
+
+
+def bulldozer_szene():
+    buehne((11.2, -8.6, 2.9), (0.5, 0.0, 1.5), 56)
+    P = fahrzeug(bulldozer.baue, dict(SCHILD=dreh('Y', 2), ARM01=dreh('Y', 8), HAND01=dreh('Y', 16), ARM02=dreh('Y', -6), HAND02=dreh('Y', 10)), 0.075)
+    for i, v in ((1, 1), (2, -1)):
+        e = bulldozer.ELLE
+        p = P(f'HAND{i:02d}', (e.x + 26, v * (e.y + 1), e.z - 13.8))
+        funken(tuple(p), (0.3, 0, 1), 44, 0.9, k.leuchtstoff('schweiss', (1.0, 0.62, 0.22), 2.4), 0.010)
+        kugel(tuple(p), 0.06, 'licht', 10, 6, schicht='licht')
+        lampe(tuple(p), (0.6, 0.35, 1.0), 60, 0.2)
+
+
+SZENEN = dict(vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene,
+              serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]

@@ -1983,6 +1983,13 @@ void W3DModelDraw::adjustAnimSpeedToMovementSpeed()
 	Real dist = getCurAnimDistanceCovered();
 	if (dist > 0.0f)
 	{
+		if (m_nextState != nullptr)
+		{
+			// The unit has stopped (or is about to) and only finishes its stride. The braking speed
+			// would freeze the feet in mid air, so the rest of the stride runs at its natural pace.
+			setCurAnimDurationInMsec(m_curState->m_animations[m_whichAnimInCurState].getNaturalDurationInMsec());
+			return;
+		}
 		const Object *obj = getDrawable()->getObject();
 		if (obj)
 		{
@@ -2221,7 +2228,7 @@ void W3DModelDraw::adjustAnimation(const ModelConditionInfo* prevState, Real pre
 						isCommonMaintainFrameFlagSet(m_curState->m_flags, prevState->m_flags) &&
 						prevAnimFraction >= 0.0)
 				{
-					startFrame = REAL_TO_INT(prevAnimFraction * animHandle->Get_Num_Frames()-1);
+					startFrame = REAL_TO_INT(prevAnimFraction * (animHandle->Get_Num_Frames()-1));
 				}
 
 				m_renderObject->Set_Animation(animHandle, startFrame, m_curState->m_mode);
