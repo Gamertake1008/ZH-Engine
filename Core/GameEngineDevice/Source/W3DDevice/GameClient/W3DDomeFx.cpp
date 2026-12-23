@@ -43,6 +43,7 @@
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/vertexbuffer.h"
 
+#include <cmath>
 #include <map>
 #include <tuple>
 
@@ -270,23 +271,20 @@ void W3DDomeFx::addHull( const Dome& dome, UnsignedInt frame )
 	// The combs have about the same width in every dome.
 	hull.ball = getBall(clamp(5, (Int)(dome.radius * 1.2f / CombWidth + 0.5f), 28));
 
-	const auto getHeight = [&]( const Vector3& direction )
-	{
-		const Vector3 pos = hull.center + direction * hull.radius;
-		return pos.Z - TheTerrainLogic->getGroundHeight(pos.X, pos.Y);
-	};
 	for (size_t i = 0; i < hull.ball->combs.size(); ++i)
 	{
 		const Comb& comb = hull.ball->combs[i];
 		Part piece;
 		piece.comb = (UnsignedShort)i;
 		piece.seen = 0.0f;
-		piece.heights[0] = getHeight(comb.middle);
-		Real highest = piece.heights[0];
-		for (Int k = 0; k < 6; ++k)
+		Real highest = -1.0f;
+		for (Int k = 0; k < VerticesPerComb; ++k)
 		{
-			piece.heights[k + 1] = getHeight(comb.corners[k]);
-			highest = max(highest, piece.heights[k + 1]);
+			const Vector3 place = hull.center + (k == 0 ? comb.middle : comb.corners[k - 1]) * hull.radius;
+			piece.places[k] = place;
+			piece.heights[k] = place.Z - TheTerrainLogic->getGroundHeight(place.X, place.Y);
+			piece.facing[k] = 0.0f;
+			highest = max(highest, piece.heights[k]);
 		}
 		if (highest > 0.0f)
 			hull.parts.push_back(piece);
@@ -421,13 +419,83 @@ void W3DDomeFx::reportHit( UnsignedInt dome, const Coord3D& pos, Real strength )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** How the hull stands to the eye, once for each picture: the hull and all its hits need it. */
+//-------------------------------------------------------------------------------------------------
+void W3DDomeFx::look( Hull& hull, const Vector3& eye )
+{
+	const Real part = 1.0f / hull.radius;
+	for (Part& piece : hull.parts)
+	{
+		if (piece.seen <= 0.0f)
+			continue;
+		for (Int k = 0; k < VerticesPerComb; ++k)
+		{
+			const Vector3& place = piece.places[k];
+			const Real x = eye.X - place.X, y = eye.Y - place.Y, z = eye.Z - place.Z;
+			const Real along = (place.X - hull.center.X) * x + (place.Y - hull.center.Y) * y + (place.Z - hull.center.Z) * z;
+			piece.facing[k] = along * part / std::sqrt(x * x + y * y + z * z + 0.0001f);
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Room for one comb. */
+//-------------------------------------------------------------------------------------------------
+VertexFormatXYZNDUV2 *W3DDomeFx::addVertices()
+{
+	const size_t first = m_vertices.size();
+	m_vertices.resize(first + VerticesPerComb);
+	return &m_vertices[first];
+}
+
+//-------------------------------------------------------------------------------------------------
 /** The combs of the far side or of the near one. */
 //-------------------------------------------------------------------------------------------------
-void W3DDomeFx::addHull( const Hull& hull, Real frame, const Vector3& eye, Bool farSide )
+void W3DDomeFx::addCombs( const Hull& hull, Real frame, Bool farSide )
 {
 	const Real passed = max(frame - (Real)hull.startFrame, 0.0f);
-	const Real age = hull.kind == KIND_STANDS ? part(passed / KindFrames[KIND_STANDS]) : min(passed / KindFrames[hull.kind], 0.999f);
+	const Real age = hull.kind == KIND_STANDS ? part(passed / KindFrames[KIND_STANDS]) : passed / KindFrames[hull.kind];
 	const Real state = (Real)hull.kind + min(age, 0.999f);
+	const UnsignedInt widthByte = (UnsignedInt)min(hull.ball->halfWidth * hull.radius * 10.0f + 0.5f, 255.0f);
+	const Real upwards = 1.0f / hull.radius;
+
+	for (const Part& piece : hull.parts)
+	{
+		if (piece.seen <= 0.0f || (piece.facing[0] < 0.0f) != farSide)
+			continue;
+		const Comb& comb = hull.ball->combs[piece.comb];
+		Real phase = comb.random;
+		const Real up = clamp(0.0f, comb.middle.Z, 1.0f);
+		if (hull.kind == KIND_APPEARS)
+			phase = 0.80f * up + 0.20f * comb.random;
+		else if (hull.kind == KIND_ENDS)
+			phase = 1.0f - 0.80f * up - 0.20f * comb.random;
+
+		const UnsignedInt colour = 0xFF000000 | (UnsignedInt)(comb.random * 255.0f) << 16 | widthByte << 8 | (UnsignedInt)(piece.seen * 255.0f);
+		VertexFormatXYZNDUV2 *v = addVertices();
+		for (Int k = 0; k < VerticesPerComb; ++k, ++v)
+		{
+			v->x = piece.places[k].X;
+			v->y = piece.places[k].Y;
+			v->z = piece.places[k].Z;
+			v->nx = piece.facing[k];
+			v->ny = (piece.places[k].Z - hull.center.Z) * upwards;
+			v->nz = piece.heights[k];
+			v->diffuse = colour;
+			v->u1 = k == 0 ? 1.0f : 0.0f;
+			v->v1 = phase;
+			v->u2 = state;
+			v->v2 = 0.0f;
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** It is broken: every comb flies its own way, turns and falls. */
+//-------------------------------------------------------------------------------------------------
+void W3DDomeFx::addPieces( const Hull& hull, Real frame, const Vector3& eye )
+{
+	const Real age = clamp(0.0f, (frame - (Real)hull.startFrame) / KindFrames[KIND_BREAKS], 0.999f);
 	const UnsignedInt widthByte = (UnsignedInt)min(hull.ball->halfWidth * hull.radius * 10.0f + 0.5f, 255.0f);
 
 	for (const Part& piece : hull.parts)
@@ -435,64 +503,41 @@ void W3DDomeFx::addHull( const Hull& hull, Real frame, const Vector3& eye, Bool 
 		if (piece.seen <= 0.0f)
 			continue;
 		const Comb& comb = hull.ball->combs[piece.comb];
-		const Vector3 middle = hull.center + comb.middle * hull.radius;
-		if ((dot(comb.middle, eye - middle) < 0.0f) != farSide)
-			continue;
-
-		Real phase = comb.random;
-		const Real up = clamp(0.0f, comb.middle.Z, 1.0f);
-		if (hull.kind == KIND_APPEARS)
-			phase = 0.80f * up + 0.20f * comb.random;
-		else if (hull.kind == KIND_ENDS)
-			phase = 1.0f - 0.80f * up - 0.20f * comb.random;
-		else if (hull.kind == KIND_BREAKS)
-			phase = 0.35f * (1.0f - dot(comb.middle, hull.breakFrom)) + 0.30f * comb.random;
-
-		// Broken: every comb flies its own way, turns and falls.
-		Vector3 moved(0, 0, 0), axis(0, 0, 1);
-		Real angle = 0.0f, scale = 1.0f;
-		if (hull.kind == KIND_BREAKS)
-		{
-			const Real late = phase * CollapseSpread;
-			const Real way = clamp(0.0f, (age - late) / (1.0f - late), 1.0f);
-			const Real other = part(comb.random * 13.7f);
-			moved = comb.middle * (hull.radius * (0.14f + 0.46f * other) * (1.0f - (1.0f - way) * (1.0f - way)));
-			moved.Z -= hull.radius * 0.45f * way * way;
-			axis = Vector3(comb.random - 0.5f, other - 0.5f, part(comb.random * 37.1f) - 0.5f);
-			axis.Normalize();
-			angle = way * (2.0f + 5.0f * other);
-			scale = 1.0f - 0.45f * way;
-		}
+		const Real phase = 0.35f * (1.0f - dot(comb.middle, hull.breakFrom)) + 0.30f * comb.random;
+		const Real late = phase * CollapseSpread;
+		const Real way = clamp(0.0f, (age - late) / (1.0f - late), 1.0f);
+		const Real other = part(comb.random * 13.7f);
+		Vector3 middle = piece.places[0] + comb.middle * (hull.radius * (0.14f + 0.46f * other) * (1.0f - (1.0f - way) * (1.0f - way)));
+		middle.Z -= hull.radius * 0.45f * way * way;
+		Vector3 axis(comb.random - 0.5f, other - 0.5f, part(comb.random * 37.1f) - 0.5f);
+		axis.Normalize();
+		const Real angle = way * (2.0f + 5.0f * other);
+		const Real scale = 1.0f - 0.45f * way;
+		Vector3 facing = eye - middle;
+		facing.Normalize();
 
 		const UnsignedInt colour = 0xFF000000 | (UnsignedInt)(comb.random * 255.0f) << 16 | widthByte << 8 | (UnsignedInt)(piece.seen * 255.0f);
-		for (Int k = 0; k < VerticesPerComb; ++k)
+		VertexFormatXYZNDUV2 *v = addVertices();
+		for (Int k = 0; k < VerticesPerComb; ++k, ++v)
 		{
-			const Vector3& direction = k == 0 ? comb.middle : comb.corners[k - 1];
-			Vector3 pos = hull.center + direction * hull.radius;
-			if (hull.kind == KIND_BREAKS)
-				pos = middle + moved + rotate(pos - middle, axis, angle) * scale;
-			Vector3 toEye = eye - pos;
-			toEye.Normalize();
-
-			VertexFormatXYZNDUV2 v;
-			v.x = pos.X;
-			v.y = pos.Y;
-			v.z = pos.Z;
-			v.nx = dot(direction, toEye);
-			v.ny = direction.Z;
-			v.nz = piece.heights[k];
-			v.diffuse = colour;
-			v.u1 = k == 0 ? 1.0f : 0.0f;
-			v.v1 = phase;
-			v.u2 = state;
-			v.v2 = 0.0f;
-			m_vertices.push_back(v);
+			const Vector3 place = k == 0 ? middle : middle + rotate(piece.places[k] - piece.places[0], axis, angle) * scale;
+			v->x = place.X;
+			v->y = place.Y;
+			v->z = place.Z;
+			v->nx = dot(comb.middle, facing);
+			v->ny = comb.middle.Z;
+			v->nz = piece.heights[k];
+			v->diffuse = colour;
+			v->u1 = k == 0 ? 1.0f : 0.0f;
+			v->v1 = phase;
+			v->u2 = (Real)KIND_BREAKS + age;
+			v->v2 = 0.0f;
 		}
 	}
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DDomeFx::addHit( const Hull& hull, const Hit& hit, Real frame, const Vector3& eye )
+void W3DDomeFx::addHit( const Hull& hull, const Hit& hit, Real frame )
 {
 	const Real age = (frame - (Real)hit.startFrame) / hit.lifetime;
 	if (age < 0.0f || age >= 1.0f)
@@ -500,35 +545,33 @@ void W3DDomeFx::addHit( const Hull& hull, const Hit& hit, Real frame, const Vect
 	const Real state = (Real)KIND_HIT + min(age, 0.999f);
 	const UnsignedInt widthByte = (UnsignedInt)min(hull.ball->halfWidth * hull.radius * 10.0f + 0.5f, 255.0f);
 	const Real farthest = hit.reach + 2.0f * hull.ball->halfWidth;
+	const Real least = 1.0f - 0.5f * sqr(farthest);		// of the dot product: distance^2 = 2 - 2 * dot
+	const Real toBall = 1.0f / hull.radius, toReach = 1.0f / hit.reach;
 
 	for (const Part& piece : hull.parts)
 	{
 		const Comb& comb = hull.ball->combs[piece.comb];
-		const Real away = (comb.middle - hit.direction).Length();
-		if (piece.seen <= 0.0f || away > farthest)
+		const Real close = comb.middle.X * hit.direction.X + comb.middle.Y * hit.direction.Y + comb.middle.Z * hit.direction.Z;
+		if (close < least || piece.seen <= 0.0f)
 			continue;
+		const Real phase = std::sqrt(max(2.0f - 2.0f * close, 0.0f)) * toReach;
 		const UnsignedInt colour = (UnsignedInt)(hit.strength * 255.0f) << 24 | (UnsignedInt)(comb.random * 255.0f) << 16 | widthByte << 8
 			| (UnsignedInt)(piece.seen * 255.0f);
-		for (Int k = 0; k < VerticesPerComb; ++k)
+		VertexFormatXYZNDUV2 *v = addVertices();
+		for (Int k = 0; k < VerticesPerComb; ++k, ++v)
 		{
-			const Vector3& direction = k == 0 ? comb.middle : comb.corners[k - 1];
-			const Vector3 pos = hull.center + direction * hull.radius;
-			Vector3 toEye = eye - pos;
-			toEye.Normalize();
-
-			VertexFormatXYZNDUV2 v;
-			v.x = pos.X;
-			v.y = pos.Y;
-			v.z = pos.Z;
-			v.nx = dot(direction, toEye);
-			v.ny = direction.Z;
-			v.nz = piece.heights[k];
-			v.diffuse = colour;
-			v.u1 = k == 0 ? 1.0f : 0.0f;
-			v.v1 = away / hit.reach;
-			v.u2 = state;
-			v.v2 = (direction - hit.direction).Length() / hit.reach;
-			m_vertices.push_back(v);
+			const Real x = (piece.places[k].X - hull.center.X) * toBall, y = (piece.places[k].Y - hull.center.Y) * toBall, z = (piece.places[k].Z - hull.center.Z) * toBall;
+			v->x = piece.places[k].X;
+			v->y = piece.places[k].Y;
+			v->z = piece.places[k].Z;
+			v->nx = piece.facing[k];
+			v->ny = z;
+			v->nz = piece.heights[k];
+			v->diffuse = colour;
+			v->u1 = k == 0 ? 1.0f : 0.0f;
+			v->v1 = phase;
+			v->u2 = state;
+			v->v2 = std::sqrt(sqr(x - hit.direction.X) + sqr(y - hit.direction.Y) + sqr(z - hit.direction.Z)) * toReach;
 		}
 	}
 }
@@ -578,12 +621,18 @@ void W3DDomeFx::render( RenderInfoClass &rinfo )
 		}
 		if (rinfo.Camera.Cull_Sphere(SphereClass(hull.center, hull.radius * (hull.kind == KIND_BREAKS ? 1.7f : 1.02f))))
 			continue;
-		addHull(hull, frame, eye, TRUE);
-		addHull(hull, frame, eye, FALSE);
-		if (hull.kind < KIND_BREAKS)
+		if (hull.kind == KIND_BREAKS)
+		{
+			addPieces(hull, frame, eye);
+			continue;
+		}
+		look(hull, eye);
+		addCombs(hull, frame, TRUE);
+		addCombs(hull, frame, FALSE);
+		if (hull.kind != KIND_ENDS)
 		{
 			for (const Hit& hit : hull.hits)
-				addHit(hull, hit, frame, eye);
+				addHit(hull, hit, frame);
 		}
 	}
 	if (m_vertices.empty())

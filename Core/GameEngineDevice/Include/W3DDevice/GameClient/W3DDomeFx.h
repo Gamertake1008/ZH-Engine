@@ -85,7 +85,9 @@ private:
 	struct Part
 	{
 		UnsignedShort comb;
-		Real heights[7];		///< above the ground: its middle and its corners
+		Vector3 places[7];	///< its middle and its corners
+		Real heights[7];		///< above the ground
+		Real facing[7];			///< in this picture: 1 = towards the eye, below 0 = seen from inside the ball
 		Real seen;					///< 0 in the fog of war, 1 in sight
 	};
 
@@ -108,8 +110,11 @@ private:
 	void setKind( Hull& hull, Kind kind, UnsignedInt frame );
 	void follow( UnsignedInt frame );
 	void updateSight( UnsignedInt frame );
-	void addHull( const Hull& hull, Real frame, const Vector3& eye, Bool farSide );
-	void addHit( const Hull& hull, const Hit& hit, Real frame, const Vector3& eye );
+	static void look( Hull& hull, const Vector3& eye );
+	void addCombs( const Hull& hull, Real frame, Bool farSide );
+	void addPieces( const Hull& hull, Real frame, const Vector3& eye );
+	void addHit( const Hull& hull, const Hit& hit, Real frame );
+	VertexFormatXYZNDUV2 *addVertices();
 	void flush();
 
 	std::vector<std::unique_ptr<Ball>> m_balls;
