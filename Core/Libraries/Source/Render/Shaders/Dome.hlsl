@@ -124,11 +124,11 @@ float4 dome(VSOut pin)
 	else if (kind < 3.5f)
 	{
 		// A flash over all of it, then the combs fly off (that is done with their places) and burn out.
-		const float gone = saturate((age - phase * 0.30f) / 0.62f);
-		const float flash = exp(-age * 9.0f);
-		const float inside = step(gone * 0.55f, pin.place.x + 0.001f);
-		light = inside * ((hexLine + soft * 0.6f) * 1.2f + 0.20f + flash * 0.8f) * pow(1.0f - gone, 1.3f);
-		white = flash * 0.9f + (1.0f - gone) * hexLine * 0.35f;
+		const float gone = saturate((age - phase * 0.30f) / 0.70f);
+		const float flash = exp(-age * 16.0f);
+		const float glint = pow(saturate(sin((age * 5.0f + random) * TwoPi)), 6.0f); // the light catches it as it turns
+		light = ((hexLine + soft * 0.55f) * 1.25f + 0.13f + glint * 0.30f + flash * 0.22f) * smoothstep(0.0f, 0.55f, 1.0f - gone);
+		white = flash * 0.55f + glint * 0.35f + (1.0f - gone) * hexLine * 0.30f;
 	}
 	else if (kind < 4.5f)
 	{
@@ -144,12 +144,12 @@ float4 dome(VSOut pin)
 		// A hit: a flash where it lands and a wave from comb to comb.
 		const float away = pin.state.y;
 		const float fade = 1.0f - age;
-		const float wave = bell(phase - age * 1.10f, 0.13f) * fade;
+		const float wave = bell(phase - age * 1.10f, 0.17f) * sqrt(fade);
 		const float near = exp(-phase * phase / 0.05f) * fade * fade;
 		const float core = exp(-away * away / 0.012f) * fade * fade * fade;
 		const float edge = saturate((1.0f - away) * 5.0f);
-		light = ((hexLine * 1.2f + soft * 0.35f + 0.16f) * (wave * 0.9f + near) + near * 0.25f + core * 0.9f) * edge * strength;
-		white = core + near * 0.35f + wave * hexLine * 0.30f;
+		light = ((hexLine * 1.7f + soft * 0.55f + 0.24f) * (wave + near) + near * 0.25f + core * 0.9f) * edge * strength;
+		white = core + near * 0.35f + wave * hexLine * 0.45f;
 	}
 
 	light *= farSide * pin.colour.b;

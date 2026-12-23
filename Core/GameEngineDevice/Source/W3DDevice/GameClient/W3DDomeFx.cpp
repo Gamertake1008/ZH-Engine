@@ -62,7 +62,7 @@ static_assert(MaxCombsPerDraw * VerticesPerComb < 0x10000, "too many vertices fo
 static_assert(MaxCombsPerDraw * IndicesPerComb < 0x10000, "too many indices for a buffer");
 
 // Logic frames (30 per second), by kind. Dome.hlsl counts the seconds of the kinds 1 and 2 like this.
-constexpr const Real KindFrames[] = { 48.0f, 600.0f * 30.0f, 30.0f * 30.0f, 62.0f, 42.0f };
+constexpr const Real KindFrames[] = { 48.0f, 600.0f * 30.0f, 30.0f * 30.0f, 78.0f, 42.0f };
 
 constexpr const Real SuperweaponStrength = 5.0f;	// from here on a hit shakes all of the hull
 constexpr const size_t MaxHitsPerHull = 40;
@@ -382,9 +382,9 @@ void W3DDomeFx::reportHit( UnsignedInt dome, const Coord3D& pos, Real strength )
 	if (hit.direction.Length2() < 0.01f)
 		return;
 	hit.direction.Normalize();
-	hit.reach = superweapon ? 2.0f : min((16.0f + 26.0f * strength) / hull->radius, 1.0f);
-	hit.strength = superweapon ? 1.0f : clamp(0.45f, 0.40f + strength * 0.50f, 0.90f);
-	hit.lifetime = superweapon ? 55.0f : 16.0f + 8.0f * strength;
+	hit.reach = superweapon ? 2.0f : min((30.0f + 34.0f * strength) / hull->radius, 1.0f);
+	hit.strength = superweapon ? 1.0f : clamp(0.60f, 0.45f + strength * 0.55f, 1.00f);
+	hit.lifetime = superweapon ? 55.0f : 20.0f + 8.0f * strength;
 	if (superweapon)
 		hull->breakFrom = hit.direction;
 
@@ -413,7 +413,7 @@ void W3DDomeFx::reportHit( UnsignedInt dome, const Coord3D& pos, Real strength )
 		if (isInSight(pos))
 		{
 			const RGBColor colour = { 0.70f, 0.45f, 1.0f };
-			TheDisplay->createLightPulse(&pos, &colour, hull->radius * 0.5f, hull->radius * 1.4f, 2, 30);
+			TheDisplay->createLightPulse(&pos, &colour, hull->radius * 0.4f, hull->radius * 1.0f, 2, 26);
 		}
 	}
 	else if (heard)
@@ -456,8 +456,8 @@ void W3DDomeFx::addHull( const Hull& hull, Real frame, const Vector3& eye, Bool 
 			const Real late = phase * CollapseSpread;
 			const Real way = clamp(0.0f, (age - late) / (1.0f - late), 1.0f);
 			const Real other = part(comb.random * 13.7f);
-			moved = comb.middle * (hull.radius * (0.10f + 0.28f * other) * (1.0f - (1.0f - way) * (1.0f - way)));
-			moved.Z -= hull.radius * 0.35f * way * way;
+			moved = comb.middle * (hull.radius * (0.14f + 0.46f * other) * (1.0f - (1.0f - way) * (1.0f - way)));
+			moved.Z -= hull.radius * 0.45f * way * way;
 			axis = Vector3(comb.random - 0.5f, other - 0.5f, part(comb.random * 37.1f) - 0.5f);
 			axis.Normalize();
 			angle = way * (2.0f + 5.0f * other);
@@ -576,7 +576,7 @@ void W3DDomeFx::render( RenderInfoClass &rinfo )
 			if (frame - (Real)hull.hits[i].startFrame >= hull.hits[i].lifetime)
 				hull.hits.erase(hull.hits.begin() + i);
 		}
-		if (rinfo.Camera.Cull_Sphere(SphereClass(hull.center, hull.radius * (hull.kind == KIND_BREAKS ? 1.6f : 1.02f))))
+		if (rinfo.Camera.Cull_Sphere(SphereClass(hull.center, hull.radius * (hull.kind == KIND_BREAKS ? 1.7f : 1.02f))))
 			continue;
 		addHull(hull, frame, eye, TRUE);
 		addHull(hull, frame, eye, FALSE);
