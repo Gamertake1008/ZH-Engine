@@ -473,6 +473,33 @@ void ActiveBody::onCapture( Player *oldOwner, Player *newOwner )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Bool ActiveBody::canChargeShield() const
+{
+	const Object *obj = getObject();
+	const Real maxShield = getMaxShield();
+	if( maxShield <= 0.0f || m_currentHealth <= 0.0f || obj->isDisabledByType( DISABLED_EMP ) || obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+		return FALSE;
+
+	const Player *owner = obj->getControllingPlayer();
+	if( owner && ( owner->isBrownOut() || !owner->getEnergy()->hasSufficientPower() ) )
+		return FALSE;
+	return getShield() < maxShield;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** From outside (the nanite drone). When it recharges by itself does not change with that. */
+//-------------------------------------------------------------------------------------------------
+void ActiveBody::chargeShield( Real part )
+{
+	if( !canChargeShield() )
+		return;
+
+	settleShield( getObject()->getControllingPlayer() );
+	m_shieldLeft = min( m_shieldLeft + getMaxShield() * part, getMaxShield() );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void ActiveBody::collapseShield( UnsignedInt blockedUntilFrame )
 {
 	if( getMaxShield() <= 0.0f )

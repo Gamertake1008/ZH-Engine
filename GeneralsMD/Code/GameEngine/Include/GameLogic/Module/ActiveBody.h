@@ -121,6 +121,8 @@ public:
 	virtual Real getMaxShield() const override;
 	virtual void collapseShield( UnsignedInt blockedUntilFrame ) override;
 	virtual void activateShield() override;
+	virtual Bool canChargeShield() const override;
+	virtual void chargeShield( Real part ) override;
 	virtual void settleShield( const Player *owner ) override;
 	virtual void onCapture( Player *oldOwner, Player *newOwner ) override;
 
