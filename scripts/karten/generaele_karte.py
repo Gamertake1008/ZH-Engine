@@ -1,6 +1,7 @@
 """Karte "Sandbox Generaele": jeder spielbare General hat ein eigenes Feld mit allen Gebäuden, dazu freie Felder für spätere Generäle.
 
   python generaele_karte.py <Spielordner> <JudgementDaten.big> <Vorlage.map> <Ausgabeordner>
+  Verteilt wird sie aus GameData/Judgement/Karten (dort als Ausgabeordner "GameData/Judgement/Karten/Sandbox Generaele").
 
 Wer dazugehört und was er bauen kann, liest das Skript aus den Spieldaten (PlayerTemplate, Bauleiste des Bauarbeiters). Kommt ein General dazu,
 genügt ein neuer Lauf: er bekommt das nächste freie Feld seines Volks. Aus der Vorlage (Sandbox Lite) kommen nur Seiten, Skripte (Geld, Rang, Karte
@@ -79,7 +80,7 @@ class Daten:
                 continue
             seite, bauer, zentrale = (self.wert(t, f) for f in ('Side', 'StartingUnit0', 'StartingBuilding'))
             leiste = self.b['commandset', self.feld(bauer, 'CommandSet').lower()][2]
-            bauten = [zentrale]
+            bauten = [zentrale] if zentrale else []      # ohne: noch nicht wählbar (judgement_big.OHNE_MODELLE)
             for k in re.findall(r'^\s*\d+\s*=\s*(\S+)', leiste, re.M):
                 knopf = self.b.get(('commandbutton', k.lower()))
                 if knopf and 'DOZER_CONSTRUCT' in knopf[2] and self.wert(knopf[2], 'Object') not in bauten:
@@ -225,10 +226,13 @@ def main(spiel, big, vorlage, ziel):
             setze(bauer, x0 * 10 + 60, y0 * 10 + 60)
             uebersicht.append(f'{text}: {len(bauten)} Gebäude')
     # Vier Startplätze unten, je mit zwei Nachschublagern
+    stellen = []
     for i in range(4):
         x, y = (i + .5) * b * 10 / 4, START_H * 5.0
         setze('*Waypoints/Waypoint', x, y, 0.0, 'team', waypointID=i + 1, waypointName=f'Player_{i + 1}_Start')
+        stellen.insert(i, f'  Player_{i + 1}_Start = X:{x:.2f} Y:{y:.2f} Z:0.00')
         for s in (-1, 1):
+            stellen.append(f'  supplyPosition = X:{x + s * 330:.2f} Y:{y - 250:.2f} Z:0.00')
             setze('SupplyDock', x + s * 330, y - 250, 0.0, 'teamCivilian')
 
     w, t = b + 2 * RAND, h + 2 * RAND
@@ -247,6 +251,16 @@ def main(spiel, big, vorlage, ziel):
            'ObjectsList': (3, b''.join(objekte))}
     os.makedirs(ziel, exist_ok=True)
     datei.schreibe(os.path.join(ziel, NAME + '.map'), neu)
+    # Eintrag für die Kartenliste, wie MapCache::writeCacheINI ihn schreibt; Prüfsumme wie Common/CRC.h
+    with open(os.path.join(ziel, NAME + '.map'), 'rb') as f:
+        inhalt = f.read()
+    crc = 0
+    for x in inhalt:
+        crc = (crc << 1) + x + (crc >> 31) & 0xFFFFFFFF
+    pfad = ''.join(z if z.isalnum() else f'_{ord(z):02X}' for z in f'maps\\{NAME}\\{NAME}.map'.lower())
+    with open(os.path.join(ziel, NAME + '.ini'), 'w', encoding='latin-1', newline='\n') as f:
+        f.write('\n'.join([f'MapCache {pfad}', f'  fileSize = {len(inhalt)}', f'  fileCRC = {crc}', '  timestampLo = 0', '  timestampHi = 0', '  isOfficial = yes', '  isMultiplayer = yes', '  numPlayers = 4',
+                           '  extentMin = X:0.00 Y:0.00 Z:0.00', f'  extentMax = X:{b * 10:.2f} Y:{h * 10:.2f} Z:0.00', '  nameLookupTag = ', *stellen, 'END', '']))
     # Vorschau 128x128, unten beginnend
     bild = bytearray(struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, 128, 128, 32, 8))
     seite = max(b, h)

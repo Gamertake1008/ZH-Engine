@@ -64,8 +64,10 @@ from biglist import entries  # noqa: E402
 # Ordner ohne eigene INI-Dateien für Data\INI\<Ordner> (Ableitungen/*.ini sind Anhänge für "Anhaengen").
 CHINA = ('china_luft', 'china_infanterie', 'china_panzer', 'china_forschung', 'china_superwaffen', 'china_bauten', 'china_napalm')
 
+# Generäle, deren Modelle noch nicht im Paket sind: ohne Startgebäude bietet das Spiel sie nicht an und lost sie nicht aus
+OHNE_MODELLE = ('FactionAmericaMercerGeneral',)
 NEUE_GENERAELE = ('infanterie_wappen', 'schrottbaron', 'donner')
-NICHT_INI_ORDNER = ('FXList', 'Ableitungen', 'Modelle')
+NICHT_INI_ORDNER = ('Karten', 'FXList', 'Ableitungen', 'Modelle')
 
 
 def lies_bytes_aus_big(big, name):
@@ -329,6 +331,34 @@ def texte(spielordner, dateien):
         dateien[pfad] = csf.schreibe(kopf, labels)
 
 
+def verstecke(dateien):
+    """OHNE_MODELLE: Startgebäude entfernen, dann fehlt der General in jeder Auswahl und beim Losen"""
+    for name in OHNE_MODELLE:
+        n = 0
+        for k, text in dateien.items():
+            if isinstance(text, str) and f'PlayerTemplate {name}\n' in text:
+                a = text.index(f'PlayerTemplate {name}\n')
+                e = text.index('\nEnd', a)
+                block, n = re.subn(r'^[ \t]*StartingBuilding[ \t]*=[^\n]*\n', '', text[a:e], flags=re.M)
+                dateien[k] = text[:a] + block + text[e:]
+                break
+        if n != 1:
+            raise SystemExit(f'{name}: Startgebäude {n} mal gefunden, erwartet einmal')
+
+
+def karten(dateien, lies, spielordner):
+    """Karten/<Name>/<Name>.map, .tga und .ini (Eintrag für die Kartenliste, vom Kartenskript geschrieben)"""
+    ordner = os.path.join(HIER, 'Karten')
+    liste = lies(os.path.join(spielordner, 'MapsZH.big'), 'Maps\\MapCache.ini').replace('\r\n', '\n')
+    for name in sorted(os.listdir(ordner)):
+        for art in ('map', 'tga'):
+            with open(os.path.join(ordner, name, f'{name}.{art}'), 'rb') as f:
+                dateien[f'Maps\\{name}\\{name}.{art}'] = f.read()
+        with open(os.path.join(ordner, name, name + '.ini'), encoding='latin-1') as f:
+            liste += '\n' + f.read()
+    dateien['Maps\\MapCache.ini'] = liste
+
+
 def main(spielordner, ausgabe):
     dateien = {}
 
@@ -429,6 +459,8 @@ def main(spielordner, ausgabe):
     # Schrottbaron (GLA) sowie Donner und Blitz (China): ganz neue Generäle
     for general in NEUE_GENERAELE:
         dateien.update(importlib.import_module(general).build_files(ini, dateien))
+    verstecke(dateien)
+    karten(dateien, lies_aus_big, spielordner)
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
     dateien[ai] = china_ki.aidata(china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))))
