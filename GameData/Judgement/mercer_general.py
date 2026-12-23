@@ -34,6 +34,7 @@ EINHEITEN = {
     'Goliath': ('AmericaTankPaladin', 3500, 30, 2500, 'Schwerfabrik', ('Strategiezentrum',)),
     'Sonne': ('AmericaVehicleTomahawk', 3500, 35, 600, 'Schwerfabrik', ('Strategiezentrum',)),
     'Fressdrohne': ('AmericaVehicleSentryDrone', 700, 8, 160, 'Schwerfabrik', ()),
+    'Traeger': ('AmericaVehicleHumvee', 1200, 12, 600, 'Schwerfabrik', ()),
     'SuperMech': ('AmericaTankPaladin', 7500, 60, 3600, 'Waffenfabrik', ('Strategiezentrum',)),
     'Raptor': ('AmericaJetRaptor', 1400, 18, 180, 'Flugplatz', ()),
     'Abfangjaeger': ('AirF_AmericaJetRaptor', 1200, 16, 200, 'Flugplatz', ()),
@@ -65,7 +66,7 @@ LEISTEN = {
     'Kaserne': {1: 'Cyborg', 3: 'Titan', 5: 'Ghost', 7: 'Zecke', 2: 'Command_UpgradeAmericaRangerCaptureBuilding', **UNTEN},
     'Nachschub': {1: 'Transporter', **UNTEN},
     'Waffenfabrik': {1: 'Vanguard', 3: 'Phantom', 5: 'Laserfahrzeug', 7: 'Naniten', 2: 'Artillerie', 4: 'Atlas', 6: 'SuperMech', **UNTEN},
-    'Schwerfabrik': {1: 'Zenit', 3: 'Goliath', 5: 'Sonne', 7: 'Fressdrohne', **UNTEN},
+    'Schwerfabrik': {1: 'Zenit', 3: 'Goliath', 5: 'Sonne', 7: 'Fressdrohne', 2: 'Traeger', **UNTEN},
     'Flugplatz': {1: 'Raptor', 3: 'Abfangjaeger', 5: 'Bomber', 7: 'Hornisse', **UNTEN},
     'Strategiezentrum': {1: 'Command_InitiateBattlePlanBombardment', 3: 'Command_InitiateBattlePlanHoldTheLine',
                          5: 'Command_InitiateBattlePlanSearchAndDestroy', 11: 'Command_StrategyCenter_Stop', 14: 'Command_Sell'},
@@ -85,6 +86,7 @@ EINHEITSLEISTEN = {
     'Cyborg': {**KAMPF, 3: 'Command_AmericaRangerCaptureBuilding'},
     'Ghost': {**KAMPF, 3: '@TurmUebernehmen'},
     'Raptor': JET, 'Abfangjaeger': JET,
+    'Traeger': {**{i: 'Command_TransportExit' for i in range(1, 9)}, 9: 'Command_Evacuate', 10: SCHILDKNOPF, 11: 'Command_AttackMove', 13: 'Command_Guard', 14: 'Command_Stop'},
     'Naniten': {1: SCHILDKNOPF, 13: 'Command_Guard', 14: 'Command_Stop'},
     'Transporter': {**{i: 'Command_TransportExit' for i in range(1, 9)}, 9: 'Command_ChinookUnload', 10: 'Command_CombatDrop', 11: SCHILDKNOPF, 14: 'Command_Stop'},
 }
@@ -205,7 +207,7 @@ EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
                  'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
-                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Goliath', 'Sonne', 'Fressdrohne', 'Hornisse')}}
+                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Goliath', 'Sonne', 'Fressdrohne', 'Traeger', 'Hornisse')}}
 
 
 def eigenes_bild(s, name):
@@ -312,12 +314,12 @@ def groesser(s, name):
 
 # Eigene Fahrzeugmodelle (scripts/models/mercer): <Modell> heil, D fast zerstört, E Wrack
 FAHRZEUGE = {'Vanguard': 'JGMVAN', 'Phantom': 'JGMPHT', 'Laserfahrzeug': 'JGMLAS', 'Naniten': 'JGMNAN', 'Artillerie': 'JGMART',
-             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI', 'Goliath': 'JGMGOL', 'Sonne': 'JGMSON', 'Fressdrohne': 'JGMFRE', 'Hornisse': 'JGMHOR'}
+             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI', 'Goliath': 'JGMGOL', 'Sonne': 'JGMSON', 'Fressdrohne': 'JGMFRE', 'Traeger': 'JGMTRA', 'Hornisse': 'JGMHOR'}
 SCHRITT = {'Atlas': 25.2, 'SuperMech': 25.1}      # so weit trägt ein ganzer Schrittzyklus, siehe laeufer.py
 # Halbe Länge, halbe Breite, Höhe im Spiel: Klicken, Treffer, Überrollen. Die Läufer sind keine "kleinen" Objekte.
 KOERPER = {'Vanguard': (18.5, 11.5, 12.0), 'Phantom': (19.0, 12.0, 12.0), 'Laserfahrzeug': (19.0, 10.5, 13.0), 'Naniten': (19.0, 10.5, 13.0),
-           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0), 'Goliath': (26.5, 15.8, 23.0), 'Sonne': (26.0, 13.5, 21.0), 'Fressdrohne': (10.5, 9.0, 12.0), 'Hornisse': (24.0, 6.0, 21.0)}
-GROSS = {*SCHRITT, 'Zenit', 'Goliath', 'Sonne', 'Hornisse'}
+           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0), 'Goliath': (26.5, 15.8, 23.0), 'Sonne': (26.0, 13.5, 21.0), 'Fressdrohne': (10.5, 9.0, 12.0), 'Traeger': (26.0, 10.8, 19.0), 'Hornisse': (24.0, 6.0, 21.0)}
+GROSS = {*SCHRITT, 'Zenit', 'Goliath', 'Sonne', 'Traeger', 'Hornisse'}
 RAEDER = '''    Dust = RocketBuggyDust
     DirtSpray = RocketBuggyDirtSpray
     PowerslideSpray = RocketBuggyDirtPowerSlide
@@ -459,6 +461,14 @@ def fahrzeugbild(name):
         for bed, d, mehr in (('NONE', '', abgas), ('REALLYDAMAGED', 'D', abgas), ('RUBBLE', 'D', ''), ('RUBBLE SPECIAL_DAMAGED', 'D', '      HideSubObject = RUMPF05A DETAIL05A LICHT05A HOUSECOLOR02\n')):
             zustand(bed, d, turm + mehr, '', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
         fuss = '    ParticlesAttachedToAnimatedBones = Yes\n'
+    elif name == 'Traeger':
+        kopf = 'W3DTruckDraw'
+        for bed, d in beide:
+            zustand(bed.strip() or 'NONE', d)
+        # Acht Räder: Die Reifen heißen von vorn nach hinten TIRE01 bis 08, links ungerade.
+        achsen = zip(('LeftRear', 'RightRear', 'MidLeftFront', 'MidRightFront', 'MidLeftRear', 'MidRightRear'), (7, 8, 3, 4, 5, 6))
+        fuss = '    TrackMarks = EXTireTrack.tga\n' + re.sub(r'    (?:Left|Right)RearTireBone[^\n]*\n', '', RAEDER.format(0.26))
+        fuss += ''.join(f'    {n}TireBone = TIRE{i:02d}\n' for n, i in achsen)
     elif name == 'Fressdrohne':
         # H steht sie, ohne Endung läuft sie (18,5 Einheiten je Zyklus, fressdrohne.py), S ist der Sprung (CLIMBING, DevourUpdate).
         kopf = 'W3DModelDraw'
@@ -485,7 +495,7 @@ def fahrzeug(s, name):
     """Eigenes Modell, eigenes Wrack. Die Todeseinträge der Vorbilder zeigen Wracks und Türme der normalen USA."""
     s = tausche_block(s, r'Draw\s*=\s*\w+ ModuleTag_01\b', fahrzeugbild(name))
     s = re.sub(r'^    OCL[ \t]*=[ \t]*\w+[ \t]+OCL_CrusaderTurret[^\n]*\n', '', s, flags=re.M)
-    s, n = re.subn(r'\bOCL_(?:(?:Generic|Laser|Paladin|Avenger)TankDeathEffect|FinalAmbulanceDebris|AmericaVehicleTomahawkDie|AmericaDozerExplode|AmericaVehicleSentryDroneDie|CrusaderTank_CrushEffect)\b',
+    s, n = re.subn(r'\bOCL_(?:(?:Generic|Laser|Paladin|Avenger)TankDeathEffect|FinalAmbulanceDebris|AmericaVehicleTomahawkDie|AmericaDozerExplode|AmericaVehicleSentryDroneDie|FinalHumveeDebris|CrusaderTank_CrushEffect)\b',
                    f'OCL_{N}{name}Wrack', s)
     if name == 'Hornisse':
         s = setze(setze(s, 'AttachParticleBone', 'SMOKE01'), 'OCLBlade', f'OCL_{N}HornisseRotor\n    BladesLeaveModel = Yes')
@@ -714,6 +724,28 @@ def einheit(ini, name):
         s = setze(setze(s, 'VisionRange', 200), 'ShroudClearingRange', 230)
         s = setze(s, 'TransportSlotCount', 0)
         s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
+    elif name == 'Traeger':
+        # Er selbst hat keine Waffe: Die Insassen schießen aus den acht Ständen (FIREPOINT01 bis 08). Mit ihnen an Bord nimmt er Angriffsbefehle an.
+        s = waffen_neu(s, ('None', []), ('PLAYER_UPGRADE', [f'Weapon = PRIMARY {N}TraegerInsassen']))
+        s = tausche_block(s, r'Behavior\s*=\s*TransportAIUpdate\b', '''  Behavior = TransportAIUpdate ModuleTag_03
+    AutoAcquireEnemiesWhenIdle = Yes
+    MoodAttackCheckRate = 250
+  End''')
+        s = tausche_block(s, r'Behavior\s*=\s*TransportContain\b', '''  Behavior = TransportContain ModuleTag_05
+    PassengersAllowedToFire = Yes
+    ArmedRidersUpgradeMyWeaponSet = Yes
+    Slots = 8
+    DamagePercentToUnits = 50%
+    AllowInsideKindOf = INFANTRY
+    ExitDelay = 150
+    NumberOfExitPaths = 3
+    GoAggressiveOnExit = Yes
+  End''')
+        s = re.sub(r'^    OCL[ \t]*=[ \t]*INITIAL[ \t]+OCL_InitialHumveeDebris[^\n]*\n', '', s, flags=re.M)
+        s = re.sub(r'^  UpgradeCameo\d[ \t]*=[^\n]*\n', '', s, flags=re.M)
+        s = setze(s, 'Locomotor', f'SET_NORMAL {N}TraegerLocomotor')
+        s = setze(setze(s, 'VisionRange', 170), 'ShroudClearingRange', 300)
+        s = setze(s, 'TransportSlotCount', 10)
     elif name == 'Fressdrohne':
         # Von der Wachdrohne bleibt der Körper. Sie springt ihr Ziel an und frisst Fahrzeuge von innen auf (DevourUpdate).
         s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}FressdrohneSprung']))
@@ -1146,6 +1178,7 @@ def waffen(ini):
                   LeapsAtTarget='Yes', RadiusDamageAffects='ENEMIES', DelayBetweenShots=1500, ClipSize=0)
     aus += felder('Weapon', N + 'FressdrohneBiss', PrimaryDamage='110.0', PrimaryDamageRadius='0.0', AttackRange='60.0', DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=99999,
                   RadiusDamageAffects='ENEMIES NEUTRALS ALLIES', PierceFX=N + 'FressdrohneBiss', DelayBetweenShots=0, ClipSize=0)
+    aus += kopie('ListeningOutpostUpgradedDummyWeapon', 'TraegerInsassen', AttackRange='110.0', AntiAirborneInfantry='No')
     # ---- Flugzeuge
     aus += kopie('RaptorJetMissileWeapon', 'RaptorRakete', PrimaryDamage='35.0', AntiAirborneVehicle='No', WeaponBonus=None, JamTime=8000, JamMinRange=290)
     aus += kopie('RaptorJetMissileWeapon', 'JaegerRakete', PrimaryDamage='110.0', AntiGround='No', WeaponBonus=None)
@@ -1174,6 +1207,7 @@ def fahrwerke(ini):
             + f('CrusaderLocomotor', 'SuperMech', 18, 55, Acceleration=25, AccelerationDamaged=25, Braking=40)
             + f('OverlordLocomotor', 'Goliath', 20, 45, Acceleration=12, AccelerationDamaged=12)
             + f('ScudLauncherLocomotor', 'Sonne', 24, 45, Acceleration=20, AccelerationDamaged=20, Braking=30, MinTurnSpeed=8)
+            + f('HumveeLocomotor', 'Traeger', 42, 100, Acceleration=60, AccelerationDamaged=60)
             + f('SentryLocomotor', 'Fressdrohne', 50, 300)
             + f('OverlordLocomotor', 'Zenit', 26, 70, Acceleration=20, AccelerationDamaged=20)
             + felder('Locomotor', N + 'ZenitGranateLocomotor', Surfaces='AIR', Speed=750, MinSpeed=400, Acceleration=3000, Braking=0, TurnRate=900, MaxThrustAngle=60,

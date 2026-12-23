@@ -33,6 +33,7 @@ import tempfile  # noqa: E402
 import titan  # noqa: E402
 import serverfarm  # noqa: E402
 import strategiezentrum  # noqa: E402
+import traeger  # noqa: E402
 import tuerme  # noqa: E402
 import schildkuppel  # noqa: E402
 import schwerfabrik  # noqa: E402
@@ -969,6 +970,21 @@ def fressdrohne_szene():
     lampe(tuple(m + Vector((0, 0, 0.3))), (0.40, 0.14, 1.0), 90, 0.2)
 
 
+def traeger_szene():
+    """Der Traeger im Gefecht: Aus allen vier Staenden der nahen Seite schiessen die Cyborgs."""
+    buehne((12.6, -11.4, 2.5), (0.55, -0.2, 2.15), 57)
+    P = fahrzeug(traeger.baue, {}, 0.070, 6)
+    feuer = k.leuchtstoff('muendung', (1.0, 0.58, 0.20), 3.0)
+    for nr in (2, 4, 6, 8):                                                  # rechte Seite, zum Betrachter
+        o = k.KNOCHEN[f'FIREPOINT{nr:02d}'][1]
+        a = P(f'FIREPOINT{nr:02d}', o)
+        n = (Vector((9.0, -4.0, 0.045 * nr - 0.05))).normalized()
+        strahl(a, a + n * 60, 0.024, 4, 22, 1.7)
+        schein(a + n * 0.12, 0.62, (0.42, 0.16, 1.0), 1.3)
+        schein(a + n * 0.08, 0.26, (1.0, 0.76, 0.50), 7.0)
+        funken(tuple(a), tuple(n), 26, 0.9, feuer, 0.010)
+
+
 def plasmarakete(p, n, weg, g=0.085):
     """Fliegende Plasmarakete bei p in Richtung n; weg = Orte der Leuchtspur von der Rakete zurueck zum Rohr."""
     M = Matrix.Translation(p) @ n.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Scale(g, 4)
@@ -1106,7 +1122,7 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, fressdrohne=fressdrohne_szene, hornisse=hornisse_szene,
+SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
