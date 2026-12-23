@@ -441,6 +441,7 @@ public:
 	Bool getTurretRotAndPitch(WhichTurretType tur, Real* turretAngle, Real* turretPitch) const;
 	Real getTurretTurnRate(WhichTurretType tur) const;
 	void setTurretTargetObject(WhichTurretType tur, Object* o, Bool isForceAttacking = FALSE);
+	void friend_setTurretMoodTarget(WhichTurretType tur, Object* o);	///< a target the other turret found by itself, see TurretAIData::m_sharesTargets
 	Object *getTurretTargetObject( WhichTurretType tur, Bool clearDeadTargets = TRUE );
 	void setTurretTargetPosition(WhichTurretType tur, const Coord3D* pos);
 	void setTurretEnabled(WhichTurretType tur, Bool enabled);

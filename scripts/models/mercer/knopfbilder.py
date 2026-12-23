@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|hornisse|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -16,6 +16,7 @@ import fahrwerk  # noqa: E402
 import feinheit  # noqa: E402
 import flugplatz  # noqa: E402
 import ghost  # noqa: E402
+import hornisse  # noqa: E402
 import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
 import kuppelgenerator  # noqa: E402
@@ -852,6 +853,52 @@ def zenit_szene():
         platzer(p, g)
 
 
+def plasmarakete(p, n, weg, g=0.085):
+    """Fliegende Plasmarakete bei p in Richtung n; weg = Orte der Leuchtspur von der Rakete zurueck zum Rohr."""
+    M = Matrix.Translation(p) @ n.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Scale(g, 4)
+    drehteil([(0.9, -8.0), (1.25, -7.0), (1.25, 4.4), (1.1, 5.4)], 'graphit', wo=M @ dreh('Y', 90), seiten=16)
+    drehteil([(1.05, 5.4), (1.0, 6.6), (0.6, 8.4), (0, 9.4)], 'licht', wo=M @ dreh('Y', 90), seiten=14, schicht='licht')
+    for i in range(4):
+        quader((-6.0, 0, 2.3), (2.8, 0.22, 2.6), 'weiss', 0.05, wo=M @ dreh('X', 45 + 90 * i))
+    orte = [M @ Vector((-8, 0, 0))] + weg
+    for i, (a, b) in enumerate(zip(orte, orte[1:])):
+        f = 1 - i / len(orte)
+        walze(a, b, 0.075 * f, 'licht', r2=0.075 * (f - 1 / len(orte)), seiten=10, schicht='licht')
+        schein((a + b) / 2, 0.30 * f + 0.1, (0.36, 0.12, 1.0), 0.8 * f)
+        if i % 2 == 0:
+            blitz(a, b + Vector([R.uniform(-0.2, 0.2) for _ in range(3)]), 0.012, 0.2, 1)
+    schein(orte[0], 0.42, (0.75, 0.60, 1.0), 2.4)
+    lampe(tuple(orte[0]), (0.36, 0.10, 1.0), 70, 0.2)
+
+
+def hornisse_szene():
+    """Die Hornisse stoesst schraeg herab: Plasmaraketen auf ihren Boegen, darunter die Kinnkanone im Feuer."""
+    buehne((13.8, -10.0, 1.9), (1.25, 0.1, 3.95), 43)
+    M = Matrix.Translation((0, 0, 40)) @ dreh('X', -9) @ dreh('Y', 9)
+
+    def heben(F):
+        for n in F:
+            F[n] = M @ F[n]
+        for o, _, _ in k.TEILE:
+            o.matrix_world = M @ o.matrix_world
+    P = fahrzeug(hornisse.baue, dict(PROPELLER01=dreh('Z', 20), HECKROTOR=dreh('Y', 25), TURRET=dreh('Z', -14), TURRETEL=dreh('Y', 12)), 0.072, -4, heben)
+    ort = lambda n, d=(0, 0, 0): P(n, k.KNOCHEN[n][1] + Vector(d))          # noqa: E731
+    for i, (n, v, weit) in enumerate((('WEAPONB01', 1, 53), ('WEAPONB02', -1, 66), ('WEAPONB04', -1, 26))):
+        bogen = [ort(n, (x, v * 9 * math.sin(min(x / 60, 1) * math.pi / 2), -0.10 * x)) for x in [weit * j / 8 for j in range(9)]]
+        plasmarakete(bogen[-1], (bogen[-1] - bogen[-2]).normalized(), bogen[-2::-1])
+        schein(ort(n), 0.45, (0.45, 0.20, 1.0), 1.6)
+    for n in ('WEAPONA01', 'WEAPONA02'):
+        a = ort(n)
+        z = (ort(n, (100, 0, 0)) - a).normalized()
+        schein(a + z * 0.10, 0.40, (0.62, 0.42, 1.0), 3.2)
+        walze(a + z * 0.9, a + z * 2.3, 0.032, 'licht', r2=0.012, seiten=8, schicht='licht')
+        for _ in range(3):
+            blitz(a, a + z * R.uniform(0.3, 0.8) + Vector([R.uniform(-0.25, 0.25) for _ in range(3)]), 0.012, 0.2, 1)
+    lampe(tuple(ort('WEAPONA01', (6, 0, -4))), (0.40, 0.14, 1.0), 80, 0.2)
+    for n in ('ABGAS01', 'ABGAS02'):
+        schein(ort(n, (-3, 0, 0)), 0.75, (0.36, 0.13, 1.0), 2.4)
+
+
 def naniten_szene():
     buehne((11.6, -9.6, 3.0), (0.9, 0.4, 1.35), 52)
     P = fahrzeug(naniten.baue, {}, 0.075, 8)
@@ -943,7 +990,7 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene,
+SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':

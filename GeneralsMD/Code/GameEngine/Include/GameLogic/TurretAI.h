@@ -234,6 +234,7 @@ public:
 	UnsignedInt			m_recenterTime;					///< time to wait before recentering turret
 	Bool						m_initiallyDisabled;		///< manually controlled and disabled.
 	Bool						m_firesWhileTurning;    ///< so the firing state does not instantly expire the turning state
+	Bool						m_sharesTargets;				///< Judgement 23/12/2026: a target it finds by itself goes to the other turret if the better weapon sits there
 	Bool						m_isAllowsPitch;				///< This type of turret can pitch up and down as well as spin
 
 	TurretAIData();
@@ -325,6 +326,7 @@ public:
 	Bool friend_isAnyWeaponInRangeOf(const Object* o) const;
 	TurretTargetType friend_getTurretTarget( Object*& obj, Coord3D& pos, Bool clearDeadTargets = TRUE ) const;
 	Bool friend_getTargetWasSetByIdleMood() const { return m_targetWasSetByIdleMood; }
+	void friend_setMoodTarget(Object *victim) { setTurretTargetObject(victim, FALSE); m_targetWasSetByIdleMood = victim != nullptr; }
 	const Team* friend_getVictimInitialTeam() const { return m_victimInitialTeam; }
 	void friend_checkForIdleMoodTarget();
 	UnsignedInt friend_getNextIdleMoodTargetFrame() const;

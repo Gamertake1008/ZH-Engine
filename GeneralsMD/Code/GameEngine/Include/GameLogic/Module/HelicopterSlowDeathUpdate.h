@@ -62,6 +62,7 @@ public:
 	Coord3D m_attachParticleLoc;					///< loc attach particle system to if bone not present
 	AsciiString m_bladeObjectName;				///< object name of the blade piece
 	AsciiString m_bladeBone;							///< bone name of main propeller blade
+	Bool m_bladesLeaveModel;							///< Judgement 23/12/2026: SPECIAL_DAMAGED (model without blades) as soon as they fly off, not only on the ground
 	const ObjectCreationList *m_oclEjectPilot;	///< OCL for ejecting pilot
 	const FXList *m_fxBlade;							///< blade fly off event fx list
 	const ObjectCreationList *m_oclBlade;	///< OCL at blade fly off event

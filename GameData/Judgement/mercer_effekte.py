@@ -1,8 +1,10 @@
-"""Effekte des Zenit (schwere Flugabwehr von General Mercer): Mündungsfeuer, Leuchtspur, Luftexplosion, abgeschossenes Flugzeug, Dampf.
+"""Effekte von Mercers Einheiten: Zenit (Mündungsfeuer, Leuchtspur, Luftexplosion, abgeschossenes Flugzeug, Dampf) und Hornisse (Pulskanone, Plasmaraketen, Triebwerke).
 Alles mit farbe=True glüht in der Farbe des Spielers (PlayerColored, FXList.h und ParticleSys.cpp), der Rest ist echtes Feuer und Rauch.
 Bilder JGM…: scripts/models/mercer/effekte.py. Zeiten in Bildern (30 je Sekunde), Wege in Spieleinheiten je Bild.
 """
-N = 'JudgementMercerZenit'
+import functools
+
+N = 'JudgementMercer'
 WEISS = (255, 255, 255)
 
 
@@ -12,13 +14,13 @@ def _z(w):
 
 
 def partikel(name, bild, farbe=False, shader='ADDITIVE', leben=10, system=1, groesse=10, wuchs=0, wuchsdaempfung=1.0, alpha=((1, 0), (0, 10)), farben=((WEISS, 0),), anzahl=1, pause=0, spaeter=0,
-             tempo=None, kugel=0, zylinder=None, bremse=1.0, schwer=0, dreh=0, anfang=(0.0, 6.28), spur=None, stufe='WEAPON_EXPLOSION', trift=(0, 0, 0), wind='Unused'):
+             tempo=None, kugel=0, zylinder=None, bremse=1.0, schwer=0, dreh=0, anfang=(0.0, 6.28), spur=None, stufe='WEAPON_EXPLOSION', trift=(0, 0, 0), wind='Unused', wer='Zenit'):
     """tempo: Zahl oder (von, bis) = nach allen Seiten, dreimal (von, bis) = entlang der Achsen (x = Schussrichtung). spur: hängt an jeden Partikel ein weiteres System."""
-    z = [f'ParticleSystem {N}{name}', f'  Priority = {stufe}', '  IsOneShot = No', f'  Shader = {shader}', '  Type = PARTICLE', f'  ParticleName = {bild}.tga']
+    z = [f'ParticleSystem {N}{wer}{name}', f'  Priority = {stufe}', '  IsOneShot = No', f'  Shader = {shader}', '  Type = PARTICLE', f'  ParticleName = {bild}.tga']
     if farbe:
         z.append('  PlayerColored = Yes')
     if spur:
-        z.append(f'  PerParticleAttachedSystem = {N}{spur}')
+        z.append(f'  PerParticleAttachedSystem = {N}{wer}{spur}')
     z += [f'  AngleZ = {_z(anfang)}', f'  AngularRateZ = {_z((-dreh, dreh))}', '  AngularDamping = 0.98 0.99', f'  VelocityDamping = {_z(bremse)}', f'  Gravity = {-schwer:.3f}',
           f'  Lifetime = {_z(leben)}', f'  SystemLifetime = {system}', f'  Size = {_z(groesse)}', '  StartSizeRate = 0.00 0.00', f'  SizeRate = {_z(wuchs)}',
           f'  SizeRateDamping = {_z(wuchsdaempfung)}']
@@ -98,24 +100,69 @@ def partikelsysteme():
             tempo=((-0.35, 0.35), (-0.35, 0.35), (0.3, 0.9)), dreh=0.05, trift=(0, 0, 0.20), stufe='CONSTANT'))
 
 
-def _liste(name, *stuecke):
-    aus = f'FXList {N}{name}\n'
+def _liste(name, *stuecke, wer='Zenit'):
+    aus = f'FXList {N}{wer}{name}\n'
     for s in stuecke:
         if isinstance(s, str):
-            s = ('ParticleSystem', dict(Name=N + s))
+            s = ('ParticleSystem', dict(Name=N + wer + s))
         aus += f'  {s[0]}\n' + ''.join(f'    {k} = {v}\n' for k, v in s[1].items()) + '  End\n'
     return aus + 'End\n\n'
 
 
+def hornisse_partikel():
+    p = functools.partial(partikel, wer='Hornisse')
+    return (
+        # ---- Pulskanone: kleiner Stern, Funken nach vorn; am Ziel ein Spritzer aus Licht
+        p('Stern', 'JGMStern', True, leben=(3, 4), groesse=(17, 24), wuchs=1.5, alpha=((1, 0), (0, 4)))
+        + p('Kern', 'JGMBlende', leben=(2, 3), groesse=(9, 12), alpha=((1, 0), (0, 3)))
+        + p('Zunge', 'JGMKugel', True, leben=(3, 5), groesse=(3.4, 5), wuchs=0.5, alpha=((0.9, 0), (0, 5)), anzahl=3, tempo=((1, 4.5), (-0.4, 0.4), (-0.4, 0.4)), bremse=0.82, dreh=0.2)
+        + p('Einschlag', 'JGMStern', True, leben=(4, 6), groesse=(15, 23), wuchs=1.2, alpha=((1, 0), (0.6, 2), (0, 6)))
+        + p('Spritzer', 'EXFuzzyDot', True, leben=(8, 15), groesse=(0.9, 1.7), alpha=((1, 0), (0.9, 7), (0, 15)), anzahl=(6, 9), tempo=((-1.5, 1.5), (-1.5, 1.5), (0.6, 2.8)), bremse=0.95, schwer=0.13)
+        + p('Staub', 'EXSmokePuff', shader='ALPHA', leben=(18, 30), groesse=(4, 6), wuchs=0.5, wuchsdaempfung=0.94, alpha=((0, 0), (0.32, 3), (0, 30)), farben=(((122, 112, 98), 0),), tempo=((-0.3, 0.3), (-0.3, 0.3), (0.2, 0.8)), dreh=0.05)
+        # ---- Rakete: Startblitz, Rückstoß nach hinten, dichte Leuchtspur mit feinem Rauch
+        + p('Startblitz', 'JGMStern', True, leben=(4, 6), groesse=(30, 42), wuchs=2, alpha=((1, 0), (0.7, 2), (0, 6)))
+        + p('Startrauch', 'EXSmokePuff', shader='ALPHA', leben=(24, 40), groesse=(5, 8), wuchs=0.8, wuchsdaempfung=0.95, alpha=((0, 0), (0.42, 3), (0.2, 18), (0, 40)), farben=(((176, 174, 178), 0), ((120, 119, 122), 20)), anzahl=(3, 4),
+            tempo=((-2.4, -0.4), (-0.7, 0.7), (-0.5, 0.6)), bremse=0.90, dreh=0.05)
+        + p('Spur', 'EXFuzzyDot', True, leben=(12, 19), system=0, groesse=(2.3, 3.0), wuchs=-0.10, alpha=((0.80, 0), (0.45, 7), (0, 19)), anzahl=7, stufe='WEAPON_TRAIL')
+        + p('Glut', 'JGMBlende', True, leben=(2, 3), system=0, groesse=(13, 18), alpha=((0.8, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        + p('Abgas', 'EXFuzzyDot', True, leben=(5, 8), system=0, groesse=(1.8, 2.6), wuchs=-0.14, alpha=((0.26, 0), (0, 8)), pause=1, tempo=((-0.7, -0.3), (-0.08, 0.08), (-0.05, 0.12)), stufe='CONSTANT')
+        # ---- Plasma-Einschlag: greller Blitz, Kuppel aus Licht, Druckwelle am Boden, Entladungen, Funkenregen, Rauch
+        + p('Blitz', 'JGMStern', True, leben=(4, 5), groesse=(62, 80), wuchs=6, alpha=((1, 0), (0.8, 2), (0, 5)))
+        + p('Weiss', 'JGMBlende', leben=(4, 5), groesse=(40, 50), wuchs=-2, alpha=((1, 0), (0, 5)))
+        + p('Schein', 'JGMBlende', True, leben=(12, 16), groesse=(72, 90), wuchs=2, alpha=((0.45, 0), (0.24, 6), (0, 16)))
+        + p('Plasma', 'JGMKugel', True, leben=(10, 17), groesse=(10, 15), wuchs=1.5, wuchsdaempfung=0.88, alpha=((0.9, 0), (0.6, 6), (0, 17)), anzahl=(5, 6), tempo=((-0.9, 0.9), (-0.9, 0.9), (0.2, 1.3)), kugel=3, bremse=0.92, dreh=0.1)
+        + p('Feuer', 'JGMKugel', leben=(12, 20), groesse=(7, 11), wuchs=1.2, wuchsdaempfung=0.88, alpha=((0.9, 0), (0.6, 8), (0, 20)), farben=FEUER, anzahl=(2, 3), tempo=((-0.5, 0.5), (-0.5, 0.5), (0.5, 1.5)), kugel=3, dreh=0.06)
+        + p('Welle', 'JGMRing', True, leben=(10, 12), groesse=(8, 11), wuchs=5.4, wuchsdaempfung=0.92, alpha=((0.9, 0), (0.5, 5), (0, 12)))
+        + p('Entladung', 'JGMBlitze', True, leben=(3, 5), system=12, groesse=(24, 42), wuchs=1.4, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 3), kugel=6)
+        + p('Funken', 'EXFuzzyDot', True, leben=(18, 34), groesse=(1.3, 2.4), alpha=((1, 0), (1, 18), (0, 34)), anzahl=(14, 20), tempo=((-2.4, 2.4), (-2.4, 2.4), (1.0, 4.4)), bremse=0.96, schwer=0.14)
+        + p('Rauch', 'EXSmokePuf07', shader='ALPHA', leben=(50, 85), groesse=(8, 12), wuchs=0.8, wuchsdaempfung=0.96, alpha=((0, 0), (0.46, 6), (0.26, 40), (0, 85)), farben=(((104, 92, 88), 0), ((44, 42, 44), 14), ((72, 71, 74), 60)),
+            anzahl=(2, 3), tempo=((-0.3, 0.3), (-0.3, 0.3), (0.3, 0.9)), kugel=3, bremse=0.95, dreh=0.02, trift=(0, 0, 0.08), wind='PingPong'))
+
+
+def _licht(radius, dauer, hell=255):
+    return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=0, DecreaseTime=dauer, PlayerColored='Yes')
+
+
+def _vorn(name, x=0, wer='Zenit'):
+    return 'ParticleSystem', dict(Name=N + wer + name, OrientToObject='Yes', Offset=f'X:{x:.1f} Y:0.0 Z:0.0')
+
+
+def _ton(name):
+    return 'Sound', dict(Name=name)
+
+
 def effektlisten():
-    def licht(radius, dauer, hell=255):
-        return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=0, DecreaseTime=dauer, PlayerColored='Yes')
-
-    def vorn(name, x=0):
-        return 'ParticleSystem', dict(Name=N + name, OrientToObject='Yes', Offset=f'X:{x:.1f} Y:0.0 Z:0.0')
-
-    def ton(name):
-        return 'Sound', dict(Name=name)
+    licht, vorn, ton = _licht, _vorn, _ton
     return (_liste('Feuer', licht(130, 260), 'Stern', 'Kern', vorn('Zunge'), vorn('Flamme'), vorn('Funken'), vorn('Pulver', -2), vorn('Huelse', -29))
             + _liste('Luft', ton('JGZenitBurst'), licht(210, 420), 'Blitz', 'Weiss', 'Nachblitz', 'Schein', 'Ball', 'Welle', 'Entladung', 'Splitter', 'Schweife', 'Knistern', 'Wolke', 'Nachglut')
             + _liste('Abschuss', ton('JGZenitKill'), ('ViewShake', dict(Type='NORMAL')), licht(230, 900), 'TodBall', 'TodWelle', 'TodTeile', 'TodRauch', 'Blitz', 'Weiss', 'Nachblitz', 'Schein', 'Entladung', 'Schweife', 'Knistern'))
+
+
+def hornisse_listen():
+    liste, vorn = functools.partial(_liste, wer='Hornisse'), functools.partial(_vorn, wer='Hornisse')
+    spur = 'Tracer', dict(DecayAt=0.9, Length=26, Width=1.1, Color='R:255 G:255 B:255', Speed=620, PlayerColored='Yes')
+    brand = 'TerrainScorch', dict(Type='RANDOM', Radius=11)
+    return (liste('Feuer', _licht(60, 100), 'Stern', 'Kern', vorn('Zunge'), spur)
+            + liste('Treffer', _licht(34, 90), 'Einschlag', 'Spritzer', 'Staub')
+            + liste('Start', _licht(80, 180), 'Startblitz', vorn('Startrauch', -14))
+            + liste('Plasma', _ton('JGHornisseEinschlag'), _licht(130, 420), brand, 'Blitz', 'Weiss', 'Schein', 'Plasma', 'Feuer', 'Welle', 'Entladung', 'Funken', 'Rauch'))

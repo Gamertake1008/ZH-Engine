@@ -63,6 +63,7 @@ HelicopterSlowDeathBehaviorModuleData::HelicopterSlowDeathBehaviorModuleData()
 {
 	m_attachParticleBone.clear();
 	m_bladeBone.clear();
+	m_bladesLeaveModel = FALSE;
 	m_bladeObjectName.clear();
 	m_finalRubbleObject.clear();
 
@@ -116,6 +117,7 @@ HelicopterSlowDeathBehaviorModuleData::HelicopterSlowDeathBehaviorModuleData()
 		{ "AttachParticleLoc", INI::parseCoord3D, nullptr, offsetof( HelicopterSlowDeathBehaviorModuleData, m_attachParticleLoc ) },
 		{ "BladeObjectName", INI::parseAsciiString, nullptr, offsetof( HelicopterSlowDeathBehaviorModuleData, m_bladeObjectName ) },
 		{ "BladeBoneName", INI::parseAsciiString, nullptr, offsetof( HelicopterSlowDeathBehaviorModuleData, m_bladeBone ) },
+		{ "BladesLeaveModel", INI::parseBool, nullptr, offsetof( HelicopterSlowDeathBehaviorModuleData, m_bladesLeaveModel ) },
 		{ "OCLEjectPilot", INI::parseObjectCreationList, nullptr, offsetof( HelicopterSlowDeathBehaviorModuleData, m_oclEjectPilot ) },
 		{ "FXBlade", INI::parseFXList, nullptr, offsetof( HelicopterSlowDeathBehaviorModuleData, m_fxBlade ) },
 		{ "OCLBlade", INI::parseObjectCreationList, nullptr, offsetof( HelicopterSlowDeathBehaviorModuleData, m_oclBlade ) },
@@ -382,6 +384,8 @@ UpdateSleepTime HelicopterSlowDeathBehavior::update()
 
 					draw->getPristineBonePositions( modData->m_bladeBone.str(), 0, &bladePos, nullptr, 1 );
 					draw->convertBonePosToWorldPos( &bladePos, nullptr, &bladePos, nullptr );
+					if( modData->m_bladesLeaveModel )
+						draw->setModelConditionState( MODELCONDITION_SPECIAL_DAMAGED );
 
 				}
 

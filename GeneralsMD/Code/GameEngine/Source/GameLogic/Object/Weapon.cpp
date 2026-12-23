@@ -1025,6 +1025,16 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		}
 	}
 
+	// Judgement 23/12/2026: shots without a projectile (General Mercer's Hornet) flash where they hit
+	if (m_pierceFX && sourceObj && !isProjectileDetonation && !isRailgun() && getProjectileTemplate() == nullptr && inflictDamage)
+	{
+		Coord3D hit = *victimPos;
+		if (victimObj)
+			victimObj->getGeometryInfo().getCenterPosition(*victimObj->getPosition(), hit);
+		const FXPlayerColour playerColour(sourceObj);
+		FXList::doFXPos(m_pierceFX, &hit, sourceObj->getTransformMatrix());
+	}
+
 	// Now do the FireOCL if there is one
 	if( sourceObj )
 	{

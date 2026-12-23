@@ -583,7 +583,7 @@ private:
 	Real m_pierceWidth;											///< railguns: how wide the line is in which it hits
 	Bool m_alwaysHitsVictim;									///< what a shell was shot at gets the damage even if RadiusDamageAffects spares it
 	const FXList *m_airKillFX;								///< played at every aircraft the weapon shoots down
-	const FXList *m_pierceFX;								///< railguns: played at everything the shot hits
+	const FXList *m_pierceFX;								///< railguns: played at everything the shot hits; other weapons without a projectile: at the target
 	UnsignedInt m_jamFrames;								///< enemy artillery that it hits cannot shoot for so long
 	Real m_jamMinRange;											///< artillery: vehicles that shoot at the ground at least this far
 	AsciiString m_latchName;								///< who shoots clings to the enemy vehicle as this object (StickyBombUpdate, LifetimeUpdate) and is gone

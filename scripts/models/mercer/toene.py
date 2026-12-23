@@ -197,6 +197,40 @@ def flak_kill(seed):
     return _wav(_room(np.tanh(1.2 * x), rnd, 1.1, 0.50), 0.95)
 
 
+def pulse_shot(pitch, seed):
+    """One pulse of the Hornet's chin gun: a short bright zap that drops, with a small knock (five a second)."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.34)
+    zap = np.sin(_sweep(t, 2600 * pitch, 190 * pitch, 30) + 1.6 * np.sin(2 * np.pi * 233 * pitch * t)) * np.exp(-t / 0.045)
+    low = np.sin(_sweep(t, 330 * pitch, 70 * pitch, 24)) * np.exp(-t / 0.060)
+    snap = _band(rnd.standard_normal(len(t)), 900, 8500) * np.exp(-t / 0.010)
+    x = 0.55 * zap + 0.80 * low + 0.55 * snap / np.max(np.abs(snap))
+    return _wav(_room(np.tanh(1.3 * x), rnd, 0.25, 0.28), 0.85)
+
+
+def plasma_launch(pitch, seed):
+    """A plasma missile leaves its tube: thump, ignition, a hiss that climbs and moves away."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.15)
+    thump = np.sin(_sweep(t, 170 * pitch, 46 * pitch, 20)) * np.exp(-t / 0.09)
+    jet = _band(rnd.standard_normal(len(t)), 350, 5200) * np.clip(t / 0.03, 0, 1) * np.exp(-t / 0.33)
+    whine = np.sin(2 * np.pi * np.cumsum((420 + 900 * (1 - np.exp(-t / 0.25))) * pitch) / RATE + 1.2 * np.sin(2 * np.pi * 61 * t)) * np.clip(t / 0.04, 0, 1) * np.exp(-t / 0.28)
+    x = 0.9 * thump + 0.85 * jet / np.max(np.abs(jet)) + 0.22 * whine
+    return _wav(_room(np.tanh(1.2 * x), rnd, 0.5, 0.35), 0.88)
+
+
+def plasma_burst(pitch, seed):
+    """The missile hits: a hard blast, plasma that tears down in pitch, crackling discharge."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.45)
+    blast = _band(rnd.standard_normal(len(t)), 80, 3200) * np.exp(-t / 0.085)
+    boom = np.sin(_sweep(t, 160 * pitch, 34 * pitch, 13)) * np.exp(-t / 0.24)
+    tear = np.sin(_sweep(t, 1500 * pitch, 120 * pitch, 7) + 3 * np.sin(2 * np.pi * 88 * pitch * t)) * np.exp(-t / 0.15)
+    crackle = _sparks(t, rnd, 280, 0.007, 1800, 10000, np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.33))
+    x = blast / np.max(np.abs(blast)) + 1.05 * boom + 0.26 * tear + 0.36 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(np.tanh(1.3 * x), rnd, 0.8, 0.45), 0.92)
+
+
 def _comb_clicks(t, rnd, count, when, low, high):
     """Glassy ticks, one per comb; when(u) = the moment of the comb u (0 the lowest, 1 the highest one)."""
     out = np.zeros(len(t))
@@ -370,6 +404,9 @@ def build_files():
         "jgscan": system_scan(131),
         "jgzenit1": flak_shot(1.0, 141), "jgzenit2": flak_shot(0.93, 142), "jgzenit3": flak_shot(1.06, 143), "jgzenit4": flak_shot(0.88, 144),
         "jgflak1": flak_burst(1.0, 151), "jgflak2": flak_burst(0.9, 152), "jgflak3": flak_burst(1.12, 153), "jgflaktot": flak_kill(161),
+        **{f"jghpuls{i + 1}": pulse_shot(p, 171 + i) for i, p in enumerate((1.0, 0.94, 1.07, 0.89))},
+        **{f"jghstart{i + 1}": plasma_launch(p, 181 + i) for i, p in enumerate((1.0, 0.92, 1.08))},
+        **{f"jghplasma{i + 1}": plasma_burst(p, 191 + i) for i, p in enumerate((1.0, 0.9, 1.1))},
     }
     return {"Data\\Audio\\Sounds\\" + n + ".wav": d for n, d in sounds.items()}
 

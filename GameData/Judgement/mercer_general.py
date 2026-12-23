@@ -35,6 +35,7 @@ EINHEITEN = {
     'Raptor': ('AmericaJetRaptor', 1400, 18, 180, 'Flugplatz', ()),
     'Abfangjaeger': ('AirF_AmericaJetRaptor', 1200, 16, 200, 'Flugplatz', ()),
     'Bomber': ('AmericaJetAurora', 2500, 28, 140, 'Flugplatz', ('Strategiezentrum',)),
+    'Hornisse': ('AmericaVehicleComanche', 1700, 20, 240, 'Flugplatz', ()),
     'Transporter': ('AmericaVehicleChinook', 1200, 10, 320, 'Nachschub', ()),
 }
 #  Name: (von, Preis, Bauzeit, Strom, Voraussetzungen)
@@ -62,7 +63,7 @@ LEISTEN = {
     'Nachschub': {1: 'Transporter', **UNTEN},
     'Waffenfabrik': {1: 'Vanguard', 3: 'Phantom', 5: 'Laserfahrzeug', 7: 'Naniten', 2: 'Artillerie', 4: 'Atlas', 6: 'SuperMech', **UNTEN},
     'Schwerfabrik': {1: 'Zenit', **UNTEN},
-    'Flugplatz': {1: 'Raptor', 3: 'Abfangjaeger', 5: 'Bomber', **UNTEN},
+    'Flugplatz': {1: 'Raptor', 3: 'Abfangjaeger', 5: 'Bomber', 7: 'Hornisse', **UNTEN},
     'Strategiezentrum': {1: 'Command_InitiateBattlePlanBombardment', 3: 'Command_InitiateBattlePlanHoldTheLine',
                          5: 'Command_InitiateBattlePlanSearchAndDestroy', 11: 'Command_StrategyCenter_Stop', 14: 'Command_Sell'},
     'RailgunTurm': {13: 'Command_Stop', 14: 'Command_Sell'},
@@ -200,7 +201,7 @@ EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
                  'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
-                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit')}}
+                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Hornisse')}}
 
 
 def eigenes_bild(s, name):
@@ -307,12 +308,12 @@ def groesser(s, name):
 
 # Eigene Fahrzeugmodelle (scripts/models/mercer): <Modell> heil, D fast zerstört, E Wrack
 FAHRZEUGE = {'Vanguard': 'JGMVAN', 'Phantom': 'JGMPHT', 'Laserfahrzeug': 'JGMLAS', 'Naniten': 'JGMNAN', 'Artillerie': 'JGMART',
-             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI'}
+             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI', 'Hornisse': 'JGMHOR'}
 SCHRITT = {'Atlas': 25.2, 'SuperMech': 25.1}      # so weit trägt ein ganzer Schrittzyklus, siehe laeufer.py
 # Halbe Länge, halbe Breite, Höhe im Spiel: Klicken, Treffer, Überrollen. Die Läufer sind keine "kleinen" Objekte.
 KOERPER = {'Vanguard': (18.5, 11.5, 12.0), 'Phantom': (19.0, 12.0, 12.0), 'Laserfahrzeug': (19.0, 10.5, 13.0), 'Naniten': (19.0, 10.5, 13.0),
-           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0)}
-GROSS = {*SCHRITT, 'Zenit'}
+           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0), 'Hornisse': (24.0, 6.0, 21.0)}
+GROSS = {*SCHRITT, 'Zenit', 'Hornisse'}
 RAEDER = '''    Dust = RocketBuggyDust
     DirtSpray = RocketBuggyDirtSpray
     PowerslideSpray = RocketBuggyDirtPowerSlide
@@ -406,6 +407,15 @@ def fahrzeugbild(name):
                 if stufe.startswith('CONT'):
                     aus += f'    AliasConditionState = {stufe} ATTACKING{bed}\n'
         fuss = KETTEN
+    elif name == 'Hornisse':
+        # Beide Rotoren drehen immer. Reißt der Hauptrotor beim Absturz ab (SPECIAL_DAMAGED), verschwinden seine vier Netze (Knochen 5 in hornisse.py).
+        kopf = 'W3DModelDraw'
+        aus = '    InitialRecoilSpeed = 60\n    MaxRecoilDistance = 2\n    RecoilSettleSpeed = 14\n'
+        turm = '      Turret = TURRET\n      TurretPitch = TURRETEL\n' + rohr(knochen='WeaponA', feuer='TurretFX') + rohr('SECONDARY', 'WeaponB', '')
+        abgas = ''.join(f'      ParticleSysBone = ABGAS{i:02d} {N}HornisseAbgas\n' for i in (1, 2))
+        for bed, d, mehr in (('NONE', '', abgas), ('REALLYDAMAGED', 'D', abgas), ('RUBBLE', 'D', ''), ('RUBBLE SPECIAL_DAMAGED', 'D', '      HideSubObject = RUMPF05A DETAIL05A LICHT05A HOUSECOLOR02\n')):
+            zustand(bed, d, turm + mehr, '', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
+        fuss = '    ParticlesAttachedToAnimatedBones = Yes\n'
     elif name == 'Bulldozer':
         kopf = 'W3DTruckDraw'
         for bed, d in beide:
@@ -424,7 +434,11 @@ def fahrzeug(s, name):
     s = re.sub(r'^    OCL[ \t]*=[ \t]*\w+[ \t]+OCL_CrusaderTurret[^\n]*\n', '', s, flags=re.M)
     s, n = re.subn(r'\bOCL_(?:(?:Generic|Laser|Paladin|Avenger)TankDeathEffect|FinalAmbulanceDebris|AmericaVehicleTomahawkDie|AmericaDozerExplode|CrusaderTank_CrushEffect)\b',
                    f'OCL_{N}{name}Wrack', s)
-    if not n:
+    if name == 'Hornisse':
+        s = setze(setze(s, 'AttachParticleBone', 'SMOKE01'), 'OCLBlade', f'OCL_{N}HornisseRotor\n    BladesLeaveModel = Yes')
+        s = ersetze(s, r'^    BladeObjectName[^\n]*\n', '')
+        s = setze(s, 'FinalRubbleObject', f'{N}HornisseWrack')
+    elif not n:
         fehler('kein Todeseintrag gefunden')
     if name in KOERPER:
         for feld, wert in zip(('GeometryMajorRadius', 'GeometryMinorRadius', 'GeometryHeight'), KOERPER[name]):
@@ -439,6 +453,32 @@ def wracks(ini):
     vorlage = original(ini, 'Object', 'DeadCrusaderHulk')
     objekte, listen = '', ''
     for name, m in FAHRZEUGE.items():
+        if name == 'Hornisse':                           # stürzt ab: eigenes Wrack, das nach dem Aufschlag liegen bleibt; vorher fliegt der Rotor davon
+            s = original(ini, 'Object', 'ComancheRubbleHull')
+            s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}{name}Wrack')
+            s = setze(s, 'Model', f'{m}E\n      ParticleSysBone = SMOKE01 SmolderingSmoke\n      ParticleSysBone = SMOKE03 SmolderingFireLarge')
+            s = setze(setze(setze(setze(s, 'MinLifetime', 9000), 'MaxLifetime', 9000), 'SinkRate', 2), 'DisplayName', f'OBJECT:{N}{name}')
+            objekte += dran(s, '  Shadow = SHADOW_VOLUME') + '\n'
+            listen += f'''ObjectCreationList OCL_{N}{name}Rotor
+  CreateDebris
+    ModelNames = JGMHRTD
+    Count = 1
+    Mass = 12.0
+    Disposition = SEND_IT_FLYING
+    DispositionIntensity = 1.4
+    ParticleSystem = BuggyDebrisTireTrail
+  End
+  CreateDebris
+    ModelNames = GXMammoth_D05 GXMammoth_D06 GXMammoth_D07 GXMammoth_D08
+    Count = 4
+    Mass = 8.0
+    Disposition = SEND_IT_FLYING
+    DispositionIntensity = 0.6
+  End
+End
+
+'''
+            continue
         s = ersetze(vorlage, r'^Object[ \t]+\S+', f'Object {N}{name}Wrack')
         s = setze(s, 'Model', f'{m}E\n      ParticleSysBone = SMOKE01 SmolderingSmoke')
         s = dran(s, '  Shadow = SHADOW_VOLUME')
@@ -585,6 +625,34 @@ def einheit(ini, name):
         s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
     elif name in ('Atlas', 'SuperMech'):
         s = laeufer(s, name)
+    elif name == 'Hornisse':
+        # Kinnkanone gegen Infanterie dreht frei. Für die Raketen dreht sich der Hubschrauber selbst: Ein Turm, der sich nicht drehen kann, darf auch im Flug schießen.
+        s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}HornissePuls', 'PreferredAgainst = PRIMARY INFANTRY', 'AutoChooseSources = PRIMARY FROM_PLAYER FROM_SCRIPT FROM_AI',
+                                    f'Weapon = SECONDARY {N}HornisseRakete', 'PreferredAgainst = SECONDARY VEHICLE STRUCTURE', 'AutoChooseSources = SECONDARY FROM_PLAYER FROM_SCRIPT FROM_AI']))
+        s = tausche_block(s, r'Behavior\s*=\s*JetAIUpdate\b', '''  Behavior = JetAIUpdate ModuleTag_06
+    MinHeight = 5
+    NeedsRunway = No
+    KeepsParkingSpaceWhenAirborne = No
+    AutoAcquireEnemiesWhenIdle = Yes
+    MoodAttackCheckRate = 250
+    Turret
+      TurretTurnRate = 220
+      TurretPitchRate = 160
+      AllowsPitch = Yes
+      NaturalTurretPitch = -8
+      FirePitch = -25
+      MinPhysicalPitch = -75
+      FiresWhileTurning = Yes
+      SharesTargets = Yes
+      ControlledWeaponSlots = PRIMARY
+    End
+    AltTurret
+      TurretTurnRate = 0
+      TurretPitchRate = 0
+      SharesTargets = Yes
+      ControlledWeaponSlots = SECONDARY
+    End
+  End''')
     elif name == 'Raptor':
         s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}RaptorRakete']))
     elif name == 'Abfangjaeger':
@@ -803,6 +871,19 @@ def hilfsobjekte(ini):
     DistanceToTargetForLock = 100
   End''')
     aus += setze(s, 'Locomotor', f'SET_NORMAL {N}ZenitGranateLocomotor') + '\n\n'
+    s = original(ini, 'Object', 'ComancheAntiTankMissile')  # Plasmarakete der Hornisse: startet schräg nach außen und zieht im Bogen aufs Ziel
+    s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}HornisseGeschoss')
+    s = ersetze(s, r'^      Model = UVRockBug_m[^\n]*\n', f'      Model = JGMHRM\n      ParticleSysBone = SCHWEIF {N}HornisseGlut\n')
+    s = tausche_block(s, r'Behavior\s*=\s*MissileAIUpdate\b', '''  Behavior = MissileAIUpdate ModuleTag_07
+    TryToFollowTarget = Yes
+    FuelLifetime = 3500
+    DetonateOnNoFuel = Yes
+    InitialVelocity = 110
+    IgnitionDelay = 0
+    DistanceToTravelBeforeTurning = 22
+    DistanceToTargetForLock = 40
+  End''')
+    aus += setze(s, 'Locomotor', f'SET_NORMAL {N}HornisseGeschossLocomotor') + '\n\n'
     s = original(ini, 'Object', 'TNTStickyBomb')
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}ZeckeHaftet')
     aus += ersetze(s, r'\bTNTDetonationWeapon\b', N + 'ZeckeKnall') + '\n\n'
@@ -890,6 +971,12 @@ def waffen(ini):
     aus += kopie('RaptorJetMissileWeapon', 'RaptorRakete', PrimaryDamage='35.0', AntiAirborneVehicle='No', WeaponBonus=None, JamTime=8000, JamMinRange=290)
     aus += kopie('RaptorJetMissileWeapon', 'JaegerRakete', PrimaryDamage='110.0', AntiGround='No', WeaponBonus=None)
     aus += kopie('AuroraBombWeapon', 'PlasmaBombe', PrimaryDamage='500.0', PrimaryDamageRadius='25.0')
+    # Hornisse: Pulskanone (60 Schaden je Sekunde wie der Comanche), dazu sechs Plasmaraketen in anderthalb Sekunden, danach 14 s Pause
+    aus += kopie('Comanche20mmCannonWeapon', 'HornissePuls', PrimaryDamage='12.0', PrimaryDamageRadius='4.0', DelayBetweenShots=200, FireSound='JGHornissePuls', FireFX=N + 'HornisseFeuer', VeterancyFireFX=None,
+                 PierceFX=N + 'HornisseTreffer', WeaponRecoil=1)
+    aus += kopie('ComancheAntiTankMissileWeapon', 'HornisseRakete', PrimaryDamage='50.0', PrimaryDamageRadius='6.0', SecondaryDamage='25.0', SecondaryDamageRadius='22.0', DelayBetweenShots=250, ClipSize=6,
+                 ClipReloadTime=14000, AutoReloadWhenIdle=14100, ShotsPerBarrel=1, ProjectileObject=N + 'HornisseGeschoss', ProjectileExhaust=N + 'HornisseSpur', VeterancyProjectileExhaust=None,
+                 FireFX=N + 'HornisseStart', ProjectileDetonationFX=N + 'HornissePlasma', VeterancyProjectileDetonationFX=None, FireSound='JGHornisseRakete')
     # ---- Türme
     aus += rail('TurmRail', PrimaryDamage='120.0', AttackRange='260.0', DelayBetweenShots=3200, PierceDistance='120.0', RailBeamWidth='1.1')
     aus += kopie('Lazr_PatriotMissileWeapon', 'PhalanxBoden', PrimaryDamage='30.0', AttackRange='210.0', DamageType='SMALL_ARMS', DeathType='LASERED', LaserName=N + 'Strahl', RequestAssistRange=None)
@@ -908,6 +995,8 @@ def fahrwerke(ini):
             + f('CrusaderLocomotor', 'SuperMech', 18, 55, Acceleration=25, AccelerationDamaged=25, Braking=40)
             + f('OverlordLocomotor', 'Zenit', 26, 70, Acceleration=20, AccelerationDamaged=20)
             + felder('Locomotor', N + 'ZenitGranateLocomotor', Surfaces='AIR', Speed=750, MinSpeed=400, Acceleration=3000, Braking=0, TurnRate=900, MaxThrustAngle=60,
+                     AllowAirborneMotiveForce='Yes', Appearance='THRUST', CloseEnoughDist=1)
+            + felder('Locomotor', N + 'HornisseGeschossLocomotor', Surfaces='AIR', Speed=230, MinSpeed=90, Acceleration=420, Braking=0, TurnRate=300, MaxThrustAngle=70,
                      AllowAirborneMotiveForce='Yes', Appearance='THRUST', CloseEnoughDist=1))
 
 
@@ -1034,7 +1123,7 @@ def build_files(ini, dateien):
     wrackteile, wracklisten = wracks(ini)
     neu = {
         'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
-        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme(), 'FXList': mercer_effekte.effektlisten(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
+        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel(), 'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
         'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }
     GERADE[0] = 'Prüfung'

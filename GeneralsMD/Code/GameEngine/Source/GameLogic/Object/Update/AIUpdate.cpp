@@ -664,6 +664,13 @@ void AIUpdateInterface::setTurretTargetObject(WhichTurretType tur, Object* o, Bo
 }
 
 //=============================================================================
+void AIUpdateInterface::friend_setTurretMoodTarget(WhichTurretType tur, Object* o)
+{
+	if (m_turretAI[tur])
+		m_turretAI[tur]->friend_setMoodTarget(o);
+}
+
+//=============================================================================
 Object* AIUpdateInterface::getTurretTargetObject( WhichTurretType tur, Bool clearDeadTargets )
 {
 	if( m_turretAI[ tur ] )

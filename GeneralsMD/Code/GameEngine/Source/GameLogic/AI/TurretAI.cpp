@@ -210,6 +210,7 @@ TurretAIData::TurretAIData()
 	m_recenterTime = 2*LOGICFRAMES_PER_SECOND;
 	m_initiallyDisabled = false;
 	m_firesWhileTurning = FALSE;
+	m_sharesTargets = FALSE;
 	m_isAllowsPitch = false;
 }
 
@@ -266,6 +267,7 @@ void TurretAIData::buildFieldParse(MultiIniFieldParse& p)
 		{ "RecenterTime",						INI::parseDurationUnsignedInt,				nullptr, offsetof( TurretAIData, m_recenterTime ) },
 		{ "InitiallyDisabled",			INI::parseBool,												nullptr, offsetof( TurretAIData, m_initiallyDisabled ) },
 		{ "FiresWhileTurning",			INI::parseBool,												nullptr, offsetof( TurretAIData, m_firesWhileTurning ) },
+		{ "SharesTargets",					INI::parseBool,												nullptr, offsetof( TurretAIData, m_sharesTargets ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
   p.add(dataFieldParse);
@@ -894,6 +896,18 @@ void TurretAI::friend_checkForIdleMoodTarget()
 	{
 		setTurretTargetObject(enemy, FALSE);
 		obj->chooseBestWeaponForTarget(enemy, PREFER_MOST_DAMAGE, CMD_FROM_AI);
+		// Judgement 23/12/2026: the weapon chosen just now can sit on the other turret (General Mercer's Hornet: missiles and
+		// chin gun). Without this its owner never fires while it flies: this turret aims, but the weapon in use is not its own.
+		if (m_data->m_sharesTargets && !isOwnersCurWeaponOnTurret())
+		{
+			const WhichTurretType other = ai->getWhichTurretForCurWeapon();
+			if (other != TURRET_INVALID && other != m_whichTurret)
+			{
+				setTurretTargetObject(nullptr, FALSE);
+				ai->friend_setTurretMoodTarget(other, enemy);
+				return;
+			}
+		}
 		// set this magic flag to indicate that this was an independent attack-of-opportunity,
 		// and we should check to see if out-of-range, and if so, nuke it
 		m_targetWasSetByIdleMood = true;
