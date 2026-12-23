@@ -438,6 +438,24 @@ End
     return objekte, listen
 
 
+# Eigene Infanterie (scripts/models/mercer/soldat.py): Modell, Vorbild des Skeletts, eigenes Skelett mit denselben Bewegungen?,
+# Größe. Größer gezeichnet macht ein Schritt auch mehr Weg, sonst rutschen die Füße.
+INFANTERIE = {'Cyborg': ('JGMCYB', 'AIRngr', True, 1.2)}
+
+
+def fussvolk(s, name):
+    modell, vorbild, geruest, faktor = INFANTERIE[name]
+    if geruest:                                          # Ranger: eigenes Skelett mit Ellenbogen und Knien
+        s = re.sub(rf'\b{vorbild}_F_SKN\b', modell + 'F', s, flags=re.I)
+        s = re.sub(rf'\b{vorbild}_F_SKL\.{vorbild}_F_(\w+)', rf'{modell}F_SKL.{modell}F_\1', s, flags=re.I)
+        s = re.sub(rf'\b{vorbild}_SKL\.{vorbild}_(\w+)', rf'{modell}_SKL.{modell}_\1', s, flags=re.I)
+    s, n = re.subn(rf'\b{vorbild}_SKN\b', modell, s, flags=re.I)
+    if not n or (geruest and re.search(rf'\b{vorbild}_', s, re.I)):
+        fehler(f'Modell {vorbild} nicht überall ersetzt')
+    s = re.sub(r'^(\s*(?:Idle)?Animation[ \t]*=[ \t]*\S+[ \t]+)([1-9][\d.]*)', lambda m: f'{m.group(1)}{float(m.group(2)) * faktor:g}', s, flags=re.M)
+    return ersetze(s, r'^(Object[^\n]*\n)', rf'\g<1>  Scale = {faktor}\n')
+
+
 def einheit(ini, name):
     von, preis, zeit, leben, wo, dazu = EINHEITEN[name]
     s = grundlage(ini, von, name, preis, zeit, braucht((wo, *dazu), 'SCIENCE_JudgementSuperMech' if name == 'SuperMech' else None))
@@ -529,6 +547,8 @@ def einheit(ini, name):
     elif name == 'Bomber':
         s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}PlasmaBombe']))
 
+    if name in INFANTERIE:
+        s = fussvolk(s, name)
     if name in FAHRZEUGE:
         s = fahrzeug(eigenes_bild(s, name), name)
 
