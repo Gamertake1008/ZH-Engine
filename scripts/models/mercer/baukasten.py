@@ -23,10 +23,10 @@ LILA = (150, 62, 255)
 sc = None
 TEILE = []          # (Objekt, Knochen, Schicht)
 KNOCHEN = {}        # Name -> (Eltern, Ort)
-ZUSTAND = dict(schaden=0, schnee=0)
+ZUSTAND = dict(schaden=0, schnee=0, bild=False)     # bild: ohne Backen direkt fuer ein Knopfbild, Materialien nehmen Licht an
 
 
-def neu(schaden=0, schnee=0):
+def neu(schaden=0, schnee=0, bild=False):
     """Leere Szene; schaden 0 heil, 1 beschaedigt, 2 fast zerstoert."""
     global sc
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -34,7 +34,7 @@ def neu(schaden=0, schnee=0):
     TEILE.clear()
     KNOCHEN.clear()
     MATERIAL.clear()
-    ZUSTAND.update(schaden=schaden, schnee=schnee)
+    ZUSTAND.update(schaden=schaden, schnee=schnee, bild=bild)
 
 
 # ---- Material: alles landet als fertige Farbe im Leuchtkanal, damit es sich in einem Zug backen laesst ------------
@@ -142,10 +142,25 @@ def stoff(art):
         d = b.r('ADD', oben, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 0.45, 6, 0.65), 0.5), 0.9))
         f = b.misch(b.rampe(d, (0.62, 0.0), (0.74, 0.96)), f, (0.74, 0.79, 0.88))
         f = b.misch(b.rampe(b.r('MULTIPLY', oben, b.rampe(fein, (0.5, 1.0), (0.85, 0.0))), (0.2, 0.0), (0.5, 0.8)), f, (0.60, 0.65, 0.74))
-    e = b.k('ShaderNodeEmission', {'Color': f, 'Strength': 1.0})
-    b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
+    if ZUSTAND['bild']:
+        p = b.n['Principled BSDF']
+        b.l.new(f, p.inputs['Base Color'])
+        p.inputs['Roughness'].default_value = 0.5
+        b.l.new(b.k('ShaderNodeBump', {'Strength': 0.12, 'Distance': 0.1, 'Height': b.rausch(pos, 3.0, 7, 0.65)}).outputs[0], p.inputs['Normal'])
+    else:
+        e = b.k('ShaderNodeEmission', {'Color': f, 'Strength': 1.0})
+        b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
     MATERIAL[art] = b.m
     return b.m
+
+
+def leuchtstoff(name='licht', farbe=(0.31, 0.045, 1.0), staerke=1.15):
+    if name not in MATERIAL:
+        b = Baum(name)
+        e = b.k('ShaderNodeEmission', {'Color': (*farbe, 1), 'Strength': staerke})
+        b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
+        MATERIAL[name] = b.m
+    return MATERIAL[name]
 
 
 # ---- Formen ------------------------------------------------------------------------------------------------------
@@ -164,7 +179,7 @@ def teil(bm, art, schicht='rumpf', fase=0.0, knochen='ROOTTRANSFORM', winkel=32,
     bm.free()
     o = bpy.data.objects.new(art, me)
     sc.collection.objects.link(o)
-    me.materials.append(stoff(art) if schicht != 'licht' else MATERIAL.setdefault('licht', bpy.data.materials.new('licht')))
+    me.materials.append(stoff(art) if schicht != 'licht' else leuchtstoff())
     for p in me.polygons:
         p.use_smooth = True
     me.set_sharp_from_angle(angle=math.radians(38))
@@ -502,6 +517,13 @@ def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12
 def knopfbild(datei, tex, texteam, ordner, abstand=108, winkel=32, neig=8.5, hoehe=16.5, breite=1280, proben=160, brennweite=60, teamfarbe=(0.05, 0.22, 0.75), saat=3):
     """Bild fuer den Bauknopf im Stil der Originale: das Ding gross im Wuestensand, niedrige Kamera, blasser Himmel. 5:4 wie im Spiel."""
     schau(None, tex, texteam, ordner, abstand, winkel, neig, hoehe, breite, proben, teamfarbe)
+    for n in ('boden', 'Sonne', 'K'):
+        bpy.data.objects.remove(bpy.data.objects[n])
+    wueste(datei, abstand, winkel, neig, hoehe, breite, proben, brennweite, saat)
+
+
+def wueste(datei, abstand=60, winkel=32, neig=9, hoehe=5, breite=1280, proben=160, brennweite=60, saat=3, ziel=(0, 0), frei=30, sonne_seit=38, himmel=((0.86, 0.80, 0.68), (0.30, 0.46, 0.72)), schaerfe=None):
+    """Wueste, Himmel, Sonne und Kamera um die fertigen Teile herum, dann rendern. frei = Umkreis ohne Steine."""
     r = random.Random(saat)
     # Sandboden mit Wellen und Steinen
     b = Baum('sand')
@@ -512,12 +534,16 @@ def knopfbild(datei, tex, texteam, ordner, abstand=108, winkel=32, neig=8.5, hoe
     b.l.new(f, p.inputs['Base Color'])
     p.inputs['Roughness'].default_value = 0.95
     b.l.new(b.k('ShaderNodeBump', {'Strength': 0.75, 'Distance': 1.0, 'Height': b.r('ADD', b.rausch(pos, 0.12, 8, 0.6), b.r('MULTIPLY', b.rausch(pos, 1.3, 8, 0.7), 0.35))}).outputs[0], p.inputs['Normal'])
-    boden = bpy.data.objects['boden']
-    boden.data.materials[0] = b.m
-    boden.scale = (6, 6, 1)
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=2400)
+    me = bpy.data.meshes.new('boden')
+    bm.to_mesh(me)
+    boden = bpy.data.objects.new('boden', me)
+    me.materials.append(b.m)
+    sc.collection.objects.link(boden)
     bm = bmesh.new()
     for i in range(150):
-        a, d = r.uniform(0, math.tau), r.uniform(30, 120)
+        a, d = r.uniform(0, math.tau), r.uniform(frei, frei * 4)
         s = r.uniform(0.25, 1.1) * (2.2 if i % 17 == 0 else 1)
         q = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=s, matrix=Matrix.Translation((d * math.cos(a), d * math.sin(a), s * 0.15)) @ Matrix.Rotation(r.uniform(0, 6), 4, 'Z') @ Matrix.Diagonal((r.uniform(0.7, 1.5), r.uniform(0.7, 1.3), r.uniform(0.5, 0.9), 1)))
         for v in q['verts']:
@@ -542,18 +568,33 @@ def knopfbild(datei, tex, texteam, ordner, abstand=108, winkel=32, neig=8.5, hoe
     me.materials.append(b.m)
     sc.collection.objects.link(o)
     # Dunst: Himmel unten hell, oben blau
+    sc.world = bpy.data.worlds.new('Himmel')
+    sc.world.use_nodes = True
     n, l = sc.world.node_tree.nodes, sc.world.node_tree.links
     t, x, q = n.new('ShaderNodeTexCoord'), n.new('ShaderNodeSeparateXYZ'), n.new('ShaderNodeValToRGB')
     l.new(t.outputs['Generated'], x.inputs[0])
     l.new(x.outputs['Z'], q.inputs[0])
-    q.color_ramp.elements[0].position, q.color_ramp.elements[0].color = 0.0, (0.86, 0.80, 0.68, 1)
-    q.color_ramp.elements[1].position, q.color_ramp.elements[1].color = 0.42, (0.30, 0.46, 0.72, 1)
+    q.color_ramp.elements[0].position, q.color_ramp.elements[0].color = 0.0, (*himmel[0], 1)
+    q.color_ramp.elements[1].position, q.color_ramp.elements[1].color = 0.42, (*himmel[1], 1)
     l.new(q.outputs[0], n['Background'].inputs[0])
     n['Background'].inputs[1].default_value = 0.85
-    sonne = bpy.data.objects['Sonne']
-    sonne.data.energy, sonne.data.color = 4.4, (1.0, 0.91, 0.78)
-    sonne.rotation_euler = (math.radians(52), 0, math.radians(winkel + 90 - 52))
-    sc.camera.data.lens = brennweite
+    sonne = bpy.data.objects.new('Sonne', bpy.data.lights.new('Sonne', 'SUN'))
+    sc.collection.objects.link(sonne)
+    sonne.data.energy, sonne.data.color, sonne.data.angle = 4.4, (1.0, 0.91, 0.78), 0.02
+    sonne.rotation_euler = (math.radians(52), 0, math.radians(winkel + sonne_seit))
+    kam = bpy.data.objects.new('K', bpy.data.cameras.new('K'))
+    q, e = math.radians(winkel), math.radians(neig)
+    z = Vector((*ziel, hoehe))
+    kam.location = z + abstand * Vector((math.cos(q) * math.cos(e), math.sin(q) * math.cos(e), math.sin(e)))
+    kam.rotation_euler = (z - kam.location).to_track_quat('-Z', 'Y').to_euler()
+    kam.data.lens, kam.data.clip_end = brennweite, 6000
+    if schaerfe:
+        kam.data.dof.use_dof, kam.data.dof.focus_distance, kam.data.dof.aperture_fstop = True, abstand, schaerfe
+    sc.collection.objects.link(kam)
+    sc.camera = kam
+    _cycles(proben)
+    sc.cycles.use_denoising = True
+    sc.cycles.transparent_max_bounces = 32
     sc.view_settings.look = 'None'
     sc.render.resolution_x, sc.render.resolution_y = breite, breite * 4 // 5
     sc.render.filepath = datei

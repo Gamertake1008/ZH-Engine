@@ -82,16 +82,16 @@ EINHEITSLEISTEN = {
 #  Fähigkeit: (SpecialPower, Bild, Wissenschaft, Mauszeiger, Kreis)
 KREIS = 'NEED_TARGET_POS CONTEXTMODE_COMMAND'
 FAEHIGKEITEN = {
-    'AegisKuppel': ('JudgementAegisDome', 'JGMercerSchild', None, 'FRIENDLY_SPECIALPOWER'),
-    'OverlordVirus': ('JudgementOverlordVirus', 'SSVehicleHack', 'SCIENCE_JudgementOverlordVirus', 'OFFENSIVE_SPECIALPOWER'),
-    'SystemScan': ('JudgementSystemScan', 'SSSpySat', 'SCIENCE_JudgementSystemScan', 'SPYSATELLITE'),
+    'AegisKuppel': ('JudgementAegisDome', 'JGMAegis', None, 'FRIENDLY_SPECIALPOWER'),
+    'OverlordVirus': ('JudgementOverlordVirus', 'JGMVirus', 'SCIENCE_JudgementOverlordVirus', 'OFFENSIVE_SPECIALPOWER'),
+    'SystemScan': ('JudgementSystemScan', 'JGMScan', 'SCIENCE_JudgementSystemScan', 'SPYSATELLITE'),
     'ExosuitAbwurf': ('JudgementExosuitAbwurf', 'SACParatroopers', 'SCIENCE_JudgementExosuitAbwurf', 'PARADROP'),
 }
 #  Rangfenster: Rang -> Platz -> (Wissenschaft, Bild)
 RAENGE = {
-    'Rank1': {1: ('SchildKondensatoren', 'JGMercerSchild'), 2: ('SystemScan', 'SSSpySat')},
+    'Rank1': {1: ('SchildKondensatoren', 'JGMKondensator'), 2: ('SystemScan', 'JGMScan')},
     'Rank3': {1: ('ExosuitAbwurf', 'SACParatroopers')},
-    'Rank8': {1: ('Schildverstaerkung', 'JGMercerSchild'), 2: ('OverlordVirus', 'SSVehicleHack'), 3: ('SuperMech', 'SAPaladin')},
+    'Rank8': {1: ('Schildverstaerkung', 'JGMVerstaerkung'), 2: ('OverlordVirus', 'JGMVirus'), 3: ('SuperMech', 'SAPaladin')},
 }
 GROESSE = {'Atlas': 1.4, 'SuperMech': 1.9, 'Zecke': 0.45}     # wie groß das geliehene Modell gezeichnet wird
 SCHILD = '''    ShieldPercent = 50%
@@ -572,7 +572,7 @@ def knoepfe(ini):
             aus += felder('CommandButton', f'Command_{N}{name}{endung}', **w, TextLabel=f'CONTROLBAR:{N}{name}', ButtonImage=bild, ButtonBorderType='ACTION',
                           DescriptLabel=f'CONTROLBAR:ToolTip{N}{name}', RadiusCursorType=kreis, InvalidCursorName='GenericInvalid')
     aus += felder('CommandButton', f'Command_{N}TurmUebernehmen', Command='SPECIAL_POWER', SpecialPower='SpecialAbilityJudgementGhost', Options='OK_FOR_MULTI_SELECT NEED_TARGET_ENEMY_OBJECT',
-                  TextLabel=f'CONTROLBAR:{N}TurmUebernehmen', ButtonImage='SSVehicleHack', ButtonBorderType='ACTION', DescriptLabel=f'CONTROLBAR:ToolTip{N}TurmUebernehmen',
+                  TextLabel=f'CONTROLBAR:{N}TurmUebernehmen', ButtonImage='JGMTurm', ButtonBorderType='ACTION', DescriptLabel=f'CONTROLBAR:ToolTip{N}TurmUebernehmen',
                   CursorName='Hack', InvalidCursorName='GenericInvalid')
     for plaetze in RAENGE.values():
         for science, bild in plaetze.values():
