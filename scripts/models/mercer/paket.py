@@ -1,0 +1,57 @@
+"""Packt die gebauten Modelle: py paket.py <Ordner mit W3D und PNG> <MercerZH.big>
+
+Texturen werden DDS (DXT1) mit allen Verkleinerungen; das Spiel sucht zu jeder .tga im Modell zuerst die .dds.
+"""
+import glob
+import io
+import os
+import struct
+import sys
+
+from PIL import Image
+
+DDS_KOPF = struct.Struct('<4s7I44x')
+
+
+def dds(bild):
+    bild = bild.convert('RGB')
+    b, h = bild.size
+    stufen = []
+    while True:
+        # DXT1 arbeitet in Bloecken von 4x4: kleinere Stufen auffuellen
+        q = bild if min(bild.size) >= 4 else bild.resize((max(4, bild.width), max(4, bild.height)))
+        f = io.BytesIO()
+        q.save(f, 'DDS', pixel_format='DXT1')
+        stufen.append(f.getvalue()[128:])
+        if bild.size == (1, 1):
+            break
+        bild = bild.resize((max(1, bild.width // 2), max(1, bild.height // 2)), Image.BOX)
+    kopf = DDS_KOPF.pack(b'DDS ', 124, 0xA1007, h, b, len(stufen[0]), 0, len(stufen))
+    kopf += struct.pack('<2I4s5I', 32, 4, b'DXT1', 0, 0, 0, 0, 0) + struct.pack('<5I', 0x401008, 0, 0, 0, 0)
+    assert len(kopf) == 128
+    return kopf + b''.join(stufen)
+
+
+def main(ordner, ziel):
+    d = {}
+    for p in sorted(glob.glob(os.path.join(ordner, 'JGM*'))):
+        n, e = os.path.splitext(os.path.basename(p))
+        if e.upper() == '.W3D':
+            d[f'Art\\W3D\\{n}.W3D'] = open(p, 'rb').read()
+        elif e == '.png':
+            d[f'Art\\Textures\\{n}.dds'] = dds(Image.open(p))
+    namen = sorted(d, key=str.lower)
+    start = 16 + sum(8 + len(k) + 1 for k in namen)
+    off = start
+    with open(ziel, 'wb') as f:
+        f.write(b'BIGF' + struct.pack('<I', start + sum(map(len, d.values()))) + struct.pack('>II', len(namen), start))
+        for k in namen:
+            f.write(struct.pack('>II', off, len(d[k])) + k.encode('ascii') + b'\0')
+            off += len(d[k])
+        for k in namen:
+            f.write(d[k])
+    print(f'{ziel}: {len(namen)} Dateien, {off / 1e6:.1f} MB')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1], sys.argv[2])

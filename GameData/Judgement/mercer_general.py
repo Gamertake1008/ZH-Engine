@@ -93,7 +93,7 @@ RAENGE = {
     'Rank3': {1: ('ExosuitAbwurf', 'SACParatroopers')},
     'Rank8': {1: ('Schildverstaerkung', 'JGMercerSchild'), 2: ('OverlordVirus', 'SSVehicleHack'), 3: ('SuperMech', 'SAPaladin')},
 }
-GROESSE = {'Atlas': 1.4, 'SuperMech': 1.9, 'Zecke': 0.45, 'Schildkuppel': 0.7}     # wie groß das geliehene Modell gezeichnet wird
+GROESSE = {'Atlas': 1.4, 'SuperMech': 1.9, 'Zecke': 0.45}     # wie groß das geliehene Modell gezeichnet wird
 SCHILD = '''    ShieldPercent = 50%
     ShieldRechargeDelay = 5000
     ShieldRechargeTime = 4000
@@ -189,6 +189,41 @@ def waffen_neu(s, *saetze):
     s = ohne_block(s, r'WeaponSet\b')
     neu = ''.join(f'  WeaponSet\n    Conditions = {b}\n' + ''.join(f'    {z}\n' for z in zeilen) + '  End\n' for b, zeilen in saetze)
     return ersetze(s, r'^  VisionRange\b', lambda m: neu + m.group(0))
+
+
+def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4)):
+    """Eigenes Gebäudemodell (scripts/models/mercer, Paket MercerZH.big) statt des geliehenen; Kräne und Gerüst der Baustelle bleiben.
+    Modellnamen: <modell>, D beschädigt, E fast zerstört, mit Schnee ein S dahinter. Nachtfassungen braucht es nicht, die Lichter leuchten selbst."""
+    aus = '  Draw = W3DModelDraw ModuleTag_01\n    OkToChangeModelColor = Yes\n'
+    def zustand(bed, endung, dreht, partikel=()):
+        m = modell + endung
+        t = f'    ConditionState = {bed}\n      Model = {m}\n'
+        if dreht:
+            t += f'      Animation = {m}.{m}\n      AnimationMode = LOOP\n      Flags = MAINTAIN_FRAME_ACROSS_STATES\n'
+        return t + ''.join(f'      ParticleSysBone = {k} {q}\n' for k, q in partikel) + '    End\n'
+    for schnee in ('', ' SNOW'):
+        e = 'S' if schnee else ''
+        aus += zustand('SNOW' if schnee else 'NONE', e, True)
+        aus += zustand('DAMAGED' + schnee, 'D' + e, True, rauch[0])
+        aus += zustand('REALLYDAMAGED RUBBLE' + schnee, 'E' + e, False, rauch[1])
+        for stufe, d in (('', ''), (' DAMAGED', 'D'), (' REALLYDAMAGED', 'E')):
+            aus += f'    ConditionState = AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED{stufe}{schnee}\n      Model = {modell}{d}{e}\n      Flags = ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT\n    End\n'
+    for bed in ('AWAITING_CONSTRUCTION', 'SOLD'):
+        for schnee in ('', ' SNOW'):
+            for stufe in ('', ' DAMAGED', ' REALLYDAMAGED'):
+                aus += f'    ConditionState = {bed}{stufe}{schnee}\n      Model = NONE\n    End\n'
+    s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_01\b', aus + '  End')
+    for tag in re.findall(r'^  Draw\s*=\s*\w+ ModuleTag_(\d+)', s, re.M):
+        if int(tag) != 1 and int(tag) not in geruest:
+            s = ohne_block(s, rf'Draw\s*=\s*\w+ ModuleTag_{tag}\b', 1)
+    for feld, wert in (('GeometryMajorRadius', breite), ('GeometryMinorRadius', tiefe), ('GeometryHeight', hoehe)):
+        s = setze(s, feld, f'{wert:.1f}')
+    return ersetze(s, r'^(  GeometryIsSmall[ \t]*=)[^\n]*', r'\g<1> No')
+
+
+RAUCH = ((('SMOKE01', 'SmolderingSmoke'), ('SMOKE02', 'SmolderingSmoke'), ('SPARK01', 'LiveWireSparks')),
+         (('SMOKE01', 'SmolderingSmoke'), ('SMOKE02', 'SmolderingSmoke'), ('SMOKE03', 'SmolderingSmoke'), ('FIRE01', 'SmolderingFireLarge'), ('FIRE02', 'SmolderingFireLarge'),
+          ('SPARK01', 'LiveWireSparks'), ('SPARK02', 'LiveWireSparks')))
 
 
 def groesser(s, name):
@@ -401,8 +436,8 @@ def gebaeude(ini, name):
         s = s.replace(' FS_POWER', ' POWERED', 1)
         s = setze(setze(s, 'MaxHealth', '1500.0'), 'InitialHealth', '1500.0')
         s = ersetze(s, r'^(  VoiceSelect[ \t]*=)[^\n]*', r'\g<1> StrategyCenterSelect')
-        s = setze(setze(s, 'ButtonImage', 'JGMercerSchild'), 'SelectPortrait', 'JGMercerSchild')
-        s = koerper(groesser(s, name), GROESSE[name])
+        s = setze(setze(s, 'ButtonImage', 'JGMKuppel'), 'SelectPortrait', 'JGMKuppel')
+        s = eigenes_modell(s, 'JGMKUP', 22, 22, 34, RAUCH)
         s = dran(s, '''  Behavior = ShieldDomeUpdate ModuleTag_JGHuelle
     DomeRadius = 160
     DomeStrength = 5000
@@ -526,7 +561,7 @@ def knoepfe(ini):
     aus = ''
     for name, befehl in [(n, 'UNIT_BUILD') for n in EINHEITEN] + [(n, 'DOZER_CONSTRUCT') for n in GEBAEUDE]:
         von = 'AmericaVehicleSentryDrone' if name == 'Zecke' else {**EINHEITEN, **GEBAEUDE}[name][0]
-        bild = 'JGMercerSchild' if name == 'Schildkuppel' else re.search(r'^\s*ButtonImage[ \t]*=[ \t]*(\S+)', original(ini, 'Object', von), re.M).group(1)
+        bild = 'JGMKuppel' if name == 'Schildkuppel' else re.search(r'^\s*ButtonImage[ \t]*=[ \t]*(\S+)', original(ini, 'Object', von), re.M).group(1)
         aus += felder('CommandButton', f'Command_{N}{name}', Command=befehl, Object=N + name, TextLabel=f'CONTROLBAR:{N}{name}', ButtonImage=bild,
                       ButtonBorderType='BUILD', DescriptLabel=f'CONTROLBAR:ToolTip{N}{name}')
     for name, (kraft, bild, science, kreis) in FAEHIGKEITEN.items():

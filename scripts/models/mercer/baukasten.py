@@ -1,0 +1,560 @@
+"""Baukasten fuer Mercers Modelle (laeuft in Blender): Formen, Materialien, Textur backen, W3D schreiben.
+
+Einheit = Spieleinheit, x = vorn, y = links, z = oben. Jedes Stueck haengt an einem Knochen und gehoert zu einer Schicht:
+  'rumpf'  gebackene Textur, die grossen Formen  'klein'  dieselbe Textur, Kleinteile
+  'team'   graue Textur, bekommt die Spielerfarbe 'licht'  leuchtet selbst (Neon-Lila), ohne Textur
+  'plasma' leuchtet selbst mit eigener Textur (helle Adern)
+Glatte helle Science-Fiction (Plan/General-Mercer.md), aber mit vielen Einzelheiten und Spuren vom Einsatz.
+"""
+import math
+import os
+import random
+import sys
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import w3dlib as w  # noqa: E402
+
+LILA = (150, 62, 255)
+sc = None
+TEILE = []          # (Objekt, Knochen, Schicht)
+KNOCHEN = {}        # Name -> (Eltern, Ort)
+ZUSTAND = dict(schaden=0, schnee=0)
+
+
+def neu(schaden=0, schnee=0):
+    """Leere Szene; schaden 0 heil, 1 beschaedigt, 2 fast zerstoert."""
+    global sc
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    TEILE.clear()
+    KNOCHEN.clear()
+    MATERIAL.clear()
+    ZUSTAND.update(schaden=schaden, schnee=schnee)
+
+
+# ---- Material: alles landet als fertige Farbe im Leuchtkanal, damit es sich in einem Zug backen laesst ------------
+FARBEN = {
+    'weiss': (0.62, 0.635, 0.66), 'hell': (0.44, 0.455, 0.48), 'graphit': (0.075, 0.08, 0.092), 'stahl': (0.20, 0.205, 0.215),
+    'schwarz': (0.018, 0.018, 0.022), 'beton': (0.235, 0.23, 0.22), 'kupfer': (0.42, 0.19, 0.085), 'gelb': (0.62, 0.40, 0.035),
+    'glas': (0.035, 0.05, 0.085), 'team': (0.60, 0.60, 0.60), 'rohr': (0.30, 0.31, 0.33), 'schirm': (0.30, 0.10, 0.75), 'plasma': (0.3, 0.05, 1.0),
+}
+MATERIAL = {}
+
+
+class Baum:
+    def __init__(self, name):
+        self.m = bpy.data.materials.new(name)
+        self.m.use_nodes = True
+        self.n, self.l = self.m.node_tree.nodes, self.m.node_tree.links
+
+    def k(self, typ, ein=None, **attr):
+        q = self.n.new(typ)
+        for a, v in attr.items():
+            setattr(q, a, v)
+        for i, v in (ein or {}).items():
+            if isinstance(v, bpy.types.NodeSocket):
+                self.l.new(v, q.inputs[i])
+            else:
+                q.inputs[i].default_value = v
+        return q
+
+    def r(self, op, *x):
+        return self.k('ShaderNodeMath', dict(enumerate(x)), operation=op).outputs[0]
+
+    def rausch(self, vek, skala, detail=6, rau=0.55):
+        return self.k('ShaderNodeTexNoise', {'Vector': vek, 'Scale': skala, 'Detail': detail, 'Roughness': rau}).outputs['Fac']
+
+    def rampe(self, wert, *stufen):
+        q = self.k('ShaderNodeValToRGB', {0: wert})
+        e = q.color_ramp.elements
+        while len(e) < len(stufen):
+            e.new(0.5)
+        for a, (p, f) in zip(e, stufen):
+            a.position, a.color = p, (*(f if isinstance(f, tuple) else (f,) * 3), 1)
+        return q.outputs[0]
+
+    def misch(self, f, a, b, art='MIX'):
+        q = self.k('ShaderNodeMix', data_type='RGBA', blend_type=art)
+        for i, v in ((0, f), (6, a), (7, b)):
+            if isinstance(v, bpy.types.NodeSocket):
+                self.l.new(v, q.inputs[i])
+            else:
+                q.inputs[i].default_value = v if i == 0 else (*v, 1)
+        return q.outputs[2]
+
+
+def stoff(art):
+    """Farbe eines Teils: Plattentoene, Kanten, Schatten in den Fugen, Regenspuren, Staub; je nach Zustand Russ und Schnee."""
+    if art in MATERIAL:
+        return MATERIAL[art]
+    farbe = FARBEN[art.split('+')[0]]
+    b = Baum(art)
+    geo = b.k('ShaderNodeNewGeometry')
+    pos, norm = geo.outputs['Position'], geo.outputs['Normal']
+    f = b.misch(b.rampe(b.rausch(pos, 0.16, 5), (0.35, 0.0), (0.65, 1.0)), tuple(c * 0.86 for c in farbe), tuple(min(1, c * 1.10) for c in farbe))
+    if '+warn' in art:           # gelb-schwarze Schraegstreifen
+        x = b.k('ShaderNodeSeparateXYZ', {0: pos})
+        s = b.r('FRACT', b.r('MULTIPLY', b.r('ADD', b.r('ADD', x.outputs[0], x.outputs[1]), x.outputs[2]), 0.62))
+        f = b.misch(b.r('GREATER_THAN', s, 0.5), f, FARBEN['schwarz'])
+    if '+gitter' in art:         # Lueftungsgitter
+        x = b.k('ShaderNodeSeparateXYZ', {0: pos})
+        s = b.r('MINIMUM', b.r('FRACT', b.r('MULTIPLY', x.outputs[0], 1.9)), b.r('FRACT', b.r('MULTIPLY', x.outputs[1], 1.9)))
+        f = b.misch(b.r('GREATER_THAN', s, 0.34), f, FARBEN['schwarz'])
+    if art == 'plasma':          # helle Adern im Lila, leuchtet selbst
+        v = b.r('ABSOLUTE', b.r('SUBTRACT', b.rausch(pos, 0.42, 4, 0.55), 0.5))
+        f = b.rampe(v, (0.0, (0.93, 0.80, 1.0)), (0.035, (0.62, 0.26, 1.0)), (0.13, (0.27, 0.035, 0.98)), (0.28, (0.12, 0.01, 0.60)))
+        e = b.k('ShaderNodeEmission', {'Color': f, 'Strength': 1.0})
+        b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
+        MATERIAL[art] = b.m
+        return b.m
+    glatt = art.split('+')[0] in ('weiss', 'hell', 'team')
+    # Regenfahnen und feiner Schmutz
+    fahne = b.rausch(b.k('ShaderNodeMapping', {0: pos, 3: (2.1, 2.1, 0.16)}).outputs[0], 1.0, 5, 0.6)
+    f = b.misch(b.rampe(fahne, (0.52, 0.0), (0.78, 0.42)), f, tuple(c * 0.42 for c in farbe) if not glatt else (0.21, 0.195, 0.175))
+    f = b.misch(b.rampe(b.rausch(pos, 2.6, 6, 0.7), (0.56, 0.0), (0.74, 0.22)), f, (0.10, 0.09, 0.08))
+    # Schatten in Fugen (fein) und unter Vorspruengen (weit)
+    fein = b.k('ShaderNodeAmbientOcclusion', {'Distance': 0.9}, samples=12).outputs['AO']
+    weit = b.k('ShaderNodeAmbientOcclusion', {'Distance': 9.0}, samples=12).outputs['AO']
+    f = b.misch(1.0, f, b.rampe(fein, (0.30, 0.20), (0.90, 1.0)), 'MULTIPLY')
+    f = b.misch(1.0, f, b.rampe(weit, (0.10, 0.34), (0.85, 1.0)), 'MULTIPLY')
+    # helle, abgestossene Kanten
+    rund = b.k('ShaderNodeBevel', {'Radius': 0.16}, samples=4).outputs[0]
+    eck = b.r('SUBTRACT', 1.0, b.k('ShaderNodeVectorMath', {0: rund, 1: norm}, operation='DOT_PRODUCT').outputs['Value'])
+    kante = b.rampe(b.r('ADD', eck, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 1.6, 6, 0.7), 0.5), 0.20)), (0.055, 0.0), (0.11, 0.8))
+    f = b.misch(kante, f, tuple(min(0.86, c * 1.35 + 0.10) for c in farbe))
+    x = b.k('ShaderNodeSeparateXYZ', {0: pos})
+    oben = b.k('ShaderNodeSeparateXYZ', {0: norm}).outputs['Z']
+    # Staub vom Boden herauf
+    f = b.misch(b.rampe(b.r('ADD', b.r('MULTIPLY', x.outputs[2], 0.16), b.r('MULTIPLY', b.rausch(pos, 0.7, 7, 0.65), 0.55)), (0.28, 0.55), (0.62, 0.0)), f, (0.215, 0.165, 0.11))
+    if ZUSTAND['schaden']:
+        s = ZUSTAND['schaden']
+        russ = b.rausch(pos, 0.105, 7, 0.62)
+        f = b.misch(b.rampe(russ, (0.50 - 0.06 * s, 0.0), (0.66 - 0.07 * s, 0.93)), f, (0.017, 0.015, 0.014))
+        loch = b.rausch(b.k('ShaderNodeMapping', {0: pos, 1: (7, 3, 1)}).outputs[0], 0.30, 3, 0.5)
+        f = b.misch(b.rampe(loch, (0.71 - 0.05 * s, 0.0), (0.735 - 0.05 * s, 1.0)), f, (0.03, 0.028, 0.027))
+        f = b.misch(b.rampe(loch, (0.695 - 0.05 * s, 0.0), (0.715 - 0.05 * s, 0.75), (0.735 - 0.05 * s, 0.0)), f, (0.24, 0.10, 0.04))
+    if ZUSTAND['schnee']:
+        d = b.r('ADD', oben, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 0.45, 6, 0.65), 0.5), 0.9))
+        f = b.misch(b.rampe(d, (0.62, 0.0), (0.74, 0.96)), f, (0.74, 0.79, 0.88))
+        f = b.misch(b.rampe(b.r('MULTIPLY', oben, b.rampe(fein, (0.5, 1.0), (0.85, 0.0))), (0.2, 0.0), (0.5, 0.8)), f, (0.60, 0.65, 0.74))
+    e = b.k('ShaderNodeEmission', {'Color': f, 'Strength': 1.0})
+    b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
+    MATERIAL[art] = b.m
+    return b.m
+
+
+# ---- Formen ------------------------------------------------------------------------------------------------------
+def teil(bm, art, schicht='rumpf', fase=0.0, knochen='ROOTTRANSFORM', winkel=32, segmente=1):
+    """Fertiges Netz in die Szene; fase bricht die harten Kanten."""
+    if art in ('team', 'plasma'):
+        schicht = art
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if fase:
+        k = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(winkel)]
+        if k:
+            bmesh.ops.bevel(bm, geom=k, offset=fase, segments=segmente, profile=0.6, affect='EDGES', clamp_overlap=True)
+    me = bpy.data.meshes.new(art)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(art, me)
+    sc.collection.objects.link(o)
+    me.materials.append(stoff(art) if schicht != 'licht' else MATERIAL.setdefault('licht', bpy.data.materials.new('licht')))
+    for p in me.polygons:
+        p.use_smooth = True
+    me.set_sharp_from_angle(angle=math.radians(38))
+    TEILE.append((o, knochen, schicht))
+    return o
+
+
+def lage(ort=(0, 0, 0), dreh=0.0, neig=0.0):
+    """Verschieben, um die Hochachse drehen, vorher um y neigen (Grad)."""
+    return Matrix.Translation(ort) @ Matrix.Rotation(math.radians(dreh), 4, 'Z') @ Matrix.Rotation(math.radians(neig), 4, 'Y')
+
+
+def quader(m, g, art, fase=0.15, wo=None, **k):
+    """m = Mitte, g = Kantenlaengen; wo = zusaetzliche Lage."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0, matrix=(wo or Matrix()) @ Matrix.Translation(m) @ Matrix.Diagonal((*g, 1)))
+    return teil(bm, art, fase=fase, **k)
+
+
+def drehteil(kurve, art, wo=None, seiten=32, a0=0.0, a1=360.0, fase=0.0, zu=True, **k):
+    """Drehkoerper um z: kurve = [(Radius, Hoehe)]; a0/a1 schneiden ein Stueck heraus (geschlossen, wenn die Kurve es ist)."""
+    voll = a1 - a0 >= 359.9
+    n = seiten if voll else seiten + 1
+    bm = bmesh.new()
+    r = [[bm.verts.new((max(rr, 1e-3) * math.cos(q), max(rr, 1e-3) * math.sin(q), z)) for rr, z in kurve] for q in (math.radians(a0 + (a1 - a0) * i / seiten) for i in range(n))]
+    for i in range(seiten):
+        a, b = r[i], r[(i + 1) % n]
+        for j in range(len(kurve) - 1):
+            bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))
+    if not voll:
+        bm.faces.new(r[0])
+        bm.faces.new(r[-1])
+    elif zu and kurve[0] != kurve[-1]:
+        for j in (0, -1):
+            if kurve[j][0] > 0.01:
+                bm.faces.new([q[j] for q in r])
+    if wo:
+        bm.transform(wo)
+    return teil(bm, art, fase=fase, **k)
+
+
+def keil(r0, r1, z0, z1, a0, a1, art, seiten=6, **k):
+    """Stueck eines Rings mit rechteckigem Querschnitt."""
+    return drehteil([(r0, z0), (r1, z0), (r1, z1), (r0, z1), (r0, z0)], art, seiten=seiten, a0=a0, a1=a1, **k)
+
+
+def reifen(r, d, art, wo=None, seiten=36, rund=8, **k):
+    bm = bmesh.new()
+    n = [[bm.verts.new(((r + d * math.cos(p)) * math.cos(q), (r + d * math.cos(p)) * math.sin(q), d * math.sin(p))) for p in (math.tau * j / rund for j in range(rund))] for q in (math.tau * i / seiten for i in range(seiten))]
+    for i in range(seiten):
+        for j in range(rund):
+            a, b = n[i], n[(i + 1) % seiten]
+            bm.faces.new((a[j], b[j], b[(j + 1) % rund], a[(j + 1) % rund]))
+    if wo:
+        bm.transform(wo)
+    return teil(bm, art, **k)
+
+
+def walze(a, b, r, art, r2=None, seiten=12, **k):
+    a, b = Vector(a), Vector(b)
+    bm = bmesh.new()
+    m = Matrix.Translation((a + b) / 2) @ (b - a).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=seiten, radius1=r, radius2=r if r2 is None else r2, depth=(b - a).length, matrix=m)
+    return teil(bm, art, **k)
+
+
+def schlauch(punkte, r, art, seiten=8, unterteilt=5, **k):
+    """Rohr oder Kabel weich durch die Punkte."""
+    P = [Vector(p) for p in punkte]
+    Q = [2 * P[0] - P[1]] + P + [2 * P[-1] - P[-2]]
+    bahn = []
+    for i in range(1, len(Q) - 2):
+        for t in (j / unterteilt for j in range(unterteilt)):
+            a, b, c, d = Q[i - 1:i + 3]
+            bahn.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    bahn.append(P[-1])
+    return zug([(p, r, r) for p in bahn], art, seiten=seiten, **k)
+
+
+def zug(bahn, art, seiten=12, eck=1.0, quer=None, fase=0.0, wo=None, **k):
+    """Querschnitt entlang einer Bahn: [(Ort, halbe Breite, halbe Dicke)]; eck < 1 macht ihn kastig; quer = feste Breitenrichtung."""
+    bm = bmesh.new()
+    ringe = []
+    alt = None
+    for i, (p, br, di) in enumerate(bahn):
+        t = (Vector(bahn[min(i + 1, len(bahn) - 1)][0]) - Vector(bahn[max(i - 1, 0)][0])).normalized()
+        u = Vector(quer) if quer else (alt - t * alt.dot(t) if alt else t.orthogonal())
+        u.normalize()
+        alt = u
+        v = t.cross(u)
+        f = lambda x: math.copysign(abs(x) ** eck, x)
+        ringe.append([bm.verts.new(Vector(p) + u * br * f(math.cos(q)) + v * di * f(math.sin(q))) for q in (math.tau * (j + 0.5) / seiten for j in range(seiten))])
+    for a, b in zip(ringe, ringe[1:]):
+        for j in range(seiten):
+            bm.faces.new((a[j], a[(j + 1) % seiten], b[(j + 1) % seiten], b[j]))
+    bm.faces.new(ringe[0])
+    bm.faces.new(ringe[-1])
+    if wo:
+        bm.transform(wo)
+    return teil(bm, art, fase=fase, **k)
+
+
+def kugel(m, r, art, u=24, v=14, wo=None, **k):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=r, matrix=(wo or Matrix()) @ Matrix.Translation(m))
+    return teil(bm, art, **k)
+
+
+def bolzen(orte, r, art='stahl', h=0.25, wo=None):
+    """Schraubenkoepfe, alle in einem Netz."""
+    bm = bmesh.new()
+    for p in orte:
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=r, radius2=r * 0.8, depth=h, matrix=(wo or Matrix()) @ Matrix.Translation(p))
+    return teil(bm, art, 'klein')
+
+
+def knochen(name, ort, eltern='ROOTTRANSFORM'):
+    KNOCHEN[name] = (eltern, Vector(ort))
+
+
+# ---- Backen und Schreiben ----------------------------------------------------------------------------------------
+def _verbinde(teile, name):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in teile:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = teile[0]
+    if len(teile) > 1:
+        bpy.ops.object.join()
+    o = bpy.context.view_layer.objects.active
+    o.name = name
+    return o
+
+
+def _cycles(proben):
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = proben
+    sc.cycles.use_denoising = False
+    p = bpy.context.preferences.addons['cycles'].preferences
+    try:
+        p.compute_device_type = 'HIP'
+        p.get_devices()
+        for d in p.devices:
+            d.use = d.type == 'HIP'
+        sc.cycles.device = 'GPU'
+    except Exception:
+        sc.cycles.device = 'CPU'
+    sc.view_settings.view_transform = 'Standard'
+
+
+def backe(gruppen, groesse, datei, proben=24, rand=6):
+    """gruppen: Liste von Objekten, die sich eine Textur teilen. Legt die UVs an und schreibt das Bild als PNG."""
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in gruppen:
+        o.select_set(True)
+        while o.data.uv_layers:
+            o.data.uv_layers.remove(o.data.uv_layers[0])
+        o.data.uv_layers.new(name='UV')
+    bpy.context.view_layer.objects.active = gruppen[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(58), island_margin=0.0, area_weight=0.0)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=1.5 / groesse)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bild = bpy.data.images.new('Ziel', groesse, groesse)
+    for o in gruppen:
+        for s in o.material_slots:
+            n = s.material.node_tree.nodes
+            z = n.get('Ziel') or n.new('ShaderNodeTexImage')
+            z.name, z.image = 'Ziel', bild
+            n.active = z
+    _cycles(proben)
+    bpy.ops.object.bake(type='EMIT', margin=rand, margin_type='EXTEND')
+    bild.filepath_raw, bild.file_format = datei, 'PNG'
+    bild.save()
+
+
+def eckdaten(o, ort):
+    """Ecken nach (Ort, Normale, UV) zusammengefasst -> Listen fuer w3dlib.mesh. v zaehlt wie in Blender von unten; das Spiel dreht selbst um."""
+    me = o.data
+    me.calc_loop_triangles()
+    uv = me.uv_layers[0].data if me.uv_layers else None
+    M, N = o.matrix_world, o.matrix_world.to_3x3()
+    norm = me.corner_normals
+    idx, P, No, U, T = {}, [], [], [], []
+    for t in me.loop_triangles:
+        d = []
+        for l in t.loops:
+            p = M @ me.vertices[me.loops[l].vertex_index].co - ort
+            n = (N @ norm[l].vector).normalized()
+            q = (uv[l].uv[0], uv[l].uv[1]) if uv else (0.0, 0.0)
+            s = (tuple(round(c, 3) for c in p), tuple(round(c, 2) for c in n), tuple(round(c, 5) for c in q))
+            if s not in idx:
+                idx[s] = len(P)
+                P.append(tuple(p)), No.append(tuple(n)), U.append(q)
+            d.append(idx[s])
+        if len(set(d)) == 3:
+            T.append(tuple(d))
+    return P, No, U, T
+
+
+def aufgeteilt(P, No, U, T, grenze=8000):
+    """Zerlegt grosse Netze. Hat ein Netz mehr als 16384 Ecken, wirft im Spiel das ganze Modell keinen Schatten (W3DVolumetricShadow)."""
+    # Dreiecke nach ihrer Lage ordnen, damit benachbarte zusammen bleiben und kaum Ecken doppelt sind
+    T = sorted(T, key=lambda t: (round(math.atan2(sum(P[i][1] for i in t), sum(P[i][0] for i in t)), 1), t))
+    stueck, neu_ = ([], [], [], []), {}
+    for t in T:
+        if len(neu_) > grenze - 3:
+            yield stueck
+            stueck, neu_ = ([], [], [], []), {}
+        d = []
+        for i in t:
+            if i not in neu_:
+                neu_[i] = len(stueck[0])
+                stueck[0].append(P[i]), stueck[1].append(No[i]), stueck[2].append(U[i])
+            d.append(neu_[i])
+        stueck[3].append(tuple(d))
+    yield stueck
+
+
+def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA):
+    """Alles zusammen: verbinden, backen, W3D nach ordner. Rueckgabe: Zahl der Dreiecke."""
+    ort = {'ROOTTRANSFORM': Vector((0, 0, 0))}
+    piv, nr = [('ROOTTRANSFORM', -1, (0, 0, 0), (0, 0, 0, 1))], {'ROOTTRANSFORM': 0}
+    for k, (e, o) in KNOCHEN.items():
+        nr[k] = len(piv)
+        ort[k] = o
+        piv.append((k, nr[e], tuple(o - ort[e]), (0, 0, 0, 1)))
+    netze = []
+    for schicht in ('rumpf', 'klein', 'team', 'plasma', 'licht'):
+        for k in nr:
+            l = [o for o, kn, s in TEILE if kn == k and s == schicht]
+            if l:
+                netze.append((_verbinde(l, f'{schicht}{nr[k]}'), k, schicht))
+    haupt = [o for o, _, s in netze if s in ('rumpf', 'klein')]
+    backe(haupt, groesse, os.path.join(ordner, tex + '.png'), proben)
+    team = [o for o, _, s in netze if s == 'team']
+    if team:
+        backe(team, 512, os.path.join(ordner, texteam + '.png'), proben)
+    plasma = [o for o, _, s in netze if s == 'plasma']
+    if plasma:
+        backe(plasma, 512, os.path.join(ordner, 'JGMPlasma.png'), 4)
+    M, H, summe, zahl = [], [], 0, dict(team=0)
+    for o, k, schicht in netze:
+        for nummer, (P, No, U, T) in enumerate(aufgeteilt(*eckdaten(o, ort[k]))):
+            summe += len(T)
+            if schicht == 'team':
+                zahl['team'] += 1
+                nm = f'HOUSECOLOR{zahl["team"]:02d}'
+            else:
+                nm = f'{schicht.upper()}{nr[k]:02d}{"ABCDEFGHIJ"[nummer]}'
+            if schicht == 'licht':
+                v = w.vertex_material('licht', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=licht)
+                M.append(w.mesh(name, nm, P, No, U, T, v))
+            elif schicht == 'plasma':
+                v = w.vertex_material('plasma', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=(255, 255, 255))
+                M.append(w.mesh(name, nm, P, No, U, T, v, texture='JGMPlasma.tga'))
+            else:
+                v = w.vertex_material('lack')
+                M.append(w.mesh(name, nm, P, No, U, T, v, texture=(texteam if schicht == 'team' else tex) + '.tga'))
+            H.append((nr[k], f'{name}.{nm}'))
+    st = [w.hierarchy(name, piv)] + M + [w.hlod(name, name, H)]
+    if animation:
+        bilder, kanaele = animation
+        st.append(w.animation(name, name, bilder, 30, [(nr[k], art, werte) for k, art, werte in kanaele]))
+    open(os.path.join(ordner, name + '.W3D'), 'wb').write(w.write(st))
+    print(f'{name}: {summe} Dreiecke, {len(M)} Netze, {len(piv)} Knochen', flush=True)
+    return summe
+
+
+def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12, breite=1200, proben=48, teamfarbe=(0.05, 0.22, 0.75), licht=LILA, boden=(0.17, 0.145, 0.085)):
+    """Probebild nach dem Backen, mit der gebackenen Textur im Sonnenlicht wie im Spiel."""
+    def mat(name, png=None, farbe=None, leucht=None):
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        p = m.node_tree.nodes['Principled BSDF']
+        p.inputs['Roughness'].default_value = 0.7
+        if png:
+            t = m.node_tree.nodes.new('ShaderNodeTexImage')
+            t.image = bpy.data.images.load(os.path.join(ordner, png + '.png'))
+            aus = t.outputs[0]
+            if farbe:
+                q = m.node_tree.nodes.new('ShaderNodeMix')
+                q.data_type, q.blend_type = 'RGBA', 'MULTIPLY'
+                q.inputs[0].default_value, q.inputs[7].default_value = 1, (*(c * 1.6 for c in farbe), 1)
+                m.node_tree.links.new(aus, q.inputs[6])
+                aus = q.outputs[2]
+            m.node_tree.links.new(aus, p.inputs['Base Color'])
+        if leucht:
+            p.inputs['Base Color'].default_value = (0, 0, 0, 1)
+            p.inputs['Emission Color'].default_value = (*((c / 255) ** 2.2 for c in leucht), 1)
+            p.inputs['Emission Strength'].default_value = 1.6
+        if name == 'boden':
+            p.inputs['Base Color'].default_value = (*boden, 1)
+        return m
+    A, B, C, D = mat('a', tex), mat('b', texteam, teamfarbe) if texteam else None, mat('c', leucht=licht), mat('boden')
+    for o in sc.objects:
+        if o.type == 'MESH':
+            if o.name.startswith('plasma'):
+                continue
+            x = B if o.name.startswith('team') else C if o.name.startswith('licht') else A
+            for s in o.material_slots:
+                s.material = x
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=400)
+    me = bpy.data.meshes.new('boden')
+    bm.to_mesh(me)
+    o = bpy.data.objects.new('boden', me)
+    me.materials.append(D)
+    sc.collection.objects.link(o)
+    s = bpy.data.objects.new('Sonne', bpy.data.lights.new('Sonne', 'SUN'))
+    s.data.energy, s.data.angle = 3.6, 0.02
+    s.rotation_euler = (math.radians(42), 0, math.radians(200))
+    sc.collection.objects.link(s)
+    sc.world = bpy.data.worlds.new('W')
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes['Background'].inputs[0].default_value = (0.55, 0.62, 0.75, 1)
+    sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0.65
+    k = bpy.data.objects.new('K', bpy.data.cameras.new('K'))
+    q, e = math.radians(winkel), math.radians(neig)
+    ziel = Vector((0, 0, hoehe))
+    k.location = ziel + abstand * Vector((math.cos(q) * math.cos(e), math.sin(q) * math.cos(e), math.sin(e)))
+    k.rotation_euler = (ziel - k.location).to_track_quat('-Z', 'Y').to_euler()
+    k.data.lens, k.data.clip_end = 60, 3000
+    sc.collection.objects.link(k)
+    sc.camera = k
+    _cycles(proben)
+    sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = breite, breite * 3 // 4
+    if datei:
+        sc.render.filepath = datei
+        bpy.ops.render.render(write_still=True)
+
+
+def knopfbild(datei, tex, texteam, ordner, abstand=108, winkel=32, neig=8.5, hoehe=16.5, breite=1280, proben=160, brennweite=60, teamfarbe=(0.05, 0.22, 0.75), saat=3):
+    """Bild fuer den Bauknopf im Stil der Originale: das Ding gross im Wuestensand, niedrige Kamera, blasser Himmel. 5:4 wie im Spiel."""
+    schau(None, tex, texteam, ordner, abstand, winkel, neig, hoehe, breite, proben, teamfarbe)
+    r = random.Random(saat)
+    # Sandboden mit Wellen und Steinen
+    b = Baum('sand')
+    pos = b.k('ShaderNodeNewGeometry').outputs['Position']
+    f = b.misch(b.rampe(b.rausch(pos, 0.035, 8, 0.6), (0.36, 0.0), (0.64, 1.0)), (0.36, 0.245, 0.135), (0.58, 0.43, 0.26))
+    f = b.misch(b.rampe(b.rausch(pos, 0.9, 8, 0.7), (0.50, 0.0), (0.72, 0.55)), f, (0.22, 0.145, 0.08))
+    p = b.n['Principled BSDF']
+    b.l.new(f, p.inputs['Base Color'])
+    p.inputs['Roughness'].default_value = 0.95
+    b.l.new(b.k('ShaderNodeBump', {'Strength': 0.75, 'Distance': 1.0, 'Height': b.r('ADD', b.rausch(pos, 0.12, 8, 0.6), b.r('MULTIPLY', b.rausch(pos, 1.3, 8, 0.7), 0.35))}).outputs[0], p.inputs['Normal'])
+    boden = bpy.data.objects['boden']
+    boden.data.materials[0] = b.m
+    boden.scale = (6, 6, 1)
+    bm = bmesh.new()
+    for i in range(150):
+        a, d = r.uniform(0, math.tau), r.uniform(30, 120)
+        s = r.uniform(0.25, 1.1) * (2.2 if i % 17 == 0 else 1)
+        q = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=s, matrix=Matrix.Translation((d * math.cos(a), d * math.sin(a), s * 0.15)) @ Matrix.Rotation(r.uniform(0, 6), 4, 'Z') @ Matrix.Diagonal((r.uniform(0.7, 1.5), r.uniform(0.7, 1.3), r.uniform(0.5, 0.9), 1)))
+        for v in q['verts']:
+            v.co += Vector([r.uniform(-0.13, 0.13) * s for _ in range(3)])
+    # ferne Duenen: ein Streifen Gelaende mit sanften Huegeln
+    wellen = [(r.uniform(0.002, 0.012), r.uniform(0, math.tau), r.uniform(0.4, 1)) for _ in range(9)]
+    reihen = []
+    for d in range(420, 1500, 40):
+        zeile = []
+        for w_ in range(-40, 41):
+            a = math.radians(winkel + 180 + w_)
+            x, y = d * math.cos(a), d * math.sin(a)
+            h = sum(g * math.sin(x * f * math.cos(q) + y * f * math.sin(q) + q) for f, q, g in wellen) / 3
+            zeile.append(bm.verts.new((x, y, -1 + (d - 420) / 1080 * 95 * max(0, 0.75 + h))))
+        reihen.append(zeile)
+    for a, b_ in zip(reihen, reihen[1:]):
+        for q in range(len(a) - 1):
+            bm.faces.new((a[q], a[q + 1], b_[q + 1], b_[q])).smooth = True
+    me = bpy.data.meshes.new('steine')
+    bm.to_mesh(me)
+    o = bpy.data.objects.new('steine', me)
+    me.materials.append(b.m)
+    sc.collection.objects.link(o)
+    # Dunst: Himmel unten hell, oben blau
+    n, l = sc.world.node_tree.nodes, sc.world.node_tree.links
+    t, x, q = n.new('ShaderNodeTexCoord'), n.new('ShaderNodeSeparateXYZ'), n.new('ShaderNodeValToRGB')
+    l.new(t.outputs['Generated'], x.inputs[0])
+    l.new(x.outputs['Z'], q.inputs[0])
+    q.color_ramp.elements[0].position, q.color_ramp.elements[0].color = 0.0, (0.86, 0.80, 0.68, 1)
+    q.color_ramp.elements[1].position, q.color_ramp.elements[1].color = 0.42, (0.30, 0.46, 0.72, 1)
+    l.new(q.outputs[0], n['Background'].inputs[0])
+    n['Background'].inputs[1].default_value = 0.85
+    sonne = bpy.data.objects['Sonne']
+    sonne.data.energy, sonne.data.color = 4.4, (1.0, 0.91, 0.78)
+    sonne.rotation_euler = (math.radians(52), 0, math.radians(winkel + 90 - 52))
+    sc.camera.data.lens = brennweite
+    sc.view_settings.look = 'None'
+    sc.render.resolution_x, sc.render.resolution_y = breite, breite * 4 // 5
+    sc.render.filepath = datei
+    bpy.ops.render.render(write_still=True)
