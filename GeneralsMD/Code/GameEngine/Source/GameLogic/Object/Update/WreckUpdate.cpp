@@ -40,6 +40,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Shadow.h"
 #include "GameLogic/AI.h"
+#include "GameLogic/AIPathfind.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/WreckUpdate.h"
@@ -821,7 +822,7 @@ UpdateSleepTime ScrapYardUpdate::update()
 			{
 				AsciiString name;
 				name.format( "HAUFEN%02d", i + 1 );
-				draw->showSubObject( name, i < heaps );
+				draw->showSubObject( name, i == heaps - 1 );		// each is a whole heap
 			}
 			draw->updateSubObjects();
 			m_shownHeaps = heaps;
