@@ -146,6 +146,8 @@
 #include "GameLogic/Module/AutoDepositUpdate.h"
 #include "GameLogic/Module/MissileAIUpdate.h"
 #include "GameLogic/Module/NeutronMissileUpdate.h"
+#include "GameLogic/Module/BarrageCannonUpdate.h"
+#include "GameLogic/Module/StrikePathUpdate.h"
 #include "GameLogic/Module/OCLUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #ifdef ALLOW_SURRENDER
@@ -403,6 +405,8 @@ void ModuleFactory::init()
 	addModule( WeaponBonusUpdate );
 	addModule( MissileAIUpdate );
 	addModule( NeutronMissileUpdate );
+	addModule( BarrageCannonUpdate );
+	addModule( StrikePathUpdate );
 	addModule( FireSpreadUpdate );
 	addModule( FireWeaponUpdate );
 	addModule( FlammableUpdate );

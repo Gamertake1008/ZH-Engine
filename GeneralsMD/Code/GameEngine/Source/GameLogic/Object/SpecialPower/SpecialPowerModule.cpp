@@ -618,6 +618,13 @@ void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
         TheEva->setShouldPlay(EVA_SuperweaponLaunched_Enemy_ParticleCannon);
       }
     }
+    else if( getSpecialPowerModuleData()->m_specialPowerTemplate->getEvaText().isNotEmpty() )
+    {
+      // TheSuperHackers @feature Kollege 23/12/2026 a superweapon EVA has no words for
+      AsciiString label = getSpecialPowerModuleData()->m_specialPowerTemplate->getEvaText();
+      label.concat( "Launched" );
+      TheInGameUI->message( label );
+    }
     else if( type == SPECIAL_NEUTRON_MISSILE || type == NUKE_SPECIAL_NEUTRON_MISSILE || type == SUPW_SPECIAL_NEUTRON_MISSILE )
     {
       if ( localPlayer == getObject()->getControllingPlayer() )

@@ -362,6 +362,8 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/NeutronBlastBehavior.h
     Include/GameLogic/Module/NeutronMissileSlowDeathUpdate.h
     Include/GameLogic/Module/NeutronMissileUpdate.h
+    Include/GameLogic/Module/BarrageCannonUpdate.h
+    Include/GameLogic/Module/StrikePathUpdate.h
     Include/GameLogic/Module/ObjectCreationUpgrade.h
     Include/GameLogic/Module/ObjectDefectionHelper.h
     Include/GameLogic/Module/ObjectHelper.h
@@ -1015,6 +1017,8 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/MobMemberSlavedUpdate.cpp
     Source/GameLogic/Object/Update/NeutronMissileSlowDeathUpdate.cpp
     Source/GameLogic/Object/Update/NeutronMissileUpdate.cpp
+    Source/GameLogic/Object/Update/BarrageCannonUpdate.cpp
+    Source/GameLogic/Object/Update/StrikePathUpdate.cpp
     Source/GameLogic/Object/Update/OCLUpdate.cpp
     Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp
     Source/GameLogic/Object/Update/PhysicsUpdate.cpp

@@ -57,6 +57,9 @@ def zustaende(f, zusatz=''):
                    for schnee in (0, 1) for nacht in (0, 1) for i, s in enumerate(SCHADEN))
 
 
+DAMPF = {'JCBNMC': 'JudgementTaifunFunken', 'JCBNMI': 'JudgementDrachenSchale'}
+
+
 def endung(schaden, schnee, zerfall=True):
     """Modell zum Zustand: im Schnee gibt es ein beschädigtes für beide Stufen, bewegliche Teile zerfallen nicht"""
     e = 'DS' if schnee and schaden else 'S' if schnee else ('', 'D', 'E' if zerfall else 'D')[schaden]
@@ -90,6 +93,8 @@ def haupt(text, m, b):
             continue
         elif b == 'Barracks' and 'SmolderingFire' in l:       # das Feuerbecken im Hof der alten Kaserne
             continue
+        elif 'BigMissileSteam' in l and m in DAMPF:            # was aus der bereiten Superwaffe kommt
+            l = l.replace('BigMissileSteam', DAMPF[m])
         elif m == 'JCBPPI' and 'SteamVent' in l:               # Wind und Sonne dampfen nicht
             continue
         elif t == 'transitionstate':
@@ -99,20 +104,24 @@ def haupt(text, m, b):
     return t if 'OkToChangeModelColor' in t else t.replace('\n', '\n    OkToChangeModelColor = Yes\n', 1)
 
 
-def teil(m, tag, k, verborgen=False, immer=None):
-    """Bewegliches Teil. k: {Zustand: (Bewegung, Art, Tempo)}; verborgen: nur in diesen Zuständen da; immer: Bewegung, solange nicht fast zerstört"""
+TURM = '      Turret = TURRET\n      TurretPitch = TURRETEL\n'      # die Schienenkanone; die Winkel kommen aus BarrageCannonUpdate
+
+
+def teil(m, tag, k, verborgen=False, immer=None, bleibt=False, mehr=''):
+    """Bewegliches Teil. k: {Zustand: (Bewegung, Art, Tempo)}; verborgen: nur in diesen Zuständen da; immer: Bewegung, solange nicht fast zerstört;
+    bleibt: dann steht es still, statt zu verschwinden; mehr: weitere Zeilen je Zustand"""
     def z(b, s, sn, _, lauf=None):
-        n = 'NONE' if immer and s == 2 else m + endung(s, sn, False)      # die Trümmer drehen sich nicht
+        n = 'NONE' if immer and s == 2 and not bleibt else m + endung(s, sn, False)      # die Trümmer drehen sich nicht
         a = ''
         lauf = lauf or (immer if s < 2 else None)
         if lauf and lauf[0]:
             a = f'      Animation = {m}_{lauf[0]}.{m}_{lauf[0]}\n      AnimationMode = {lauf[1]}\n'
             a += f'      Flags = {lauf[3]}\n' if len(lauf) > 3 else ''
             a += f'      AnimationSpeedFactorRange = {lauf[2]} {lauf[2]}\n' if lauf[2] != 1 else ''
-        return f'    ConditionState = {b or "NONE"}\n      Model = {n}\n{a}    End\n'
+        return f'    ConditionState = {b or "NONE"}\n      Model = {n}\n{a}{mehr}    End\n'
 
     def bau(b, s, sn, _):
-        return f'    ConditionState = {b}\n      Model = {m}{endung(s, sn, False)}\n      Flags = ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT\n    End\n'
+        return f'    ConditionState = {b}\n      Model = {m}{endung(s, sn, False)}\n      Flags = ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT\n{mehr}    End\n'
     t = f'  Draw = W3DModelDraw {tag}\n    OkToChangeModelColor = Yes\n'
     if verborgen:
         t += '    DefaultConditionState\n      Model = NONE\n    End\n' + zustaende(lambda b, *_: f'    AliasConditionState = {b}\n' if b else '')
@@ -145,12 +154,13 @@ def bewegliches(b, m):
         return ('02', '03', '04'), (teil(m + 'H', 'ModuleTag_JC02', {'USER_1': ('A', 'LOOP', 1), 'USER_1 USER_2': ('A', 'LOOP', 1)}, True)
                                     + teil(m + 'J', 'ModuleTag_JC03', {'USER_2': ('A', 'LOOP', 1), 'USER_1 USER_2': ('A', 'LOOP', 1)}, True))
     if b == 'NuclearMissileLauncher':
-        dach = {'DOOR_1_OPENING': ('A', 'ONCE', 0.5, 'START_FRAME_FIRST'), 'DOOR_1_WAITING_OPEN': ('A', 'MANUAL', 1, 'START_FRAME_LAST'),
-                'DOOR_1_WAITING_TO_CLOSE': ('B', 'MANUAL', 1, 'START_FRAME_FIRST'), 'DOOR_1_CLOSING': ('B', 'ONCE', 0.5, 'START_FRAME_FIRST')}
-        # Die Rakete steht im Schacht, bis sie gestartet ist; die nächste ist da, wenn das Dach wieder zu ist
-        rakete = {'DOOR_1_OPENING': dach['DOOR_1_OPENING'], 'DOOR_1_WAITING_OPEN': dach['DOOR_1_WAITING_OPEN'],      # fährt hoch, wenn die Tore offen sind
-                  'DOOR_1_WAITING_TO_CLOSE': None, 'DOOR_1_CLOSING': None}
-        return ('05',), teil(m + 'T', 'ModuleTag_JC02', dach) + teil(m + 'M', 'ModuleTag_JC03', rakete)
+        bereit = {z: ('A', 'LOOP', 1) for z in ('DOOR_1_OPENING', 'DOOR_1_WAITING_OPEN', 'DOOR_1_WAITING_TO_CLOSE')}      # M: was leuchtet, wenn die Waffe bereit ist
+        if m.endswith('C'):         # Wettermaschine: die Reifen drehen sich immer, geladen schneller
+            schnell = {'DOOR_1_OPENING': ('A', 'LOOP', 2), 'DOOR_1_WAITING_OPEN': ('A', 'LOOP', 2), 'DOOR_1_WAITING_TO_CLOSE': ('A', 'LOOP', 5)}
+            return ('05',), teil(m + 'T', 'ModuleTag_JC02', schnell, immer=('A', 'LOOP', 0.5), bleibt=True) + teil(m + 'M', 'ModuleTag_JC03', bereit, True)
+        if m.endswith('P'):         # Schienenkanone: Rückstoß bei jedem Schuss
+            return ('05',), teil(m + 'T', 'ModuleTag_JC02', {'FIRING_A': ('A', 'ONCE', 1, 'START_FRAME_FIRST')}, mehr=TURM) + teil(m + 'M', 'ModuleTag_JC03', bereit, True, mehr=TURM)
+        return ('05',), teil(m + 'M', 'ModuleTag_JC03', bereit, True)
     return (), ''
 
 

@@ -58,6 +58,9 @@
 #include "GameClient/Display.h"
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/Module/AIUpdate.h"
+#if !RTS_GENERALS
+#include "GameLogic/Module/BarrageCannonUpdate.h"
+#endif
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
@@ -2444,6 +2447,11 @@ void W3DModelDraw::handleClientTurretPositioning()
 				const AIUpdateInterface* ai = obj->getAIUpdateInterface();
 				if (ai)
 					ai->getTurretRotAndPitch((WhichTurretType)tslot, &turretAngle, &turretPitch);
+#if !RTS_GENERALS
+				// TheSuperHackers @feature Kollege 23/12/2026 the rail cannon is a building without AI
+				else if (const BarrageCannonUpdate* cannon = BarrageCannonUpdate::find(obj))
+					cannon->getTurretRotAndPitch(&turretAngle, &turretPitch);
+#endif
 			}
 
 			// do turret, if any

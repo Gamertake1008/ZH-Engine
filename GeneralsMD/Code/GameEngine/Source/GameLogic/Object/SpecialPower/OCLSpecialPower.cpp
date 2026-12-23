@@ -41,6 +41,8 @@
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Module/OCLSpecialPower.h"
 #include "GameLogic/Module/NeutronMissileUpdate.h"
+#include "GameLogic/Module/BarrageCannonUpdate.h"
+#include "GameLogic/Module/StrikePathUpdate.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // MODULE DATA ////////////////////////////////////////////////////////////////////////////////////
@@ -110,6 +112,7 @@ static void parseOCLUpgradePair( INI* ini, void * /*instance*/, void *store, con
 		{ "MirvRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvRadius ) },
 		{ "MirvOCL", INI::parseObjectCreationList, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvOCL ) },
 		{ "MirvMarkRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvMarkRadius ) },
+		{ "StrikeObject", INI::parseAsciiString, nullptr, offsetof( OCLSpecialPowerModuleData, m_strikeObject ) },
 		{ "MirvSplit", INI::parseBool, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvSplit ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
@@ -198,6 +201,24 @@ void OCLSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, 
 
 	const ObjectCreationList* ocl = findOCL();
 
+	// TheSuperHackers @feature Kollege 23/12/2026 China's superweapons: something that travels along the line between the
+	// two clicked points, or a cannon on this building that shoots at the target and the MirvTargets around it.
+	if (modData->m_strikeObject.isNotEmpty())
+	{
+		std::vector<Coord3D> extra;
+		pickExtraTargets( targetCoord, extra );
+		StrikePathUpdate::create( modData->m_strikeObject, getObject(), targetCoord, extra.empty() ? targetCoord : extra[0], FALSE );
+		return;
+	}
+	if (BarrageCannonUpdate *cannon = BarrageCannonUpdate::find( getObject() ))
+	{
+		std::vector<Coord3D> shots;
+		pickExtraTargets( targetCoord, shots );
+		shots.insert( shots.begin(), targetCoord );
+		cannon->startBarrage( &shots[0], (Int)shots.size() );
+		return;
+	}
+
 	// TheSuperHackers @feature Kollege 16/12/2026 MIRV: the extra warheads first, then the main warhead.
 	// Haupt-PC 17/12/2026: with MirvSplit only the main missile is fired; it takes the extra targets along and
 	// drops a warhead on each when it splits above its own target (NeutronMissileUpdate).
@@ -231,12 +252,14 @@ void OCLSpecialPower::setPendingExtraTargets( const Coord3D *targets, Int count 
 Int OCLSpecialPower::getExtraTargetCount() const
 {
 	const OCLSpecialPowerModuleData *d = getOCLSpecialPowerModuleData();
-	return (d->m_mirvOCL || d->m_mirvSplit) ? d->m_mirvTargets : 0;
+	return (d->m_mirvOCL || d->m_mirvSplit || d->m_strikeObject.isNotEmpty()) ? d->m_mirvTargets : 0;
 }
 
 Real OCLSpecialPower::getExtraTargetRadius() const
 {
-	return getOCLSpecialPowerModuleData()->m_mirvRadius;
+	// A line may be clicked as long as one likes: the first click and the direction count, the rest is cut off.
+	const OCLSpecialPowerModuleData *d = getOCLSpecialPowerModuleData();
+	return d->m_strikeObject.isNotEmpty() ? 0.0f : d->m_mirvRadius;
 }
 
 Real OCLSpecialPower::getExtraTargetMarkRadius() const

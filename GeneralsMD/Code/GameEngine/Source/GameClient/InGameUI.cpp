@@ -3990,6 +3990,16 @@ void InGameUI::postDraw()
                         TheEva->setShouldPlay(EVA_SuperweaponReady_Enemy_ParticleCannon);
                       }
                     }
+                    else if( module->getSpecialPowerTemplate()->getEvaText().isNotEmpty() )
+                    {
+                      // TheSuperHackers @feature Kollege 23/12/2026 a superweapon EVA has no words for
+                      if ( localPlayer == owningObject->getControllingPlayer() )
+                      {
+                        AsciiString label = module->getSpecialPowerTemplate()->getEvaText();
+                        label.concat( "Ready" );
+                        message( label );
+                      }
+                    }
                     else if( type == SPECIAL_NEUTRON_MISSILE || type == NUKE_SPECIAL_NEUTRON_MISSILE || type == SUPW_SPECIAL_NEUTRON_MISSILE )
                     {
                       if ( localPlayer == owningObject->getControllingPlayer() )

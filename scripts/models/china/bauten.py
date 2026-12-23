@@ -13,7 +13,7 @@ Tore, Parkplaetze, Dock- und Feuerpunkte liegen bei allen, wo das Original sie h
   GC  Pavillon                     Panzerschild                 Zinnenring                    Kugelturm
   ST  Pagode                       Gittermast                   Glockenturm                   Sendenadel
   IC  Glaspagode                   Rechenbunker, Antennenwand   Funkhof mit Masten            Perlenturm
-  NM  Himmelsaltar                 Panzerplatten-Silo           Bergfestung                   (Atomsilo der MIRV, nur Anbauten)
+  NM  Wettermaschine               Schienenkanone               Drachenfestung                (Atomsilo der MIRV, nur Anbauten)
 
 bau(n,f) -> Bau mit .S Stuecke | .wand Aussenwaende (x,y,lx,ly,z,h,Tore,Neigung) fuer Panzerplatten | .platz [(x,y,z)] Stellen fuer
 Dachposten/Reaktorkern | .teile {Name: dict(S,knochen={Name:(Punkt,Eltern)},anim={Name:(Bilder,{Knochen:[(Kanal,Werte)]})})}
@@ -315,63 +315,10 @@ def IC_N(B):
     S+=zyl(x,0,31,.3,8,'weiss',36)+zyl(x,0,31.2,2.6,6,'fenster',36)+[dreh((x,0,8.3),(0,0,1),[(0,33),(1.4,33),(3.4,12)],'dachziegel',36),dreh((x,0,8.4),(0,0,1),[(0,33.1),(1.1,33.1)],'warn',36)]; B.wand.append((x,0,43,43,.3,8,(('X',.5,12,8),),0)); torflaeche(B,x+31.4,0,10,7.4,text='网络')
     S+=[t for a in range(3) for t in rohr((x+15*math.cos(a*2.094+.5),15*math.sin(a*2.094+.5),8),(x,0,27),1.3,'weiss',10)]+[t for a in range(3) for t in rohr((x+3*math.cos(a*2.094),3*math.sin(a*2.094),9),(x+3*math.cos(a*2.094),3*math.sin(a*2.094),54),1.2,'weiss',10)]+kugel(x,0,26,9.6,'schirm',24)+[dreh((x,0,25),(0,0,1),[(0,9.9),(2,9.9)],'gold',24)]+kugel(x,0,53,6,'hell',20)+[dreh((x,0,52.2),(0,0,1),[(0,6.15),(1.6,6.15)],'uran',20)]+[t for z in(38,42,46) for t in [dreh((x,0,z),(0,0,1),[(0,4.8),(.8,4.8)],'gold',16)]]+kugel(x,0,63,2.2,'uran',14)+[dreh((x,0,59),(0,0,1),[(0,1.2),(4,.9),(20,.2)],'weiss',8)]+[t for a in range(3) for t in kugel(x+15*math.cos(a*2.094+.5),15*math.sin(a*2.094+.5),12,3.4,'uran',14)]
     S+=[t for y in(-36,36) for t in zyl(34,y,6,.3,4,'weiss',18)+kuppel(34,y,6.2,4.3,6.2,'hell',18)+zyl(34,y,6.1,1.6,2.8,'uran',18)]; mauer(B,[(47,-46),(47,-14)]); mauer(B,[(47,14),(47,46)]); S+=[t for v in(-10,10) for t in leucht((44,v,.3),8,1.6)]+[t for i in range(5) for t in q_(-34+i*8,-44 if i>0 else -44,.3,6,6,5,'hell')+kiste((-34+i*8,-47.1,2.8),(4.4,.3,3.4),'kuehler',seiten='y')]; lampen(B,(36,-18,8),(36,18,8)); flaggen(B,(40,24,20)); _ic(B,((8,-18,10),(-22,-16,10)),(10,17,10)); B.platz=[(34,-24,.3),(18,40,.3)]; B.fest=[(x,0,10)]
-# ================================================================ Raketensilo
-SILO=(-20.5,-5.0)
-def _rakete(farbe,band):
-    sx,sy=SILO; return zyl(sx,sy,2.3,1.2,18,'hell',20)+[dreh((sx,sy,18),(0,0,1),[(0,2.3),(1.2,1.9),(1.4,1.9),(5,1.5),(7.4,.7),(8.2,.05)],farbe,20),dreh((sx,sy,8.4),(0,0,1),[(0,2.36),(.9,2.36)],band,20),dreh((sx,sy,16.6),(0,0,1),[(0,2.36),(.7,2.36)],'schwarz',20)]+spruch(sx+2.42,sy,13,1.7,4.6,'东风',hoch_=1,grund=(196,198,190),farbe=(180,26,20))+[t for a in range(4) for t in kiste((sx+2.8*math.cos(a*math.pi/2+.78),sy+2.8*math.sin(a*math.pi/2+.78),2.4),(1.8,.25,2.6),'dunkel',45+90*a)]
-def _senk(s,h): s.P=s.P-(0,0,h); return s
-def _schacht(B,h,R=11.,n=32):
-    sx,sy=SILO; B.S+=[dreh((sx,sy,h),(0,0,1),[(0,R),(-h+.5,R)],'betond',28,ref='innen'),scheibe((sx,sy,.5),(0,0,1),R,'warn',24),dreh((sx,sy,h),(0,0,1),[(0,R+1.4),(.5,R+1.4),(.5,R)],'warn',n)]+[t for a in range(4) for t in rohr((sx+R*.97*math.cos(a*1.57+.78),sy+R*.97*math.sin(a*1.57+.78),1),(sx+R*.97*math.cos(a*1.57+.78),sy+R*.97*math.sin(a*1.57+.78),h),.3,'leuchte',5)]
-def _deckel(B,D,weg,n=120,ax='Y',hub=0.):
-    """teilt die Dachstuecke an der Siloachse und laesst beide Haelften zur Seite fahren (anim A auf, B zu)"""
-    import copy
-    sx,sy=SILO; T=[]; j='XY'.index(ax); m=(sx,sy)[j]
-    for st in D:
-        for v,kn in((1,'DACH01'),(-1,'DACH02')):
-            o=st.P[...,j]
-            if (v*(o-m)>1e-6).any(): q=copy.copy(st); q.P=st.P.copy(); q.P[...,j]=np.where(v*(o-m)>0,o,m); q.N=st.N.copy(); q.knochen=kn; T.append(q)
-    fz=[.5-.5*math.cos(math.pi*i/(n-1)) for i in range(n)]; A_={kn:[(ax,[v*weg*q for q in fz])]+([('Z',[hub*math.sin(math.pi*min(1,q*2)/2) for q in fz])] if hub else []) for kn,v in(('DACH01',1),('DACH02',-1))}
-    B.teile['T']=dict(S=T,knochen={'DACH01':((sx,sy,8),None),'DACH02':((sx,sy,8),None)},anim={'A':(n,A_),'B':(n,{k:[(a,w_[::-1]) for a,w_ in v] for k,v in A_.items()})}); B.fest=[(sx,sy,27)]
-def _schiebetor(B,z,R=11.,ax='Y',blatt=1,st='graugruen',n=120,dick=1.1):
-    """flache Stahltore im Schacht: die Haelften fahren unter die Mauerkrone. blatt=2: je Seite zwei Blaetter, die sich uebereinander schieben"""
-    sx,sy=SILO; T=[]; K={}; A_={}; w=R/blatt; fz=[.5-.5*math.cos(math.pi*i/(n-1)) for i in range(n)]; o=(lambda u,q,h:(sx+u,sy+q,h)) if ax=='X' else (lambda u,q,h:(sx+q,sy+u,h))
-    for i,v in enumerate((1,-1)):
-        for k in range(blatt):
-            kn=f'TOR{i*blatt+k+1:02d}'; a,b=k*w,(k+1)*w; h=z-k*(dick+.15); U=np.linspace(a,b,9); g=lambda u:math.sqrt(max(R*R-u*u,.02)); P=[Stueck([[o(v*u,g(u)*e,h) for e in np.linspace(-1,1,7)] for u in U],st,('dir',0,0,1),platten=3),Stueck([[o(v*a,g(a)*e,h-e2) for e in np.linspace(-1,1,5)] for e2 in(0,dick)],'warn',('dir',*((-v,0,0) if ax=='X' else (0,-v,0))),glatt=False)]
-            P+=[Stueck([[o(v*(a+e),g(a+1.3)*q,h+.06) for q in np.linspace(-1,1,7)] for e in(0,1.3)],'warn',('dir',0,0,1),glatt=False)]
-            if k==0:
-                r=w*.92 if blatt==2 else R*.52; r0=0.
-                for q in range(5): p=[(r*(1 if t%2==0 else .42)*math.sin(t*math.pi/5),r*(1 if t%2==0 else .42)*math.cos(t*math.pi/5)) for t in(q,q+1)]; P.append(Stueck([[o(v*x,y,h+.12) for x,y in p],[o(0,0,h+.5)]*2],'rot' if q%2==0 else 'holzrot',('dir',0,0,1),glatt=False,niet=0,dichte=1.0))
-            for s in P: s.knochen=kn
-            T+=P; K[kn]=((sx,sy,8),None); A_[kn]=[(ax,[v*(R-k*w)*q for q in fz])]
-    B.teile['T']=dict(S=T,knochen=K,anim={'A':(n,A_),'B':(n,{k:[(a,w_[::-1]) for a,w_ in v] for k,v in A_.items()})}); B.fest=[(sx,sy,27)]
-def _hebe(S,h,n=120):
-    """Rakete faehrt hoch, sobald die Tore halb offen sind; ohne Bewegung steht sie unten im Schacht"""
-    for s in S: _senk(s,h); s.knochen='HEBER01'
-    q=[min(1,max(0,(i/(n-1)-.42)/.55)) for i in range(n)]; return dict(S=S,knochen={'HEBER01':((*SILO,1.-h),None)},anim={'A':(n,{'HEBER01':[('Z',[h*(3*t*t-2*t**3) for t in q])]})})
-def NM_C(B):
-    S=B.S; hof(B,44,54); sx,sy=SILO
-    for i,(r,z) in enumerate(((23.3,3),(21.4,6),(19.6,9))): S+=zyl(sx,sy,r,z-2.7,z,'marmor',36)+[dreh((sx,sy,z),(0,0,1),[(0,11 if i==2 else r-4),(0,r)],'marmor',36,ref=('dir',0,0,1))]+gelaender([(sx+(r-.5)*math.cos(q),sy+(r-.5)*math.sin(q)) for q in np.linspace(.22,2*math.pi-.22,25)],z,1.4)      # Himmelsaltar
-    S+=treppe(sx+22.6,sy,8,3,4)+treppe(sx+21.2,sy,7,6,2,z0=3)+treppe(sx+19.4,sy,6,9,2,z0=6); _schacht(B,9.5); _schiebetor(B,8.6,ax='Y',blatt=2,st='gold'); S+=[t for a in range(8) for t in laterne(sx+17.6*math.cos(a*.7854+.39),sy+17.6*math.sin(a*.7854+.39),11.2,.8)+rohr((sx+17.6*math.cos(a*.7854+.39),sy+17.6*math.sin(a*.7854+.39),9),(sx+17.6*math.cos(a*.7854+.39),sy+17.6*math.sin(a*.7854+.39),14),.22,'rot',6)]
-    haus(B,24,30,32,34,13,sockel=2.4,dachh=8,treppen='X',tor=(('X',.5,8,8),)); torflaeche(B,40.2,30,7,8,text='东风'); haus(B,24,-36,30,22,10,sockel=1.6,dachh=5.6); bogen(B,40,-5,14,14,text='东风'); S+=[t for v in(-1,1) for t in loewe(20,-5+v*8,(1,0),1.4)]; mauer(B,[(42,-52),(-40,-52)]); lampen(B,(12,-18),(12,8)); flaggen(B,(38,-18,22)); S+=antenne(-38,46,.3,30); kisten(B,-34,-46,4,seed=6,r=3); B.platz=[(-4,40,.3),(0,-42,.3)]
-def NM_P(B):
-    S=B.S; hof(B,44,54,'strasse'); sx,sy=SILO; S+=bastion(sx,sy,46,52,.3,8.7,4,platten=6); S.pop(); R=11
-    q=np.linspace(0,2*math.pi,33); f_=lambda a:c((max(-19,min(19,30*math.cos(a))),max(-22,min(22,30*math.sin(a))),0)); S.append(Stueck([[c((sx,sy,9))+f_(a) for a in q],[(sx+R*math.cos(a),sy+R*math.sin(a),9) for a in q]],'graugruen',('dir',0,0,1),glatt=False,platten=4)); _schacht(B,9.3); D=kiste((sx,sy,11.4),(27,27,3.4),'sand',platten=4)+kiste((sx,sy,13.4),(23,23,1.0),'warn')+kiste((sx,sy,14.4),(17,17,1.6),'graugruen',platten=3)+[t for v in(-9,9) for t in kiste((sx+v,sy,13.6),(2,27.4,1.6),'orange')]; _deckel(B,D,15.5); S+=[t for v in(-10,10) for t in q_(sx+v,sy,9,1.6,52,.8,'stahl')]
-    S+=mast(sx-16,sy-14 if 0 else sy,9,46,3.4,'orange',2.6)+[t for z in(24,34,44) for t in q_(sx-14,sy,z,9,8,.7,'grau')+gelaender([(sx-10,sy-4),(sx-10,sy+4)],z+.7,1.2)]+kiste((sx-16,sy,56),(7,7,2.4),'graugruen')+rohr((sx-14,sy,57),(sx-4,sy,60),.4,'orange',6)+rohr((sx-16,sy,58),(sx-26 if 0 else sx-22,sy,58),.4,'orange',6)      # Startturm
-    S+=bastion(24,28,32,40,.3,12,3,platten=5)+geschuetzkuppel(24,28,12.3,6); S+=kiste((39,28,4.6),(4,13,8.6),'sand',platten=3); torflaeche(B,41.2,28,8,7.6,text='东风'); B.wand.append((24,28,22,28,.3,10,(('X',.5,12,9),),2)); [tank_(B,x,-32,5.6,16) for x in(12,26)]; S+=[dreh((x,-46,4.6),(1,0,0),[(-8,.1),(-7,3.4),(7,3.4),(8,.1)],'hell',16) for x in(16,34)]+[t for x in(11,21,29,39) for t in q_(x,-46,.3,1.4,6,3,'betond')]; bogen(B,40,-6,14,13,text='东风'); S+=traufe(24,28,36,44,11.4,2.4)+grossstern(26,28,24,3); leitung(B,[(12,-26,9),(12,-18,9),(-2,-14,9)],1.0,'orange'); leitung(B,[(26,-26,6),(26,-12,6),(2,-9,8)],.8); schornstein(B,-36,-46,34,2.2); mauer(B,[(42,-52),(-28,-52)],5); lampen(B,(12,-4),(34,2)); flaggen(B,(40,-18,22)); B.platz=[(-4,42,.3),(38,-8,.3)]
-def NM_I(B):
-    S=B.S; hof(B,44,54); sx,sy=SILO; h=16      # Bergfestung: gestufte Felsterrassen aus Mauerwerk, Dach als Satteldach-Haelften
-    for i,(lx,ly,z,hh) in enumerate(((46,58,.3,8),(38,48,8.3,7.7))):
-        n=1.4
-        for s,(a,b,o) in seiten_(sx,sy,lx,ly).items(): aa,t=rechts_(o); S.append(viereck(c((*a,z)),c((*b,z)),c((*b,z+hh))-aa*n-t*n,c((*a,z+hh))-aa*n+t*n,'backstein',(*o,.1),glatt=False,**W0))
-        X,Y=lx/2-n,ly/2-n; S+=zinnen([(sx-X,sy-Y),(sx+X,sy-Y),(sx+X,sy+Y),(sx-X,sy+Y),(sx-X,sy-Y)],z+hh,2.1,1,schritt=3,**W0)
-        if i==0: S+=[t for v in(1,-1) for t in flach_(sx-X,sy+v*23.4-3,sx+X,sy+v*23.4+3,8.3,'stein')+flach_(sx+v*19.9-2.2,sy-Y,sx+v*19.9+2.2,sy+Y,8.32,'stein')]
-        else: q=np.linspace(0,2*math.pi,33); f_=lambda a:c((max(-X,min(X,34*math.cos(a))),max(-Y,min(Y,34*math.sin(a))),0)); S.append(Stueck([[c((sx,sy,h))+f_(a) for a in q],[(sx+11*math.cos(a),sy+11*math.sin(a),h) for a in q]],'stein',('dir',0,0,1),glatt=False))
-    B.wand.append((sx,sy,46,58,.3,8,(),1.4)); _schacht(B,h+.3); _schiebetor(B,h-.9,ax='Y',st='graugruen')
-    torflaeche(B,sx+23.2,sy,8,7,text='东风'); turm(B,-38,-46,36,11); turm(B,-38,46,28,10); S+=pferdekopf(24,30,30,18,10,**KALK)+pferdekopf(24,10,30,14,8,**KALK); torflaeche(B,40.4,30,6,7); haus(B,24,-36,26,20,11,sockel=2,dachh=7,treppen='X'); bogen(B,40,-9,14,13,text='万里长城') ; mauer(B,[(42,-52),(-28,-52)],5.6); S+=saecke_([(10,-22),(18,-22),(18,-14)],.3,3,1.8); lampen(B,(12,-14),(36,-20)); flaggen(B,(38,-24 if 0 else 0 if 0 else -20,22)); kisten(B,4,-44,5,seed=6,r=3); [banner(B,sx+22.6,sy+v,8,3,7) for v in(-10,-16,10,16)]; B.platz=[(12,46,.3),(6,-34,.3)]
+# ================================================================ Superwaffen
+from bauten_super import NM_C,NM_P,NM_I      # die Superwaffen von China, Panzer und Infanterie (statt des Silos)
 def NM_N(B): import bauten_auflage; bauten_auflage.silo_n(B); B.platz=[(-20,-41,5.2),(22,-28,7.4)]     # Modell und Tore kommen aus mirv_silo.py (JGMIRV)
 def bau(n,f):
     """nur innerhalb von stil.fassung(f) aufrufen"""
     B=Bau(); B.rauch=[]; globals()[f'{n}_{f}'](B)
-    if n=='NM' and f!='N': B.teile['M']=_hebe(_rakete(*(('grau','orange') if f=='P' else ('rot','rot'))),dict(C=20.6,P=17.5,I=13.4)[f])
     teambaender(B); return B

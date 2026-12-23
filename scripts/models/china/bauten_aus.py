@@ -96,6 +96,9 @@ def blitz(m,kn,L,R):
     V=[];U=[];F=[]
     for q in FEUER_V(L,R): o=len(V); V+=q; U+=[(0,1),(0,0),(1,0),(1,1)]; F+=[(o,o+1,o+2),(o,o+2,o+3)]
     p,q=m.piv[m.namen()[kn]][1:3]; V=np.array(V,float)+p; m.netz(kn,kn,(V,np.tile((0,0,1.),(len(V),1)),np.array(U)*(1,-1)+(0,1.),F),'feuer','EXTnkMzl01.tga',attrs=0x3000,shader=w.SHADER_ADDITIVE)
+def glanz(m,L):
+    """Leuchtendes (Knochen, (Punkte, UV, Dreiecke), Textur, Farbe), addierend gezeichnet"""
+    for i,(kn,(V,U,F),tex,f) in enumerate(L): m.netz(f'GLANZ{i}',kn,(np.array(V,float),np.tile((0,0,1.),(len(V),1)),np.array(U,float),F),'glanz',tex,shader=w.SHADER_ADDITIVE,colors=[(*f,255)]*len(V))
 def dachhoehe(S):
     """-> Funktion (x,y) -> Hoehe der obersten Flaeche"""
     T=np.concatenate([np.stack([s.P[q] for t in s.dreiecke() for q in t]).reshape(-1,3,3) for s in S if s.knochen=='CHASSIS' or s.knochen in('TURRET','TURRETEL')]); a,b,d=T[:,0],T[:,1],T[:,2]; D=(b[:,1]-d[:,1])*(a[:,0]-d[:,0])+(d[:,0]-b[:,0])*(a[:,1]-d[:,1]); ok=np.abs(D)>1e-9; a,b,d,D=a[ok],b[ok],d[ok],D[ok]
@@ -143,7 +146,7 @@ def gebaeude_(q):
                 if n=='GC':
                     m.kn('TURRET',(0,0,3.91)); m.kn('TURRETEL',(-2,.03,12.31),e='TURRET')
                     for i,y in((1,4.5),(2,-4.54)): qf=(-.7071068,0,-.7071068,0); m.kn(f'BARRELS0{i}',(-1.4,y,13.57),e='TURRETEL'); m.kn(f'MUZZLE0{i}',(10.4,y,13.57),qf,'TURRETEL'); m.kn(f'MUZZLEFX0{i}',(10.4,y,13.57),e=f'MUZZLE0{i}')
-                if n=='NM' and f!='N': x,y=SILO; m.kn('ROCKPOS01',(x,y,10.),(0,-.7071068,0,.7071068)); m.kn('STEAM01',(x+9,y,14)); m.kn('STEAM02',(x-9,y,14))
+                if n=='NM' and f!='N': m.kn('ROCKPOS01',B.dampf[0],(0,-.7071068,0,.7071068)); m.kn('STEAM01',B.dampf[0]); m.kn('STEAM02',B.dampf[1])
                 Tz={}
                 for m_ in G_[z][0]: [Tz.setdefault(k,v) for k,v in knochen(m_).items()]
                 mein=m.namen(); teil=list(G_[z][2])
@@ -167,7 +170,7 @@ def gebaeude_(q):
                 P.update(m.datei(bi))
                 for t,T in B.teile.items():
                     if z=='E': continue
-                    m=Modell(N0+t+e); m.kn('CHASSIS',(0,0,0)); [m.kn(k,p,e=el or 'CHASSIS') for k,(p,el) in T['knochen'].items()]; fuelle(m,T['S'],tex,N0+'g.tga'); P.update(m.datei())
+                    m=Modell(N0+t+e); m.kn('CHASSIS',(0,0,0)); [m.kn(k,p,e=el or 'CHASSIS') for k,(p,el) in T['knochen'].items()]; fuelle(m,T['S'],tex,N0+'g.tga'); glanz(m,T.get('glanz',())); P.update(m.datei())
                     if not z: [P.update(m.bewegung(f'{N0}{t}_{a}',b,k)) for a,(b,k) in T['anim'].items()]
             P.update(nacht(N0+'_N',B,f))
         S=bauten_auflage.auflage(n,f,B); X,Y=fertig_(S,1024,sd+40,0,0); X=X if n not in KLEIN or n=='SW' else down2(X.astype(np.float32)); U=N0+'U'; P[f'Art/Textures/{U}.dds']=dds(hell(X))

@@ -205,6 +205,7 @@ void SpecialPowerStore::parseSpecialPowerDefinition( INI *ini )
 	{ "RadiusCursorRadius",				INI::parseReal,										nullptr,	offsetof( SpecialPowerTemplate, m_radiusCursorRadius ) },
 	{ "ShortcutPower",						INI::parseBool,										nullptr, offsetof( SpecialPowerTemplate, m_shortcutPower ) },
 	{ "ScriptAlias",							INI::parseAsciiString,						nullptr,	offsetof( SpecialPowerTemplate, m_scriptAlias ) },
+	{ "EvaText",									INI::parseAsciiString,						nullptr,	offsetof( SpecialPowerTemplate, m_evaText ) },
 	{ "AcademyClassify",					INI::parseIndexList,			TheAcademyClassificationTypeNames, offsetof( SpecialPowerTemplate, m_academyClassificationType ) },
 	{ nullptr,	nullptr, nullptr,	0 }
 

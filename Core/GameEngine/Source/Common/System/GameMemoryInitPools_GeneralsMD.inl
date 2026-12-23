@@ -185,6 +185,8 @@ static PoolSizeRec PoolSizes[] =
 	{ "LockWeaponCreate", 64, 128 },
 	{ "AutoDepositUpdate", 256, 32 },
 	{ "NeutronMissileUpdate", 512, 32 },
+	{ "BarrageCannonUpdate", 32, 32 },
+	{ "StrikePathUpdate", 32, 32 },
 	{ "MoneyCrateCollide", 48, 16 },
 	{ "NeutronMissileSlowDeathBehavior", 8, 8 },
 	{ "OpenContain", 128, 32 },
