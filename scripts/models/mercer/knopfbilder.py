@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -9,7 +9,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baukasten as k  # noqa: E402
+import kraftwerk  # noqa: E402
 import schildkuppel  # noqa: E402
+import zentrale  # noqa: E402
 import schlachtfeld as feld  # noqa: E402
 from baukasten import Matrix, Vector, bmesh, bolzen, bpy, drehteil, kugel, lage, quader, reifen, schlauch, walze, zug  # noqa: E402
 
@@ -306,6 +308,34 @@ def rand():
     return k.leuchtstoff('rahmen', VIOLETT, 1.25)
 
 
+SPERREN_WEG = ('(33, 5.6, 1.1), (34, 11.4, 1.1), (40, -8.6, 1.1)', '(26, 13.0, 1.1), (27, -14.0, 1.1), (23, 10.5, 1.0)')
+
+
+def reaktor():
+    buehne((25.5, -27.5, 9.2), (0.6, 0.6, 6.0), 50, (('(-Vector((6.0, 5.0, 5.4)))', '(-Vector((6.5, -3.0, 5.4)))'), SPERREN_WEG, ('ruine(platz(62, 11.5)', 'ruine(platz(78, 21)')), 'platz(74, -16)')
+    kraftwerk.basis()
+    kraftwerk.fusionsring()
+    for i, t in enumerate(kraftwerk.TUERME):
+        kraftwerk.turm(*t, i)
+    kraftwerk.ausruestung()
+    aufstellen(0.42)
+    lampe((1.5, -4.6, 9.0), (0.30, 0.06, 1.0), 900, 0.8)
+    for x, y, h in ((-4.2, 6.9, 13.6), (4.7, 8.2, 10.3)):          # Dampf ueber den Kuehltuermen
+        feld.RAUM['wolke'](Vector((x, y, h)), 7.5, 9.0, (0.86, 0.87, 0.90), (0.55, 0.56, 0.62), 0.62, 3.0 + x, 'saeule', 1.0, 2.6)
+
+
+def zentralen():
+    buehne((36, 31, 9.4), (-0.8, 0.6, 5.2), 53, (SPERREN_WEG, ('ruine(platz(62, 11.5)', 'ruine(platz(84, 26)'), ('ruine(platz(70, 24)', 'ruine(platz(92, 40)')), 'platz(82, -20)')
+    zentrale.basis()
+    zentrale.halle()
+    zentrale.turm()
+    zentrale.schuessel()
+    zentrale.ausruestung()
+    zentrale.tor()
+    aufstellen(0.26)
+    lampe((5.5, 2.0, 7.5), (0.30, 0.06, 1.0), 500, 0.8)
+
+
 def aegis():
     buehne((40, 30, 8.6), (0, 0, 5.2), 58, (('ruine(platz(62, 11.5)', 'ruine(platz(86, 19)'), ('ruine(platz(70, 24)', 'ruine(platz(78, 31)')), 'platz(82, 9)')
     schildkuppel.plattform()
@@ -450,7 +480,7 @@ def turm():
     lampe((2.6, 1.8, 3.6), (0.26, 0.05, 1.0), 170, 0.5)
 
 
-SZENEN = dict(kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
+SZENEN = dict(zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]

@@ -191,30 +191,45 @@ def waffen_neu(s, *saetze):
     return ersetze(s, r'^  VisionRange\b', lambda m: neu + m.group(0))
 
 
-def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4)):
+EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Schildkuppel': 'JGMKuppel'}      # gilt für das Objekt und seinen Bauknopf
+
+
+def eigenes_bild(s, name):
+    return setze(setze(s, 'ButtonImage', EIGENE_BILDER[name]), 'SelectPortrait', EIGENE_BILDER[name])
+
+
+def eigenes_modell(s, modell, breite, tiefe, hoehe, rauch, geruest=(2, 3, 4), dampf=(), ausbau=False):
     """Eigenes Gebäudemodell (scripts/models/mercer, Paket MercerZH.big) statt des geliehenen; Kräne und Gerüst der Baustelle bleiben.
-    Modellnamen: <modell>, D beschädigt, E fast zerstört, mit Schnee ein S dahinter. Nachtfassungen braucht es nicht, die Lichter leuchten selbst."""
+    Modellnamen: <modell>, D beschädigt, E fast zerstört, mit Schnee ein S dahinter. Nachtfassungen braucht es nicht, die Lichter leuchten selbst.
+    dampf: Partikel, die immer laufen (nicht mehr bei fast zerstört). ausbau: Die Netze ZUSATZ01A/ZUSATZLICHT01A erscheinen erst mit den Steuerstäben."""
     aus = '  Draw = W3DModelDraw ModuleTag_01\n    OkToChangeModelColor = Yes\n'
     def zustand(bed, endung, dreht, partikel=()):
         m = modell + endung
         t = f'    ConditionState = {bed}\n      Model = {m}\n'
+        if ausbau:
+            t += f"      {'Show' if 'UPGRADED' in bed else 'Hide'}SubObject = ZUSATZ01A{' ZUSATZLICHT01A' if dreht else ''}\n"
         if dreht:
             t += f'      Animation = {m}.{m}\n      AnimationMode = LOOP\n      Flags = MAINTAIN_FRAME_ACROSS_STATES\n'
-        return t + ''.join(f'      ParticleSysBone = {k} {q}\n' for k, q in partikel) + '    End\n'
+        nonlocal aus
+        aus += t + ''.join(f'      ParticleSysBone = {k} {q}\n' for k, q in partikel) + '    End\n'
+        if ausbau and 'POWER_PLANT_UPGRADED' not in bed:       # danach: Der Grundzustand muss im Spiel zuerst stehen
+            zustand('POWER_PLANT_UPGRADED' if bed == 'NONE' else bed + ' POWER_PLANT_UPGRADED', endung, dreht, partikel)
+    versteckt = [f'      HideSubObject = ZUSATZ01A{q}\n' if ausbau else '' for q in (' ZUSATZLICHT01A', '')]
     for schnee in ('', ' SNOW'):
         e = 'S' if schnee else ''
-        aus += zustand('SNOW' if schnee else 'NONE', e, True)
-        aus += zustand('DAMAGED' + schnee, 'D' + e, True, rauch[0])
-        aus += zustand('REALLYDAMAGED RUBBLE' + schnee, 'E' + e, False, rauch[1])
+        zustand('SNOW' if schnee else 'NONE', e, True, dampf)
+        zustand('DAMAGED' + schnee, 'D' + e, True, dampf + rauch[0])
+        zustand('REALLYDAMAGED RUBBLE' + schnee, 'E' + e, False, rauch[1])
         for stufe, d in (('', ''), (' DAMAGED', 'D'), (' REALLYDAMAGED', 'E')):
-            aus += f'    ConditionState = AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED{stufe}{schnee}\n      Model = {modell}{d}{e}\n      Flags = ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT\n    End\n'
+            aus += f'    ConditionState = AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED{stufe}{schnee}\n      Model = {modell}{d}{e}\n{versteckt[bool(d == "E")]}      Flags = ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT\n    End\n'
     for bed in ('AWAITING_CONSTRUCTION', 'SOLD'):
         for schnee in ('', ' SNOW'):
             for stufe in ('', ' DAMAGED', ' REALLYDAMAGED'):
-                aus += f'    ConditionState = {bed}{stufe}{schnee}\n      Model = NONE\n    End\n'
+                for plus in ('', ' POWER_PLANT_UPGRADED') if ausbau and bed == 'SOLD' else ('',):
+                    aus += f'    ConditionState = {bed}{stufe}{schnee}{plus}\n      Model = NONE\n    End\n'
     s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_01\b', aus + '  End')
-    for tag in re.findall(r'^  Draw\s*=\s*\w+ ModuleTag_(\d+)', s, re.M):
-        if int(tag) != 1 and int(tag) not in geruest:
+    for tag in re.findall(r'^  Draw\s*=\s*\w+ ModuleTag_(\w+)', s, re.M):
+        if tag != '01' and tag not in [f'{q:02d}' for q in geruest]:
             s = ohne_block(s, rf'Draw\s*=\s*\w+ ModuleTag_{tag}\b', 1)
     for feld, wert in (('GeometryMajorRadius', breite), ('GeometryMinorRadius', tiefe), ('GeometryHeight', hoehe)):
         s = setze(s, feld, f'{wert:.1f}')
@@ -394,7 +409,14 @@ def gebaeude(ini, name):
         s = setze(s, 'CommandSet', f'{N}{name}Set')
     else:
         s = ersetze(s, r'^(  BuildCost[^\n]*\n)', rf'\g<1>  CommandSet = {N}{name}Set' + '\n')
-    if name == 'Zentrale':
+    if name == 'Reaktor':
+        s = eigenes_bild(s, 'Reaktor')
+        s = eigenes_modell(s, 'JGMREA', 22, 30, 40, RAUCH, dampf=(('DAMPF01', 'SteamVent'), ('DAMPF02', 'SteamVent')), ausbau=True)
+    elif name == 'Zentrale':
+        s = eigenes_bild(s, 'Zentrale')
+        # Modul 4 öffnet und schließt das Tor, 5 bis 7 sind Gerüst und Kran
+        s = eigenes_modell(s, 'JGMZEN', 60, 70, 49, RAUCH, geruest=(4, 5, 6, 7))
+        s = re.sub(r'\bABBtCmdHQ_A7[DE]?\b', 'JGMZENT', s)
         # Alle Generalsfähigkeiten der normalen USA hinaus, dafür die eigenen
         s = ohne_block(s, r'Behavior\s*=\s*(?:OCLSpecialPower|SpecialAbility|SpectreGunshipDeploymentUpdate|GrantScienceUpgrade)\b')
         s = dran(s, '''  Behavior = TakeoverSpecialPower ModuleTag_JGVirus
@@ -436,7 +458,7 @@ def gebaeude(ini, name):
         s = s.replace(' FS_POWER', ' POWERED', 1)
         s = setze(setze(s, 'MaxHealth', '1500.0'), 'InitialHealth', '1500.0')
         s = ersetze(s, r'^(  VoiceSelect[ \t]*=)[^\n]*', r'\g<1> StrategyCenterSelect')
-        s = setze(setze(s, 'ButtonImage', 'JGMKuppel'), 'SelectPortrait', 'JGMKuppel')
+        s = eigenes_bild(s, 'Schildkuppel')
         s = eigenes_modell(s, 'JGMKUP', 22, 22, 34, RAUCH)
         s = dran(s, '''  Behavior = ShieldDomeUpdate ModuleTag_JGHuelle
     DomeRadius = 160
@@ -561,7 +583,7 @@ def knoepfe(ini):
     aus = ''
     for name, befehl in [(n, 'UNIT_BUILD') for n in EINHEITEN] + [(n, 'DOZER_CONSTRUCT') for n in GEBAEUDE]:
         von = 'AmericaVehicleSentryDrone' if name == 'Zecke' else {**EINHEITEN, **GEBAEUDE}[name][0]
-        bild = 'JGMKuppel' if name == 'Schildkuppel' else re.search(r'^\s*ButtonImage[ \t]*=[ \t]*(\S+)', original(ini, 'Object', von), re.M).group(1)
+        bild = EIGENE_BILDER.get(name) or re.search(r'^\s*ButtonImage[ \t]*=[ \t]*(\S+)', original(ini, 'Object', von), re.M).group(1)
         aus += felder('CommandButton', f'Command_{N}{name}', Command=befehl, Object=N + name, TextLabel=f'CONTROLBAR:{N}{name}', ButtonImage=bild,
                       ButtonBorderType='BUILD', DescriptLabel=f'CONTROLBAR:ToolTip{N}{name}')
     for name, (kraft, bild, science, kreis) in FAEHIGKEITEN.items():

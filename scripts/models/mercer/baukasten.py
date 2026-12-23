@@ -21,6 +21,7 @@ import w3dlib as w  # noqa: E402
 
 LILA = (150, 62, 255)
 sc = None
+LEUCHTET = ('licht', 'zusatzlicht')
 TEILE = []          # (Objekt, Knochen, Schicht)
 KNOCHEN = {}        # Name -> (Eltern, Ort)
 ZUSTAND = dict(schaden=0, schnee=0, bild=False)     # bild: ohne Backen direkt fuer ein Knopfbild, Materialien nehmen Licht an
@@ -210,7 +211,7 @@ def teil(bm, art, schicht='rumpf', fase=0.0, knochen='ROOTTRANSFORM', winkel=32,
     bm.free()
     o = bpy.data.objects.new(art, me)
     sc.collection.objects.link(o)
-    me.materials.append(stoff(art) if schicht != 'licht' else leuchtstoff())
+    me.materials.append(leuchtstoff() if schicht in LEUCHTET else stoff(art))
     for p in me.polygons:
         p.use_smooth = True
     me.set_sharp_from_angle(angle=math.radians(38))
@@ -327,6 +328,25 @@ def bolzen(orte, r, art='stahl', h=0.25, wo=None):
     return teil(bm, art, 'klein')
 
 
+def platten(x0, x1, y0, y1, z, nx, ny, art, dicke=0.3, luecke=0.35, frei=lambda x, y: False, **k):
+    """Boden aus einzelnen Platten mit echten Fugen; frei(x, y) laesst Platten weg. art darf eine Funktion (i, j) sein."""
+    dx, dy = (x1 - x0) / nx, (y1 - y0) / ny
+    for i in range(nx):
+        for j in range(ny):
+            x, y = x0 + (i + 0.5) * dx, y0 + (j + 0.5) * dy
+            if not frei(x, y):
+                quader((x, y, z), (dx - luecke, dy - luecke, dicke), art(i, j) if callable(art) else art, 0.08, **k)
+
+
+def truemmer(gebiet, zahl, z, seed=3, gross=1.9, wo=None):
+    """Brocken in gebiet = (x0, x1, y0, y1)."""
+    r = random.Random(seed)
+    for _ in range(zahl):
+        s = r.uniform(0.5, gross)
+        m = (wo or Matrix()) @ Matrix.Translation((r.uniform(*gebiet[:2]), r.uniform(*gebiet[2:]), z + s * 0.2)) @ Matrix.Rotation(r.uniform(0, 6), 4, 'Z') @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, 'X')
+        quader((0, 0, 0), (s * 1.5, s, s * 0.35), r.choice(('weiss', 'graphit', 'hell', 'stahl', 'beton')), 0.05, wo=m, schicht='klein')
+
+
 def knochen(name, ort, eltern='ROOTTRANSFORM'):
     KNOCHEN[name] = (eltern, Vector(ort))
 
@@ -431,8 +451,11 @@ def aufgeteilt(P, No, U, T, grenze=8000):
     yield stueck
 
 
-def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA):
-    """Alles zusammen: verbinden, backen, W3D nach ordner. Rueckgabe: Zahl der Dreiecke."""
+def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA, plasmatex='JGMPlasma'):
+    """Alles zusammen: verbinden, backen, W3D nach ordner. Rueckgabe: Zahl der Dreiecke.
+
+    Die Schichten zusatz/zusatzlicht werden eigene Netze (ZUSATZ01A, ZUSATZLICHT01A), die das Spiel erst nach
+    einem Ausbau zeigt. Sie brauchen einen eigenen Knochen: Das Spiel blendet alles mit aus, was am selben Knochen haengt."""
     ort = {'ROOTTRANSFORM': Vector((0, 0, 0))}
     piv, nr = [('ROOTTRANSFORM', -1, (0, 0, 0), (0, 0, 0, 1))], {'ROOTTRANSFORM': 0}
     for k, (e, o) in KNOCHEN.items():
@@ -440,19 +463,19 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
         ort[k] = o
         piv.append((k, nr[e], tuple(o - ort[e]), (0, 0, 0, 1)))
     netze = []
-    for schicht in ('rumpf', 'klein', 'team', 'plasma', 'licht'):
+    for schicht in ('rumpf', 'klein', 'zusatz', 'team', 'plasma', 'licht', 'zusatzlicht'):
         for k in nr:
             l = [o for o, kn, s in TEILE if kn == k and s == schicht]
             if l:
                 netze.append((_verbinde(l, f'{schicht}{nr[k]}'), k, schicht))
-    haupt = [o for o, _, s in netze if s in ('rumpf', 'klein')]
+    haupt = [o for o, _, s in netze if s in ('rumpf', 'klein', 'zusatz')]
     backe(haupt, groesse, os.path.join(ordner, tex + '.png'), proben)
     team = [o for o, _, s in netze if s == 'team']
     if team:
         backe(team, 512, os.path.join(ordner, texteam + '.png'), proben)
     plasma = [o for o, _, s in netze if s == 'plasma']
     if plasma:
-        backe(plasma, 512, os.path.join(ordner, 'JGMPlasma.png'), 4)
+        backe(plasma, 512, os.path.join(ordner, plasmatex + '.png'), 4)
     M, H, summe, zahl = [], [], 0, dict(team=0)
     for o, k, schicht in netze:
         for nummer, (P, No, U, T) in enumerate(aufgeteilt(*eckdaten(o, ort[k]))):
@@ -462,12 +485,12 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
                 nm = f'HOUSECOLOR{zahl["team"]:02d}'
             else:
                 nm = f'{schicht.upper()}{nr[k]:02d}{"ABCDEFGHIJ"[nummer]}'
-            if schicht == 'licht':
+            if schicht in LEUCHTET:
                 v = w.vertex_material('licht', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=licht)
                 M.append(w.mesh(name, nm, P, No, U, T, v))
             elif schicht == 'plasma':
                 v = w.vertex_material('plasma', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=(255, 255, 255))
-                M.append(w.mesh(name, nm, P, No, U, T, v, texture='JGMPlasma.tga'))
+                M.append(w.mesh(name, nm, P, No, U, T, v, texture=plasmatex + '.tga'))
             else:
                 v = w.vertex_material('lack')
                 M.append(w.mesh(name, nm, P, No, U, T, v, texture=(texteam if schicht == 'team' else tex) + '.tga'))
@@ -511,7 +534,7 @@ def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12
         if o.type == 'MESH':
             if o.name.startswith('plasma'):
                 continue
-            x = B if o.name.startswith('team') else C if o.name.startswith('licht') else A
+            x = B if o.name.startswith('team') else C if o.name.startswith(LEUCHTET) else A
             for s in o.material_slots:
                 s.material = x
     bm = bmesh.new()
@@ -630,3 +653,15 @@ def wueste(datei, abstand=60, winkel=32, neig=9, hoehe=5, breite=1280, proben=16
     sc.render.resolution_x, sc.render.resolution_y = breite, breite * 4 // 5
     sc.render.filepath = datei
     bpy.ops.render.render(write_still=True)
+
+
+def haupt(kurz, baue, animation=None, sicht=None):
+    """Gemeinsamer Aufruf der Modelldateien: -- <Ordner> <Zustand> <Schnee> [groesse] [proben] [schaubild.png]"""
+    arg = sys.argv[sys.argv.index('--') + 1:]
+    ordner, schaden, schnee = arg[0], int(arg[1]), int(arg[2])
+    os.makedirs(ordner, exist_ok=True)
+    baue(schaden, schnee)
+    n = kurz + ('', 'D', 'E')[schaden] + 'S' * schnee
+    schreibe(n, ordner, n, n + 'g', int(arg[3]) if len(arg) > 3 else 2048, int(arg[4]) if len(arg) > 4 else 24, animation() if animation and schaden < 2 else None, plasmatex=kurz + 'p')
+    if len(arg) > 5:
+        schau(arg[5], n, n + 'g', ordner, **(sicht or {}))
