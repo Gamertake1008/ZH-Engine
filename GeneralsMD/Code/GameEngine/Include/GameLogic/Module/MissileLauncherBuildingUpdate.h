@@ -53,9 +53,11 @@ public:
 	const FXList *m_closingFX;
 	const FXList *m_closedFX;
 	AudioEventRTS m_openIdleAudio;
+	Bool m_chargeStages;										///< show the countdown: DOOR_2_OPENING, _WAITING_OPEN and _WAITING_TO_CLOSE from 10, 40 and 70 percent
 
 	MissileLauncherBuildingUpdateModuleData()
 	{
+		m_chargeStages = FALSE;
 		m_specialPowerTemplate = nullptr;
 		m_doorOpenTime = 0;
 		m_doorWaitOpenTime = 0;
@@ -80,6 +82,7 @@ public:
 			{ "DoorClosingFX",				INI::parseFXList,								nullptr, offsetof( MissileLauncherBuildingUpdateModuleData, m_closingFX ) },
 			{ "DoorClosedFX",					INI::parseFXList,								nullptr, offsetof( MissileLauncherBuildingUpdateModuleData, m_closedFX ) },
 			{ "DoorOpenIdleAudio",		INI::parseAudioEventRTS,				nullptr,	offsetof( MissileLauncherBuildingUpdateModuleData, m_openIdleAudio ) },
+			{ "ChargeStages",					INI::parseBool,									nullptr, offsetof( MissileLauncherBuildingUpdateModuleData, m_chargeStages ) },
 			{ nullptr, nullptr, nullptr, 0 }
 		};
     p.add(dataFieldParse);
@@ -128,10 +131,12 @@ private:
 	};
 
 	void switchToState(DoorStateType dst);
+	void updateChargeStage();
 
 	const SpecialPowerModuleInterface*	m_specialPowerModule;
 	DoorStateType												m_doorState;
 	DoorStateType												m_timeoutState;
 	UnsignedInt													m_timeoutFrame;
+	Int																	m_chargeStage;
 	AudioEventRTS												m_openIdleAudio;
 };

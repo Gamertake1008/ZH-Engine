@@ -100,6 +100,54 @@ def schuss():
         for a_ in((0,1,0),(0,0,1)): o=len(V); a_=c(a_,float); V+=[c((8.,0,0))-a_*4.5,c((8.,0,0))+a_*4.5,c((-48.,0,0))+a_*1.2,c((-48.,0,0))-a_*1.2]; U+=[(0,.5),(1,.5),(1,.5),(0,.5)]; F+=[(o,o+1,o+2),(o,o+2,o+3),(o+2,o+1,o),(o+3,o+2,o)]
         glanz(m,[('CHASSIS',(V,U,F),'JCSBLITZ.tga',(120,190,255)),('CHASSIS',kreuzglanz((3,0,0),11),'JCBSCHEIN.tga',(120,180,255))]); P.update(m.datei())
     return P
+# ---------------------------------------------------------------- was sich ueber der Feuerschale zusammenbraut
+def glutwirbel():
+    """Glutstreifen, die sich spiralig zur Mitte ziehen"""
+    r=np.random.default_rng(15); G=512; y,x=np.mgrid[-1:1:G*1j,-1:1:G*1j]; d=np.hypot(x,y); a=np.arctan2(y,x); u=((a/(2*math.pi)+.5+.62*np.sqrt(np.clip(d,0,1)))%1*1023).astype(int); v=(np.clip(d,0,.999)*255).astype(int)
+    q=.6*kachel(r,256,1024,3,9,5)[v,u]+.4*kachel(r,256,1024,9,22,3)[v,u]; q=np.clip((q-.40)*3.4,0,1)*np.clip((1-d)*3.2,0,1)*np.clip(d*7,.25,1); return np.clip(np.dstack([q*300,q**1.6*190,q**3.2*110]),0,255).astype(np.uint8)
+def brau():
+    """JCSBRAU1..3: Glutwirbel, der mit dem Countdown waechst; ab Stufe 2 steigen Feuerschlangen auf, in Stufe 3 haengt eine gluehende Wolke darueber.
+    Lage wie im Gebaeude (SCHALE in bauten_super.py)"""
+    P={'Art/Textures/JCSGLUT.tga':tga(glutwirbel())}; ox,oy,oz=SCHALE; n=120
+    #        Scheiben: (Hoehe, Radius, Trichtertiefe, Umlaeufe, Helligkeit);  Schlangen: (Zahl, Hoehe, Radius unten, oben, Breite)
+    STUFE=(([(2.5,12,1.5,1,120),(4.5,8,1,2,105)],None,None),
+           ([(3,15,2.5,1,175),(7,12,2.5,2,150),(11,8,2,2,120)],(2,20,9.5,5.5,1.5),(24,17,150)),
+           ([(3,18,3,2,165),(8,16,3,2,135),(14,13,3,3,110),(21,10,3,3,95)],(3,33,11.5,6.5,1.7),(38,33,250)))
+    for i,(L,schlange,wolke) in enumerate(STUFE):
+        N=f'JCSBRAU{i+1}'; m=Modell(N); m.kn('CHASSIS',(0,0,0)); K={}
+        def dreht(kn,z,um,V,U,F,tex,sh,C,auf=0):
+            m.kn(kn,(ox,oy,oz+z),e='CHASSIS'); roh(m,'N'+kn[-8:],kn,V,U,F,tex,sh,C); K[kn]=[('Q',[qa((0,0,1),360*um*j/(n-1)) for j in range(n)])]
+            if auf: K[kn].append(('Z',[auf*math.sin(2*math.pi*j/(n-1)) for j in range(n)]))
+        for k,(z,R,tief,um,hell_) in enumerate(L):
+            V=[(ox,oy,oz+z-tief)];U=[(.5,.5)];C=[(hell_,)*3+(255,)]
+            for e in(.5,1.):
+                for q in np.linspace(0,2*math.pi,33): V.append((ox+R*e*math.cos(q),oy+R*e*math.sin(q),oz+z-tief*(1-e))); U.append((.5+.5*e*math.cos(q),.5+.5*e*math.sin(q))); C.append((hell_,)*3+(255,))
+            F=[(0,j,j+1) for j in range(1,33)]+[f for j in range(1,33) for f in((j,j+33,j+34),(j,j+34,j+1))]; dreht(f'SCHEIBE{k}',z,um,V,U,F,'JCSGLUT.tga',w.SHADER_ADDITIVE,C,.5)
+        if schlange:
+            zahl,H,r0,r1,br=schlange
+            for s_ in range(zahl):
+                V,U,F,C=[],[],[],[]; t=np.linspace(0,1,30); q=2*math.pi*(s_/zahl+1.35*t); r=r0+(r1-r0)*t; Q=np.stack([ox+r*np.cos(q),oy+r*np.sin(q),oz+1+t*H],1); T=np.gradient(Q,axis=0)
+                for quer in(0,1):
+                    o=len(V)
+                    for j in range(30):
+                        a_=np.array((math.cos(q[j]),math.sin(q[j]),0.)) if quer else np.cross(T[j]/np.linalg.norm(T[j]),(math.cos(q[j]),math.sin(q[j]),0)); b_=br*(.35+1.5*math.sin(math.pi*min(1,t[j]*.9+.06)))
+                        h=255*min(1,t[j]*6)*min(1,(1-t[j])*3.2)
+                        for v in(-1,1): V.append(Q[j]+a_*b_*v); U.append((.5+.48*v,t[j])); C.append((h*.85,h*.40,h*.12,255))
+                    F+=[f for j in range(29) for p in(o+2*j,) for f in((p,p+1,p+3),(p,p+3,p+2))]
+                dreht(f'SCHLANGE{s_}',0,2,V,U,F,'JCSBLITZ.tga',w.SHADER_ADDITIVE,C)
+        if wolke:
+            z,R,al=wolke; ring=[(0,-2),(.45,-1),(.8,1.5),(1,4.5)]
+            def schirm(dz,R,C0,C1): 
+                V=[];U=[];C=[]; F=[]
+                for j,(e,h) in enumerate(ring):
+                    for q in np.linspace(0,2*math.pi,33): V.append((ox+R*e*math.cos(q),oy+R*e*math.sin(q),oz+z+h+dz)); U.append((.5+.5*e*math.cos(q),.5+.5*e*math.sin(q))); C.append(tuple(np.array(C0)*(1-e)+np.array(C1)*e))
+                F=[f for j in range(3) for k in range(32) for p in(j*33+k,) for f in((p,p+33,p+34),(p,p+34,p+1))]; return V,U,F,C
+            V,U,F,C=schirm(0,R,(255,120,50,al),(74,44,40,al)); dreht('WOLKE0',z,1,V,U,F,'JCSWOLKE.tga',w.SHADER_ALPHA_BLEND,C,.8)
+            V,U,F,C=schirm(-1.2,R*.8,(al,al*.8,al*.7,255),(al*.5,al*.3,al*.2,255)); dreht('WOLKE1',z,2,V,U,F,'JCSGLUT.tga',w.SHADER_ADDITIVE,C,.8)
+        glanz(m,[('CHASSIS',kreuzglanz((ox,oy,oz+(3,6,10)[i]),(9,15,23)[i]),'JCBSCHEIN.tga',((90,38,10),(150,62,18),(165,66,18))[i])])
+        for kn,z in(('GLUT01',(4,7,11)[i]),('GLUT02',1),('GLUT03',(5,20,38)[i])): m.kn(kn,(ox,oy,oz+z),e='CHASSIS')
+        P.update(m.datei()); P.update(m.bewegung(N+'_A',n,K))
+    return P
 # ---------------------------------------------------------------- Symbole der drei Abschuss-Knoepfe (Reihenfolge wie NAME in china_superwaffen.py)
 def symbole_(D):
     s=2; B,H=F_[0]*s,F_[1]*s; g=np.array((255,0,255)); y,x=np.mgrid[:H,:B].astype(float); aus=np.zeros((256,1024,3))
@@ -125,6 +173,6 @@ def symbole_(D):
     for _ in range(9): n_=(n_+np.roll(n_,5,0)+np.roll(n_,-5,0)+np.roll(n_,5,1)+np.roll(n_,-5,1))/5
     I=I+n_[...,None]*c((210,110,30)); V[m]=I[m]; aus[:F_[1],512:768]=fertig(np.clip(V,0,255)); return np.clip(aus,0,255).astype(np.uint8)
 if __name__=='__main__':
-    P,_=sturm(); P.update(blitze()); P.update(schuss()); D,(V,No,U,F,X)=feuerdrache(); P.update(D); I=symbole_((V,No,U,F,X)); P['Art/Textures/JCSSYMB.tga']=tga(I); write_png('D:/ZH-Messung/china/super_symbole.png',np.ascontiguousarray(I[:204,:768])); pickle.dump(P,open(ARB+'/SUPER.p','wb')); print('%.1f MB'%(sum(map(len,P.values()))/1e6),len(P),'Drache',len(F),'Dreiecke')
+    P,_=sturm(); P.update(blitze()); P.update(schuss()); P.update(brau()); D,(V,No,U,F,X)=feuerdrache(); P.update(D); I=symbole_((V,No,U,F,X)); P['Art/Textures/JCSSYMB.tga']=tga(I); write_png('D:/ZH-Messung/china/super_symbole.png',np.ascontiguousarray(I[:204,:768])); pickle.dump(P,open(ARB+'/SUPER.p','wb')); print('%.1f MB'%(sum(map(len,P.values()))/1e6),len(P),'Drache',len(F),'Dreiecke')
     if len(sys.argv)>1:
         a=vorschau([(V,No,U,F,np.clip(X*1.12,0,255),(1,1,1))],B=1100,H=600,winkel=-50,neig=30); b=sturmbild(); q=np.zeros((600,1024,3)); q[:256]=b[...,:3]*b[...,3:]/255+90*(1-b[...,3:]/255); W=wolkenbild(); q[256:600,:344]=(W[...,:3]*W[...,3:]/255+90*(1-W[...,3:]/255))[84:428,84:428]; q[300:556,400:912]=flammenbild(); write_png(sys.argv[1],np.ascontiguousarray(np.concatenate([a,q.astype(np.uint8)],1)))

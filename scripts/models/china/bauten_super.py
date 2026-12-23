@@ -22,7 +22,15 @@ def _schuppen(st,H,B,D,pos,nor,maske,rng):
     I=f*(.42+.85*s)[...,None]*(.8+.35*n)+g*rand[...,None]*.62; return I*(1-bauch)+bauch*c((206,176,104))*(1.08-.6*q)[...,None]*(.85+.25*n)
 def _r_(H,B,D,rng): return rauschen(rng,H,B,max(3,D*1.4),3)[...,None]
 def _blauglut(st,H,B,D,pos,nor,maske,rng): f=rauschen(rng,H,B,max(3,D*1.6),4)[...,None]; return c(st.k.get('farbe',(90,190,255)),float)*(.7+.6*f)+60*np.clip((f-.55)*4,0,1)
-EXTRA.update(schuppen=_schuppen,blauglut=_blauglut); stil.LEUCHTET=stil.LEUCHTET+('blauglut',)
+def _kohle(st,H,B,D,pos,nor,maske,rng):
+    """verbrannte Kohle, in den Rissen Glut"""
+    f=_r_(H,B,D,rng); a,b=(rauschen(rng,H,B,max(3,D*q),3)[...,None] for q in(.9,1.7)); r_=np.exp(-((a-.5)/.045)**2)+.7*np.exp(-((b-.5)/.03)**2); heiss=np.clip((_r_(H,B,D*2.2,rng)-.32)*3,.15,1)
+    return c((34,28,27))*(.6+.9*f)+c((255,96,18))*np.clip(r_*heiss,0,1)+c((255,190,80))*np.clip(r_*heiss-.62,0,1)*1.6
+EXTRA.update(schuppen=_schuppen,blauglut=_blauglut,kohle=_kohle); stil.LEUCHTET=stil.LEUCHTET+('blauglut','kohle')
+def brocken(o,g,rng):
+    """unregelmaessiger Klumpen"""
+    a=rng.normal(size=3); a/=np.linalg.norm(a); s=dreh(c(o)-a*g*.95,a,[(0,.05),(.12*g,.62*g),(.55*g,.95*g),(1.25*g,.9*g),(1.75*g,.5*g),(1.9*g,.05)],'kohle',7,glatt=False)
+    P=s.P.copy(); m=P.reshape(-1,3).mean(0); k=rng.uniform(.7,1.2,3); q=P-m; return Stueck(m+q*k*(1+.22*np.sin(q@rng.normal(size=3)*2.3/g))[...,None],'kohle','aussen',zu=True,glatt=False)
 # ---------------------------------------------------------------- Drache
 def setze(S,o,M,g=1.):
     """Stuecke aus dem eigenen Raum (vorn +x, oben +z) an ihren Platz; M: Spalten vorn, links, oben"""
@@ -167,7 +175,7 @@ def NM_I(B):
     S+=treppe(x+42,0,9,8,6,z0=.3)+treppe(x+33,0,8,14,5,z0=8)+treppe(x+24,0,7,20,5,z0=14)
     # Turm mit Feuerschale
     S+=[dreh((x,y,20),(0,0,1),[(0,9.4),(3,8.2),(16,6.6),(17,8.4),(18,8.4)],'backstein',20,**K)]+[t for i in range(8) for t in saeule(x+7.6*math.cos(i*.7854),y+7.6*math.sin(i*.7854),23,15,.7)]; S+=zelt(x,y,12.5,36.6,3.4,8,auf=1.4,spitze=False)
-    S+=[dreh((x,y,38),(0,0,1),[(0,3.6),(3,2.8),(4.4,3.6),(6,8.6),(8.6,12.0),(10.4,12.6),(10.9,12.6)],'bronze',28),dreh((x,y,48.9),(0,0,1),[(0,12.6),(0,11.4)],'gold',28,ref=('dir',0,0,1)),dreh((x,y,48.9),(0,0,1),[(0,11.4),(-3,9.4)],'dunkel',28,ref='innen'),scheibe((x,y,46.6),(0,0,1),9.8,'glut',24),dreh((x,y,45.6),(0,0,1),[(0,12.75),(1.2,12.85)],'gold',28)]+[t for i in range(26) for t in kiste((x+7*math.sqrt(((i*37)%26)/26)*math.cos(i*2.4),y+7*math.sqrt(((i*37)%26)/26)*math.sin(i*2.4),46.8+(i%3)*.5),(2.6,1.8,1.4),'schwarz' if i%3 else 'leuchte',i*50,**({} if i%3 else dict(farbe=(255,120,40))))]
+    S+=[dreh((x,y,38),(0,0,1),[(0,3.6),(3,2.8),(4.4,3.6),(6,8.6),(8.6,12.0),(10.4,12.6),(10.9,12.6)],'bronze',28),dreh((x,y,48.9),(0,0,1),[(0,12.6),(0,11.4)],'gold',28,ref=('dir',0,0,1)),dreh((x,y,48.9),(0,0,1),[(0,11.4),(-3,9.4)],'dunkel',28,ref='innen'),scheibe((x,y,46.6),(0,0,1),9.8,'glut',24),dreh((x,y,45.6),(0,0,1),[(0,12.75),(1.2,12.85)],'gold',28)]+[brocken((x+8.6*math.sqrt((i+.5)/34)*math.cos(i*2.4),y+8.6*math.sqrt((i+.5)/34)*math.sin(i*2.4),46.9+1.3*(1-i/34)+.3*(i%3)),kr.uniform(1.0,1.75),kr) for kr in(np.random.default_rng(8),) for i in range(34)]
     # der Drache: vom Boden in zweieinhalb Windungen zur Schale, der Kopf blickt darueber nach vorn
     n=110; t=np.linspace(0,1,n); W=2*math.pi*(-2.42+2.42*t)+.1; r=np.interp(t,[0,.36,.40,.68,.72,.93,1],[31.5,31.2,29.,23.4,21.5,15.5,16.5]); z=np.interp(t,[0,.05,.36,.46,.68,.78,1],[9.6,11.6,12.6,18.,20.4,27,50.]); g_=np.ones(9)/9; gl=lambda v:np.convolve(np.r_[[v[0]]*4,v,[v[-1]]*4],g_,'valid'); r,z=gl(r),gl(z); P=np.stack([x+r*np.cos(W),y+r*np.sin(W),z],1); A=np.stack([np.cos(W)*.55,np.sin(W)*.55,np.ones(n)*.8],1)
     e=P[-1]; hals=np.array([e+(1.2,3.4,3.6),e+(4.4,4.6,6.2),e+(8.6,3.4,7.2)]); P=np.r_[P,hals]; A=np.r_[A,[(0,0,1.)]*3]

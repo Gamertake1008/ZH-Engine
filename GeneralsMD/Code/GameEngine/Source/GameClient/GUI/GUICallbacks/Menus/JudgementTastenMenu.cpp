@@ -54,7 +54,7 @@
 
 namespace
 {
-	enum { GRID = 14 };	///< buttons of the command bar (ControlBar.wnd ButtonCommand01..14)
+	enum { GRID = MAX_COMMANDS_PER_SET };	///< buttons of the command bar (ControlBar.wnd ButtonCommand01..27)
 
 	WindowLayout *s_layout = nullptr;
 	WindowLayout *s_optionsLayout = nullptr;
@@ -72,7 +72,7 @@ namespace
 	std::vector<const ThingTemplate *> s_objects;		///< of the chosen general; list rows hold their index
 	const CommandSet *s_set = nullptr;							///< command set of the chosen object
 	const ThingTemplate *s_object = nullptr;
-	Int s_slot = -1;																///< chosen button (0..13), -1 none
+	Int s_slot = -1;																///< chosen button (0..GRID-1), -1 none
 	Bool s_waitingForKey = FALSE;
 
 	const Color COLOR_TEXT = GameMakeColor(255, 255, 255, 255);

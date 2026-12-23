@@ -57,6 +57,10 @@ StrikePathUpdateModuleData::StrikePathUpdateModuleData()
 	m_sway = 0.0f;
 	m_fadeFrames = 0;
 	m_weapon = nullptr;
+	m_approachSpeed = 0.0f;
+	m_approachMinFrames = 0;
+	m_approachHeight = 0.0f;
+	m_launchOffset.zero();
 	m_weaponDelay = 0;
 	m_boltOCL = nullptr;
 	m_boltDelay = 0;
@@ -82,6 +86,10 @@ StrikePathUpdateModuleData::StrikePathUpdateModuleData()
 		{ "FaceUpAndDown",	INI::parseBool,									nullptr, offsetof( StrikePathUpdateModuleData, m_faceUpAndDown ) },
 		{ "Sway",						INI::parseReal,									nullptr, offsetof( StrikePathUpdateModuleData, m_sway ) },
 		{ "FadeTime",				INI::parseDurationUnsignedInt,	nullptr, offsetof( StrikePathUpdateModuleData, m_fadeFrames ) },
+		{ "ApproachSpeed",	INI::parseVelocityReal,					nullptr, offsetof( StrikePathUpdateModuleData, m_approachSpeed ) },
+		{ "ApproachMinTime",	INI::parseDurationUnsignedInt,	nullptr, offsetof( StrikePathUpdateModuleData, m_approachMinFrames ) },
+		{ "ApproachHeight",	INI::parseReal,									nullptr, offsetof( StrikePathUpdateModuleData, m_approachHeight ) },
+		{ "LaunchOffset",		INI::parseCoord3D,							nullptr, offsetof( StrikePathUpdateModuleData, m_launchOffset ) },
 		{ "Weapon",					INI::parseWeaponTemplate,				nullptr, offsetof( StrikePathUpdateModuleData, m_weapon ) },
 		{ "WeaponDelay",		INI::parseDurationUnsignedInt,	nullptr, offsetof( StrikePathUpdateModuleData, m_weaponDelay ) },
 		{ "BoltOCL",				INI::parseObjectCreationList,		nullptr, offsetof( StrikePathUpdateModuleData, m_boltOCL ) },
@@ -104,6 +112,12 @@ StrikePathUpdate::StrikePathUpdate( Thing *thing, const ModuleData* moduleData )
 	m_startFrame = 0;
 	m_frames = 1;
 	m_trailDist = 0.0f;
+	m_approaching = FALSE;
+	for (Int i = 0; i < 3; ++i)
+		m_approach[ i ].zero();
+	m_approachT = 0.0f;
+	m_approachDist = 0.0f;
+	m_approachStep = 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -125,7 +139,10 @@ Object* StrikePathUpdate::create( const AsciiString &thingName, const Object *so
 	StrikePathUpdate *path = (StrikePathUpdate *)obj->findUpdateModule( key );
 	DEBUG_ASSERTCRASH( path, ("%s has no StrikePathUpdate", thingName.str()) );
 	if (path)
+	{
 		path->launch( start, end, useStartHeight );
+		path->beginApproach( source );
+	}
 	return obj;
 }
 
@@ -165,6 +182,97 @@ void StrikePathUpdate::launch( const Coord3D &start, const Coord3D &end, Bool us
 	m_moving = TRUE;
 	moveTo( 0.0f );
 	setWakeFrame( getObject(), UPDATE_SLEEP_NONE );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The object leaves the source where it looks to and flies a curve that runs into the line. */
+void StrikePathUpdate::beginApproach( const Object *source )
+{
+	const StrikePathUpdateModuleData *d = getStrikePathUpdateModuleData();
+	if (d->m_approachSpeed <= 0.0f)
+		return;
+
+	const Coord3D *pos = source->getPosition();
+	const Real facing = source->getOrientation();
+	const Real c = Cos( facing ), s = Sin( facing );
+	Coord3D from;
+	from.x = pos->x + c * d->m_launchOffset.x - s * d->m_launchOffset.y;
+	from.y = pos->y + s * d->m_launchOffset.x + c * d->m_launchOffset.y;
+	from.z = pos->z + d->m_launchOffset.z;
+
+	const Real dx = m_start.x - from.x, dy = m_start.y - from.y;
+	const Real dist = WWMath::Sqrt( dx*dx + dy*dy );
+	const Real lx = m_end.x - m_start.x, ly = m_end.y - m_start.y;
+	const Real line = MAX( 1.0f, WWMath::Sqrt( lx*lx + ly*ly ) );
+	const Real out = MAX( 150.0f, dist * 0.3f ), in = MAX( 150.0f, MIN( 500.0f, dist * 0.35f ) );
+	m_approach[ 0 ] = from;
+	m_approach[ 1 ].x = from.x + c * out;
+	m_approach[ 1 ].y = from.y + s * out;
+	m_approach[ 1 ].z = from.z + d->m_approachHeight;
+	m_approach[ 2 ].x = m_start.x - lx / line * in;
+	m_approach[ 2 ].y = m_start.y - ly / line * in;
+	m_approach[ 2 ].z = m_start.z + d->m_approachHeight;
+
+	Real length = 0.0f;
+	Coord3D last = from;
+	for (Int i = 1; i <= 16; ++i)
+	{
+		const Real t = (Real)i / 16.0f, u = 1.0f - t;
+		const Real a = u*u*u, b = 3.0f*u*u*t, e = 3.0f*u*t*t, f = t*t*t;
+		Coord3D p;
+		p.x = a * m_approach[ 0 ].x + b * m_approach[ 1 ].x + e * m_approach[ 2 ].x + f * m_start.x;
+		p.y = a * m_approach[ 0 ].y + b * m_approach[ 1 ].y + e * m_approach[ 2 ].y + f * m_start.y;
+		p.z = a * m_approach[ 0 ].z + b * m_approach[ 1 ].z + e * m_approach[ 2 ].z + f * m_start.z;
+		const Real x = p.x - last.x, y = p.y - last.y, z = p.z - last.z;
+		length += WWMath::Sqrt( x*x + y*y + z*z );
+		last = p;
+	}
+	m_approachStep = d->m_approachSpeed;
+	if (d->m_approachMinFrames > 0)
+		m_approachStep = MIN( m_approachStep, length / (Real)d->m_approachMinFrames );
+	m_approachT = 0.0f;
+	m_approachDist = 0.0f;
+	m_approaching = TRUE;
+	updateApproach();
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool StrikePathUpdate::updateApproach()
+{
+	enum { FULL_SIZE_DISTANCE = 110 };	// the tail stays in the mouth until the object is as large as it gets
+	const StrikePathUpdateModuleData *d = getStrikePathUpdateModuleData();
+	Object *obj = getObject();
+
+	const Real t = m_approachT, u = 1.0f - t;
+	const Real a = u*u*u, b = 3.0f*u*u*t, e = 3.0f*u*t*t, f = t*t*t;
+	const Coord3D &p0 = m_approach[ 0 ], &p1 = m_approach[ 1 ], &p2 = m_approach[ 2 ], &p3 = m_start;
+	Coord3D pos;
+	pos.x = a*p0.x + b*p1.x + e*p2.x + f*p3.x;
+	pos.y = a*p0.y + b*p1.y + e*p2.y + f*p3.y;
+	pos.z = a*p0.z + b*p1.z + e*p2.z + f*p3.z;
+	const Real lowest = TheTerrainLogic->getGroundHeight( pos.x, pos.y ) + d->m_height;
+	if (pos.z < lowest)
+		pos.z = lowest;
+
+	Vector3 dir( 3.0f*u*u*(p1.x-p0.x) + 6.0f*u*t*(p2.x-p1.x) + 3.0f*t*t*(p3.x-p2.x),
+							 3.0f*u*u*(p1.y-p0.y) + 6.0f*u*t*(p2.y-p1.y) + 3.0f*t*t*(p3.y-p2.y),
+							 3.0f*u*u*(p1.z-p0.z) + 6.0f*u*t*(p2.z-p1.z) + 3.0f*t*t*(p3.z-p2.z) );
+	const Real slope = MAX( 1.0f, WWMath::Sqrt( dir.X*dir.X + dir.Y*dir.Y + dir.Z*dir.Z ) );
+	dir *= 1.0f / slope;
+	Matrix3D mx;
+	mx.buildTransformMatrix( Vector3( pos.x, pos.y, pos.z ), dir );
+	obj->setTransformMatrix( &mx );
+
+	if (Drawable *draw = obj->getDrawable())
+		draw->setInstanceScale( MAX( 0.05f, MIN( 1.0f, m_approachDist / (Real)FULL_SIZE_DISTANCE ) ) );
+
+	// slow out of the mouth, and no faster than the strike itself when the line begins
+	Real step = m_approachStep * MIN( 1.0f, 0.3f + m_approachDist / 300.0f );
+	if (d->m_speed > 0.0f && step > d->m_speed)
+		step = d->m_speed + (step - d->m_speed) * MIN( 1.0f, u * 6.0f );
+	m_approachDist += step;
+	m_approachT += step / slope;
+	return m_approachT < 1.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -261,6 +369,14 @@ UpdateSleepTime StrikePathUpdate::update()
 	if (!m_moving)
 		return UPDATE_SLEEP_FOREVER;		// launch wakes it
 
+	if (m_approaching)
+	{
+		if (updateApproach())
+			return UPDATE_SLEEP_NONE;
+		m_approaching = FALSE;
+		m_startFrame = TheGameLogic->getFrame();
+	}
+
 	const UnsignedInt age = TheGameLogic->getFrame() - m_startFrame;
 	const Real t = (Real)MIN( age, m_frames ) / (Real)m_frames;
 	moveTo( t );
@@ -271,7 +387,7 @@ UpdateSleepTime StrikePathUpdate::update()
 		if (draw)
 		{
 			const UnsignedInt left = m_frames - MIN( age, m_frames );
-			const Real grow = (Real)MIN( MIN( age, left ), d->m_fadeFrames ) / (Real)d->m_fadeFrames;
+			const Real grow = (Real)MIN( d->m_approachSpeed > 0.0f ? left : MIN( age, left ), d->m_fadeFrames ) / (Real)d->m_fadeFrames;
 			draw->setInstanceScale( MAX( 0.03f, grow * (2.0f - grow) ) );
 		}
 	}
@@ -340,6 +456,12 @@ void StrikePathUpdate::xfer( Xfer *xfer )
 	xfer->xferUnsignedInt( &m_startFrame );
 	xfer->xferUnsignedInt( &m_frames );
 	xfer->xferReal( &m_trailDist );
+	xfer->xferBool( &m_approaching );
+	for (Int i = 0; i < 3; ++i)
+		xfer->xferCoord3D( &m_approach[ i ] );
+	xfer->xferReal( &m_approachT );
+	xfer->xferReal( &m_approachDist );
+	xfer->xferReal( &m_approachStep );
 }
 
 // ------------------------------------------------------------------------------------------------

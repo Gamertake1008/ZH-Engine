@@ -259,6 +259,64 @@ void ControlBar::doTransportInventoryUI( Object *transport, const CommandSet *co
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+/** TheSuperHackers @feature Kollege 23/12/2026 More slots for dozers and workers. A set with ExtraSlots shows three
+	* rows of nine smaller buttons in the same area. The slots 1 to 14 stay in the two upper rows of the first seven
+	* columns, 15 to 21 are the third row, 22 to 24 the eighth column and 25 to 27 the ninth. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::layoutCommandWindows( Bool extraSlots )
+{
+	enum { COLUMNS = 9, ROWS = 3, GAP_PERCENT = 7 };
+
+	const Int last = NORMAL_COMMANDS_PER_SET - 1;
+	if( extraSlots == m_extraSlotsShown || m_commandWindows[ 0 ] == nullptr || m_commandWindows[ last ] == nullptr )
+		return;
+	m_extraSlotsShown = extraSlots;
+
+	const ICoord2D &pos = m_commandWindowPos[ 0 ];
+	const Int width = m_commandWindowPos[ last ].x + m_commandWindowSize[ last ].x - pos.x;
+	const Int height = m_commandWindowPos[ last ].y + m_commandWindowSize[ last ].y - pos.y;
+	const Int gap = MAX( 1, width * GAP_PERCENT / 100 / COLUMNS );
+
+	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
+	{
+		if( m_commandWindows[ i ] == nullptr )
+			continue;
+
+		if( !extraSlots )
+		{
+			if( i < NORMAL_COMMANDS_PER_SET )
+			{
+				m_commandWindows[ i ]->winSetPosition( m_commandWindowPos[ i ].x, m_commandWindowPos[ i ].y );
+				m_commandWindows[ i ]->winSetSize( m_commandWindowSize[ i ].x, m_commandWindowSize[ i ].y );
+			}
+			continue;
+		}
+
+		Int column, row;
+		if( i < NORMAL_COMMANDS_PER_SET )
+		{
+			column = i / 2;
+			row = i % 2;
+		}
+		else if( i < 21 )
+		{
+			column = i - NORMAL_COMMANDS_PER_SET;
+			row = 2;
+		}
+		else
+		{
+			column = 7 + (i - 21) / ROWS;
+			row = (i - 21) % ROWS;
+		}
+		const Int left = (width + gap) * column / COLUMNS, right = (width + gap) * (column + 1) / COLUMNS - gap;
+		const Int top = (height + gap) * row / ROWS, bottom = (height + gap) * (row + 1) / ROWS - gap;
+		m_commandWindows[ i ]->winSetPosition( pos.x + left, pos.y + top );
+		m_commandWindows[ i ]->winSetSize( right - left, bottom - top );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void ControlBar::populateCommand( Object *obj )
 {
 	const CommandSet *commandSet;
@@ -273,6 +331,8 @@ void ControlBar::populateCommand( Object *obj )
 
 	// get command set
 	commandSet = findCommandSet( obj->getCommandSetString() );
+
+	layoutCommandWindows( commandSet && commandSet->hasExtraSlots() );
 
 	// if no command set match is found hide all the buttons
 	if( commandSet == nullptr )
@@ -305,7 +365,7 @@ void ControlBar::populateCommand( Object *obj )
 		commandButton = commandSet->getCommandButton(i);
 
 		// if button is not present, just hide the window
-		if( commandButton == nullptr )
+		if( commandButton == nullptr || (i >= NORMAL_COMMANDS_PER_SET && !commandSet->hasExtraSlots()) )
 		{
 
 			// hide window on interface

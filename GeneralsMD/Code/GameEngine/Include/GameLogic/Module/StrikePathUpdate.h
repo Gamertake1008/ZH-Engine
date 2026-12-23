@@ -50,6 +50,10 @@ public:
 	Bool m_faceUpAndDown;					///< the nose follows the arc
 	Real m_sway;									///< swings this far to the left and right of the line
 	UnsignedInt m_fadeFrames;			///< grows at the start and shrinks at the end (drawing only)
+	Real m_approachSpeed;					///< (distance per frame) comes flying from the source to the start of the line; 0: appears there
+	UnsignedInt m_approachMinFrames;	///< but takes at least this long
+	Real m_approachHeight;				///< climbs this much higher on the way
+	Coord3D m_launchOffset;				///< where it leaves the source (seen from the building)
 	const WeaponTemplate* m_weapon;	///< fired at the ground below, all the way
 	UnsignedInt m_weaponDelay;
 	const ObjectCreationList* m_boltOCL;	///< lightning: created at a random enemy nearby
@@ -83,6 +87,8 @@ public:
 protected:
 	void positionAt( Real t, Coord3D *pos ) const;
 	void moveTo( Real t );
+	void beginApproach( const Object *source );
+	Bool updateApproach();				///< TRUE while it is still on the way to the line
 	void strikeBolt();
 
 	Bool m_moving;
@@ -91,4 +97,9 @@ protected:
 	UnsignedInt m_startFrame;
 	UnsignedInt m_frames;
 	Real m_trailDist;
+	Bool m_approaching;
+	Coord3D m_approach[ 3 ];			///< curve from the source to m_start (the first three of its four points)
+	Real m_approachT;							///< 0..1 along the curve
+	Real m_approachDist;					///< flown so far
+	Real m_approachStep;					///< distance per frame
 };

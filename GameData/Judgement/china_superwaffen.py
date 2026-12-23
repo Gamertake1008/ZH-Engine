@@ -2,7 +2,8 @@
 
   China        Taifun            zwei Klicks: ein Wirbelsturm zieht 20 s von Punkt 1 nach Punkt 2, Blitze schlagen in seiner Nähe ein
   Panzer       Schienenkanone    ein Klick: sechs Geschosse, jedes auf ein eigenes Ziel im Gebiet (die teuersten Gebäude zuerst)
-  Infanterie   Drachenfeuer      zwei Klicks: ein Feuerdrache fliegt die Linie entlang, der Boden brennt 40 s
+  Infanterie   Drachenfeuer      zwei Klicks: über der Schale braut es sich mit dem Countdown zusammen (ChargeStages); der Feuerdrache kommt aus
+                                 dem Maul des Drachen am Gebäude, fliegt zum Ziel und dann die Linie entlang, der Boden brennt 40 s
 
 Die Logik steht in StrikePathUpdate, BarrageCannonUpdate und OCLSpecialPower (StrikeObject). ScriptAlias macht die neuen Kräfte für
 die KI-Skripte zur alten Atomrakete; ohne zweiten Klick (KI) sucht OCLSpecialPower das teuerste Gebäude in MirvRadius.
@@ -39,6 +40,22 @@ KANONE = '''  Behavior = BarrageCannonUpdate ModuleTag_JS01
 '''
 
 
+#  Das Maul des Drachen auf der Festung (drachenmaul in bauten_super.py), vom Gebäude aus gesehen
+MAUL = 'X:26 Y:3 Z:54'
+
+
+def brauen():
+    """Was sich über der Feuerschale zusammenbraut, in drei Stufen; Modelle JCSBRAU1..3 (superwaffen.py)"""
+    t = '  Draw = W3DModelDraw ModuleTag_JS02\n    DefaultConditionState\n      Model = NONE\n    End\n'
+    glut = {1: (('GLUT01', 'JudgementDrachenSog1'),), 2: (('GLUT01', 'JudgementDrachenSog2'), ('GLUT02', 'JudgementDrachenFunken')),
+            3: (('GLUT01', 'JudgementDrachenSog3'), ('GLUT02', 'JudgementDrachenFunken'), ('GLUT03', 'JudgementDrachenWolke'))}
+    for i, z in ((1, 'DOOR_2_OPENING'), (2, 'DOOR_2_WAITING_OPEN'), (3, 'DOOR_2_WAITING_TO_CLOSE')):
+        m = f'JCSBRAU{i}'
+        t += f'    ConditionState = {z}\n      Model = {m}\n      Animation = {m}_A.{m}_A\n      AnimationMode = LOOP\n' + ''.join(f'      ParticleSysBone = {b} {p}\n' for b, p in glut[i]) + '    End\n'
+        t += f'    ConditionState = {z} SOLD\n      Model = NONE\n    End\n'
+    return t + '  End\n'
+
+
 def kraft(v):
     return 'Judgement' + NAME[v]
 
@@ -70,6 +87,9 @@ def gebaeude(v, t):
     # nichts Atomares mehr, wenn es zerstört wird
     t = ersetze(t, r'\bFX_NukeGLA\b', 'FX_LargeStructureDeath')
     t = ersetze(t, r'\bChinaPowerPlantDeathWeapon\b', 'JudgementChinaSuperTod')
+    if v == 'Infa_':
+        t = ersetze(t, r'^(\s*DoorCloseTime\s*=[^\n]*\n)', lambda m: m[1] + '    ChargeStages = Yes\n', 1)
+        return ersetze(t, r'^(  Geometry\s*=)', lambda m: brauen() + m[1], 1, 1)
     return ersetze(t, r'^(  Geometry\s*=)', lambda m: KANONE + m[1], 1, 1) if v == 'Tank_' else t
 
 
@@ -108,7 +128,7 @@ def objekte():
                       felder('FireWeaponUpdate', 'ModuleTag_03', Weapon='JudgementTaifunBlitzWeapon') + felder('DeletionUpdate', 'ModuleTag_04', MinLifetime=230, MaxLifetime=230))
     glieder = [(f'GLIED{i:02d}', 'JudgementDrachenFlammen') for i in (4, 12, 20, 28, 36, 44)] + [('GLIED51', 'JudgementDrachenAtem')]
     aus += objekt('JudgementFeuerdrache', '    ParticlesAttachedToAnimatedBones = Yes\n' + lauf('JCSDRACHE', *glieder),
-                  felder('StrikePathUpdate', 'ModuleTag_03', Speed=95, MinLength=260, LeadIn=130, Height=34, FadeTime=900, Weapon='JudgementDrachenWeapon', WeaponDelay=200,
+                  felder('StrikePathUpdate', 'ModuleTag_03', Speed=95, MinLength=260, LeadIn=130, Height=34, ApproachSpeed=150, ApproachMinTime=5000, ApproachHeight=110, LaunchOffset=MAUL, FadeTime=900, Weapon='JudgementDrachenWeapon', WeaponDelay=200,
                          TrailOCL='JudgementDrachenTeppichOCL', TrailSpacing=34), 'JudgementDrachenGlut')
     aus += objekt('JudgementDrachenTeppich', '    DefaultConditionState\n      Model = NONE\n      ParticleSysBone = None JudgementDrachenBrand\n    End\n',
                   felder('FireWeaponUpdate', 'ModuleTag_03', Weapon='JudgementDrachenTeppichWeapon') + felder('DeletionUpdate', 'ModuleTag_04', MinLifetime=40000, MaxLifetime=40000),
@@ -176,6 +196,12 @@ def alle_teilchen():
         teilchen('JudgementDrachenAtem', 'EXexplo03.tga', 'ADDITIVE', (17, 22), (6, 11), (.9, 1.6), feuer(22), (3, 4), ('KUGEL', 2.5), ('ORTHO', 3.4, 5.6, -.5, .5, -2.6, -1.7)),
         teilchen('JudgementDrachenBrand', 'EXexplo03.tga', 'ADDITIVE', (30, 42), (17, 30), (-.45, -.1), feuer(42), (1, 1), ('SCHEIBE', 27, 2), ('AUSSEN', -.15, .15, .05, .3), schwere=.045, prioritaet='AREA_EFFECT', takt=(1, 2)),
         teilchen('JudgementDrachenSchale', 'EXexplo03.tga', 'ADDITIVE', (26, 38), (10, 19), (-.35, 0), feuer(38), (1, 2), ('SCHEIBE', 8, 1), ('AUSSEN', -.15, .1, .2, .7), schwere=.05),
+        # was sich über der Schale zusammenbraut: Glut wird aus der Umgebung angesogen, Funken steigen, dunkle Wolke
+        teilchen('JudgementDrachenSog1', 'EXSpark02.tga', 'ADDITIVE', (26, 34), (1.6, 3.2), (-.03, 0), [((255, 190, 90), 0), ((255, 110, 30), 22), (S0, 34)], (1, 1), ('RING', 20, 4), ('AUSSEN', -.7, -.5, .0, .35), takt=(1, 3), brems=(.99, 1)),
+        teilchen('JudgementDrachenSog2', 'EXSpark02.tga', 'ADDITIVE', (28, 38), (2, 4.4), (-.03, 0), [((255, 200, 100), 0), ((255, 110, 30), 26), (S0, 38)], (1, 2), ('RING', 27, 8), ('AUSSEN', -.9, -.6, .1, .5), brems=(.99, 1)),
+        teilchen('JudgementDrachenSog3', 'EXSpark02.tga', 'ADDITIVE', (30, 40), (2.4, 5.4), (-.03, 0), [((255, 220, 130), 0), ((255, 120, 30), 28), (S0, 40)], (3, 4), ('RING', 34, 14), ('AUSSEN', -1.1, -.7, .2, .8), brems=(.99, 1)),
+        teilchen('JudgementDrachenFunken', 'EXSpark02.tga', 'ADDITIVE', (40, 60), (1.2, 2.6), (-.01, 0), [((255, 210, 120), 0), ((255, 90, 20), 36), (S0, 60)], (1, 2), ('SCHEIBE', 9, 2), ('AUSSEN', .05, .35, .5, 1.1), schwere=.008),
+        teilchen('JudgementDrachenWolke', 'EXCloud02.tga', 'ALPHA', (50, 70), (12, 20), (.05, .2), [((120, 52, 26), 0), ((46, 30, 28), 60)], (1, 1), ('RING', 20, 6), ('AUSSEN', -.25, -.05, .05, .2), [(0, 0), (.42, 18), (0, 70)], takt=(2, 4)),
         # Kanone: Mündung, Spur, Einschlag
         teilchen('JudgementKanoneBlitz', 'EXLnzFlar1.tga', 'ADDITIVE', (9, 12), (55, 85), (3, 6), [((170, 215, 255), 0), ((70, 130, 255), 5), (S0, 12)], (3, 3), ('PUNKT',), ('AUSSEN', 0, 0, 0, 0), dauer=1),
         teilchen('JudgementKanoneQualm', 'EXSmokNew1.tga', 'ALPHA', (40, 60), (14, 26), (1.0, 1.9), [((206, 208, 214), 0), ((120, 122, 128), 60)], (16, 20), ('KUGEL', 6), ('ORTHO', 1.5, 9.5, -1.6, 1.6, -1.2, 1.4), [(0, 0), (.7, 5), (0, 60)], dauer=2, brems=(.88, .93)),

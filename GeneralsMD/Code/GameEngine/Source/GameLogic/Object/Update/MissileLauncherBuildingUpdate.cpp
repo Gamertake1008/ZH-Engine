@@ -49,6 +49,7 @@ MissileLauncherBuildingUpdate::MissileLauncherBuildingUpdate( Thing *thing, cons
 	m_doorState = DOOR_CLOSED;
 	m_timeoutState = DOOR_CLOSED;
 	m_timeoutFrame = 0;
+	m_chargeStage = 0;
 	m_openIdleAudio = getMissileLauncherBuildingUpdateModuleData()->m_openIdleAudio;
 	m_openIdleAudio.setObjectID(getObject()->getID());
 }
@@ -244,6 +245,29 @@ Bool MissileLauncherBuildingUpdate::isPowerCurrentlyInUse( const CommandButton *
 }
 
 //-------------------------------------------------------------------------------------------------
+/** TheSuperHackers @feature Kollege 23/12/2026 Something brews on the building while the countdown runs. */
+void MissileLauncherBuildingUpdate::updateChargeStage()
+{
+	Int stage = 0;
+	if (m_doorState != DOOR_WAITING_TO_CLOSE && m_doorState != DOOR_CLOSING)
+	{
+		const Real ready = m_specialPowerModule->getPercentReady();
+		stage = ready < 0.1f ? 0 : ready < 0.4f ? 1 : ready < 0.7f ? 2 : 3;
+	}
+	if (stage == m_chargeStage)
+		return;
+	m_chargeStage = stage;
+
+	ModelConditionFlags clr, set;
+	clr.set(MODELCONDITION_DOOR_2_OPENING);
+	clr.set(MODELCONDITION_DOOR_2_WAITING_OPEN);
+	clr.set(MODELCONDITION_DOOR_2_WAITING_TO_CLOSE);
+	if (stage > 0)
+		set.set(stage == 1 ? MODELCONDITION_DOOR_2_OPENING : stage == 2 ? MODELCONDITION_DOOR_2_WAITING_OPEN : MODELCONDITION_DOOR_2_WAITING_TO_CLOSE);
+	getObject()->clearAndSetModelConditionFlags(clr, set);
+}
+
+//-------------------------------------------------------------------------------------------------
 UpdateSleepTime MissileLauncherBuildingUpdate::update()
 {
 	const MissileLauncherBuildingUpdateModuleData* d = getMissileLauncherBuildingUpdateModuleData();
@@ -287,6 +311,9 @@ UpdateSleepTime MissileLauncherBuildingUpdate::update()
 		{
 			switchToState(DOOR_OPENING);
 		}
+
+		if (d->m_chargeStages)
+			updateChargeStage();
 	}
 	return UPDATE_SLEEP_NONE;
 }
@@ -312,13 +339,14 @@ void MissileLauncherBuildingUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: Charge stage */
 // ------------------------------------------------------------------------------------------------
 void MissileLauncherBuildingUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -336,6 +364,9 @@ void MissileLauncherBuildingUpdate::xfer( Xfer *xfer )
 
 	// timeout frame
 	xfer->xferUnsignedInt( &m_timeoutFrame );
+
+	if (version >= 2)
+		xfer->xferInt( &m_chargeStage );
 
 }
 

@@ -412,6 +412,8 @@ def main(spielordner, ausgabe):
     dateien[ai] = china_ki.aidata(china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))))
     with open(os.path.join(spielordner, 'Data', 'Scripts', 'SkirmishScripts.scb'), 'rb') as f:
         dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = china_ki.skripte(gla_luft_ki.skripte(f.read()))
+    import bauleiste
+    dateien.update(bauleiste.build_files(ini, dateien, lies_aus_big, os.path.join(spielordner, 'WindowZH.big')))
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]
