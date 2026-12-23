@@ -61,6 +61,7 @@ private:
 		UnsignedInt startFrame;		///< logic frame, the age goes by the game's time: it stands still in a pause
 		Vector3 points[3];				///< muzzle, target, end
 		Real width;
+		Real colour;							///< of its player, packed (EnergyColour.h)
 		Real turn;								///< where its spiral begins, 0..1
 		Bool stopped;
 		Int markCount;						///< the first one is the muzzle
@@ -68,7 +69,7 @@ private:
 	};
 
 	void addBeam( const Beam& beam, Real age, const Vector3& eye );
-	void addQuad( const Vector3& middle, const Vector3& right, const Vector3& up, Real kind, Real age, Real strength, Real turn );
+	void addQuad( const Vector3& middle, const Vector3& right, const Vector3& up, Real kind, Real colour, Real age, Real strength, Real turn );
 	void flush();
 
 	std::vector<Beam> m_beams;

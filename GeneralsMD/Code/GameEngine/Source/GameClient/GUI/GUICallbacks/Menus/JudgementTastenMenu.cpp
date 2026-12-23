@@ -338,7 +338,7 @@ namespace
 		const PlayerTemplate *local = nullptr;
 		if (TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && ThePlayerList && ThePlayerList->getLocalPlayer())
 			local = ThePlayerList->getLocalPlayer()->getPlayerTemplate();
-		for (Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i)
+		for (const Int i : ThePlayerTemplateStore->getDisplayOrder())
 		{
 			const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate(i);
 			if (!pt || !pt->isPlayableSide() || pt->isObserver() || pt->getStartingBuilding().isEmpty())

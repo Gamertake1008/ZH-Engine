@@ -68,6 +68,7 @@ public:
 	UnsignedInt getStartFrame() const { return m_startFrame; }
 	UnsignedInt getEndFrame() const { return m_endFrame; }
 	Real getRadius() const { return getObject()->getVisionRange(); }
+	Color getColour() const { return getObject()->getIndicatorColor(); }	///< of its player
 
 	/// Does he see it? The owner and his allies.
 	Bool isFor( const Player *viewer ) const;

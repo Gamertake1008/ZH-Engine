@@ -354,6 +354,31 @@ const PlayerTemplate* PlayerTemplateStore::getNthPlayerTemplate(Int i) const
 }
 
 //-------------------------------------------------------------------------------------------------
+std::vector<Int> PlayerTemplateStore::getDisplayOrder() const
+{
+	std::vector<Int> order;
+	for (Int i = 0; i < getPlayerTemplateCount(); ++i)
+	{
+		const PlayerTemplate& general = m_playerTemplates[i];
+		size_t place = order.size();
+		if (!general.isOldFaction() && general.getBaseSide().isNotEmpty())
+		{
+			for (size_t k = order.size(); k > 0; --k)
+			{
+				const PlayerTemplate& other = m_playerTemplates[order[k - 1]];
+				if (!other.isOldFaction() && other.getBaseSide() == general.getBaseSide())
+				{
+					place = k;
+					break;
+				}
+			}
+		}
+		order.insert(order.begin() + place, i);
+	}
+	return order;
+}
+
+//-------------------------------------------------------------------------------------------------
 // @todo: PERF_EVALUATE Get a perf timer on this.
 // If this function is called frequently, there are some relatively trivial changes we could make to
 // have it run a lot faster.

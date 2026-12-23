@@ -339,6 +339,7 @@ public:
 	typedef Int Color;
 
 	void tintAllColors( Color tintColor );
+	void scaleAllColors( const RGBColor& scale );	///< The first key as well
 
 	GameClientRandomVariable m_colorScale;								///< color coefficient
 

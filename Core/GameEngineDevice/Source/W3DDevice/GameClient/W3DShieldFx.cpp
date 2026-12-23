@@ -30,6 +30,7 @@
 #include "Common/RandomValue.h"
 #include "GameClient/ClientRandomValue.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/EnergyColour.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "WW3D2/Renderer.h"
@@ -177,6 +178,7 @@ void W3DShieldFx::add( const Object *obj, const Object *attacker, Kind kind, Rea
 	effect.strength = strength;
 	effect.newest = TRUE;
 	effect.heard = TRUE;
+	effect.colour = packEnergyColour(obj->getIndicatorColor());
 	// In front of the unit, whatever side the hit came from: the shield protects from all sides, but it is
 	// drawn only here (wish of the player: not all around the unit).
 	effect.reach = extentX * 1.30f + 2.0f;
@@ -313,6 +315,7 @@ void W3DShieldFx::render( RenderInfoClass &rinfo )
 				// Broken combs fly apart, fast at first.
 				const Real scale = effect.kind == KIND_BREAK ? 1.0f + 0.30f * (1.0f - (1.0f - age) * (1.0f - age)) : 1.0f;
 				const Real kind = effect.kind == KIND_HIT && !effect.newest ? OlderHit : (Real)effect.kind;
+				const Real kindAndColour = kind + 8.0f * effect.colour;
 
 				// The wall in combs: as wide as it is long along its bend, about.
 				const Real comb = min(effect.halfWidth * WallAngle / (CombsAcross * 0.5f), LargestComb);
@@ -345,7 +348,7 @@ void W3DShieldFx::render( RenderInfoClass &rinfo )
 						v->u1 = across * halfCombs;
 						v->v1 = up * upCombs;
 						v->u2 = age;
-						v->v2 = kind;
+						v->v2 = kindAndColour;
 						++v;
 					}
 				}

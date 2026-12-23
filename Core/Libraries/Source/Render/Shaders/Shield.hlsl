@@ -5,20 +5,18 @@
 //   uv 0   = the place on the wall, in combs: x from its middle, y from its foot
 //   normal = xy: where the hit landed, in combs too, z: half the width of the wall in combs
 //   uv 1   = x: age 0..1, y: kind (0 hit, 1 break, 2 power failure, 3 hit with a newer one on the same wall)
+//            + 8 * the colour of the player (EnergyColour.hlsli)
 //   colour = r: 0..1 across the wall, g: 0..1 from foot to top, b: height of the wall in combs / 25.5,
 //            alpha: strength of the hit
 //
 // The result is premultiplied (ONE / INV_SRC_ALPHA). It covers a part of what is behind it: added
-// alone, violet on bright sand would turn pink, the colour of a team.
+// alone, a colour on bright sand would turn into another one.
 //
-// GLOW: a part of the colour goes into the glow target too, all of it would wash out the combs. Less of
-// the red: glow on top of the colour must not turn it magenta (Render/PostEffects.h).
+// GLOW: a part of the colour goes into the glow target too, all of it would wash out the combs.
 
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
-
-// Neon violet 741AFF. The team colour magenta is FF00FF: this one has less than half its red.
-static const float3 ShieldColour = float3(0.455f, 0.102f, 1.0f);
+#include "EnergyColour.hlsli"
 
 struct VSOut
 {
@@ -27,6 +25,7 @@ struct VSOut
 	float2 place    : TEXCOORD0;
 	nointerpolation float3 hit : TEXCOORD1; // xy the hit, z half the width
 	nointerpolation float2 state : TEXCOORD2; // age, kind
+	nointerpolation float3 neon : TEXCOORD3; // the colour of the player
 	float  fog      : FOG;
 };
 
@@ -38,7 +37,9 @@ VSOut vsMain(VSIn vin)
 	o.colour = vin.color1;
 	o.place = vin.uv[0].xy;
 	o.hit = vin.normal;
-	o.state = vin.uv[1].xy;
+	const float colour = floor(vin.uv[1].y / 8.0f);
+	o.state = float2(vin.uv[1].x, vin.uv[1].y - colour * 8.0f);
+	o.neon = unpackEnergyColour(colour);
 	o.fog = v.fog;
 	return o;
 }
@@ -126,9 +127,9 @@ float4 shield(VSOut pin)
 	}
 
 	const float light = (border + inside) * inWall;
-	const float3 colour = lerp(ShieldColour, float3(0.86f, 0.74f, 1.0f), saturate(white) * 0.80f);
+	const float3 colour = heatEnergyColour(pin.neon, white, 0.60f);
 	const float cover = saturate(light * 0.85f);
-	// Not brighter than the colour itself: with more, red would catch up with blue and it would turn magenta.
+	// Not brighter than the colour itself: with more, its weaker parts would catch up and it would turn into another one.
 	const float3 rgb = colour * min(light, 1.0f);
 	// Fog dims it, it does not add the fog's colour.
 	const float fogged = flags.w != 0 ? pin.fog : 1.0f;
@@ -146,7 +147,7 @@ PSOut psMain(VSOut pin)
 {
 	PSOut o;
 	o.colour = shield(pin);
-	o.glow = float4(o.colour.rgb * float3(0.30f, 0.40f, 0.50f), o.colour.a);
+	o.glow = float4(o.colour.rgb * 0.42f, o.colour.a);
 	return o;
 }
 #else

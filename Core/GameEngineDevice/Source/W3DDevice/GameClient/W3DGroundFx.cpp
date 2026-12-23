@@ -32,6 +32,7 @@
 #include "Common/PlayerList.h"
 #include "GameClient/Display.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/EnergyColour.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/SystemScanUpdate.h"
 #include "GameLogic/Object.h"
@@ -103,6 +104,12 @@ Bool isOnSideOf( Int playerIndex )
 	const Player *owner = ThePlayerList->getNthPlayer(playerIndex);
 	return viewer == nullptr || owner == viewer
 		|| (owner != nullptr && viewer->getDefaultTeam() != nullptr && owner->getRelationship(viewer->getDefaultTeam()) == ALLIES);
+}
+
+Color getColour( Int playerIndex )
+{
+	const Player *player = ThePlayerList->getNthPlayer(playerIndex);
+	return player != nullptr ? player->getPlayerColor() : 0;
 }
 
 void play( const char *name, const Vector3& pos, Bool everywhere )
@@ -228,7 +235,7 @@ void W3DGroundFx::retire( std::vector<Known>& list, UnsignedInt frame, Kind endi
 			play(ending == KIND_STRIKE ? SoundStrike : SoundEnds, gone.middle, gone.everywhere);
 		if (ending == KIND_STRIKE && (gone.everywhere || isInSight(gone.middle)))
 		{
-			const RGBColor light = { 0.17f, 0.08f, 0.62f };
+			const RGBColor light = getEnergyLight(gone.colour, 0.55f);
 			Coord3D pos;
 			pos.set(gone.middle.X, gone.middle.Y, gone.middle.Z + 25.0f);
 			TheDisplay->createLightPulse(&pos, &light, gone.radius * 0.5f, gone.radius * 1.3f, 2, 14);
@@ -250,6 +257,7 @@ void W3DGroundFx::updateFields( UnsignedInt frame, Real phase )
 			add.endFrame = field.strikeFrame;
 			add.middle.Set(field.center.x, field.center.y, getHeight(field.center.x, field.center.y, LAYER_GROUND));
 			add.radius = field.radius;
+			add.colour = getColour(field.player);
 			add.layer = LAYER_GROUND;
 			add.seen = TRUE;
 			m_fields.push_back(add);
@@ -270,6 +278,7 @@ void W3DGroundFx::updateFields( UnsignedInt frame, Real phase )
 		picture.secondsLeft = max(all - passed, 0.0f) * SECONDS_PER_LOGICFRAME_REAL;
 		picture.secondsInAll = all * SECONDS_PER_LOGICFRAME_REAL;
 		picture.middle = known->middle;
+		picture.colour = known->colour;
 		picture.radius = field.radius;
 		picture.reach = field.radius * 1.05f;
 		picture.random = (Real)(field.id * 37 % 101) / 101.0f;
@@ -298,6 +307,7 @@ void W3DGroundFx::updateRings( UnsignedInt frame, Real phase )
 		}
 		known->startFrame = takeover.startFrame;
 		known->endFrame = takeover.endFrame;
+		known->colour = getColour(takeover.borrower);
 		known->radius = obj->getGeometryInfo().getBoundingCircleRadius() * 1.12f + 3.0f;
 		known->layer = obj->getLayer();
 		known->everywhere = FALSE;
@@ -319,6 +329,7 @@ void W3DGroundFx::updateRings( UnsignedInt frame, Real phase )
 		picture.secondsLeft = max(all - passed, 0.0f) * SECONDS_PER_LOGICFRAME_REAL;
 		picture.secondsInAll = all * SECONDS_PER_LOGICFRAME_REAL;
 		picture.middle = known->middle;
+		picture.colour = known->colour;
 		picture.radius = known->radius;
 		picture.reach = known->radius * (picture.seconds < 0.45f ? 2.8f : 1.25f);
 		picture.random = 0.0f;
@@ -351,6 +362,7 @@ void W3DGroundFx::updateScans( UnsignedInt frame, Real phase )
 			add.endFrame = scan->getEndFrame();
 			add.middle.Set(pos->x, pos->y, getHeight(pos->x, pos->y, LAYER_GROUND));
 			add.radius = scan->getRadius();
+			add.colour = scan->getColour();
 			add.layer = LAYER_GROUND;
 			add.everywhere = TRUE;
 			add.seen = TRUE;
@@ -370,6 +382,7 @@ void W3DGroundFx::updateScans( UnsignedInt frame, Real phase )
 		picture.secondsLeft = max(all - passed, 0.0f) * SECONDS_PER_LOGICFRAME_REAL;
 		picture.secondsInAll = all * SECONDS_PER_LOGICFRAME_REAL;
 		picture.middle = known->middle;
+		picture.colour = known->colour;
 		picture.radius = known->radius;
 		picture.reach = known->radius * 1.03f;
 		picture.random = 0.0f;
@@ -400,6 +413,7 @@ void W3DGroundFx::updateEndings( UnsignedInt frame, Real phase )
 		picture.secondsLeft = (all - passed) * SECONDS_PER_LOGICFRAME_REAL;
 		picture.secondsInAll = all * SECONDS_PER_LOGICFRAME_REAL;
 		picture.middle = ending.what.middle;
+		picture.colour = ending.what.colour;
 		picture.radius = ending.what.radius;
 		picture.reach = ending.what.radius * (ending.kind == KIND_STRIKE ? 1.02f : ending.kind == KIND_SCAN_ENDS ? 1.03f : 1.8f);
 		picture.random = ending.kind == KIND_STRIKE ? (Real)(ending.what.id * 37 % 101) / 101.0f : 0.0f;
@@ -503,7 +517,7 @@ void W3DGroundFx::addPicture( const Picture& picture, const std::vector<Cell>& c
 	const size_t first = m_vertices.size();
 	m_vertices.resize(first + cells.size() * VerticesPerCell);
 	VertexFormatXYZNDUV2 *v = m_vertices.data() + first;
-	const UnsignedInt random = (UnsignedInt)(picture.random * 255.0f) << 16;
+	const UnsignedInt randomAndColour = (UnsignedInt)(picture.random * 255.0f) << 16 | (UnsignedInt)packEnergyColour(picture.colour);
 	const Real kindAndAge = (Real)picture.kind + clamp(0.0f, picture.age, 0.999f);
 	for (const Cell& cell : cells)
 	{
@@ -520,7 +534,7 @@ void W3DGroundFx::addPicture( const Picture& picture, const std::vector<Cell>& c
 			v->nx = picture.radius;
 			v->ny = picture.secondsLeft;
 			v->nz = picture.secondsInAll;
-			v->diffuse = (seen ? 0xFF000000 : 0) | random;
+			v->diffuse = (seen ? 0xFF000000 : 0) | randomAndColour;
 			v->u1 = pos.X - picture.middle.X;
 			v->v1 = pos.Y - picture.middle.Y;
 			v->u2 = kindAndAge;

@@ -28,7 +28,9 @@
 #include "Common/GameAudio.h"
 #include "Common/GameUtility.h"
 #include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "GameClient/Display.h"
+#include "GameClient/EnergyColour.h"
 #if RTS_ZEROHOUR
 #include "GameLogic/Dome.h"
 #endif
@@ -93,6 +95,12 @@ Real getLight( const Dome& dome )
 		return 1.0f;
 	const Real full = dome.maxStrength > 0.0f ? clamp(0.0f, dome.strength / dome.maxStrength, 1.0f) : 1.0f;
 	return OpenLightEmpty + (OpenLightFull - OpenLightEmpty) * full;
+}
+
+Color getColour( const Dome& dome )
+{
+	const Player *owner = ThePlayerList->getNthPlayer(dome.owner);
+	return owner != nullptr ? owner->getPlayerColor() : 0;
 }
 #endif
 
@@ -284,6 +292,7 @@ void W3DDomeFx::addHull( const Dome& dome, UnsignedInt frame )
 	hull.breakFrom = Vector3(0, 0, 1);
 	hull.bursts = FALSE;
 	hull.light = getLight(dome);
+	hull.colour = getColour(dome);
 	// The combs have about the same width in every dome.
 	hull.ball = getBall(clamp(5, (Int)(dome.radius * 1.2f / CombWidth + 0.5f), 28));
 
@@ -322,7 +331,7 @@ void W3DDomeFx::setKind( Hull& hull, Kind kind, UnsignedInt frame )
 	if (kind == KIND_BREAKS && isInSight(toCoord3D(hull.center)))
 	{
 		const Coord3D pos = toCoord3D(hull.center + Vector3(0, 0, hull.radius * 0.5f));
-		const RGBColor colour = { 0.55f, 0.30f, 1.0f };
+		const RGBColor colour = getEnergyLight(hull.colour, 0.9f, 0.2f);
 		TheDisplay->createLightPulse(&pos, &colour, hull.radius * 0.6f, hull.radius * 1.2f, 2, 26);
 	}
 }
@@ -342,7 +351,10 @@ void W3DDomeFx::follow( UnsignedInt frame )
 		if (known == m_hulls.end())
 			addHull(dome, frame);
 		else
+		{
 			known->light = getLight(dome);
+			known->colour = getColour(dome);	// somebody can capture the building
+		}
 	}
 
 	for (size_t i = m_hulls.size(); i-- > 0;)
@@ -430,7 +442,7 @@ void W3DDomeFx::reportHit( UnsignedInt dome, const Coord3D& pos, Real strength )
 		play(SoundHolds, toVector3(pos));
 		if (isInSight(pos))
 		{
-			const RGBColor colour = { 0.70f, 0.45f, 1.0f };
+			const RGBColor colour = getEnergyLight(hull->colour, 1.0f, 0.35f);
 			TheDisplay->createLightPulse(&pos, &colour, hull->radius * 0.4f, hull->radius * 1.0f, 2, 26);
 		}
 	}
@@ -488,6 +500,7 @@ VertexFormatXYZNDUV2 *W3DDomeFx::addVertices()
 //-------------------------------------------------------------------------------------------------
 void W3DDomeFx::addCombs( const Hull& hull, Real frame, Bool farSide )
 {
+	const Real playerColour = 2.0f * packEnergyColour(hull.colour);
 	const Real passed = max(frame - (Real)hull.startFrame, 0.0f);
 	const Real age = hull.kind == KIND_STANDS ? part(passed / KindFrames[KIND_STANDS]) : passed / KindFrames[hull.kind];
 	const Real state = (Real)hull.kind + min(age, 0.999f);
@@ -517,7 +530,7 @@ void W3DDomeFx::addCombs( const Hull& hull, Real frame, Bool farSide )
 			v->ny = (piece.places[k].Z - hull.center.Z) * upwards;
 			v->nz = piece.heights[k];
 			v->diffuse = colour;
-			v->u1 = k == 0 ? 1.0f : 0.0f;
+			v->u1 = (k == 0 ? 1.0f : 0.0f) + playerColour;
 			v->v1 = phase;
 			v->u2 = state;
 			v->v2 = 0.0f;
@@ -530,6 +543,7 @@ void W3DDomeFx::addCombs( const Hull& hull, Real frame, Bool farSide )
 //-------------------------------------------------------------------------------------------------
 void W3DDomeFx::addPieces( const Hull& hull, Real frame, const Vector3& eye )
 {
+	const Real playerColour = 2.0f * packEnergyColour(hull.colour);
 	const Real age = clamp(0.0f, (frame - (Real)hull.startFrame) / KindFrames[KIND_BREAKS], 0.999f);
 	const UnsignedInt widthByte = (UnsignedInt)min(hull.ball->halfWidth * hull.radius * 10.0f + 0.5f, 255.0f);
 
@@ -563,7 +577,7 @@ void W3DDomeFx::addPieces( const Hull& hull, Real frame, const Vector3& eye )
 			v->ny = comb.middle.Z;
 			v->nz = piece.heights[k];
 			v->diffuse = colour;
-			v->u1 = k == 0 ? 1.0f : 0.0f;
+			v->u1 = (k == 0 ? 1.0f : 0.0f) + playerColour;
 			v->v1 = phase;
 			v->u2 = (Real)KIND_BREAKS + age;
 			v->v2 = 0.0f;
@@ -574,6 +588,7 @@ void W3DDomeFx::addPieces( const Hull& hull, Real frame, const Vector3& eye )
 //-------------------------------------------------------------------------------------------------
 void W3DDomeFx::addHit( const Hull& hull, const Hit& hit, Real frame )
 {
+	const Real playerColour = 2.0f * packEnergyColour(hull.colour);
 	const Real age = (frame - (Real)hit.startFrame) / hit.lifetime;
 	if (age < 0.0f || age >= 1.0f)
 		return;
@@ -603,7 +618,7 @@ void W3DDomeFx::addHit( const Hull& hull, const Hit& hit, Real frame )
 			v->ny = z;
 			v->nz = piece.heights[k];
 			v->diffuse = colour;
-			v->u1 = k == 0 ? 1.0f : 0.0f;
+			v->u1 = (k == 0 ? 1.0f : 0.0f) + playerColour;
 			v->v1 = phase;
 			v->u2 = state;
 			v->v2 = std::sqrt(sqr(x - hit.direction.X) + sqr(y - hit.direction.Y) + sqr(z - hit.direction.Z)) * toReach;

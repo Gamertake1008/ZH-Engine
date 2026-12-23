@@ -2,20 +2,19 @@
 // The shot of a railgun (General Mercer, W3DRailFx.cpp): a white hot beam that is gone at once, a spiral
 // around it that opens and fades, and where it went through something a flash and a ring. No texture.
 //
-//   uv 1   = x: age 0..1 (1.13 s), y: kind (0 beam, 1 flash, 2 ring)
+//   uv 1   = x: age 0..1 (1.13 s), y: kind (0 beam, 1 flash, 2 ring) + 8 * the colour of the player
+//            (EnergyColour.hlsli)
 //   beam:    uv 0 = x: way from the muzzle, y: away from its middle, both in world units
 //            normal = x: width of the beam, y: turn of the spiral 0..1, z: length (negative: ends in the open air)
 //   others:  uv 0 = the place on the quad, -1..1; normal.y as above; alpha = strength of the hit
 //
-// Premultiplied (ONE / INV_SRC_ALPHA) and covering, like the shields (Shield.hlsl): added alone, violet on
-// bright sand would turn pink. GLOW: a part of the colour goes into the glow target too.
+// Premultiplied (ONE / INV_SRC_ALPHA) and covering, like the shields (Shield.hlsl): added alone, a colour on
+// bright sand would turn into another one. GLOW: a part of the colour goes into the glow target too.
 
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
+#include "EnergyColour.hlsli"
 
-// The neon violet of the shields, 741AFF, and the hottest part of the beam.
-static const float3 RailColour = float3(0.455f, 0.102f, 1.0f);
-static const float3 RailWhite = float3(0.93f, 0.86f, 1.0f);
 static const float Seconds = 34.0f / 30.0f;
 
 struct VSOut
@@ -25,6 +24,7 @@ struct VSOut
 	float2 place    : TEXCOORD0;
 	nointerpolation float3 beam : TEXCOORD1;
 	nointerpolation float2 state : TEXCOORD2; // age, kind
+	nointerpolation float3 neon : TEXCOORD3; // the colour of the player
 	float  fog      : FOG;
 };
 
@@ -36,7 +36,9 @@ VSOut vsMain(VSIn vin)
 	o.colour = vin.color1;
 	o.place = vin.uv[0].xy;
 	o.beam = vin.normal;
-	o.state = vin.uv[1].xy;
+	const float colour = floor(vin.uv[1].y / 8.0f);
+	o.state = float2(vin.uv[1].x, vin.uv[1].y - colour * 8.0f);
+	o.neon = unpackEnergyColour(colour);
 	o.fog = v.fog;
 	return o;
 }
@@ -157,8 +159,8 @@ float2 ringLight(VSOut pin)
 float4 rail(VSOut pin)
 {
 	const float2 light = pin.state.y < 0.5f ? beamLight(pin) : (pin.state.y < 1.5f ? flashLight(pin) : ringLight(pin));
-	const float3 colour = lerp(RailColour, RailWhite, light.y);
-	// Not brighter than the colour itself, or red would catch up with blue: magenta.
+	const float3 colour = heatEnergyColour(pin.neon, light.y, 0.86f);
+	// Not brighter than the colour itself, or its weaker parts would catch up: another colour.
 	const float bright = min(light.x, 1.0f);
 	const float fogged = flags.w != 0 ? pin.fog : 1.0f;
 	return float4(colour * bright, saturate(light.x * 0.85f)) * fogged;
@@ -175,7 +177,7 @@ PSOut psMain(VSOut pin)
 {
 	PSOut o;
 	o.colour = rail(pin);
-	o.glow = float4(o.colour.rgb * float3(0.34f, 0.40f, 0.62f), o.colour.a);
+	o.glow = float4(o.colour.rgb * 0.50f, o.colour.a);
 	return o;
 }
 #else

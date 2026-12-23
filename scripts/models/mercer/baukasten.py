@@ -2,7 +2,7 @@
 
 Einheit = Spieleinheit, x = vorn, y = links, z = oben. Jedes Stueck haengt an einem Knochen und gehoert zu einer Schicht:
   'rumpf'  gebackene Textur, die grossen Formen  'klein'  dieselbe Textur, Kleinteile
-  'team'   graue Textur, bekommt die Spielerfarbe 'licht'  leuchtet selbst (Neon-Lila), ohne Textur
+  'team'   graue Textur, bekommt die Spielerfarbe 'licht'  leuchtet selbst in der Spielerfarbe, ohne Textur
   'plasma' leuchtet selbst mit eigener Textur (helle Adern)
   'kette'  laufende Panzerkette, 'blitz' Muendungsfeuer: eigene Texturkoordinaten, werden nicht gebacken (fahrwerk.py)
 Glatte helle Science-Fiction (Plan/General-Mercer.md), aber mit vielen Einzelheiten und Spuren vom Einsatz.
@@ -10,6 +10,7 @@ Glatte helle Science-Fiction (Plan/General-Mercer.md), aber mit vielen Einzelhei
 import math
 import os
 import random
+import struct
 import sys
 
 import bmesh
@@ -20,7 +21,13 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import w3dlib as w  # noqa: E402
 
-LILA = (150, 62, 255)
+LILA = (150, 62, 255)          # nur Platzhalter: Was HOUSEGLOW heisst, faerbt die Engine in der Spielerfarbe (W3DAssetManager.cpp)
+
+
+def gluehen(licht=LILA):
+    """Werkstoff fuer alles, was leuchtet. Mit eigener Farbe (oranges Warnlicht) bleibt sie bei jedem Spieler gleich."""
+    return w.vertex_material('HOUSEGLOW' if licht[2] > licht[0] else 'licht', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=licht)
+
 EIGENE_UV = ('kette', 'blitz')
 sc = None
 LEUCHTET = ('licht', 'zusatzlicht')
@@ -148,7 +155,7 @@ def fahrzeuglack(art):
     f = b.misch(1.0, f, b.rampe(b.r('ADD', b.r('MULTIPLY', nz, 0.5), 0.5), (0.0, 0.30), (0.5, 0.70), (0.80, 0.98), (1.0, 1.0)), 'MULTIPLY')
     # Staub unten herum, duenn auf den Decks
     if muster != 'fuge':
-        f = b.misch(b.rampe(b.r('ADD', b.r('MULTIPLY', x.outputs[2], 0.055), b.r('MULTIPLY', b.rausch(pos, 0.7, 8, 0.66), 0.7)), (0.42, 0.62), (0.78, 0.0)), f, grau(0.200, 0.145, 0.090))
+        f = b.misch(b.rampe(b.r('ADD', b.r('MULTIPLY', x.outputs[2], 0.055 * ZUSTAND.get('staub', 1)), b.r('MULTIPLY', b.rausch(pos, 0.7, 8, 0.66), 0.7)), (0.42, 0.62), (0.78, 0.0)), f, grau(0.200, 0.145, 0.090))
         f = b.misch(b.rampe(b.r('MULTIPLY', nz, b.rausch(pos, 1.3, 9, 0.64)), (0.50, 0.0), (0.70, 0.30)), f, grau(0.33, 0.26, 0.165))
     if ZUSTAND['schaden']:
         s = ZUSTAND['schaden']
@@ -300,7 +307,7 @@ def teil(bm, art, schicht='rumpf', fase=0.0, knochen='ROOTTRANSFORM', winkel=32,
     me.materials.append(leuchtstoff() if schicht in LEUCHTET else stoff(art))
     for p in me.polygons:
         p.use_smooth = True
-    me.set_sharp_from_angle(angle=math.radians(38))
+    me.set_sharp_from_angle(angle=math.radians(ZUSTAND.get('scharf', 38)))
     TEILE.append((o, knochen, schicht))
     return o
 
@@ -517,7 +524,7 @@ def backe(gruppen, groesse, datei, proben=24, rand=6, feines=()):
     bpy.context.view_layer.objects.active = gruppen[0]
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(58), island_margin=0.0, area_weight=0.0)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(ZUSTAND.get('inseln', 58)), island_margin=0.0, area_weight=0.0)
     bpy.ops.uv.average_islands_scale()
     if feines:                                                # sehr viele Inseln: der schnelle Packer mit festem Abstand
         bpy.ops.object.mode_set(mode='OBJECT')
@@ -645,18 +652,23 @@ def aufgeteilt(P, No, U, T, grenze=8000):
     yield stueck
 
 
-def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA, plasmatex='JGMPlasma', mass=1.0, teamgroesse=512):
+def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA, plasmatex='JGMPlasma', mass=1.0, teamgroesse=512, haut=None):
     """Alles zusammen: verbinden, backen, W3D nach ordner. Rueckgabe: Zahl der Dreiecke.
 
     Die Schichten zusatz/zusatzlicht werden eigene Netze (ZUSATZ01A, ZUSATZLICHT01A), die das Spiel erst nach
     einem Ausbau zeigt. Sie brauchen einen eigenen Knochen: Das Spiel blendet alles mit aus, was am selben Knochen haengt.
-    mass verkleinert beim Schreiben: Fahrzeuge sind dreimal so gross gebaut, damit Kanten, Rost und Fugen dieselbe Feinheit haben."""
+    mass verkleinert beim Schreiben: Fahrzeuge sind dreimal so gross gebaut, damit Kanten, Rost und Fugen dieselbe Feinheit haben.
+    haut (Infanterie, soldat.py): dict(geruest=Name, nr={Knochen: Nummer}, ruhe={Knochen: Matrix in Spieleinheiten}, dazu=[(Knochen, Netzname)]).
+    Dann wird jede Schicht ein einziges biegsames Netz auf einem fremden Skelett; nur 'blitz' bleibt starr an seinem Knochen."""
     ort = {'ROOTTRANSFORM': Vector((0, 0, 0))}
     piv, nr = [('ROOTTRANSFORM', -1, (0, 0, 0), (0, 0, 0, 1))], {'ROOTTRANSFORM': 0}
     for k, (e, o) in KNOCHEN.items():
         nr[k] = len(piv)
         ort[k] = o
         piv.append((k, nr[e], tuple((o - ort[e]) * mass), DREHUNG.get(k, (0, 0, 0, 1))))
+    if haut:
+        nr = haut['nr']
+        ort = {q: Vector((0, 0, 0)) for q in nr}
     if ZUSTAND.get('fahrzeug'):
         import feinheit
         feinheit.zeichne()
@@ -676,6 +688,8 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
     plasma = [o for o, _, s in netze if s == 'plasma']
     if plasma:
         backe(plasma, 512, os.path.join(ordner, plasmatex + '.png'), 4)
+    if haut:
+        return _schreibe_haut(name, ordner, tex, texteam, netze, licht, mass, haut)
     M, H, summe, zahl = [], [], 0, dict(team=0)
     for o, k, schicht in netze:
         for nummer, (P, No, U, T) in enumerate(aufgeteilt(*eckdaten(o, ort[k]), 60000 if schicht == 'detail' else 8000)):
@@ -689,17 +703,17 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
             else:
                 nm = f'{schicht.upper()}{nr[k]:02d}{"ABCDEFGHIJ"[nummer]}'
             if schicht in LEUCHTET:
-                v = w.vertex_material('licht', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=licht)
+                v = gluehen(licht)
                 M.append(w.mesh(name, nm, P, No, U, T, v))
             elif schicht == 'kette':
                 v = w.vertex_material('kette', attrs=0x00040000)          # verschiebbare Textur, W3DTankDraw laesst sie laufen
                 v.children.append(w.Chunk(w.VERTEX_MAPPER_ARGS0, b'UPerSec=0.0\r\n\0'))
                 M.append(w.mesh(name, nm, P, No, U, T, v, texture='JGMKette.tga'))
             elif schicht == 'blitz':
-                v = w.vertex_material('blitz', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=(255, 255, 255))
+                v = gluehen()
                 M.append(w.mesh(name, nm, P, No, U, T, v, shader=w.SHADER_ADDITIVE, texture='JGMBlitz.tga', attrs=w.MESH_FLAG_TWO_SIDED))
             elif schicht == 'plasma':
-                v = w.vertex_material('plasma', diffuse=(0, 0, 0), ambient=(0, 0, 0), emissive=(255, 255, 255))
+                v = gluehen()
                 M.append(w.mesh(name, nm, P, No, U, T, v, texture=plasmatex + '.tga'))
             else:
                 v = w.vertex_material('lack')
@@ -718,7 +732,48 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
     return summe
 
 
-def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12, breite=1200, proben=48, teamfarbe=(0.05, 0.22, 0.75), licht=LILA, boden=(0.17, 0.145, 0.085)):
+def _schreibe_haut(name, ordner, tex, texteam, netze, licht, mass, haut):
+    M, H, summe, ecken = [], [], 0, 0
+    nr = haut['nr']
+    fest = {q: np.linalg.inv(m) for q, m in haut['ruhe'].items()}
+    gruppen = (('KOERPER', ('rumpf', 'klein', 'detail'), w.vertex_material('stoff'), tex + '.tga'), ('HOUSECOLOR01', ('team',), w.vertex_material('farbe'), texteam + '.tga'),
+               ('LICHT01', ('licht',), gluehen(licht), None))
+    def im_knochen(o, k):
+        P, No, U, T = eckdaten(o, Vector((0, 0, 0)))
+        I = fest[k]
+        return (np.array(P) * mass) @ I[:3, :3].T + I[:3, 3], np.array(No) @ I[:3, :3].T, U, T
+    for nm, schichten, v, bild in gruppen:
+        P, No, U, T, B = [], [], [], [], []
+        for o, k, schicht in netze:
+            if schicht in schichten:
+                p, n, u, t = im_knochen(o, k)
+                T += [tuple(i + len(P) for i in q) for q in t]
+                P += [tuple(q) for q in p]
+                No += [tuple(q) for q in n]
+                U += u
+                B += [nr[k]] * len(p)
+        if P:
+            assert len(P) < 16000 and len(T) < 20000, (nm, len(P), len(T))
+            M.append(w.mesh(name, nm, P, No, U, T, v, texture=bild, bones=B))
+            H.append((0, f'{name}.{nm}'))
+            summe, ecken = summe + len(T), ecken + len(P)
+    for o, k, schicht in netze:
+        if schicht == 'blitz':
+            p, n, u, t = im_knochen(o, k)
+            v = gluehen()
+            M.append(w.mesh(name, haut['blitz'], [tuple(q) for q in p], [tuple(q) for q in n], u, t, v, shader=w.SHADER_ADDITIVE, texture='JGMBlitz.tga', attrs=w.MESH_FLAG_TWO_SIDED))
+            H.append((nr[k], f'{name}.{haut["blitz"]}'))
+    H += [(nr[k], q) for k, q in haut.get('dazu', [])]
+    # Kasten zum Anklicken, wie ihn die Originale haben
+    H.append((haut['becken'], f'{name}.PICKBOX'))
+    kasten = w.Chunk(w.BOX, struct.pack('<2I', 0x10000, 1) + w.name_field(f'{name}.PICKBOX', 32) + b'\x08\x08\x88\0' + struct.pack('<6f', 0, 0, 0, 5, 6.8, 9.2))
+    with open(os.path.join(ordner, name + '.W3D'), 'wb') as f:
+        f.write(w.write(M + [kasten, w.hlod(name, haut['geruest'], H)]))
+    print(f'{name}: {summe} Dreiecke, {ecken} Ecken, {len(M)} Netze auf {haut["geruest"]}', flush=True)
+    return summe
+
+
+def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12, breite=1200, proben=48, teamfarbe=(0.05, 0.22, 0.75), licht=LILA, boden=(0.17, 0.145, 0.085), faerben=True):
     """Probebild nach dem Backen, mit der gebackenen Textur im Sonnenlicht wie im Spiel."""
     def mat(name, png=None, farbe=None, leucht=None):
         m = bpy.data.materials.new(name)
@@ -743,9 +798,9 @@ def schau(datei, tex, texteam, ordner, abstand=120, winkel=38, neig=42, hoehe=12
         if name == 'boden':
             p.inputs['Base Color'].default_value = (*boden, 1)
         return m
-    A, B, C, D = mat('a', tex), mat('b', texteam, teamfarbe) if texteam else None, mat('c', leucht=licht), mat('boden')
+    A, B, C, D = mat('a', tex) if faerben else None, mat('b', texteam, teamfarbe) if texteam else None, mat('c', leucht=licht), mat('boden')
     for o in sc.objects:
-        if o.type == 'MESH':
+        if o.type == 'MESH' and faerben:
             if o.name.startswith('plasma'):
                 continue
             if o.name.startswith(('blitz', 'fein', 'schrift')):

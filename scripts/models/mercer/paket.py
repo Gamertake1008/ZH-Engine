@@ -32,6 +32,16 @@ def dds(bild):
     return kopf + b''.join(stufen)
 
 
+def leuchtbild(bild):
+    """Adern und Muendungsblitze sind lila gebacken (so passen sie auf die Knopfbilder). Im Spiel gibt der Werkstoff
+    HOUSEGLOW die Farbe des Spielers dazu, das Bild ist dort nur noch hell und dunkel."""
+    r, g, b = bild.convert('RGB').split()
+    grau = Image.blend(b, g, 0.55)
+    oben = grau.getextrema()[1]
+    grau = grau.point([min(255, round(i * 255 / max(oben, 1))) for i in range(256)])
+    return Image.merge('RGB', (grau, grau, grau))
+
+
 def main(ordner, ziel):
     d = {}
     for p in sorted(glob.glob(os.path.join(ordner, 'JGM*'))):
@@ -39,7 +49,7 @@ def main(ordner, ziel):
         if e.upper() == '.W3D':
             d[f'Art\\W3D\\{n}.W3D'] = open(p, 'rb').read()
         elif e == '.png':
-            d[f'Art\\Textures\\{n}.dds'] = dds(Image.open(p))
+            d[f'Art\\Textures\\{n}.dds'] = dds(leuchtbild(Image.open(p)) if n.endswith('p') or n in ('JGMPlasma', 'JGMBlitz') else Image.open(p))
     namen = sorted(d, key=str.lower)
     start = 16 + sum(8 + len(k) + 1 for k in namen)
     off = start

@@ -58,6 +58,7 @@ private:
 		Kind kind;
 		UnsignedInt startFrame;	///< logic frame, the age goes by the game's time: it stands still in a pause
 		Real strength;					///< 0..1
+		Real colour;						///< of its player, packed (EnergyColour.h)
 		Bool newest;						///< the last hit of this object: only it draws the whole wall
 		Bool heard;							///< had a sound: not every bullet of a machine gun has one
 		Real reach;							///< of the wall in front of the object's middle

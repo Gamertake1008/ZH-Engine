@@ -3,7 +3,8 @@
 // No texture. What happens comb after comb (closing, going out, a wave running over the hull) comes from the
 // phase, which the CPU makes for each comb.
 //
-//   uv 0   = x: 1 in the middle of the comb, 0 on its border; y: phase of the comb 0..1
+//   uv 0   = x: 1 in the middle of the comb, 0 on its border, + 2 * the colour of the player (EnergyColour.hlsli);
+//            y: phase of the comb 0..1
 //   uv 1   = x: kind + age 0..1, y: how far from the hit, 1 = as far as it reaches
 //   normal = x: 1 = the hull faces the eye, 0 = seen from the side, below 0 = the far side, seen from inside;
 //            y: 0 at the horizon, 1 at the top; z: height above the ground in world units
@@ -18,10 +19,8 @@
 
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
+#include "EnergyColour.hlsli"
 
-// The neon violet of the shields, 741AFF.
-static const float3 DomeColour = float3(0.455f, 0.102f, 1.0f);
-static const float3 DomeWhite = float3(0.86f, 0.74f, 1.0f);
 static const float TwoPi = 6.2831853f;
 
 struct VSOut
@@ -31,6 +30,7 @@ struct VSOut
 	float2 place    : TEXCOORD0;
 	float3 hull     : TEXCOORD1; // facing, up, height above the ground
 	float2 state    : TEXCOORD2; // kind + age, away from the hit
+	nointerpolation float3 neon : TEXCOORD3; // the colour of the player
 	float  fog      : FOG;
 };
 
@@ -40,7 +40,9 @@ VSOut vsMain(VSIn vin)
 	VSOut o;
 	o.position = v.position;
 	o.colour = vin.color1;
-	o.place = vin.uv[0].xy;
+	const float colour = floor(vin.uv[0].x / 2.0f);
+	o.place = float2(vin.uv[0].x - colour * 2.0f, vin.uv[0].y);
+	o.neon = unpackEnergyColour(colour);
 	o.hull = vin.normal;
 	o.state = vin.uv[1].xy;
 	o.fog = v.fog;
@@ -156,9 +158,9 @@ float4 dome(VSOut pin)
 	if (kind < 4.5f)
 		light *= strength;
 
-	const float3 colour = lerp(DomeColour, DomeWhite, saturate(white) * 0.85f);
+	const float3 colour = heatEnergyColour(pin.neon, white, 0.65f);
 	const float cover = saturate(light * 0.80f);
-	// Not brighter than the colour itself: with more, red would catch up with blue and it would turn magenta.
+	// Not brighter than the colour itself: with more, its weaker parts would catch up and it would turn into another one.
 	const float3 rgb = colour * min(light, 1.0f);
 	const float fogged = flags.w != 0 ? pin.fog : 1.0f;
 	return float4(rgb, cover) * fogged;
@@ -175,7 +177,7 @@ PSOut psMain(VSOut pin)
 {
 	PSOut o;
 	o.colour = dome(pin);
-	o.glow = float4(o.colour.rgb * float3(0.26f, 0.34f, 0.44f), o.colour.a);
+	o.glow = float4(o.colour.rgb * 0.36f, o.colour.a);
 	return o;
 }
 #else

@@ -279,6 +279,12 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 		update->setDirty(false);
 		m_selfDirty = false;
 
+#if RTS_ZEROHOUR
+		// TheSuperHackers @feature Judgement 23/12/2026 The beams of General Mercer have the colour of the player.
+		RGBColor playerColor;
+		const Bool isPlayerColored = update->getPlayerColor( &playerColor );
+#endif
+
 		Vector3 laserPoints[ 2 ];
 
 		for( UnsignedInt segment = 0; segment < data->m_segments; segment++ )
@@ -423,6 +429,14 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 					m_line3D[ index ]->Set_Texture_Tile_Factor( tileFactor );	//number of times to tile texture across each segment
 				}
 
+#if RTS_ZEROHOUR
+				if( isPlayerColored )
+				{
+					// As the constructor does it, with the same color inside and outside.
+					const Real strength = data->m_numBeams == 1 ? innerAlpha : 1.0f;
+					m_line3D[ index ]->Set_Color( Vector3( playerColor.red, playerColor.green, playerColor.blue ) * strength );
+				}
+#endif
 				m_line3D[ index ]->Set_Width( width );
 				m_line3D[ index ]->Set_Points( 2, &laserPoints[0] );
 			}

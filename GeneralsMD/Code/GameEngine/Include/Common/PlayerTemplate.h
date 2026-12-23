@@ -223,6 +223,11 @@ public:
 	Int getPlayerTemplateCount() const { return m_playerTemplates.size(); }
 	Int getTemplateNumByName(AsciiString name) const;
 
+	/** TheSuperHackers @feature Judgement 23/12/2026 The numbers of all templates in the order in which a list shows them:
+		as they are, but a general stands with the other generals of his side. The numbers themselves stay as they are,
+		saved settings and network games use them. */
+	std::vector<Int> getDisplayOrder() const;
+
 	// This function will fill outStringList with all the sides found in all the templates
 	void getAllSideStrings(AsciiStringList *outStringList);
 

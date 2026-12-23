@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include "GameClient/Color.h"
 #include "GameClient/DomeEffects.h"
 #include "WWMath/vector3.h"
 
@@ -101,6 +102,7 @@ private:
 		UnsignedInt startFrame;		///< of the kind
 		Vector3 breakFrom;				///< where the superweapon hit
 		Bool bursts;							///< the dome of a building lost its last strength
+		Color colour;							///< of its player
 		Real light;								///< of the standing hull: 1, less for the dome of a building
 		const Ball *ball;
 		std::vector<Part> parts;

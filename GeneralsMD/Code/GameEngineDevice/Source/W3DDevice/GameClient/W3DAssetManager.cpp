@@ -63,6 +63,7 @@
 #include "WWLib/ffactory.h"
 #include "WW3D2/font3d.h"
 #include "WW3D2/render2dsentence.h"
+#include "GameClient/EnergyColour.h"
 #include "Common/PerfTimer.h"
 #include "Common/GlobalData.h"
 #include "Common/GameCommon.h"
@@ -871,6 +872,13 @@ int W3DAssetManager::Recolor_Asset(RenderObjClass *robj, const int color)
 //---------------------------------------------------------------------
 /** Generals specific code to generate customized render objects for each team color
 */
+/// TheSuperHackers @feature Judgement 23/12/2026 A material with this name glows in the colour of its player
+/// (General Mercer): only what it sends out by itself is recolored, whatever the name of its mesh is.
+static bool Is_House_Glow(const VertexMaterialClass *vmat)
+{
+	return vmat != nullptr && vmat->Get_Name() != nullptr && _strnicmp(vmat->Get_Name(), "HOUSEGLOW", 9) == 0;
+}
+
 int W3DAssetManager::Recolor_Mesh(RenderObjClass *robj, const int color)
 {
 	if (TheGlobalData->m_headless)
@@ -890,6 +898,16 @@ int W3DAssetManager::Recolor_Mesh(RenderObjClass *robj, const int color)
 	{	for (i=0; i<material->Vertex_Material_Count(); i++)
 			Recolor_Vertex_Material(material->Peek_Vertex_Material(i),color);
 		didRecolor=1;
+	}
+
+	for (i=0; i<material->Vertex_Material_Count(); i++)
+	{
+		if (Is_House_Glow(material->Peek_Vertex_Material(i)))
+		{
+			const RGBColor glow = getEnergyColour(color);
+			material->Peek_Vertex_Material(i)->Set_Emissive(glow.red, glow.green, glow.blue);
+			didRecolor=1;
+		}
 	}
 
 	// recolor textures
@@ -1100,6 +1118,9 @@ static Bool getMeshColorMethods(MeshClass *mesh, Bool &vertexColor, Bool &textur
 			{	textureColor = true;
 				break;
 			}
+		for (int j=0; j<material->Vertex_Material_Count(); j++)
+			if (Is_House_Glow(material->Peek_Vertex_Material(j)))
+				vertexColor = true;
 		REF_PTR_RELEASE(material);
 	}
 

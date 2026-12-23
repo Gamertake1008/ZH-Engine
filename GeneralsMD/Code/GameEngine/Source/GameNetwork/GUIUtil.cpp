@@ -233,7 +233,6 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 
 void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers)
 {
-	Int numPlayerTemplates = ThePlayerTemplateStore->getPlayerTemplateCount();
 	UnicodeString playerTemplateName;
 
 	GadgetComboBoxReset(comboArray[comboBox]);
@@ -251,7 +250,7 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 	const Bool forComputer = myGame == TheSkirmishGameInfo ? comboBox > 0
 		: listSlot && listSlot->isAI() && myGame->amIHost();
 
-	for (Int c=0; c<numPlayerTemplates; ++c)
+	for (const Int c : ThePlayerTemplateStore->getDisplayOrder())
 	{
 		const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(c);
 		if (!fac)

@@ -14,7 +14,6 @@ N = 'JudgementMercer'
 SEITE = 'AmericaMercerGeneral'
 VORBILD = 'AmericaLaserGeneral'     # der General, dessen Einträge (Steuerleiste, Ansagen, Verstärkung) als Vorlage dienen
 ALLE = 'ALLIES ENEMIES NEUTRALS'
-LILA = 'R:116 G:26 B:255'           # Neon-Lila der Schilde, siehe W3DShieldFx.cpp
 
 #  Name: (von, Preis, Bauzeit, Leben, wo gebaut, was sonst noch da sein muss)
 EINHEITEN = {
@@ -707,7 +706,7 @@ def gebaeude(ini, name):
 
 
 def hilfsobjekte(ini):
-    """Der Aufbau des Laserfahrzeugs, die angeklammerte Zecke und die lila Laserstrahlen."""
+    """Der Aufbau des Laserfahrzeugs, die angeklammerte Zecke und die Laserstrahlen in der Farbe des Spielers."""
     GERADE[0] = 'Hilfsobjekte'
     s = original(ini, 'Object', 'AmericaTankAvengerLaserTurret')
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}LaserTurm')
@@ -722,10 +721,17 @@ def hilfsobjekte(ini):
     for name, von in (('Strahl', 'Lazr_CrusaderLaserBeam'), ('StrahlDuenn', 'AvengerLaserBeam')):
         s = original(ini, 'Object', von)
         s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}{name}')
-        s = setze(setze(s, 'InnerColor', LILA + ' A:120'), 'OuterColor', LILA + ' A:0')
-        s = setze(setze(s, 'MuzzleParticleSystem', 'GenericBlueLaserFlare'), 'TargetParticleSystem', 'GenericBlueLaserFlare')
+        s = setze(setze(s, 'InnerColor', 'R:255 G:255 B:255 A:120'), 'OuterColor', 'R:255 G:255 B:255 A:0')
+        s = setze(setze(s, 'MuzzleParticleSystem', N + 'Funke'), 'TargetParticleSystem', N + 'Funke\n    PlayerColored = Yes')
         aus += s + '\n\n'
     return aus
+
+
+def partikel(ini):
+    """Der Schein an beiden Enden der Laserstrahlen, weiß: LaserUpdate gibt ihm die Farbe des Spielers."""
+    s = original(ini, 'ParticleSystem', 'GenericBlueLaserFlare')
+    s = ersetze(s, r'^ParticleSystem[ \t]+\S+', f'ParticleSystem {N}Funke')
+    return ersetze(s, r'^([ \t]*Color1[ \t]*=)[^\n]*', r'\g<1> R:255 G:255 B:255 0')
 
 
 def ruestungen(ini):
@@ -886,7 +892,7 @@ def pruefe(neu, dateien, ini):
     """Das Spiel übergeht unbekannte Namen stumm (Einheit ohne Waffe, leerer Knopf). Darum hier: jeder eigene Name muss
     irgendwo definiert sein, und nichts darf auf Einheiten oder Gebäude der normalen USA zurückführen."""
     alles = '\n'.join(neu.values())
-    da = set(re.findall(r'^(?:Object|Weapon|Armor|Locomotor|CommandButton|CommandSet|ObjectCreationList|Science|SpecialPower|Upgrade)[ \t]+(\S+)',
+    da = set(re.findall(r'^(?:Object|Weapon|Armor|Locomotor|CommandButton|CommandSet|ObjectCreationList|Science|SpecialPower|Upgrade|ParticleSystem)[ \t]+(\S+)',
                         '\n'.join([alles, *(t for t in dateien.values() if isinstance(t, str)), *ini.values()]), re.M))
     for zeile in re.findall(r'^[^=\n]*=[^\n]*', alles, re.M):
         feld, wert = (t.strip() for t in zeile.split('=', 1))
@@ -929,7 +935,7 @@ def build_files(ini, dateien):
     wrackteile, wracklisten = wracks(ini)
     neu = {
         'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
-        'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
+        'ParticleSystem': partikel(ini), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
         'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }
     GERADE[0] = 'Prüfung'

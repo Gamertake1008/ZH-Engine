@@ -37,6 +37,7 @@
 #include "Common/DrawModule.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/EnergyColour.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/Object.h"
@@ -50,6 +51,7 @@
 LaserUpdateModuleData::LaserUpdateModuleData()
 {
 	m_punchThroughScalar = 0.0f;
+	m_playerColored = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -62,6 +64,7 @@ LaserUpdateModuleData::LaserUpdateModuleData()
 		{ "MuzzleParticleSystem",		INI::parseAsciiString,	nullptr, offsetof( LaserUpdateModuleData, m_particleSystemName ) },
 		{ "TargetParticleSystem",		INI::parseAsciiString,  nullptr, offsetof( LaserUpdateModuleData, m_targetParticleSystemName ) },
 		{ "PunchThroughScalar",			INI::parseReal,					nullptr, offsetof( LaserUpdateModuleData, m_punchThroughScalar ) },
+		{ "PlayerColored",					INI::parseBool,					nullptr, offsetof( LaserUpdateModuleData, m_playerColored ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	p.add(dataFieldParse);
@@ -105,6 +108,18 @@ LaserUpdate::~LaserUpdate()
 	if( m_targetParticleSystemID )
 		TheParticleSystemManager->destroyParticleSystemByID( m_targetParticleSystemID );
 
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool LaserUpdate::getPlayerColor( RGBColor *color ) const
+{
+	if( !getLaserUpdateModuleData()->m_playerColored || m_parentID == INVALID_DRAWABLE_ID )
+		return FALSE;
+	const Drawable *parent = TheGameClient->findDrawableByID( m_parentID );
+	if( parent == nullptr || parent->getObject() == nullptr )
+		return FALSE;
+	*color = getEnergyColour( parent->getObject()->getIndicatorColor() );
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -348,6 +363,8 @@ void LaserUpdate::initLaser( const Object *parent, const Object *target, const C
 	if( !m_particleSystemID )
 	{
 		const Player *localPlayer = rts::getObservedOrLocalPlayer();
+		RGBColor color;
+		const Bool isColored = getPlayerColor( &color );
 
 		//Make sure the laser flare is visible to the player. If no parent, assume laser owner will handle it.
 		if (!parent || parent->getShroudedStatus( localPlayer->getPlayerIndex() ) <= OBJECTSHROUD_PARTIAL_CLEAR )
@@ -361,6 +378,8 @@ void LaserUpdate::initLaser( const Object *parent, const Object *target, const C
 				if( system )
 				{
 					m_particleSystemID = system->getSystemID();
+					if( isColored )
+						system->scaleAllColors( color );
 				}
 			}
 
@@ -372,6 +391,8 @@ void LaserUpdate::initLaser( const Object *parent, const Object *target, const C
 				if( system )
 				{
 					m_targetParticleSystemID = system->getSystemID();
+					if( isColored )
+						system->scaleAllColors( color );
 				}
 			}
 		}

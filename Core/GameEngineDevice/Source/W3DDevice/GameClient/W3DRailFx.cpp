@@ -28,6 +28,7 @@
 #include "Common/RandomValue.h"
 #include "GameClient/ClientRandomValue.h"
 #include "GameClient/Display.h"
+#include "GameClient/EnergyColour.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -140,6 +141,8 @@ void W3DRailFx::reportShot( const RailShot& shot )
 	beam.points[1] = toVector3(shot.aim);
 	beam.points[2] = toVector3(shot.end);
 	beam.width = shot.width;
+	const Color colour = shot.shooter->getIndicatorColor();
+	beam.colour = packEnergyColour(colour);
 	beam.turn = GameClientRandomValueReal(0.0f, 1.0f);	// the logic does not use these random numbers
 	beam.stopped = shot.stopped;
 	beam.markCount = 0;
@@ -152,8 +155,7 @@ void W3DRailFx::reportShot( const RailShot& shot )
 	m_beams.push_back(beam);
 
 	// It lights up what is around it, for a moment.
-	// Less red than the beam: on sand and earth the light would look pink.
-	const RGBColor light = { 0.17f, 0.08f, 0.62f };
+	const RGBColor light = getEnergyLight(colour, 0.55f);
 	for (Int i = 0; i < beam.markCount; ++i)
 	{
 		Coord3D pos;
@@ -163,7 +165,7 @@ void W3DRailFx::reportShot( const RailShot& shot )
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DRailFx::addQuad( const Vector3& middle, const Vector3& right, const Vector3& up, Real kind, Real age, Real strength, Real turn )
+void W3DRailFx::addQuad( const Vector3& middle, const Vector3& right, const Vector3& up, Real kind, Real colour, Real age, Real strength, Real turn )
 {
 	for (Int i = 0; i < 4; ++i)
 	{
@@ -181,7 +183,7 @@ void W3DRailFx::addQuad( const Vector3& middle, const Vector3& right, const Vect
 		v.u1 = x;
 		v.v1 = y;
 		v.u2 = age;
-		v.v2 = kind;
+		v.v2 = kind + 8.0f * colour;
 		m_vertices.push_back(v);
 	}
 }
@@ -230,7 +232,7 @@ void W3DRailFx::addBeam( const Beam& beam, Real age, const Vector3& eye )
 					v.u1 = k < 2 ? edgeWay : nowWay;
 					v.v1 = (k & 1) ? reach : -reach;
 					v.u2 = age;
-					v.v2 = KindBeam;
+					v.v2 = KindBeam + 8.0f * beam.colour;
 					m_vertices.push_back(v);
 				}
 			}
@@ -305,9 +307,9 @@ void W3DRailFx::render( RenderInfoClass &rinfo )
 			toEye.Normalize();
 			Vector3 ringRight, ringUp;
 			getRingPlane(direction, toEye, ringRight, ringUp);
-			addQuad(mark.pos, ringRight * size * 1.3f, ringUp * size * 1.3f, KindRing, age, mark.strength, beam.turn + 0.37f * k);
+			addQuad(mark.pos, ringRight * size * 1.3f, ringUp * size * 1.3f, KindRing, beam.colour, age, mark.strength, beam.turn + 0.37f * k);
 			// A little towards the camera, or the hull it hit would cover it.
-			addQuad(mark.pos + toEye * (k == 0 ? 2.0f : 9.0f), right * size, up * size, KindFlash, age, mark.strength, beam.turn + 0.37f * k);
+			addQuad(mark.pos + toEye * (k == 0 ? 2.0f : 9.0f), right * size, up * size, KindFlash, beam.colour, age, mark.strength, beam.turn + 0.37f * k);
 		}
 	}
 	m_beams.resize(kept);

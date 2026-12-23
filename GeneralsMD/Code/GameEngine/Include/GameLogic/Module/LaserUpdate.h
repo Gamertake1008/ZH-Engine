@@ -49,6 +49,8 @@ public:
 
 	Real m_punchThroughScalar;	///< If non-zero, length modifier when we used to have a target object and now don't
 
+	Bool m_playerColored;	///< TheSuperHackers @feature Judgement 23/12/2026 The beam and its particle systems have the colour of the player who shoots, InnerColor and OuterColor only give their alpha
+
 	LaserUpdateModuleData();
 	static void buildFieldParse(MultiIniFieldParse& p);
 
@@ -101,6 +103,8 @@ public:
 	Real getWidthScale() const { return m_laserRadius.getWidthScale(); }
 
 	const Coord3D* getStartPos() const { return &m_startPos; }
+	/// FALSE if the beam keeps the colors of its draw module, or nobody is there to ask any more.
+	Bool getPlayerColor( RGBColor *color ) const;
 	const Coord3D* getEndPos() const { return &m_endPos; }
 
 	Real getTemplateLaserRadius() const;

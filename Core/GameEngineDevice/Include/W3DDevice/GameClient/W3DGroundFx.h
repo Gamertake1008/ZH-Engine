@@ -26,6 +26,7 @@
 #pragma once
 
 #include "Common/GameType.h"
+#include "GameClient/Color.h"
 #include "WWMath/vector2.h"
 #include "WWMath/vector3.h"
 
@@ -66,6 +67,7 @@ private:
 		Real radius;
 		Real reach;						///< so far from the middle there is something to draw
 		Real random;					///< 0..1
+		Color colour;					///< of its player
 		PathfindLayerEnum layer;		///< a ring lies only on this one
 		Bool everywhere;			///< the player at this screen sees it in the fog of war too
 	};
@@ -76,6 +78,7 @@ private:
 		UnsignedInt id;
 		UnsignedInt startFrame;
 		UnsignedInt endFrame;
+		Color colour;					///< of its player
 		Vector3 middle;
 		Real radius;
 		PathfindLayerEnum layer;

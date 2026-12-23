@@ -5,7 +5,8 @@
 //   uv 0   = the place, in world units from the middle
 //   uv 1   = x: kind + age 0..1, y: seconds since it began
 //   normal = x: radius, y: seconds that are left, z: seconds it has in all
-//   colour = r: random number of the picture, alpha: 0 in the fog of war
+//   colour = r: random number of the picture, g and b: the colour of the player (EnergyColour.hlsli), its upper and its
+//            lower 8 bits, alpha: 0 in the fog of war
 //
 // Kinds: 0 the field before it strikes, 1 it strikes, 2 the ring around an object (age: the part of its time
 // that has passed), 3 the ring goes out, 4 the scan, 5 the scan ends.
@@ -15,10 +16,8 @@
 
 #include "W3DVertex.hlsli"
 #include "W3DPixel.hlsli"
+#include "EnergyColour.hlsli"
 
-// The neon violet of the shields, 741AFF.
-static const float3 GroundColour = float3(0.455f, 0.102f, 1.0f);
-static const float3 GroundWhite = float3(0.86f, 0.74f, 1.0f);
 static const float TwoPi = 6.2831853f;
 
 struct VSOut
@@ -28,6 +27,7 @@ struct VSOut
 	float2 place    : TEXCOORD0;
 	nointerpolation float3 size : TEXCOORD1;  // radius, seconds left, seconds in all
 	nointerpolation float2 state : TEXCOORD2; // kind + age, seconds since the start
+	nointerpolation float3 neon : TEXCOORD3; // the colour of the player
 	float  fog      : FOG;
 };
 
@@ -40,6 +40,7 @@ VSOut vsMain(VSIn vin)
 	o.place = vin.uv[0].xy;
 	o.size = vin.normal;
 	o.state = vin.uv[1].xy;
+	o.neon = unpackEnergyColour(floor(vin.color1.g * 255.0f + 0.5f) * 256.0f + floor(vin.color1.b * 255.0f + 0.5f));
 	o.fog = v.fog;
 	return o;
 }
@@ -213,9 +214,9 @@ float4 ground(VSOut pin)
 		lightWhite = scan(pin, age, pixel, kind > 4.5f);
 
 	const float light = lightWhite.x * pin.colour.a;
-	const float3 colour = lerp(GroundColour, GroundWhite, saturate(lightWhite.y) * 0.85f);
+	const float3 colour = heatEnergyColour(pin.neon, lightWhite.y, 0.65f);
 	const float cover = saturate(light * 0.80f);
-	// Not brighter than the colour itself: with more, red would catch up with blue and it would turn magenta.
+	// Not brighter than the colour itself: with more, its weaker parts would catch up and it would turn into another one.
 	const float3 rgb = colour * min(light, 1.0f);
 	const float fogged = flags.w != 0 ? pin.fog : 1.0f;
 	return float4(rgb, cover) * fogged;
@@ -232,7 +233,7 @@ PSOut psMain(VSOut pin)
 {
 	PSOut o;
 	o.colour = ground(pin);
-	o.glow = float4(o.colour.rgb * float3(0.26f, 0.34f, 0.44f), o.colour.a);
+	o.glow = float4(o.colour.rgb * 0.36f, o.colour.a);
 	return o;
 }
 #else

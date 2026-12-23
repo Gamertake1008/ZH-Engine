@@ -127,7 +127,7 @@ def kern():
         S = [((4.7, 0, 16.9), 0.62, 0.5), ((5.7, 0, 18.4), 0.55, 0.45), ((6.0, 0, 20.0), 0.45, 0.36), ((5.6, 0, 21.4), 0.28, 0.24)]
         zug(S, 'hell' if i % 2 else 'graphit', seiten=8, eck=0.6, quer=(0, 1, 0), wo=W, schicht='klein')
     # Kugel und zwei Kreiselringe
-    kugel((0, 0, KERN if an else KERN - 1.2), 4.1, 'plasma' if an else 'schwarz', 28, 16, schicht='klein')
+    kugel((0, 0, KERN if an else KERN - 1.2), 4.1, 'plasma' if an else 'schwarz', 28, 16, schicht='plasma' if an else 'klein')
     if an:
         for nr, (r, d, art) in enumerate(((7.0, 0.42, 'weiss'), (8.4, 0.34, 'hell')), 1):
             kn = f'RING{nr:02d}'
@@ -245,6 +245,6 @@ if __name__ == '__main__':
     os.makedirs(ordner, exist_ok=True)
     baue(schaden, schnee)
     n = 'JGMKUP' + ' DE'[schaden].strip() + 'S' * schnee
-    k.schreibe(n, ordner, n, n + 'g', groesse, proben, dreh_animation() if schaden < 2 else None)
+    k.schreibe(n, ordner, n, n + 'g', groesse, proben, dreh_animation() if schaden < 2 else None, plasmatex='JGMKUPp')
     if len(arg) > 5:
         (k.knopfbild if 'knopf' in arg[5] else k.schau)(arg[5], n, n + 'g', ordner)
