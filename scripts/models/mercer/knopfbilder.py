@@ -1,6 +1,6 @@
-"""Knopfbilder fuer Mercers Faehigkeiten, im Stil der Original-Knoepfe: Szene in der Wueste mit eigenem Geraet, nah und detailreich.
+"""Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -10,11 +10,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baukasten as k  # noqa: E402
 import schildkuppel  # noqa: E402
+import schlachtfeld as feld  # noqa: E402
 from baukasten import Matrix, Vector, bmesh, bolzen, bpy, drehteil, kugel, lage, quader, reifen, schlauch, walze, zug  # noqa: E402
 
 R = random.Random(11)
-k.FARBEN.update(oliv=(0.125, 0.135, 0.062), rot=(0.36, 0.035, 0.022), sand=(0.46, 0.35, 0.20), blech=(0.24, 0.225, 0.20), team=(0.04, 0.16, 0.62))
-HELL = dict(farbe=(0.70, 0.45, 1.0), staerke=1.7)
+HELL = dict(farbe=(0.40, 0.27, 1.0), staerke=2.0)
+VIOLETT = (0.215, 0.045, 1.0)
+LOSE = []        # Objekte ausserhalb von k.TEILE, die mit aufgestellt werden
 
 
 # ---- Leuchtendes ---------------------------------------------------------------------------------------------------
@@ -44,6 +46,7 @@ def objekt(bm, stoff, name='feld'):
     me.materials.append(stoff)
     k.sc.collection.objects.link(o)
     o.visible_shadow = False
+    LOSE.append(o)
     return o
 
 
@@ -59,7 +62,7 @@ def waben(zellen, dicke, rand, flaeche, hell=()):
         for j in range(len(z)):
             c.faces.new((v0[j], v0[(j + 1) % len(z)], v1[(j + 1) % len(z)], v1[j]))
     objekt(a, flaeche)
-    objekt(h, scheibe_stoff('feld hell', (0.42, 0.16, 1.0), 0.42, 1.25))
+    objekt(h, scheibe_stoff('feld hell', (0.30, 0.09, 1.0), 0.40, 1.2))
     objekt(c, rand)
 
 
@@ -121,24 +124,41 @@ def funken(ort, richtung, zahl, weit, stoff, dicke=0.06):
         a = Vector(ort) + d * weit * R.uniform(0.05, 0.6)
         o = walze(a, a + d * weit * R.uniform(0.06, 0.3), dicke, 'licht', r2=dicke * 0.2, seiten=5, schicht='licht')
         o.data.materials[0] = stoff
+        o.visible_shadow = False
 
 
-def explosion(ort, r_, glut):
-    """Feuerball aus vielen Ballen: innen fast weiss, aussen rot."""
-    kern = k.leuchtstoff('kern', (1.0, 0.80, 0.42), 2.2)
-    rot = k.leuchtstoff('rotglut', (0.85, 0.11, 0.012), 1.0)
-    for i in range(46):
-        d = Vector([R.gauss(0, 1) for _ in range(3)]).normalized()
-        t = R.uniform(0.15, 1.0)
-        q = kugel(tuple(Vector(ort) + d * r_ * t), r_ * R.uniform(0.16, 0.42) * (1.25 - 0.6 * t), 'licht', 14, 9, schicht='licht')
-        q.data.materials[0] = kern if t < 0.42 else glut if t < 0.75 else rot
-        q.visible_shadow = False
+def einschlag(ort, g):
+    """Feuerball mit Rauch und Funken wie auf dem Schild-Icon; ort in Metern, g = Breite."""
+    q = feld.RAUM
+    nah, w, glut = (q['KAMERA'] - Vector(ort)).normalized(), q['wolke'], k.leuchtstoff('glut', (1.0, 0.42, 0.08), 1.9)
+    for tiefe, b, hell, dunkel, dichte, saat, kraft in ((0.10, 1.45, (0.50, 0.42, 0.40), (0.16, 0.12, 0.13), 0.60, 21.0, 1.0), (0.20, 1.0, (1.0, 0.66, 0.16), (1.0, 0.20, 0.02), 0.96, 14.0, 1.4), (0.30, 0.46, (1.0, 0.97, 0.80), (1.0, 0.80, 0.35), 0.98, 31.0, 1.5)):
+        w(Vector(ort) + nah * tiefe * g - Vector((0, 0, 0.46 * b * g)), b * g, 0.92 * b * g, hell, dunkel, dichte, saat, kraft=kraft, fein=3.4)
+    ab = len(k.TEILE)
+    funken(ort, nah, 46, g * 1.5, glut, g * 0.012)
+    del k.TEILE[ab:]
 
 
 def lampe(ort, farbe, staerke, r=1.0):
     o = bpy.data.objects.new('Lampe', bpy.data.lights.new('Lampe', 'POINT'))
     o.location, o.data.color, o.data.energy, o.data.shadow_soft_size = ort, farbe, staerke, r
     k.sc.collection.objects.link(o)
+
+
+def buehne(kamera, ziel, brennweite, farben=(), wrack='platz(58, -10)', panzer=False):
+    """Schlachtfeld aufbauen; ohne Panzer bleiben die Staubwolken der Ketten weg."""
+    q = feld.anfang(ZIEL, BREITE, PROBEN, kamera, ziel, brennweite, (('w0 = platz(44, 4.2)', f'w0 = {wrack}'),) * (not panzer) + tuple(farben))
+    if not panzer:
+        feld.ohne('Schlachtfeld', 'wolke(platz(17.5', 'wolke(platz(16.0', 'wolke(platz(10.6')
+    else:
+        feld.spiele(*feld.PANZER)
+    feld.spiele('Boden, Steine', 'Schlachtfeld', 'Kamera, Himmel, Licht')
+    feld.anschluss()
+    LOSE.clear()
+    return q
+
+
+def aufstellen(groesse, dreh=0.0):
+    return feld.stelle([o for o, _, _ in k.TEILE] + LOSE, groesse=groesse, dreh=dreh).matrix_world.copy()
 
 
 # ---- Geraet --------------------------------------------------------------------------------------------------------
@@ -234,7 +254,7 @@ def geschuetz(wo, kopf='sand'):
         schlauch([T @ Vector(p) for p in ((-0.8, v * 2.9, 1.4), (-1.6, v * 3.2, 0.4), (-1.0, v * 2.6, -0.6), (0, v * 1.8, -1.2))], 0.2, 'schwarz')
     quader((2.0, 0, 2.0), (0.3, 1.8, 0.9), 'glas', 0.06, wo=T)
     walze(T @ Vector((-1.8, 0, 2.8)), T @ Vector((-1.8, 0, 4.4)), 0.2, 'stahl', seiten=8)
-    drehteil([(0.2, 0), (1.3, 0.4), (2.0, 1.1), (1.9, 1.15), (1.2, 0.55), (0.1, 0.2)], 'hell', wo=T @ lage((-1.6, 0, 4.5), 20, 75), seiten=22)
+    drehteil([(0.2, 0), (1.3, 0.4), (2.0, 1.1), (1.9, 1.15), (1.2, 0.55), (0.1, 0.2)], 'blech', wo=T @ lage((-1.6, 0, 4.5), 20, 75), seiten=22)
     return T
 
 
@@ -271,37 +291,53 @@ def drahtbild(teile_ab):
         c = o.copy()
         c.data = o.data.copy()
         c.data.materials.clear()
-        c.data.materials.append(k.leuchtstoff('gitter', (0.36, 0.115, 1.0), 1.2))
+        c.data.materials.append(k.leuchtstoff('gitter', VIOLETT, 1.2))
         k.sc.collection.objects.link(c)
+        d = c.modifiers.new('Kanten', 'DECIMATE')          # nur echte Kanten, keine Rundungsnetze
+        d.decimate_type, d.angle_limit = 'DISSOLVE', math.radians(35)
         m = c.modifiers.new('Draht', 'WIREFRAME')
-        m.thickness, m.offset, m.use_even_offset = 0.13, 1.0, False
+        m.thickness, m.offset, m.use_even_offset = 0.10, 1.0, False
+        LOSE.append(c)
         c.visible_shadow = False
 
 
 # ---- Szenen --------------------------------------------------------------------------------------------------------
 def rand():
-    return k.leuchtstoff('rahmen', (0.36, 0.115, 1.0), 1.25)
+    return k.leuchtstoff('rahmen', VIOLETT, 1.25)
 
 
 def aegis():
+    buehne((40, 30, 8.6), (0, 0, 5.2), 58, (('ruine(platz(62, 11.5)', 'ruine(platz(86, 19)'), ('ruine(platz(70, 24)', 'ruine(platz(78, 31)')), 'platz(82, 9)')
     schildkuppel.plattform()
     for i in range(6):
         schildkuppel.fluegel(60 * i)
     schildkuppel.kern()
     schildkuppel.ausruestung()
-    kettenpanzer(lage((44, 4, 0), 40), 'weiss', 'hell', False, 10)
-    kettenpanzer(lage((20, 42, 0), 10), 'weiss', 'hell', False, 25)
+    kettenpanzer(lage((41, 2, 0), 50), 'sand', 'blech', False, 8)
+    kettenpanzer(lage((18, 40, 0), 22), 'sand', 'blech', False, 14)
+    kettenpanzer(lage((-20, 44, 0), 60), 'sand', 'blech', False, -10)
     z = kuppelzellen(66, 4)
-    h = {i for i, p in enumerate(z) if (p[0] - Vector((52, 14, 38))).length < 13}
-    waben(z, 0.045, rand(), scheibe_stoff('feld', (0.24, 0.04, 1.0), 0.10, 1.1), h)
-    glut = k.leuchtstoff('glut', (1.0, 0.30, 0.03), 1.5)
-    ort = Vector((52, 14, 38)).normalized() * 67.5
-    explosion(ort, 5.0, glut)
-    funken(ort, ort.normalized(), 60, 24, glut, 0.32)
-    return dict(abstand=225, winkel=24, neig=9, hoehe=27, frei=75, brennweite=55)
+    t = Vector((52, 20, 40)).normalized()
+    waben(z, 0.05, rand(), scheibe_stoff('feld', (0.15, 0.02, 1.0), 0.075, 1.0), {i for i, p in enumerate(z) if (p[0].normalized() - t).length < 0.21})
+    W = aufstellen(0.2)
+    einschlag(W @ (t * 67), 3.6)
+    lampe((3.5, 2.5, 7.5), (0.30, 0.06, 1.0), 700, 0.8)
+
+
+def kuppel():
+    """Bauknopf der Schildkuppel: das Gebaeude aus der Naehe, mit Spuren vom Einsatz."""
+    buehne((31, 23, 8.2), (0, 0, 6.6), 52, (('ruine(platz(62, 11.5)', 'ruine(platz(74, 17)'), ('ruine(platz(70, 24)', 'ruine(platz(84, 33)')), 'platz(70, -11)')
+    schildkuppel.plattform()
+    for i in range(6):
+        schildkuppel.fluegel(60 * i)
+    schildkuppel.kern()
+    schildkuppel.ausruestung()
+    aufstellen(0.42)
+    lampe((0, 0, 10.5), (0.30, 0.06, 1.0), 900, 0.8)
 
 
 def kondensatoren():
+    buehne((16.6, 4.6, 5.2), (-1.7, 0, 2.55), 58)
     for i, (x, y) in enumerate(((0, 0), (-5.5, 6.6), (-5.0, -6.8), (-12, 0.5))):
         kondensator(lage((x, y, 1.0)))
         schlauch([(x + 2.6, y, 1.8), (x + 4.6, y + 0.5, 1.5), (x + 5.2, y + 3.0, 1.25), (x + 5.0, y + 7, 1.25)], 0.35, 'schwarz')
@@ -312,47 +348,64 @@ def kondensatoren():
     for a, b in (((0, 0, 11), (-5.5, 6.6, 11)), ((0, 0, 11), (-5.0, -6.8, 11)), ((-5.5, 6.6, 11), (-12, 0.5, 11)), ((-5.0, -6.8, 11), (-12, 0.5, 11))):
         blitz(a, b, 0.13, 0.2, 2)
         blitz(a, b, 0.07, 0.3, 1)
-    lampe((-3, 0, 14), (0.45, 0.15, 1.0), 16000, 2)
-    return dict(abstand=40, winkel=14, neig=12, hoehe=6.4, frei=26, himmel=((0.52, 0.45, 0.50), (0.12, 0.13, 0.30)), schaerfe=0.12)
+    aufstellen(0.42)
+    lampe((-1.3, 0, 5.9), (0.30, 0.06, 1.0), 420, 0.6)
 
 
 def verstaerkung():
-    kettenpanzer(lage((-5, 0, 0), 4), 'weiss', 'hell', False, 2)
-    for x, g, n in ((8.5, 1.35, 'innen'), (12.0, 1.35, 'aussen')):
-        z = wandzellen((x, 0, 0), 4, 21, 13.5, g, 0.55)
-        treffer = Vector((x, 2.6, 6.2))
-        h = {i for i, p in enumerate(z) if (sum(p, Vector()) / 6 - treffer).length < (3.4 if n == 'aussen' else 0)}
-        waben(z, 0.085, rand(), scheibe_stoff('feld', (0.24, 0.04, 1.0), 0.13, 1.2), h)
-    glut = k.leuchtstoff('glut', (1.0, 0.30, 0.03), 1.5)
-    explosion((13.2, 2.6, 6.2), 1.6, glut)
-    funken((12.6, 2.6, 6.2), (1, 0.2, 0.3), 80, 9, glut, 0.075)
-    lampe((14.5, 2.6, 6.4), (1.0, 0.5, 0.15), 6000)
-    lampe((6, 0, 6), (0.4, 0.1, 1.0), 4000, 2)
-    return dict(abstand=43, winkel=50, neig=8, hoehe=5.0, frei=20, ziel=(3.2, 0), sonne_seit=52)
+    """Der Panzer des Schild-Icons von der anderen Seite, mit zweiter Wabenwand und mehreren Einschlaegen."""
+    q = buehne((11.6, -11.6, 2.9), (2.8, -0.6, 1.85), 55, (('(-Vector((6.0, 5.0, 5.4)))', '(-Vector((6.5, -4.6, 5.4)))'), ('TREFFER = (3.5, 0.56 * hoch_w)', 'TREFFER = (-2.6, 0.60 * hoch_w)')), panzer=True)
+    feld.spiele('Schildwand')
+    for o in list(q['SCHILD']):                      # zweite Wand davor, um eine halbe Wabe versetzt; nur Rahmen, damit der Panzer sichtbar bleibt
+        if not o.name.startswith('Rand'):
+            continue
+        c = o.copy()
+        k.sc.collection.objects.link(c)
+        c.matrix_world = Matrix.Rotation(math.radians(-5), 4, 'Z') @ Matrix.Diagonal((1.17, 1.17, 1.10, 1)) @ o.matrix_world
+        c.visible_shadow = False
+    for x, h, g in ((-2.6, 0.60, 1.7), (0.4, 0.80, 0.8), (-5.0, 0.26, 0.8)):
+        einschlag(q['wand'](x, h * q['hoch_w']) * 1.17, g)
 
 
 def virus():
-    T = kettenpanzer(lage(dreh=6), 'oliv', 'rot', True, 14)
-    for z, r in ((1.0, 10.2), (6.4, 8.4), (9.8, 5.4)):
-        reifen(r, 0.08, 'licht', wo=lage((0, 0, z)), seiten=72, rund=6, schicht='licht').data.materials[0] = rand()
-        for i in range(24):
-            quader((r + 0.05, 0, 0), (0.5, 1.0 if i % 3 else 1.9, 0.12), 'licht', 0, wo=lage((0, 0, z), i * 15), schicht='licht').data.materials[0] = rand()
-    ziel = [T @ Vector(p) for p in ((0, 0, 2.6), (-2, 1.5, 2.2), (3, 0.7, 1.8), (6, -0.7, 1.8), (1, -2.6, 1.6))] + [Vector((5, 3, 4)), Vector((-5, -3, 4.4)), Vector((6.5, -2, 3))]
-    for p in ziel:
-        blitz((p.x * 0.3 + R.uniform(-1.5, 1.5), p.y * 0.3 + R.uniform(-1.5, 1.5), 15.5), p, 0.10, 0.17, 2)
-    # Schaltkreise, die sich ueber die Wanne ziehen
-    for i in range(34):
-        x, y = R.uniform(-6, 5), R.choice((-1, 1)) * 4.66
-        z = R.uniform(2.7, 3.9)
-        P = [Vector((x, y, z))]
-        for _ in range(R.randrange(2, 5)):
-            P.append(P[-1] + (Vector((R.choice((-1, 1)) * R.uniform(0.5, 1.4), 0, 0)) if R.random() < 0.6 else Vector((0, 0, R.uniform(-0.5, 0.5)))))
-        zug([(lage(dreh=6) @ p, 0.05, 0.05) for p in P], 'licht', seiten=4, schicht='licht')
-    lampe((0, 0, 13), (0.42, 0.12, 1.0), 14000, 2)
-    return dict(abstand=40, winkel=40, neig=12, hoehe=4.9, frei=15, himmel=((0.66, 0.56, 0.58), (0.20, 0.20, 0.42)))
+    """Gegnerischer Kampfpanzer: Blitze schlagen ein, Schaltkreise kriechen ueber die Platten."""
+    gruen = (("SAND = lack('Sand', (0.50, 0.375, 0.200), tarn=TARN)", "SAND = lack('Sand', (0.105, 0.125, 0.058), tarn=(0.045, 0.052, 0.030))"),
+             ("SAND2 = lack('Sand dunkler', (0.40, 0.30, 0.160), tarn=(0.125, 0.10, 0.055))", "SAND2 = lack('Sand dunkler', (0.080, 0.095, 0.045), tarn=(0.036, 0.042, 0.024))"),
+             ("WEISS = lack('Weiss', (0.80, 0.78, 0.72)", "WEISS = lack('Weiss', (0.50, 0.045, 0.025)"))
+    q = buehne((12.6, 7.2, 2.5), (2.2, 0.3, 1.95), 60, gruen, panzer=True)
+    szene, tiefe = q['sc'], bpy.context.evaluated_depsgraph_get()
+    kam = q['KAMERA']
+    def treffer(x, y):
+        """Punkt auf dem Panzer senkrecht unter (x, y)."""
+        ok, p, n, _, o, _ = szene.ray_cast(tiefe, Vector((x, y, 6)), Vector((0, 0, -1)))
+        return p, n
+    for x, y, ox, oy in ((2.9, 0.75, 1.4, 1.2), (-0.2, 0.6, 0.6, 0.2), (0.9, -0.5, 0.1, -0.9), (3.4, -0.4, 2.2, -1.2), (-1.7, 0.9, -1.0, 1.4), (1.7, 1.5, 1.7, 2.0)):
+        p, _ = treffer(x, y)
+        blitz((ox, oy, 7.6), p, 0.021, 0.17, 4)
+        glanz = kugel(tuple(p), 0.05, 'licht', 12, 8, schicht='licht')
+        glanz.data.materials[0] = k.leuchtstoff('kern', (0.60, 0.45, 1.0), 2.5)
+        lampe(tuple(p + Vector((0.15, 0.15, 0.35))), (0.26, 0.05, 1.0), 45, 0.1)
+    # Schaltkreise: Leiterbahnen im rechten Winkel, von der Kamera auf die Oberflaeche geworfen
+    rechts, hoch = q['RECHTS'], q['RECHTS'].cross(q['BLICK']).normalized()
+    for _ in range(300):
+        a = Vector((0.8, 0.6, 1.5)) + rechts * R.uniform(-3.0, 3.4) + hoch * R.uniform(-0.75, 1.2)
+        P, d = [], R.choice(((1, 0), (0, 1), (-1, 0), (0, -1)))
+        for _ in range(R.randrange(8, 30)):
+            ok, p, n, _, o, _ = szene.ray_cast(tiefe, kam, (a - kam).normalized())
+            if not ok or o.name.startswith(('Boden', 'Stein', 'Wolke', 'Sack', 'Brocken', 'Gras', 'Ruine')) or (P and (p - P[-1]).length > 0.16):
+                break
+            P.append(p + (kam - p).normalized() * 0.012)
+            if R.random() < 0.22:
+                d = R.choice(((d[1], d[0]), (-d[1], -d[0])))
+            a = a + (rechts * d[0] + hoch * d[1]) * 0.065
+        if len(P) > 4:
+            zug([(p, 0.011, 0.011) for p in P], 'licht', seiten=4, schicht='licht')
+            kugel(tuple(P[-1]), 0.030, 'licht', 8, 6, schicht='licht')
+    lampe((1.0, 0.6, 5.2), (0.28, 0.06, 1.0), 700, 0.6)
 
 
 def scan():
+    buehne((41, 25, 21.5), (0, 0, 3.0), 60, (('ruine(platz(62, 11.5)', 'ruine(platz(84, 13)'),), 'platz(80, -4)')
     ab = len(k.TEILE)
     halle(lage((0, 0, 0), 8), 15, 11, 7)
     halle(lage((-16, 19, 0), -12), 11, 9, 5, 'oliv')
@@ -362,46 +415,49 @@ def scan():
     geschuetz(lage((10, -24, 0), -30), 'oliv')
     drahtbild(ab)
     for r in (10, 19, 28, 34):
-        reifen(r, 0.16 if r < 34 else 0.42, 'licht', wo=lage((0, 0, 0.25)), seiten=96, rund=6, schicht='licht').data.materials[0] = rand()
+        reifen(r, 0.11 if r < 34 else 0.26, 'licht', wo=lage((0, 0, 0.25)), seiten=96, rund=6, schicht='licht').data.materials[0] = rand()
     # Strahl vom Satelliten: Kegel aus Licht
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=False, segments=64, radius1=34, radius2=1.2, depth=110, matrix=Matrix.Translation((0, 0, 55)))
-    objekt(bm, scheibe_stoff('strahl', (0.27, 0.05, 1.0), 0.055, 1.0, 0.2))
+    objekt(bm, scheibe_stoff('strahl', (0.19, 0.03, 1.0), 0.05, 1.0, 0.2))
     for i in range(16):
         a = i * 22.5
         p = Vector((34 * math.cos(math.radians(a)), 34 * math.sin(math.radians(a)), 0.3))
-        walze(p, p.lerp(Vector((0, 0, 110)), 0.95), 0.09, 'licht', seiten=4, schicht='licht').data.materials[0] = rand()
+        walze(p, p.lerp(Vector((0, 0, 110)), 0.95), 0.06, 'licht', seiten=4, schicht='licht').data.materials[0] = rand()
     W = lage(dreh=-38)                # umlaufender Zeiger am Boden
     bm = bmesh.new()
     v = [bm.verts.new(W @ Vector(p)) for p in [(0, 0, 0.35)] + [(34 * math.cos(math.radians(q)), 34 * math.sin(math.radians(q)), 0.35) for q in range(0, 41, 4)]]
     bm.faces.new(v)
-    objekt(bm, scheibe_stoff('zeiger', (0.36, 0.09, 1.0), 0.32, 1.6))
-    lampe((0, 0, 30), (0.42, 0.14, 1.0), 60000, 4)
-    return dict(abstand=122, winkel=26, neig=22, hoehe=11, frei=44, himmel=((0.50, 0.44, 0.50), (0.10, 0.11, 0.28)))
+    objekt(bm, scheibe_stoff('zeiger', (0.22, 0.04, 1.0), 0.24, 1.2))
+    aufstellen(0.42)
+    lampe((0, 0, 11), (0.30, 0.06, 1.0), 2200, 1.5)
 
 
 def turm():
-    T = geschuetz(Matrix())
-    M = T @ Vector((0, 0, 1.6))
-    for i, (r, n) in enumerate(((6.6, 22), (7.6, -28))):
+    """Gegnerische Stellung, von Mercers Leuchtringen eingeschlossen."""
+    buehne((11.6, 9.4, 2.7), (0.35, 0.0, 2.15), 62)
+    T = geschuetz(Matrix(), 'oliv')
+    M = T @ Vector((0.6, 0, 1.6))
+    for i, (r, n) in enumerate(((6.4, 20), (7.3, -26))):
         W = Matrix.Translation(M) @ lage(dreh=30 * i, neig=n)
-        reifen(r, 0.08, 'licht', wo=W, seiten=64, rund=6, schicht='licht').data.materials[0] = rand()
-        for e in range(16):
-            quader((r, 0, 0), (0.4, 1.1, 0.4), 'licht', 0, wo=W @ lage(dreh=e * 22.5), schicht='licht').data.materials[0] = rand()
-    for i in range(7):                       # Blitze laufen von den Ringen ins Geschuetz
-        a = R.uniform(0, 360)
-        blitz(M + Vector((6.8 * math.cos(math.radians(a)), 6.8 * math.sin(math.radians(a)), R.uniform(-1.5, 3))), M + Vector((R.uniform(-1.5, 2.5), R.uniform(-2, 2), R.uniform(-1, 1.4))), 0.075, 0.17, 2)
-    lampe(tuple(M + Vector((4, 4, 3))), (0.42, 0.12, 1.0), 5000, 1.5)
-    return dict(abstand=43, winkel=48, neig=10, hoehe=5.2, frei=15, ziel=(1.2, 0), himmel=((0.72, 0.64, 0.60), (0.24, 0.30, 0.52)))
+        reifen(r, 0.045, 'licht', wo=W, seiten=72, rund=6, schicht='licht')
+        for e in range(24):
+            quader((r, 0, 0), (0.16, 0.7 if e % 3 else 1.2, 0.20), 'licht', 0, wo=W @ lage(dreh=e * 15), schicht='licht')
+    for i in range(9):
+        a = math.radians(i * 40 + R.uniform(-12, 12))
+        blitz(M + Vector((6.4 * math.cos(a), 6.4 * math.sin(a), R.uniform(-1.8, 2.2))), M + Vector((R.uniform(-1.8, 2.4), R.uniform(-1.8, 1.8), R.uniform(-1, 1.4))), 0.030, 0.17, 2)
+    aufstellen(0.42, 14)
+    lampe((2.6, 1.8, 3.6), (0.26, 0.05, 1.0), 170, 0.5)
 
 
-SZENEN = dict(aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
+SZENEN = dict(kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]
-    k.neu(bild=True)
-    w = SZENEN[arg[0]]()
+    ZIEL, BREITE, PROBEN = arg[1], int(arg[2]) if len(arg) > 2 else 1920, int(arg[3]) if len(arg) > 3 else 128
+    SZENEN[arg[0]]()
     for o, _, schicht in k.TEILE:
         if schicht == 'licht':
             o.visible_shadow = False
-    k.wueste(arg[1], breite=int(arg[2]) if len(arg) > 2 else 1280, proben=int(arg[3]) if len(arg) > 3 else 128, **w)
+    k._cycles(PROBEN)
+    feld.spiele('Rendern')
