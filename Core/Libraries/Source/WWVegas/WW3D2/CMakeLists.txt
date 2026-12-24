@@ -47,6 +47,8 @@ set(WW3D2_SRC
     indexbuffer.cpp
     indexbuffer.h
     renderlist.h
+    packedw3d.cpp
+    packedw3d.h
     polygonrenderer.cpp
     polygonrenderer.h
     meshrenderer.cpp
@@ -242,6 +244,7 @@ target_include_directories(corei_ww3d2 INTERFACE
 )
 
 target_link_libraries(corei_ww3d2 INTERFACE
+    core_compression
     core_wwlib
     core_wwmath
 )

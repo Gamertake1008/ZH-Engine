@@ -59,6 +59,8 @@
 #include "collect.h"
 #include "ww3d.h"
 #include "WWLib/ffactory.h"
+#include "WWLib/RAMFILE.h"
+#include "packedw3d.h"
 #include "boxrobj.h"
 #include "nullrobj.h"
 #include "distlod.h"
@@ -456,6 +458,25 @@ bool WW3DAssetManager::Load_3D_Assets(FileClass & w3dfile)
 	WWPROFILE( "WW3DAssetManager::Load_3D_Assets" );
 	if (!w3dfile.Open()) {
 		return false;
+	}
+
+	// TheSuperHackers @feature Judgement 24/12/2026 Packed models (packedw3d.h): make the W3D file of it in
+	// memory and load that.
+	char start[16];
+	const int start_size = w3dfile.Read(start,sizeof(start));
+	w3dfile.Seek(0,SEEK_SET);
+	if (start_size == sizeof(start) && Is_Packed_W3D(start,start_size)) {
+		std::vector<unsigned char> packed(w3dfile.Size());
+		std::vector<unsigned char> unpacked;
+		const bool good = w3dfile.Read(packed.data(),(int)packed.size()) == (int)packed.size()
+			&& Unpack_W3D(packed.data(),(unsigned)packed.size(),unpacked) && !unpacked.empty();
+		w3dfile.Close();
+		if (!good || Is_Packed_W3D(unpacked.data(),(unsigned)unpacked.size())) {
+			WWDEBUG_SAY(("damaged packed W3D file %s",w3dfile.File_Name()));
+			return false;
+		}
+		RAMFileClass memory(unpacked.data(),(int)unpacked.size());
+		return Load_3D_Assets(memory);
 	}
 
 	ChunkLoadClass cload(&w3dfile);

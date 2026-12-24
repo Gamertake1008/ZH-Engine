@@ -1,14 +1,19 @@
 """Packt die gebauten Modelle und Stimmen: py paket.py <Ordner mit W3D und PNG> <MercerZH.big> [Ordner von stimmen.py]
 
 Texturen werden DDS (DXT1) mit allen Verkleinerungen; das Spiel sucht zu jeder .tga im Modell zuerst die .dds.
+Modelle werden verdichtet (../w3dpack.py), ein Achtel der Groesse: nur eine exe ab dem 24.12.2026 kann sie laden.
 """
 import glob
 import io
 import os
 import struct
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 from PIL import Image
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from w3dpack import pack_all, write_big  # noqa: E402
 
 DDS_KOPF = struct.Struct('<4s7I44x')
 
@@ -42,8 +47,15 @@ def leuchtbild(bild):
     return Image.merge('RGB', (grau, grau, grau))
 
 
+def textur(bild):
+    n, p = bild
+    b = Image.open(p)
+    return f'Art\\Textures\\{n}.dds', dds(leuchtbild(b) if n.endswith('p') or n in ('JGMPlasma', 'JGMBlitz') else b)
+
+
 def main(ordner, ziel, stimmen=None):
     d = {}
+    bilder = []
     for p in glob.glob(os.path.join(stimmen, 'jgm?_*.wav')) if stimmen else ():
         d[f'Data\\Audio\\Sounds\\{os.path.basename(p)}'] = open(p, 'rb').read()
     for p in sorted(glob.glob(os.path.join(ordner, 'JGM*'))):
@@ -51,18 +63,12 @@ def main(ordner, ziel, stimmen=None):
         if e.upper() == '.W3D':
             d[f'Art\\W3D\\{n}.W3D'] = open(p, 'rb').read()
         elif e == '.png':
-            d[f'Art\\Textures\\{n}.dds'] = dds(leuchtbild(Image.open(p)) if n.endswith('p') or n in ('JGMPlasma', 'JGMBlitz') else Image.open(p))
-    namen = sorted(d, key=str.lower)
-    start = 16 + sum(8 + len(k) + 1 for k in namen)
-    off = start
-    with open(ziel, 'wb') as f:
-        f.write(b'BIGF' + struct.pack('<I', start + sum(map(len, d.values()))) + struct.pack('>II', len(namen), start))
-        for k in namen:
-            f.write(struct.pack('>II', off, len(d[k])) + k.encode('ascii') + b'\0')
-            off += len(d[k])
-        for k in namen:
-            f.write(d[k])
-    print(f'{ziel}: {len(namen)} Dateien, {off / 1e6:.1f} MB')
+            bilder.append((n, p))
+    with ProcessPoolExecutor(8) as p:
+        d.update(p.map(textur, bilder))
+    dateien = pack_all([(k, d[k]) for k in sorted(d, key=str.lower)])
+    write_big(ziel, dateien)
+    print(f'{ziel}: {len(dateien)} Dateien, {os.path.getsize(ziel) / 1e6:.1f} MB')
 
 
 if __name__ == '__main__':
