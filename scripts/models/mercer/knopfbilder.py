@@ -980,7 +980,7 @@ def zecke_szene():
     schein(kern, 1.5, (0.42, 0.16, 1.0), 1.6)
     schein(kern, 0.5, (0.85, 0.70, 1.0), 6.0)
     for ziel in ((3.4, -2.6, 0.05), (2.2, 2.9, 0.05), (-2.8, -2.7, 0.05), (0.8, -3.6, 0.05)):
-        blitz(kern, Vector(ziel))
+        blitz(kern, Vector(ziel), 0.026)
         funken(ziel, (0, 0, 1), 22, 0.8, feuer, 0.010)
 
 
