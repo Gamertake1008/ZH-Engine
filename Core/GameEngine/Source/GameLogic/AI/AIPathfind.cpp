@@ -4198,7 +4198,8 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 		parentCell->putOnSortedOpenList(search().m_openList);
 	}
 
-	if (parentCell->getLayer()!=LAYER_GROUND) {
+	// Judgement: a goal in the start cell itself needs no way off the bridge. It would become its own ancestor and prependCells() would never end.
+	if (parentCell->getLayer()!=LAYER_GROUND && parentCell!=goalCell) {
 		PathfindLayerEnum layer = parentCell->getLayer();
 		// We're starting on a bridge, so link to land at the bridge end points.
 		ICoord2D ndx;
