@@ -1566,7 +1566,7 @@ void ScriptDialog::OnLoad()
 			PolygonTrigger::addPolygonTrigger(pTrig);
 		}
 
-		ScriptList *scripts[MAX_PLAYER_COUNT];
+		ScriptList *scripts[MAX_SKIRMISH_SIDES];
 		Int count = ScriptList::getReadScripts(scripts);
 		Int i;
 		for (i=0; i<count; i++) {

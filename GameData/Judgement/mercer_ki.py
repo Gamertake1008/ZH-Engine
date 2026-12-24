@@ -154,8 +154,8 @@ def skripte(daten):
     i = namen.index('PlyrCivilian')
     spieler[1].insert(i, (SPIELER, copy.deepcopy(spieler[1][namen.index(VORLAGE)][1])))
     listen.insert(i, liste)
-    if len(listen) != len(spieler[1]) or len(listen) > 16:
-        fehler(f'{len(listen)} Spieler in den Skripten, das Spiel liest höchstens 16')
+    if len(listen) != len(spieler[1]) or len(listen) > 32:
+        fehler(f'{len(listen)} Spieler in den Skripten, das Spiel liest höchstens 32 (MAX_SKIRMISH_SIDES)')
     return scb.schreibe(tab, baum)
 
 

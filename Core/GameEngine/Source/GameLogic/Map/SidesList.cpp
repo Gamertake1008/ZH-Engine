@@ -665,6 +665,8 @@ void SidesList::emptySides()
 	m_numSkirmishSides = 0;
 	for (i = 0; i < MAX_PLAYER_COUNT; i++) {
 		m_sides[i].clear();
+	}
+	for (i = 0; i < MAX_SKIRMISH_SIDES; i++) {
 		m_skirmishSides[i].clear();
 	}
 }
