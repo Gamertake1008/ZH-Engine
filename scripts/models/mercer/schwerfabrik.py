@@ -392,7 +392,7 @@ def baue(schaden, schnee):
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]
     neben = dict(tor=('JGMSWFT', lambda: teile.rolltor(TOR_X, YM, TOR_B, TOR_H, 6), lambda: teile.rolltor_animation(TOR_H, 6, ganz=True), k.LILA),
-                 kran=('JGMSWFK', kran, kran_animation, k.LILA), warnlicht=('JGMSWFW', warnlicht, lambda: teile.dreher(('WARN01', 'WARN02'), 31), (255, 150, 20)))
+                 kran=('JGMSWFK', kran, kran_animation, k.LILA), warnlicht=('JGMSWFW', warnlicht, lambda: (31, teile.dreher(('WARN01', 'WARN02'), 31)), (255, 150, 20)))
     if arg[1] in neben:
         name, bau, bewegung, licht = neben[arg[1]]
         os.makedirs(arg[0], exist_ok=True)

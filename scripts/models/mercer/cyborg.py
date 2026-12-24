@@ -245,7 +245,8 @@ def cyborg(F):
     rumpf(F)
     kopf(F)
     pulsgewehr(F)
-    s.blitz(F, 6.5, 4.4)
+    if not os.environ.get('CYBORG_FAHNE'):   # beim Hissen schiesst er nicht, und ohne Knochen MUZZLEFX01 leuchtete es dauernd
+        s.blitz(F, 6.5, 4.4)
 
 
 if __name__ == '__main__':

@@ -766,7 +766,7 @@ def _schreibe_haut(name, ordner, tex, texteam, netze, licht, mass, haut):
             v = gluehen()
             M.append(w.mesh(name, haut['blitz'], [tuple(q) for q in p], [tuple(q) for q in n], u, t, v, shader=w.SHADER_ADDITIVE, texture='JGMBlitz.tga', attrs=w.MESH_FLAG_TWO_SIDED))
             H.append((nr[k], f'{name}.{haut["blitz"]}'))
-    H += [(nr[k], q) for k, q in haut.get('dazu', [])]
+    H += list(haut.get('dazu', []))                              # (Knochennummer, Netz aus einer Spieldatei)
     # Kasten zum Anklicken, wie ihn die Originale haben
     H.append((haut['becken'], f'{name}.PICKBOX'))
     kasten = w.Chunk(w.BOX, struct.pack('<2I', 0x10000, 1) + w.name_field(f'{name}.PICKBOX', 32) + b'\x08\x08\x88\0' + struct.pack('<6f', 0, 0, 0, 5, 6.8, 9.2))
