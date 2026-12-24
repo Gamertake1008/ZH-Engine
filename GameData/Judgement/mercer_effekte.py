@@ -418,6 +418,79 @@ def gauss_listen():
             + v('Treffer', _ton('JGVanguardEinschlag'), _licht(62, 280, 110), ('TerrainScorch', dict(Type='RANDOM', Radius=7)), 'Blitz', 'Weiss', 'Welle', 'Regen', 'Glut', 'Qualm'))
 
 
+SCHIENEN = (('Titan', 0.55), ('Turm', 0.9), ('Artillerie', 1.35))      # Schienenkanonen und ihre Größe; Goliath hat eigene Effekte
+
+
+def schienen_partikel(wer, g):
+    """Schienenkanone: Lichtstern, Ring, Funkenstrahl und Entladungen an der Mündung; am Ziel Blitz, Welle, Funkenregen und glühendes Metall. g = Größe."""
+    p = functools.partial(partikel, wer='Schiene' + wer)
+    q = lambda a, b: (a * g, b * g)
+    menge = lambda a, b: (max(1, round(a * g)), max(2, round(b * g)))
+    return (
+        p('Stern', 'JGMStern', True, leben=(4, 6), groesse=q(56, 70), wuchs=3 * g, alpha=((1, 0), (0.8, 2), (0, 6)))
+        + p('Kern', 'JGMBlende', leben=(3, 4), groesse=q(26, 32), alpha=((1, 0), (0, 4)))
+        + p('Ring', 'JGMRing', True, leben=(8, 10), system=5, groesse=q(6, 8), wuchs=4.2 * g, wuchsdaempfung=0.91, alpha=((0.9, 0), (0.45, 4), (0, 10)), pause=4)
+        + p('Zunge', 'JGMKugel', True, leben=(5, 9), groesse=q(6, 9), wuchs=0.8 * g, wuchsdaempfung=0.93, alpha=((0.9, 0), (0.5, 4), (0, 9)), anzahl=menge(7, 9), tempo=(q(1, 7), q(-0.5, 0.5), q(-0.5, 0.5)), bremse=0.82, dreh=0.2)
+        + p('Funken', 'EXFuzzyDot', True, leben=(10, 20), groesse=(1.0, 2.1), alpha=((1, 0), (0.9, 9), (0, 20)), anzahl=menge(14, 20), tempo=(q(3, 11), q(-1.8, 1.8), q(-1.4, 2.0)), bremse=0.90, schwer=0.07)
+        + p('Entladung', 'JGMBlitze', True, leben=(2, 4), system=round(8 + 6 * g), groesse=q(15, 27), wuchs=0.9 * g, alpha=((1, 0), (0.2, 1), (0.8, 2), (0, 4)), pause=(1, 3), kugel=3 * g)
+        + p('Dunst', 'EXSmokePuff', shader='ALPHA', leben=(26, 44), groesse=q(6, 9), wuchs=0.8 * g, wuchsdaempfung=0.95, alpha=((0, 0), (0.34, 4), (0.17, 20), (0, 44)), farben=(((178, 176, 180), 0), ((114, 113, 117), 22)), anzahl=menge(3, 4),
+            tempo=(q(-0.4, 1.8), q(-1.3, 1.3), q(-0.4, 0.9)), bremse=0.90, dreh=0.05, trift=(0, 0, 0.11))
+        # ---- Einschlag
+        + p('Blitz', 'JGMStern', True, leben=(4, 6), groesse=q(56, 72), wuchs=4.5 * g, alpha=((1, 0), (0.8, 2), (0, 6)))
+        + p('Weiss', 'JGMBlende', leben=(4, 5), groesse=q(32, 40), wuchs=-2 * g, alpha=((1, 0), (0, 5)))
+        + p('Welle', 'JGMRing', True, leben=(9, 11), groesse=q(7, 10), wuchs=4.8 * g, wuchsdaempfung=0.92, alpha=((0.9, 0), (0.5, 5), (0, 11)))
+        + p('Bogen', 'JGMBlitze', True, leben=(3, 5), system=round(8 + 8 * g), groesse=q(16, 30), wuchs=g, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 3), kugel=5 * g)
+        + p('Glut', 'JGMKugel', leben=(12, 20), groesse=q(6, 10), wuchs=1.1 * g, wuchsdaempfung=0.88, alpha=((0.9, 0), (0.6, 7), (0, 20)), farben=FEUER, anzahl=menge(2, 4), tempo=((-0.6, 0.6), (-0.6, 0.6), (0.4, 1.5)), kugel=3 * g, dreh=0.07)
+        + p('Regen', 'EXFuzzyDot', True, leben=(18, 34), groesse=(1.1, 2.3), alpha=((1, 0), (1, 18), (0, 34)), anzahl=menge(16, 22), tempo=(q(-2.9, 2.9), q(-2.9, 2.9), q(1.0, 4.8)), bremse=0.96, schwer=0.14)
+        + p('Metall', 'JGMKugel', leben=(22, 40), groesse=(1.3, 2.6), wuchs=-0.03, alpha=((1, 0), (0.9, 24), (0, 40)), farben=(((255, 226, 160), 0), ((255, 134, 40), 14), ((150, 42, 10), 36)), anzahl=menge(4, 7),
+            tempo=(q(-2.2, 2.2), q(-2.2, 2.2), q(1.2, 3.8)), bremse=0.975, schwer=0.15, dreh=0.3)
+        + p('Qualm', 'EXSmokePuf07', shader='ALPHA', leben=(48, 80), groesse=q(8, 12), wuchs=0.8 * g, wuchsdaempfung=0.96, alpha=((0, 0), (0.46, 6), (0.25, 38), (0, 80)), farben=(((108, 95, 86), 0), ((46, 44, 45), 14), ((74, 73, 75), 58)),
+            anzahl=menge(2, 3), tempo=((-0.35, 0.35), (-0.35, 0.35), (0.3, 1.0)), kugel=3 * g, bremse=0.95, dreh=0.02, trift=(0, 0, 0.08), wind='PingPong'))
+
+
+def schienen_listen(wer, g):
+    liste, vorn = functools.partial(_liste, wer='Schiene' + wer), functools.partial(_vorn, wer='Schiene' + wer)
+    ruck = [('ViewShake', dict(Type='SUBTLE'))] if g > 1 else []
+    return (liste('Feuer', _licht(round(120 * g), 280, 200), *ruck, 'Stern', 'Kern', 'Ring', vorn('Zunge'), vorn('Funken'), 'Entladung', vorn('Dunst', -3))
+            + liste('Treffer', _ton('JGSchieneEinschlag' if g > 0.7 else 'JGVanguardEinschlag'), _licht(round(115 * g), 380, 180), ('TerrainScorch', dict(Type='RANDOM', Radius=round(12 * g))),
+                    'Blitz', 'Weiss', 'Welle', 'Bogen', 'Glut', 'Regen', 'Metall', 'Qualm'))
+
+
+def laser_partikel():
+    """Laser: ein Lichtstern am Gerät, am Ziel verdampft Metall: Stern, Tropfen, ein Rauchfaden. Dazu der Knall der Zecke."""
+    p, z = functools.partial(partikel, wer='Laser'), functools.partial(partikel, wer='ZeckeKnall')
+    return (
+        p('Stern', 'JGMStern', True, leben=(5, 7), groesse=(24, 32), wuchs=0.8, alpha=((1, 0), (0.8, 3), (0, 7)))
+        + p('Kern', 'JGMBlende', leben=(4, 5), groesse=(9, 12), alpha=((1, 0), (0, 5)))
+        + p('Punkt', 'JGMStern', True, leben=(6, 8), groesse=(28, 38), wuchs=0.9, alpha=((1, 0), (0.7, 4), (0, 8)))
+        + p('Weiss', 'JGMBlende', leben=(5, 6), groesse=(12, 15), alpha=((1, 0), (0, 6)))
+        + p('Tropfen', 'EXFuzzyDot', leben=(16, 30), groesse=(0.9, 1.8), alpha=((1, 0), (1, 16), (0, 30)), farben=(((255, 240, 200), 0), ((255, 160, 50), 9), ((190, 60, 12), 24)), anzahl=(7, 11), tempo=((-1.6, 1.6), (-1.6, 1.6), (0.8, 3.2)), bremse=0.96, schwer=0.14)
+        + p('Spritzer', 'EXFuzzyDot', True, leben=(8, 15), groesse=(0.9, 1.7), alpha=((1, 0), (0.9, 7), (0, 15)), anzahl=(5, 8), tempo=((-2, 2), (-2, 2), (0.4, 2.6)), bremse=0.93, schwer=0.1)
+        + p('Faden', 'EXSmokePuff', shader='ALPHA', leben=(30, 48), system=10, groesse=(2.2, 3.6), wuchs=0.3, wuchsdaempfung=0.97, alpha=((0, 0), (0.36, 4), (0.18, 24), (0, 48)), farben=(((96, 92, 92), 0), ((140, 139, 141), 30)), pause=(2, 3),
+            tempo=((-0.12, 0.12), (-0.12, 0.12), (0.4, 0.8)), dreh=0.04, trift=(0, 0, 0.1))
+        # ---- Zecke: die Spule überlädt sich, dann reißt sie auseinander
+        + z('Blitz', 'JGMStern', True, leben=(5, 6), groesse=(74, 94), wuchs=6, alpha=((1, 0), (0.8, 2), (0, 6)))
+        + z('Weiss', 'JGMBlende', leben=(4, 6), groesse=(44, 54), wuchs=-2, alpha=((1, 0), (0, 6)))
+        + z('Kuppel', 'JGMBlende', True, leben=(12, 15), groesse=(40, 50), wuchs=5, wuchsdaempfung=0.9, alpha=((0.6, 0), (0.3, 6), (0, 15)))
+        + z('Welle', 'JGMRing', True, leben=(12, 14), system=7, groesse=(8, 11), wuchs=6.2, wuchsdaempfung=0.92, alpha=((1, 0), (0.5, 6), (0, 14)), pause=6)
+        + z('Bogen', 'JGMBlitze', True, leben=(3, 5), system=22, groesse=(26, 50), wuchs=1.6, alpha=((1, 0), (0.2, 2), (0.9, 3), (0, 5)), pause=(1, 2), kugel=11)
+        + z('Feuer', 'JGMKugel', leben=(14, 24), groesse=(9, 14), wuchs=1.4, wuchsdaempfung=0.88, alpha=((0.95, 0), (0.7, 9), (0, 24)), farben=FEUER, anzahl=(4, 5), tempo=((-0.9, 0.9), (-0.9, 0.9), (0.5, 1.9)), kugel=3, dreh=0.07)
+        + z('Funken', 'EXFuzzyDot', True, leben=(20, 38), groesse=(1.3, 2.6), alpha=((1, 0), (1, 20), (0, 38)), anzahl=(22, 30), tempo=((-3.2, 3.2), (-3.2, 3.2), (1.2, 5.2)), bremse=0.96, schwer=0.15)
+        + z('Rauch', 'EXSmokePuf07', shader='ALPHA', leben=(55, 95), groesse=(9, 14), wuchs=0.85, wuchsdaempfung=0.96, alpha=((0, 0), (0.5, 7), (0.27, 44), (0, 95)), farben=(((108, 90, 80), 0), ((42, 40, 41), 14), ((72, 71, 73), 66)),
+            anzahl=(3, 4), tempo=((-0.5, 0.5), (-0.5, 0.5), (0.4, 1.2)), kugel=4, bremse=0.95, dreh=0.02, trift=(0, 0, 0.08), wind='PingPong'))
+
+
+def laser_listen():
+    p = functools.partial(_liste, wer='Laser')
+    treffer = _licht(46, 200, 150), 'Punkt', 'Weiss', 'Tropfen', 'Spritzer', 'Faden'
+    return (p('Feuer', _ton('LaserCrusaderWeapon'), _licht(50, 180, 140), 'Stern', 'Kern')
+            + p('Luftfeuer', _ton('PaladinPointDefenseLaserPulse'), _licht(40, 140, 130), 'Stern', 'Kern')
+            + p('Treffer', *treffer)
+            + p('Kleintreffer', _licht(26, 120, 120), 'Punkt', 'Spritzer')
+            + _liste('Feuer', _ton('JGZeckeKnall'), _licht(170, 520, 210), ('ViewShake', dict(Type='SUBTLE')), ('TerrainScorch', dict(Type='RANDOM', Radius=14)),
+                     'Blitz', 'Weiss', 'Kuppel', 'Welle', 'Bogen', 'Feuer', 'Funken', 'Rauch', wer='ZeckeKnall'))
+
+
 def _licht(radius, dauer, hell=255, an=0):
     return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=an, DecreaseTime=dauer, PlayerColored='Yes')
 

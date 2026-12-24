@@ -282,6 +282,21 @@ def gauss_hit(pitch, seed):
     return _wav(_room(np.tanh(1.3 * x), rnd, 0.55, 0.38), 0.90)
 
 
+def tick_burst(pitch, seed):
+    """The tick's coil overloads and tears apart: a rising whine cut off by the blast, arcs crackle on."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.6)
+    at = 0.12
+    s = np.clip(t - at, 0, None)
+    on = (t >= at)
+    whine = np.sin(2 * np.pi * np.cumsum(500 + 26000 * np.clip(t, 0, at)) * (t[1] - t[0])) * np.clip(t / at, 0, 1) ** 2 * ~on
+    blast = on * _band(rnd.standard_normal(len(t)), 80, 4200) * np.exp(-s / 0.10)
+    boom = on * np.sin(_sweep(s, 170 * pitch, 34 * pitch, 11)) * np.exp(-s / 0.26)
+    arcs = on * _sparks(t, rnd, 90, 0.010, 1500, 9000, on * np.exp(-s / 0.40))
+    x = 0.35 * whine + blast / np.max(np.abs(blast)) + 1.05 * boom + 0.42 * arcs / np.max(np.abs(arcs))
+    return _wav(_room(np.tanh(1.4 * x), rnd, 0.9, 0.42), 0.94)
+
+
 def coils_charge(pitch, seed):
     """The Goliath's coils charge for a second: a hum that climbs in six steps, crackle that grows, a held breath at the end."""
     rnd = np.random.default_rng(seed)
@@ -662,6 +677,8 @@ def build_files():
         **{f"jgcpuls{i + 1}": pulse_rifle(p, 341 + i) for i, p in enumerate((1.0, 0.94, 1.06, 0.89, 1.11))},
         **{f"jgvschuss{i + 1}": gauss_shot(p, 351 + i) for i, p in enumerate((1.0, 0.94, 1.06, 0.90))},
         **{f"jgvtreffer{i + 1}": gauss_hit(p, 361 + i) for i, p in enumerate((1.0, 0.91, 1.09))},
+        **{f"jgztreffer{i + 1}": gauss_hit(p, 371 + i) for i, p in enumerate((0.72, 0.66, 0.78))},
+        **{f"jgeknall{i + 1}": tick_burst(p, 381 + i) for i, p in enumerate((1.0, 0.92))},
         "jgsladen": sun_swells(231), "jgseinschlag": sun_strikes(241), "jgsstrahl": sun_burns(251),
         **{f"jgfsprung{i + 1}": drone_leaps(p, 261 + i) for i, p in enumerate((1.0, 0.92, 1.1))},
         "jgfeintritt": drone_enters(271), "jgffrisst": drone_eats(281), "jgfheraus": drone_leaves(291),
