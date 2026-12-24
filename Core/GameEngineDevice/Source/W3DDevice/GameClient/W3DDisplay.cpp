@@ -103,6 +103,7 @@ static void drawFramerateBar();
 #include "WW3D2/hlod.h"
 #include "WW3D2/meshmatdesc.h"
 #include "WW3D2/meshmdl.h"
+#include "WW3D2/meshrenderer.h"
 #include "WW3D2/rddesc.h"
 #include "WWLib/TARGA.h"
 
@@ -839,6 +840,7 @@ void W3DDisplay::init()
 		{
 			SortingRendererClass::SetMinVertexBufferSize(1);
 		}
+		DX8SkinFVFCategoryContainer::Enable_GPU_Skins(TheGlobalData->m_useGpuSkins);
 		if (WW3D::Init( ApplicationHWnd ) != WW3D_ERROR_OK)
 			throw ERROR_INVALID_D3D;	//failed to initialize.  User probably doesn't have DX 8.1
 

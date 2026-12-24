@@ -37,6 +37,7 @@
 
 #pragma once
 
+#include <unordered_map>
 #include "WWLib/always.h"
 #include "WWLib/wwstring.h"
 #include "WWLib/simplevec.h"
@@ -61,6 +62,8 @@ class PolyRenderTaskClass;
 class TextureClass;
 class VertexMaterialClass;
 class CameraClass;
+class HTreeClass;
+class DX8VertexBufferClass;
 
 #define RECORD_RENDER(I,P) render_stats[I].count++; render_stats[I].polys+=P;
 
@@ -201,6 +204,14 @@ public:
 	virtual void Log(bool only_visible)=0;
 	virtual bool Check_If_Mesh_Fits(MeshModelClass* mmc)=0;
 
+	// The skins of this container are deformed on the graphics card (DX8SkinFVFCategoryContainer).
+	virtual bool Is_GPU_Skin() const { return false; }
+	// The renderer of this mesh model goes away: free what the container keeps of it.
+	virtual void Remove_Mesh(MeshModelClass* mmc) { }
+	// Before and after the draws of one skin of such a container: its vertices and bones.
+	virtual void Begin_Skin(MeshClass* mesh) { }
+	virtual void End_Skin() { }
+
 	RenderVertexFormat Get_Vertex_Format() const { return VertexFormat; }
 
 	void Add_Visible_Texture_Category(DX8TextureCategoryClass * tex_category,int pass)
@@ -263,11 +274,19 @@ protected:
 /**
 ** DX8SkinFVFCategoryContainer
 ** This is an FVFCategoryContainer for skin meshes
+**
+** TheSuperHackers @performance Judgement 24/12/2026 Skins on the graphics card (gpu): the vertices of each model
+** stay in a buffer of their own, made at its first draw, and only the bones of each figure go to the
+** card every frame. Before, all vertices of all figures were deformed on the CPU and sent every frame:
+** 57 MB per frame for 100 detailed soldiers. The CPU way stays for sorted (transparent) skins, for
+** more than Renderer::MAX_SKIN_BONES bones and with -noGpuSkins.
 */
 class DX8SkinFVFCategoryContainer: public DX8FVFCategoryContainer
 {
 public:
-	DX8SkinFVFCategoryContainer(bool sorting);
+	DX8SkinFVFCategoryContainer(bool sorting, bool gpu);
+	static bool Can_Skin_On_GPU(MeshModelClass* mmc);
+	static void Enable_GPU_Skins(bool enable) { GPUSkinsEnabled = enable; }	// before the first model is drawn
 	virtual ~DX8SkinFVFCategoryContainer() override;
 
 	virtual void Render() override;
@@ -276,6 +295,11 @@ public:
 	virtual bool Check_If_Mesh_Fits(MeshModelClass* mmc) override;
 
 	void Add_Visible_Skin(MeshClass * mesh);
+
+	virtual bool Is_GPU_Skin() const override { return GPU; }
+	virtual void Remove_Mesh(MeshModelClass* mmc) override;
+	virtual void Begin_Skin(MeshClass* mesh) override;
+	virtual void End_Skin() override;
 
 	/*
 	** Since skins are already rendered after the rigid meshes, the Add_Delayed_Material_Pass function simply
@@ -292,6 +316,21 @@ private:
 	unsigned int								VisibleVertexCount;
 	MeshClass *									VisibleSkinHead;
 	MeshClass *									VisibleSkinTail;
+
+	struct SkinBuffer
+	{
+		DX8VertexBufferClass *	Vertices;
+		unsigned						BoneCount;
+	};
+	const SkinBuffer & Get_Skin_Buffer(MeshModelClass* mmc);
+	void Release_Skin_Buffers();
+	void Render_GPU();
+
+	static bool									GPUSkinsEnabled;
+	bool											GPU;
+	std::unordered_map<MeshModelClass *, SkinBuffer>	SkinBuffers;
+	const HTreeClass *						CurrentTree;		// whose bones the renderer holds
+	unsigned										CurrentBoneCount;
 
 };
 

@@ -61,6 +61,30 @@ struct VSIn
 	float4 uv[8]    : TEXCOORD0;
 };
 
+// Skins (Render/W3DMaterial.h SkinConstants): the vertices of a skin stay on the graphics card as
+// the model holds them; uv set 2 holds the bone each hangs on. skinInfo.x = 0 (all other draws):
+// the vertex goes through as it is.
+#define MAX_SKIN_BONES 256
+cbuffer SkinConstants : register(b8)
+{
+	float4 skinInfo;                      // x: 1 = the draw is a skin
+	float4 skinBones[MAX_SKIN_BONES * 3]; // the rows of each bone's matrix, to world space
+};
+
+/// The vertex where its bone puts it (Write_Deformed_Skin in meshrenderer.cpp does the same on the CPU).
+VSIn skinVertex(VSIn vin)
+{
+	[branch] if (skinInfo.x != 0.0f)
+	{
+		const int row = (int)(vin.uv[2].x + 0.5f) * 3;
+		const float4 p = float4(vin.position.xyz, 1.0f);
+		const float3 n = vin.normal;
+		vin.position.xyz = float3(dot(skinBones[row], p), dot(skinBones[row + 1], p), dot(skinBones[row + 2], p));
+		vin.normal = float3(dot(skinBones[row].xyz, n), dot(skinBones[row + 1].xyz, n), dot(skinBones[row + 2].xyz, n));
+	}
+	return vin;
+}
+
 /// What the vertex part gives each vertex.
 struct W3DVertex
 {

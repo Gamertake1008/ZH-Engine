@@ -24,6 +24,7 @@ struct VSOut
 
 VSOut vsMain(VSIn vin)
 {
+	vin = skinVertex(vin);
 	const W3DVertex v = w3dVertex(vin);
 	VSOut o;
 	o.position = v.position;

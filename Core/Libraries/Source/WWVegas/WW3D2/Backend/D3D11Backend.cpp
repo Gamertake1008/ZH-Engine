@@ -285,6 +285,12 @@ static bool GlowUntextured = false;
 static std::unique_ptr<rhi::Buffer> DamageConstants;
 static std::unique_ptr<rhi::Buffer> DamageNone;
 static const rhi::Buffer * DamageBound = nullptr;
+// Skins (Set_Skin_Bones, meshrenderer.cpp): the bones of the figure drawn now (b8 of the vertex
+// shader), SkinNone: all zero for every other draw. SkinBound: what b8 holds now.
+static bool SkinNow = false;
+static std::unique_ptr<rhi::Buffer> SkinConstants;
+static std::unique_ptr<rhi::Buffer> SkinNone;
+static const rhi::Buffer * SkinBound = nullptr;
 // Dynamic lights per pixel (Plan/Licht-pro-Pixel.md, Grafik C1): the lights of the frame and the
 // terrain's normals (Set_Pixel_Lights, Set_Terrain_Normals). The terrain and the roads take the
 // lit shader variant while there are lights and normals (Pixel_Lights_Active); else they are
@@ -626,6 +632,17 @@ static bool Create_Draw_Resources()
         Backend_Log("damage mark buffers failed: %s", Device->lastError().c_str());
         return false;
     }
+    static_assert(unsigned(Renderer::MAX_SKIN_BONES) == render::MaxSkinBones, "the bones of the shader");
+    static const render::SkinConstants no_skin = {};
+    SkinNone = Device->createBuffer(
+        { sizeof(no_skin), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Immutable, "SkinNone" }, &no_skin);
+    SkinConstants = Device->createBuffer(
+        { sizeof(render::SkinConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "Skin" });
+    if (!SkinNone || !SkinConstants)
+    {
+        Backend_Log("skin buffers failed: %s", Device->lastError().c_str());
+        return false;
+    }
     if (!VertexDefaults || !VertexConstants || !PixelConstants || !EffectConstants || !ScreenVertices || !ScreenConstants
         || !TreeConstantsBuffer)
     {
@@ -651,6 +668,10 @@ static void Release_Draw_Resources()
     DamageNone.reset();
     DamageBound = nullptr;
     DamageMarksNow = nullptr;
+    SkinConstants.reset();
+    SkinNone.reset();
+    SkinBound = nullptr;
+    SkinNow = false;
     PixelLightBuffer.reset();
     TerrainNormalMap.reset();
     PixelLightViewBuffer.reset();
@@ -1685,6 +1706,22 @@ void Renderer::Set_Model_Mesh(bool model)
 void Renderer::Set_Damage_Marks(const RenderDamageMarks * marks)
 {
     DamageMarksNow = marks;
+}
+
+void Renderer::Set_Skin_Bones(const float * bones, unsigned count)
+{
+    SkinNow = bones != nullptr && Device && SkinConstants;
+    if (!SkinNow)
+    {
+        return;
+    }
+    WWASSERT(count <= render::MaxSkinBones);
+    rhi::CommandContext & context = Device->context();
+    render::SkinConstants * c = static_cast<render::SkinConstants *>(context.map(SkinConstants.get(), rhi::MapMode::WriteDiscard));
+    const float on[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+    std::memcpy(c->info, on, sizeof(on));
+    std::memcpy(c->bones, bones, size_t(count) * 12 * sizeof(float));
+    context.unmap(SkinConstants.get());
 }
 
 void Renderer::Set_Glow_Untextured(bool glow)
@@ -3393,6 +3430,22 @@ static void Bind_Damage_Marks(rhi::CommandContext & context)
     DamageBound = DamageConstants.get();
 }
 
+// Skins: the bones (b8) of the draw, or none.
+static void Bind_Skin(rhi::CommandContext & context)
+{
+    if (SkinNow && ActiveEffect != DrawEffect::Material && ActiveEffect != DrawEffect::Grayscale
+        && ActiveEffect != DrawEffect::VertexAlpha && ActiveEffect != DrawEffect::Scorches)
+    {
+        Report_Missing("skins in an effect whose vertex shader does not know bones");
+    }
+    const rhi::Buffer * want = SkinNow ? SkinConstants.get() : SkinNone.get();
+    if (SkinBound != want)
+    {
+        context.setConstantBuffer(rhi::ShaderStage::Vertex, render::skinslot::Constants, want);
+        SkinBound = want;
+    }
+}
+
 // Soft particles: the constants (b3) and the depth copy (t4, multisampled t5) of a draw. With
 // the effect off nothing is bound and the shader reads zeros (unbound constants): no change.
 static void Bind_Soft_Particles(rhi::CommandContext & context)
@@ -3703,6 +3756,7 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     context.unmap(PixelConstants.get());
     Bind_Soft_Particles(context);
     Bind_Damage_Marks(context);
+    Bind_Skin(context);
     if ((ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::Road) && Pixel_Lights_Active())
     {
         // The lit variant was chosen (Draw_Shaders): its lights and normals.

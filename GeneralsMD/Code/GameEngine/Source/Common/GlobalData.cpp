@@ -975,6 +975,7 @@ GlobalData::GlobalData()
 	m_textureFilterOverride = -1;
 	m_useGroundDetail = TRUE;
 	m_usePixelLights = TRUE;
+	m_useGpuSkins = TRUE;
 	m_useShadowMaps = TRUE;
 	m_useShockwaves = TRUE;
 	m_useHeatShimmer = TRUE;

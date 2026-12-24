@@ -314,6 +314,12 @@ public:
     // TheSuperHackers @feature Judgement 16/12/2026 Damage marks (damagemarks.h): the draws that follow are
     // the opaque meshes of a building with these marks (nullptr = none). meshrenderer.cpp sets and clears it.
     static void Set_Damage_Marks(const struct RenderDamageMarks * marks);
+    // TheSuperHackers @performance Judgement 24/12/2026 Skins on the graphics card: the draws that follow are a
+    // skin whose vertices hang on these bones (uv set 2 of the vertex holds the bone; 12 floats per
+    // bone, the rows of its matrix to world space). nullptr = no skin. The bones are copied here.
+    // meshrenderer.cpp sets and clears it. MAX_SKIN_BONES is the most one skin may use.
+    enum { MAX_SKIN_BONES = 256 };
+    static void Set_Skin_Bones(const float * bones, unsigned count);
     // TheSuperHackers @feature Judgement 16/12/2026 Glowing tracers: additive draws without a texture
     // normally do not glow (the flash of lightning over the screen); the draws that follow while this
     // is on do (line3d.cpp, additive lines). Set it back to false after the draw.

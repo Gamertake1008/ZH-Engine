@@ -311,6 +311,7 @@ void DX8FVFCategoryContainer::Render_Procedural_Material_Passes()
    			continue;
    		}
 
+		Begin_Skin(mpr->Peek_Mesh());
 		mpr->Peek_Mesh()->Render_Material_Pass(mpr->Peek_Material_Pass(),index_buffer);
 		MatPassTaskClass * next_mpr = mpr->Get_Next_Visible();
 
@@ -1200,19 +1201,158 @@ void DX8FVFCategoryContainer::Generate_Texture_Categories(Vertex_Split_Table& sp
 
 // ----------------------------------------------------------------------------
 
-DX8SkinFVFCategoryContainer::DX8SkinFVFCategoryContainer(bool sorting)
+bool DX8SkinFVFCategoryContainer::GPUSkinsEnabled = true;
+
+DX8SkinFVFCategoryContainer::DX8SkinFVFCategoryContainer(bool sorting, bool gpu)
 	:
 	DX8FVFCategoryContainer(RenderVertex_XYZNUV1,sorting),
 	VisibleVertexCount(0),
 	VisibleSkinHead(nullptr),
-	VisibleSkinTail(nullptr)
+	VisibleSkinTail(nullptr),
+	GPU(gpu),
+	CurrentTree(nullptr),
+	CurrentBoneCount(0)
 {
+	WWASSERT(!(sorting && gpu));
 }
 
 // ----------------------------------------------------------------------------
 
 DX8SkinFVFCategoryContainer::~DX8SkinFVFCategoryContainer()
 {
+	Release_Skin_Buffers();
+}
+
+// ----------------------------------------------------------------------------
+
+bool DX8SkinFVFCategoryContainer::Can_Skin_On_GPU(MeshModelClass* mmc)
+{
+	if (!GPUSkinsEnabled || mmc->Get_Vertex_Count() > 65535) {
+		return false;
+	}
+	const uint16 * bones = mmc->Get_Vertex_Bone_Links();
+	for (int v = 0; v < mmc->Get_Vertex_Count(); ++v) {
+		if (bones[v] >= Renderer::MAX_SKIN_BONES) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/** The vertices of the model as they are, with the bone of each in uv set 2. */
+const DX8SkinFVFCategoryContainer::SkinBuffer & DX8SkinFVFCategoryContainer::Get_Skin_Buffer(MeshModelClass* mmc)
+{
+	auto it = SkinBuffers.find(mmc);
+	if (it != SkinBuffers.end()) {
+		return it->second;
+	}
+
+	const int count = mmc->Get_Vertex_Count();
+	const RenderVertexFormat format = RenderVertex_XYZNDUV2 - RenderVertex_UV2 + RenderVertex_UV3;
+	struct SkinVertex
+	{
+		Vector3	loc;
+		Vector3	norm;
+		unsigned	diffuse;
+		Vector2	uv[3];
+	};
+	static_assert(sizeof(SkinVertex) == 52, "layout of the vertex");
+	SkinBuffer buffer = { NEW_REF(DX8VertexBufferClass,(format,(unsigned short)count)), 0 };
+	{
+		VertexBufferClass::WriteLockClass lock(buffer.Vertices);
+		SkinVertex * dst = (SkinVertex *)lock.Get_Vertex_Array();
+		const Vector3 * loc = mmc->Get_Vertex_Array();
+		const Vector3 * norm = mmc->Get_Vertex_Normal_Array();
+		const uint16 * bones = mmc->Get_Vertex_Bone_Links();
+		const unsigned * diffuse = mmc->Get_Color_Array(0,false);
+		const Vector2 * uv0 = mmc->Get_UV_Array_By_Index(0);
+		const Vector2 * uv1 = mmc->Get_UV_Array_By_Index(1);
+		for (int v = 0; v < count; ++v) {
+			SkinVertex o;
+			o.loc = loc[v];
+			o.norm = norm[v];
+			o.diffuse = diffuse ? diffuse[v] : 0;
+			o.uv[0] = uv0 ? uv0[v] : Vector2(0.0f,0.0f);
+			o.uv[1] = uv1 ? uv1[v] : Vector2(0.0f,0.0f);
+			o.uv[2] = Vector2((float)bones[v],0.0f);
+			dst[v] = o;
+			buffer.BoneCount = MAX(buffer.BoneCount,(unsigned)bones[v] + 1);
+		}
+	}
+	return SkinBuffers.emplace(mmc,buffer).first->second;
+}
+
+void DX8SkinFVFCategoryContainer::Release_Skin_Buffers()
+{
+	for (auto & entry : SkinBuffers) {
+		REF_PTR_RELEASE(entry.second.Vertices);
+	}
+	SkinBuffers.clear();
+}
+
+void DX8SkinFVFCategoryContainer::Remove_Mesh(MeshModelClass* mmc)
+{
+	auto it = SkinBuffers.find(mmc);
+	if (it != SkinBuffers.end()) {
+		REF_PTR_RELEASE(it->second.Vertices);
+		SkinBuffers.erase(it);
+	}
+}
+
+void DX8SkinFVFCategoryContainer::Begin_Skin(MeshClass* mesh)
+{
+	if (!GPU) {
+		return;
+	}
+	const SkinBuffer & buffer = Get_Skin_Buffer(mesh->Peek_Model());
+	Renderer::Set_Vertex_Buffer(buffer.Vertices);
+
+	WWASSERT(mesh->Get_Container() != nullptr && mesh->Get_Container()->Get_HTree() != nullptr);
+	const HTreeClass * tree = mesh->Get_Container()->Get_HTree();
+	if (tree != CurrentTree || buffer.BoneCount > CurrentBoneCount) {
+		static float bones[Renderer::MAX_SKIN_BONES][12];
+		static_assert(sizeof(Matrix3D) == sizeof(bones[0]), "three rows of four floats");
+		for (unsigned b = 0; b < buffer.BoneCount; ++b) {
+			memcpy(bones[b],&tree->Get_Transform(b),sizeof(bones[b]));
+		}
+		Renderer::Set_Skin_Bones(bones[0],buffer.BoneCount);
+		CurrentTree = tree;
+		CurrentBoneCount = buffer.BoneCount;
+	}
+}
+
+void DX8SkinFVFCategoryContainer::End_Skin()
+{
+	if (GPU) {
+		Renderer::Set_Skin_Bones(nullptr,0);
+		CurrentTree = nullptr;
+		CurrentBoneCount = 0;
+	}
+}
+
+void DX8SkinFVFCategoryContainer::Render_GPU()
+{
+	for (MeshClass * mesh = VisibleSkinHead; mesh != nullptr; mesh = mesh->Peek_Next_Visible_Skin()) {
+		DX8_RECORD_SKIN_RENDER(mesh->Get_Num_Polys(),mesh->Peek_Model()->Get_Vertex_Count());
+		mesh->Set_Base_Vertex_Offset(0);
+	}
+
+	Renderer::Set_Index_Buffer(index_buffer,0);
+	for (unsigned pass=0;pass<passes;++pass) {
+		TextureCategoryListIterator it(&visible_texture_category_list[pass]);
+		while (!it.Is_Done()) {
+			it.Peek_Obj()->Render();
+			it.Next();
+		}
+	}
+	Render_Procedural_Material_Passes();
+	End_Skin();
+
+	for (unsigned pass=0;pass<passes;++pass) {
+		while (visible_texture_category_list[pass].Remove_Head()) {
+		}
+	}
+	clearVisibleSkinList();
 }
 
 // ----------------------------------------------------------------------------
@@ -1287,6 +1427,11 @@ void DX8SkinFVFCategoryContainer::Render()
 
 	Renderer::Set_Vertex_Buffer(nullptr);	// Free up the reference to the current vertex buffer
 														// (in case it is the dynamic, which may have to be resized)
+
+	if (GPU) {
+		Render_GPU();
+		return;
+	}
 
 	//'Generals' customization to allow more than 65535 vertices
 	unsigned int maxVertexCount=VisibleVertexCount;
@@ -1424,6 +1569,7 @@ void DX8SkinFVFCategoryContainer::Add_Visible_Skin(MeshClass * mesh)
 void DX8SkinFVFCategoryContainer::Reset()
 {
 	clearVisibleSkinList();
+	Release_Skin_Buffers();
 
 	for (unsigned pass=0;pass<passes;++pass) {
 		while (DX8TextureCategoryClass* texture_category=texture_category_list[pass].Peek_Head()) {
@@ -1693,6 +1839,7 @@ void DX8TextureCategoryClass::Render()
 		}
 
 		SNAPSHOT_SAY(("mesh = %s",mesh->Get_Name()));
+		container->Begin_Skin(mesh);
 
 		#ifdef WWDEBUG
 		// Debug rendering: if it exists, expose prelighting on this mesh by disabling all base textures.
@@ -1996,6 +2143,9 @@ static void Add_Rigid_Mesh_To_Container(FVFCategoryList* container_list,RenderVe
 
 void DX8MeshRendererClass::Unregister_Mesh_Type(MeshModelClass* mmc)
 {
+	if (DX8FVFCategoryContainer * container = mmc->Peek_FVF_Category_Container()) {
+		container->Remove_Mesh(mmc);
+	}
 	while (DX8PolygonRendererClass* n=mmc->PolygonRendererList.Remove_Head()) {
 		delete n;
 	}
@@ -2026,18 +2176,19 @@ void DX8MeshRendererClass::Register_Mesh_Type(MeshModelClass* mmc)
 		** This mesh is a skin.  Add it to a DX8SkinFVFCategoryContainer.
 		*/
 		WWASSERT(texture_category_container_list_skin);
+		const bool gpu = !sorting && DX8SkinFVFCategoryContainer::Can_Skin_On_GPU(mmc);
 
 		FVFCategoryListIterator it(texture_category_container_list_skin);
 		while (!it.Is_Done()) {
 			DX8FVFCategoryContainer * container = it.Peek_Obj();
-			if (sorting==container->Is_Sorting() && container->Check_If_Mesh_Fits(mmc)) {
+			if (sorting==container->Is_Sorting() && gpu==container->Is_GPU_Skin() && container->Check_If_Mesh_Fits(mmc)) {
 				container->Add_Mesh(mmc);
 				return;
 			}
 			it.Next();
 		}
 
-		DX8FVFCategoryContainer * new_container=W3DNEW DX8SkinFVFCategoryContainer(sorting);
+		DX8FVFCategoryContainer * new_container=W3DNEW DX8SkinFVFCategoryContainer(sorting,gpu);
 		texture_category_container_list_skin->Add_Tail(new_container);
 		new_container->Add_Mesh(mmc);
 

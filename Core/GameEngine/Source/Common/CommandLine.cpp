@@ -478,6 +478,13 @@ Int parseNoShadowMaps(char *args[], int)
 	return 1;
 }
 
+// TheSuperHackers @performance Judgement 24/12/2026 Deform the figures on the CPU as before (to compare).
+Int parseNoGpuSkins(char *args[], int)
+{
+	TheWritableGlobalData->m_useGpuSkins = FALSE;
+	return 1;
+}
+
 Int parseBloomDebug(char *args[], int)
 {
 	TheWritableGlobalData->m_bloomDebug = TRUE;
@@ -1712,6 +1719,7 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noPixelLights", parseNoPixelLights },
 	{ "-shadowMaps", parseShadowMaps },
 	{ "-noShadowMaps", parseNoShadowMaps },
+	{ "-noGpuSkins", parseNoGpuSkins },
 	{ "-shockwaves", parseShockwaves },
 	{ "-noShockwaves", parseNoShockwaves },
 	{ "-heatShimmer", parseHeatShimmer },

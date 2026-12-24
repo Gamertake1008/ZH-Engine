@@ -405,6 +405,19 @@ struct DamageMarkConstants
 	float params[16][4];     ///< strength 0..1, seed 0..1, 0, 0
 };
 
+/// Skins (W3DVertex.hlsli, b8): the bones of the figure being drawn. All zero = no skin.
+constexpr uint32_t MaxSkinBones = 256;
+struct SkinConstants
+{
+	float info[4];                    ///< 1 = the draw is a skin, 0, 0, 0
+	float bones[MaxSkinBones * 3][4]; ///< the rows of each bone's matrix, to world space
+};
+
+namespace skinslot
+{
+constexpr uint32_t Constants = 8; ///< b8, vertex shader
+} // namespace skinslot
+
 namespace damageslot
 {
 constexpr uint32_t Constants = 4; ///< b4, pixel shader
