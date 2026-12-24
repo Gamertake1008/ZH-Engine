@@ -77,16 +77,40 @@ DomeSpecialPower::~DomeSpecialPower()
 Bool DomeSpecialPower::isLocationAllowed( const Coord3D *loc ) const
 {
 	const DomeSpecialPowerModuleData *data = getDomeSpecialPowerModuleData();
-	const Player *player = getObject()->getControllingPlayer();
 	for (const Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
 	{
-		if (!obj->isKindOf( KINDOF_COMMANDCENTER ) || obj->isEffectivelyDead() || obj->isDestroyed() || player->getRelationship( obj->getTeam() ) != ENEMIES)
+		if (!isForbiddenCenter( obj ))
 			continue;
 		const Real least = data->m_domeRadius + data->m_enemyCommandCenterGap + obj->getGeometryInfo().getBoundingCircleRadius();
 		if (sqr( obj->getPosition()->x - loc->x ) + sqr( obj->getPosition()->y - loc->y ) < sqr( least ))
 			return FALSE;
 	}
 	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool DomeSpecialPower::isForbiddenCenter( const Object *obj ) const
+{
+	return obj->isKindOf( KINDOF_COMMANDCENTER ) && !obj->isEffectivelyDead() && !obj->isDestroyed()
+		&& getObject()->getControllingPlayer()->getRelationship( obj->getTeam() ) == ENEMIES;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The hull must stay outside of these circles. Command centers that the player has never seen are left out,
+	* the circle would give them away. */
+void DomeSpecialPower::getForbiddenZones( std::vector<ForbiddenZone>& zones ) const
+{
+	const DomeSpecialPowerModuleData *data = getDomeSpecialPowerModuleData();
+	const Int playerIndex = getObject()->getControllingPlayer()->getPlayerIndex();
+	for (const Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+	{
+		if (!isForbiddenCenter( obj ) || obj->getShroudedStatus( playerIndex ) >= OBJECTSHROUD_SHROUDED)
+			continue;
+		ForbiddenZone zone;
+		zone.center = *obj->getPosition();
+		zone.radius = data->m_enemyCommandCenterGap + obj->getGeometryInfo().getBoundingCircleRadius();
+		zones.push_back( zone );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

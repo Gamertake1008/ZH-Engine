@@ -61,5 +61,9 @@ public:
 
 	virtual void doSpecialPowerAtLocation( const Coord3D *loc, Real angle, UnsignedInt commandOptions ) override;
 	virtual Bool isLocationAllowed( const Coord3D *loc ) const override;
+	virtual void getForbiddenZones( std::vector<ForbiddenZone>& zones ) const override;
+
+private:
+	Bool isForbiddenCenter( const Object *obj ) const;
 
 };

@@ -338,6 +338,86 @@ def kapsel_listen():
                  'Stern', 'Ring', 'Bogen', 'Staub', 'Erde', 'Funken', 'Dampf', 'Licht')
 
 
+def plasma_partikel(wer='Atlas', g=1.0):
+    """Plasmakanone von Atlas und Super-Mech (g = Größe): Mündung, die fliegende Kugel mit Schweif, der Einschlag mit glühenden Tropfen."""
+    p = functools.partial(partikel, wer=wer)
+    q = lambda a, b: (a * g, b * g)          # noqa: E731
+    gross = g > 1.2
+    return (
+        # ---- Mündung: Stern, weißer Kern, zähe Plasmafetzen nach vorn, ein Ring, der sich löst, Dunst zur Seite
+        p('Stern', 'JGMStern', True, leben=(5, 7), groesse=q(40, 52), wuchs=2.6 * g, alpha=((1, 0), (0.8, 2), (0, 7)))
+        + p('Kern', 'JGMBlende', leben=(3, 5), groesse=q(20, 26), alpha=((1, 0), (0.9, 2), (0, 5)))
+        + p('Fetzen', 'JGMKugel', True, leben=(6, 11), groesse=q(6, 10), wuchs=0.8 * g, alpha=((0.95, 0), (0.55, 4), (0, 11)), anzahl=(6, 8), tempo=(q(0.8, 5.0), q(-0.8, 0.8), q(-0.7, 0.8)), bremse=0.82, dreh=0.25)
+        + p('Kranz', 'JGMRing', True, leben=(6, 8), groesse=q(7, 9), wuchs=3.4 * g, wuchsdaempfung=0.90, alpha=((0.75, 0), (0.4, 4), (0, 8)))
+        + p('Zucken', 'JGMBlitze', True, leben=(2, 4), system=5 if not gross else 9, groesse=q(13, 22), wuchs=0.8, alpha=((1, 0), (0.3, 1), (0.8, 2), (0, 4)), pause=(1, 2), kugel=2.5 * g)
+        + p('Dunst', 'EXSmokePuff', shader='ALPHA', leben=(24, 40), groesse=q(5, 8), wuchs=0.8 * g, wuchsdaempfung=0.95, alpha=((0, 0), (0.34, 3), (0.18, 16), (0, 40)), farben=(((176, 176, 186), 0), ((112, 112, 118), 20)), anzahl=(3, 4),
+            tempo=(q(0.1, 1.2), q(-1.4, 1.4), q(-0.5, 1.0)), bremse=0.90, dreh=0.05, trift=(0, 0, 0.12))
+        # ---- Geschoss: Kugel mit weißem Herzen und flackernden Bögen, dahinter ein Schweif, der sich verdünnt
+        + p('Kugel', 'JGMKugel', True, leben=(2, 3), system=0, groesse=q(9, 12), alpha=((1, 0), (0.6, 2), (0, 3)), anzahl=2, dreh=0.4, stufe='WEAPON_TRAIL')
+        + p('Herz', 'JGMBlende', leben=(2, 2), system=0, groesse=q(8, 10), alpha=((1, 0), (0, 2)), stufe='WEAPON_TRAIL')
+        + p('Hof', 'JGMBlende', True, leben=(2, 3), system=0, groesse=q(24, 32), alpha=((0.6, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        + p('Bogen', 'JGMBlitze', True, leben=(2, 3), system=0, groesse=q(12, 18), alpha=((0.9, 0), (0, 3)), dreh=0.6, stufe='WEAPON_TRAIL')
+        + p('Schweif', 'JGMKugel', True, leben=(7, 12), system=0, groesse=q(6.5, 8.5), wuchs=-0.5 * g, dreh=0.2, alpha=((0.85, 0), (0.4, 6), (0, 14)), anzahl=round(8 * g), stufe='WEAPON_TRAIL')
+        + p('Funkeln', 'EXFuzzyDot', True, leben=(12, 24), system=0, groesse=q(0.8, 1.6), alpha=((1, 0), (0.8, 12), (0, 24)), anzahl=2, tempo=((-0.5, 0.5), (-0.5, 0.5), (-0.4, 0.5)), schwer=0.03, stufe='WEAPON_TRAIL')
+        # ---- Einschlag: Blitz, aufquellende Plasmablase, Bodenring, Entladungen, glühende Tropfen, die nachleuchten, Qualm
+        + p('Blitz', 'JGMStern', True, leben=(4, 6), groesse=q(54, 70), wuchs=5 * g, alpha=((1, 0), (0.8, 2), (0, 6)))
+        + p('Weiss', 'JGMBlende', leben=(4, 5), groesse=q(32, 40), wuchs=-2, alpha=((1, 0), (0, 5)))
+        + p('Schein', 'JGMBlende', True, leben=(12, 18), groesse=q(60, 76), wuchs=1.4, alpha=((0.5, 0), (0.25, 7), (0, 18)))
+        + p('Blase', 'JGMKugel', True, leben=(9, 16), groesse=q(9, 14), wuchs=1.7 * g, wuchsdaempfung=0.87, alpha=((0.95, 0), (0.6, 6), (0, 16)), anzahl=(5, 7), tempo=(q(-0.9, 0.9), q(-0.9, 0.9), q(0.1, 1.2)), kugel=2.5 * g, bremse=0.90, dreh=0.12)
+        + p('Welle', 'JGMRing', True, leben=(9, 12), groesse=q(8, 10), wuchs=5.0 * g, wuchsdaempfung=0.91, alpha=((0.9, 0), (0.45, 5), (0, 12)))
+        + p('Entladung', 'JGMBlitze', True, leben=(3, 5), system=10 if not gross else 22, groesse=q(20, 34), wuchs=1.2, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 3), kugel=5 * g)
+        + p('Tropfen', 'EXFuzzyDot', True, leben=(26, 46), groesse=q(2.0, 3.4), wuchs=-0.03, alpha=((1, 0), (0.95, 24), (0, 46)), anzahl=(9, 13) if not gross else (15, 20), tempo=(q(-1.8, 1.8), q(-1.8, 1.8), q(1.0, 3.4)), bremse=0.97, schwer=0.15,
+            spur='Faden')
+        + p('Faden', 'EXFuzzyDot', True, leben=(5, 9), system=30, groesse=q(1.2, 1.8), wuchs=-0.12, alpha=((0.6, 0), (0, 9)))
+        + p('Nachglut', 'JGMBlende', True, leben=(34, 48), groesse=q(26, 32), alpha=((0, 0), (0.42, 4), (0.24, 22), (0, 48)))
+        + p('Qualm', 'EXSmokePuf07', shader='ALPHA', leben=(44, 76), groesse=q(7, 11), wuchs=0.8 * g, wuchsdaempfung=0.96, alpha=((0, 0), (0.44, 6), (0.24, 36), (0, 76)), farben=(((104, 98, 100), 0), ((50, 48, 52), 14), ((78, 77, 80), 56)),
+            anzahl=(2, 3) if not gross else (4, 5), tempo=((-0.35, 0.35), (-0.35, 0.35), (0.3, 0.9)), kugel=3 * g, bremse=0.95, dreh=0.02, trift=(0, 0, 0.08), wind='PingPong'))
+
+
+def plasma_listen(wer='Atlas', g=1.0):
+    liste, vorn = functools.partial(_liste, wer=wer), functools.partial(_vorn, wer=wer)
+    ruck = (('ViewShake', dict(Type='SUBTLE')),) if g > 1.2 else ()
+    return (liste('Feuer', _licht(round(70 * g), 200, 120), *ruck, 'Stern', 'Kern', vorn('Fetzen'), 'Kranz', 'Zucken', vorn('Dunst', -2))
+            + liste('Treffer', _ton('JG' + ('Mech' if g > 1.2 else 'Atlas') + 'Einschlag'), _licht(round(80 * g), 340, 95), *ruck, ('TerrainScorch', dict(Type='RANDOM', Radius=round(9 * g))),
+                    'Blitz', 'Weiss', 'Schein', 'Blase', 'Welle', 'Entladung', 'Tropfen', 'Nachglut', 'Qualm'))
+
+
+def gauss_partikel():
+    """Pulsgewehr des Cyborgs (viele schießen zugleich, darum wenige Partikel) und Gaußkanone des Vanguard: trockener Schlag, glühender Pfeil, Funken statt Feuer."""
+    c, v = functools.partial(partikel, wer='Cyborg'), functools.partial(partikel, wer='Vanguard')
+    return (
+        c('Stern', 'JGMStern', True, leben=(3, 4), groesse=(8, 11), wuchs=0.8, alpha=((1, 0), (0, 4)))
+        + c('Kern', 'JGMBlende', leben=(2, 3), groesse=(4, 5.5), alpha=((1, 0), (0, 3)))
+        + c('Einschlag', 'JGMStern', True, leben=(3, 5), groesse=(7, 11), wuchs=0.7, alpha=((1, 0), (0, 5)))
+        + c('Spritzer', 'EXFuzzyDot', True, leben=(6, 11), groesse=(0.6, 1.1), alpha=((1, 0), (0.8, 6), (0, 11)), anzahl=(2, 4), tempo=((-0.9, 0.9), (-0.9, 0.9), (0.4, 1.8)), schwer=0.12)
+        # ---- Gaußkanone
+        + v('Stern', 'JGMStern', True, leben=(4, 6), groesse=(38, 48), wuchs=2.6, alpha=((1, 0), (0.7, 2), (0, 6)))
+        + v('Kern', 'JGMBlende', leben=(3, 4), groesse=(17, 22), alpha=((1, 0), (0, 4)))
+        + v('Kranz', 'JGMRing', True, leben=(7, 9), system=4, groesse=(5, 7), wuchs=2.7, wuchsdaempfung=0.90, alpha=((0.85, 0), (0.4, 4), (0, 9)), pause=3)
+        + v('Funken', 'EXFuzzyDot', True, leben=(7, 14), groesse=(0.9, 1.9), alpha=((1, 0), (0.9, 6), (0, 14)), anzahl=(9, 14), tempo=((3, 10), (-1.4, 1.4), (-1.4, 1.4)), bremse=0.88, schwer=0.05)
+        + v('Zucken', 'JGMBlitze', True, leben=(2, 4), system=8, groesse=(9, 15), wuchs=0.5, alpha=((1, 0), (0.3, 1), (0.8, 2), (0, 4)), pause=(2, 3), kugel=2)
+        + v('Dunst', 'EXSmokePuff', shader='ALPHA', leben=(24, 40), groesse=(6, 9), wuchs=0.9, wuchsdaempfung=0.95, alpha=((0, 0), (0.36, 3), (0.18, 16), (0, 40)), farben=(((172, 170, 170), 0), ((116, 115, 118), 20)), anzahl=(3, 4),
+            tempo=((0.1, 1.4), (-1.5, 1.5), (-0.6, 1.0)), bremse=0.90, dreh=0.05, trift=(0, 0, 0.12))
+        + v('Pfeil', 'JGMBlende', leben=(2, 2), system=0, groesse=(5, 6), alpha=((1, 0), (0, 2)), stufe='WEAPON_TRAIL')
+        + v('Hof', 'JGMBlende', True, leben=(2, 3), system=0, groesse=(15, 20), alpha=((0.7, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        + v('Spur', 'EXFuzzyDot', True, leben=(6, 10), system=0, groesse=(3.0, 3.8), wuchs=-0.26, alpha=((0.9, 0), (0.45, 4), (0, 10)), anzahl=10, stufe='WEAPON_TRAIL')
+        + v('Blitz', 'JGMStern', True, leben=(4, 6), groesse=(38, 50), wuchs=3.4, alpha=((1, 0), (0.7, 2), (0, 6)))
+        + v('Weiss', 'JGMBlende', leben=(3, 4), groesse=(20, 26), alpha=((1, 0), (0, 4)))
+        + v('Welle', 'JGMRing', True, leben=(8, 10), groesse=(5, 7), wuchs=3.4, wuchsdaempfung=0.90, alpha=((0.8, 0), (0.4, 4), (0, 10)))
+        + v('Regen', 'EXFuzzyDot', True, leben=(16, 30), groesse=(1.0, 2.0), alpha=((1, 0), (1, 16), (0, 30)), anzahl=(12, 17), tempo=((-2.2, 2.2), (-2.2, 2.2), (0.8, 3.8)), bremse=0.96, schwer=0.14)
+        + v('Glut', 'JGMKugel', leben=(9, 15), groesse=(6, 9), wuchs=1.0, wuchsdaempfung=0.88, alpha=((0.9, 0), (0.6, 5), (0, 15)), farben=FEUER, anzahl=(2, 3), tempo=((-0.5, 0.5), (-0.5, 0.5), (0.3, 1.2)), kugel=2, dreh=0.08)
+        + v('Qualm', 'EXSmokePuf07', shader='ALPHA', leben=(36, 62), groesse=(6, 9), wuchs=0.7, wuchsdaempfung=0.96, alpha=((0, 0), (0.42, 5), (0.22, 30), (0, 62)), farben=(((108, 98, 90), 0), ((54, 52, 52), 12), ((80, 79, 80), 46)),
+            anzahl=(2, 3), tempo=((-0.3, 0.3), (-0.3, 0.3), (0.3, 0.8)), kugel=2, bremse=0.95, dreh=0.02, trift=(0, 0, 0.07), wind='PingPong'))
+
+
+def gauss_listen():
+    c, v, vorn = functools.partial(_liste, wer='Cyborg'), functools.partial(_liste, wer='Vanguard'), functools.partial(_vorn, wer='Vanguard')
+    return (c('Feuer', _licht(22, 90, 110), 'Stern', 'Kern', ('Tracer', dict(DecayAt=0.9, Length=15, Width=0.6, Color='R:255 G:255 B:255', Speed=560, PlayerColored='Yes')))
+            + c('Treffer', 'Einschlag', 'Spritzer')
+            + v('Feuer', _licht(65, 180, 120), 'Stern', 'Kern', 'Kranz', vorn('Funken'), 'Zucken', vorn('Dunst', -2))
+            + v('Treffer', _ton('JGVanguardEinschlag'), _licht(62, 280, 110), ('TerrainScorch', dict(Type='RANDOM', Radius=7)), 'Blitz', 'Weiss', 'Welle', 'Regen', 'Glut', 'Qualm'))
+
+
 def _licht(radius, dauer, hell=255, an=0):
     return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=an, DecreaseTime=dauer, PlayerColored='Yes')
 

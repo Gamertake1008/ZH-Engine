@@ -175,6 +175,7 @@ public:
 	void setUpgradeNameKey( NameKeyType key ) { m_nameKey = key; }
 	NameKeyType getUpgradeNameKey() const { return m_nameKey; }
 	const AsciiString& getDisplayNameLabel() const { return m_displayNameLabel; }
+	Bool shouldAnnounce( UnsignedInt now ) const;		///< FALSE if the player heard about it a moment ago
 	const UpgradeMaskType& getUpgradeMask() const { return m_upgradeMask; }
 	UpgradeType getUpgradeType() const { return m_type; }
 	const AudioEventRTS* getResearchCompleteSound() const { return &m_researchSound; }
@@ -209,6 +210,8 @@ protected:
 	UpgradeMaskType m_upgradeMask;			///< Unique bitmask for this upgrade template
 	AudioEventRTS	m_researchSound;			///< Sound played when upgrade researched.
 	AudioEventRTS	m_unitSpecificSound;	///< Secondary sound played when upgrade researched.
+	UnsignedInt m_announceInterval;			///< Tell the player at most this often that it is complete. For upgrades that many units buy one by one.
+	mutable UnsignedInt m_announcedFrame;	///< display only
 	AcademyClassificationType m_academyClassificationType; ///< A value used by the academy to evaluate advice based on what players do.
 
 	UpgradeTemplate *m_next;						///< next

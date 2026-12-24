@@ -1044,6 +1044,12 @@ def hilfsobjekte(ini):
         s = setze(s, feld, wert)
     s = ersetze(s, r'^(  Draw = W3DModelDraw ModuleTag_01[^\n]*)', r'\g<1>\n    OkToChangeModelColor = Yes')
     aus += dran(s, '  Shadow = SHADOW_VOLUME') + '\n\n'
+    teile = {'Vanguard': ('Pfeil', 'Hof', 'Spur')}
+    for wer in ('Atlas', 'SuperMech', 'Vanguard'):                      # Plasmakugeln: fliegen wie eine Panzergranate, bestehen aber nur aus Licht (von der Zenit-Granate bleibt nur der Knochen)
+        s = original(ini, 'Object', 'GenericTankShell')
+        s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}{wer}Kugel')
+        s = setze(s, 'Model', 'JGMZNG\n      HideSubObject = LICHT00A SCHWEIF\n' + ''.join(f'      ParticleSysBone = SCHWEIF {N}{wer}{t}\n' for t in teile.get(wer, ('Kugel', 'Herz', 'Hof', 'Bogen', 'Schweif', 'Funkeln'))).rstrip())
+        aus += ersetze(s, r'^(  Draw = W3DModelDraw ModuleTag_01[^\n]*)', r'\g<1>\n    OkToChangeModelColor = Yes') + '\n\n'
     s = original(ini, 'Object', 'PatriotMissile')           # Granate des Zenit: keine Rakete, darum lenken Täuschkörper und Raketenabwehr sie nicht ab
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}ZenitGranate')
     s = ersetze(s, r'^(  KindOf[ \t]*=)[^\n]*', r'\g<1> PROJECTILE')
@@ -1201,15 +1207,18 @@ def waffen(ini):
 
     haften = dict(PrimaryDamageRadius=0, DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=99999, DelayBetweenShots=0)
     laser = dict(LaserName=N + 'StrahlDuenn', WeaponBonus=None)
+    schuss = lambda wer, ton: dict(ProjectileObject=f'{N}{wer}Kugel', FireFX=f'{N}{wer}Feuer', VeterancyFireFX=None, ProjectileDetonationFX=f'{N}{wer}Treffer',
+                                   VeterancyProjectileDetonationFX=None, VeterancyProjectileExhaust=None, FireSound=f'JG{ton}Schuss')
     # ---- Infanterie
-    aus = kopie('RangerAdvancedCombatRifle', 'CyborgGewehr', PrimaryDamage='8.0', AttackRange='110.0', WeaponBonus=None)
+    aus = kopie('RangerAdvancedCombatRifle', 'CyborgGewehr', PrimaryDamage='8.0', AttackRange='110.0', WeaponBonus=None, FireFX=N + 'CyborgFeuer', VeterancyFireFX=None,
+                 PierceFX=N + 'CyborgTreffer', FireSound='JGCyborgPuls')
     aus += rail('TitanRail', PrimaryDamage='70.0', AttackRange='190.0', WeaponRecoil=2, DelayBetweenShots=2500, PierceDistance='80.0', RailBeamWidth='0.7')
     aus += kopie('USAPathfinderSniperRifle', 'GhostGewehr', FireSound=None, WeaponBonus=None)
     aus += felder('Weapon', N + 'ZeckeHaften', PrimaryDamage=1, AttackRange=2, **haften, ClipSize=0, RadiusDamageAffects='ENEMIES', LatchObject=N + 'ZeckeHaftet', LatchTime=8000)
     aus += felder('Weapon', N + 'ZeckeKnall', PrimaryDamage=150, AttackRange=5, **{**haften, 'PrimaryDamageRadius': 10}, SecondaryDamage=40, SecondaryDamageRadius=35,
                   RadiusDamageAffects='SELF ' + ALLE, ClipSize=1, ClipReloadTime=0, AutoReloadsClip='No', FireSound='BombTruckDefaultBombDetonation')
     # ---- Fahrzeuge
-    aus += kopie('CrusaderTankGun', 'VanguardKanone', PrimaryDamage='85.0', AttackRange='160.0', WeaponSpeed=600)
+    aus += kopie('CrusaderTankGun', 'VanguardKanone', PrimaryDamage='85.0', AttackRange='160.0', WeaponSpeed=600, **schuss('Vanguard', 'Vanguard'))
     aus += kopie('Lazr_CrusaderTankGun', 'PhantomLaser', PrimaryDamage='60.0', DelayBetweenShots=1800, LaserName=N + 'Strahl')
     aus += rail('ArtillerieRail', PrimaryDamage='170.0', AttackRange='360.0', MinimumAttackRange='80.0', WeaponRecoil=10, DelayBetweenShots=6000, PierceDistance='150.0', RailBeamWidth='1.4')
     # Gegen Infanterie schießt das Laserfahrzeug selbst, gegen Flugzeuge der Aufbau (wie beim Avenger; LaserZielLuft führt ihn nur ans Ziel)
@@ -1218,10 +1227,11 @@ def waffen(ini):
     aus += kopie('AvengerAirLaserTwo', 'LaserLuft2', **laser, AntiAirborneInfantry='Yes')
     aus += kopie('AvengerAirLaserTwo', 'LaserBoden', **laser, LaserBoneName='TurretFX03', PrimaryDamage='14.0', AttackRange='180.0', AntiAirborneVehicle='No', AntiGround='Yes')
     aus += kopie('CrusaderTankGun', 'AtlasPlasma', PrimaryDamage='110.0', PrimaryDamageRadius='10.0', AttackRange='175.0', DelayBetweenShots=300, ClipSize=2, ClipReloadTime=2300,
-                 AutoReloadsClip='Yes', FireSound='OverlordTankWeapon')
+                 AutoReloadsClip='Yes', **schuss('Atlas', 'Atlas'))
     aus += kopie('CrusaderTankGun', 'SuperMechPlasma', PrimaryDamage='190.0', PrimaryDamageRadius='16.0', AttackRange='210.0', DelayBetweenShots=350, ClipSize=2, ClipReloadTime=2300,
-                 AutoReloadsClip='Yes', FireSound='OverlordTankWeapon')
-    aus += kopie('PatriotMissileWeaponAir', 'SuperMechRakete', PrimaryDamage='45.0', AttackRange='300.0', RequestAssistRange=None)
+                 AutoReloadsClip='Yes', **schuss('SuperMech', 'Mech'))
+    aus += kopie('PatriotMissileWeaponAir', 'SuperMechRakete', PrimaryDamage='45.0', AttackRange='300.0', RequestAssistRange=None, ProjectileExhaust=N + 'HornisseSpur', VeterancyProjectileExhaust=None,
+                 ProjectileDetonationFX=N + 'JetJaegerTreffer', VeterancyProjectileDetonationFX=None)
     # Zenit: vier Kanonen im Wechsel. Dauerfeuer wird schneller (300, 150, 100 ms); das Nachladen teilt sich genauso (7,5 s / 3 = 2,5 s). Wer aufhört, ist nach 2,5 s wieder voll.
     aus += felder('Weapon', N + 'ZenitFlak', PrimaryDamage='30.0', PrimaryDamageRadius='10.0', SecondaryDamage='18.0', SecondaryDamageRadius='40.0', AttackRange='320.0',
                   MinTargetPitch=-10, MaxTargetPitch=88, DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=750, WeaponRecoil=3, ProjectileObject=N + 'ZenitGranate',
@@ -1447,8 +1457,8 @@ def build_files(ini, dateien):
     wrackteile, wracklisten = wracks(ini)
     neu = {
         'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
-        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel() + mercer_effekte.fressdrohne_partikel() + mercer_effekte.zecke_partikel() + mercer_effekte.jet_partikel() + mercer_effekte.kapsel_partikel(),
-        'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen() + mercer_effekte.sonne_listen() + mercer_effekte.fressdrohne_listen() + mercer_effekte.jet_listen() + mercer_effekte.kapsel_listen(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
+        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel() + mercer_effekte.fressdrohne_partikel() + mercer_effekte.zecke_partikel() + mercer_effekte.jet_partikel() + mercer_effekte.kapsel_partikel() + mercer_effekte.gauss_partikel() + mercer_effekte.plasma_partikel('Atlas', 1.0) + mercer_effekte.plasma_partikel('SuperMech', 1.6),
+        'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen() + mercer_effekte.sonne_listen() + mercer_effekte.fressdrohne_listen() + mercer_effekte.jet_listen() + mercer_effekte.kapsel_listen() + mercer_effekte.gauss_listen() + mercer_effekte.plasma_listen('Atlas', 1.0) + mercer_effekte.plasma_listen('SuperMech', 1.6), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
         'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }
     GERADE[0] = 'Stimmen'

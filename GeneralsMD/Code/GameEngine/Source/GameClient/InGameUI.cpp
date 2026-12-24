@@ -1252,6 +1252,7 @@ InGameUI::InGameUI()
 	m_curRcType = RADIUSCURSOR_NONE;
 	m_multiTargetDecalCount = 0;
 	m_curRadiusCursorRadius = 0.0f;
+	m_forbiddenZoneCount = 0;
 	m_curRadiusCursorShownRadius = 0.0f;
 
 	m_soloNexusSelectedDrawableID = INVALID_DRAWABLE_ID;
@@ -1409,6 +1410,9 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 	for (Int k = 0; k < m_multiTargetDecalCount; ++k)
 		m_multiTargetDecals[k].clear();
 	m_multiTargetDecalCount = 0;
+	for (Int k = 0; k < m_forbiddenZoneCount; ++k)
+		m_forbiddenZones[k].clear();
+	m_forbiddenZoneCount = 0;
 
 	if (cursorType == RADIUSCURSOR_NONE)
 		return;
@@ -1501,6 +1505,18 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 	m_curRadiusCursorRadius = radius;
 	m_curRadiusCursorShownRadius = radius;
 
+	if (const SpecialPowerModuleInterface *power = specPowTempl ? obj->getSpecialPowerModule( specPowTempl ) : nullptr)
+	{
+		std::vector<ForbiddenZone> zones;
+		power->getForbiddenZones( zones );
+		for (; m_forbiddenZoneCount < MIN( (Int)zones.size(), (Int)MAX_FORBIDDEN_ZONES ); ++m_forbiddenZoneCount)
+		{
+			RadiusDecal &decal = m_forbiddenZones[m_forbiddenZoneCount];
+			m_radiusCursors[cursorType].createRadiusDecal( zones[m_forbiddenZoneCount].center, zones[m_forbiddenZoneCount].radius, controller, decal );
+			decal.setColor( GameMakeColor( 255, 30, 20, 255 ) );
+		}
+	}
+
 	handleRadiusCursor();
 }
 
@@ -1543,6 +1559,9 @@ void InGameUI::handleRadiusCursor()
 			}
 		}
 	}
+
+	for (Int k = 0; k < m_forbiddenZoneCount; ++k)
+		m_forbiddenZones[k].update();
 
 	if (!m_curRadiusCursor.isEmpty())
 	{

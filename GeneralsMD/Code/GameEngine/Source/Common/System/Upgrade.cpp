@@ -122,6 +122,7 @@ const FieldParse UpgradeTemplate::m_upgradeFieldParseTable[] =
 	{ "ButtonImage",				INI::parseAsciiString,		nullptr, offsetof( UpgradeTemplate, m_buttonImageName ) },
 	{ "ResearchSound",			INI::parseAudioEventRTS,	nullptr, offsetof( UpgradeTemplate, m_researchSound ) },
 	{ "UnitSpecificSound",	INI::parseAudioEventRTS,	nullptr, offsetof( UpgradeTemplate, m_unitSpecificSound ) },
+	{ "AnnounceInterval",		INI::parseDurationUnsignedInt,	nullptr, offsetof( UpgradeTemplate, m_announceInterval ) },
 	{ "AcademyClassify",		INI::parseIndexList,			TheAcademyClassificationTypeNames, offsetof( UpgradeTemplate, m_academyClassificationType ) },
 	{ nullptr,						nullptr,												 nullptr, 0 }
 
@@ -133,6 +134,8 @@ UpgradeTemplate::UpgradeTemplate()
 {
 	m_cost = 0;
 	m_type = UPGRADE_TYPE_PLAYER;
+	m_announceInterval = 0;
+	m_announcedFrame = 0;
 	m_nameKey = NAMEKEY_INVALID;
 	m_buildTime = 0.0f;
 	m_next = nullptr;
@@ -186,6 +189,17 @@ static AsciiString getVetUpgradeName(VeterancyLevel v)
 	tmp = "Upgrade_Veterancy_";
 	tmp.concat(TheVeterancyNames[v]);
 	return tmp;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Bool UpgradeTemplate::shouldAnnounce( UnsignedInt now ) const
+{
+	// an earlier frame than the last time: another game has started
+	if (m_announceInterval > 0 && m_announcedFrame > 0 && now >= m_announcedFrame && now < m_announcedFrame + m_announceInterval)
+		return FALSE;
+	m_announcedFrame = now;
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------

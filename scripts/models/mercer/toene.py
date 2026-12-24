@@ -233,6 +233,55 @@ def plasma_burst(pitch, seed):
     return _wav(_room(np.tanh(1.3 * x), rnd, 0.8, 0.45), 0.92)
 
 
+def plasma_cannon(pitch, seed, size):
+    """A plasma gun of the Atlas (size 1) or the Super Mech (size 2): a wet, heavy thud, a tone that is torn downwards, fizzing."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.9 + 0.35 * size)
+    thud = np.sin(_sweep(t, 210 * pitch, 40 * pitch / size ** 0.3, 16)) * np.exp(-t / (0.10 + 0.05 * size))
+    punch = _band(rnd.standard_normal(len(t)), 120, 2600) * np.exp(-t / 0.045)
+    f = 1900 * pitch / size ** 0.4
+    tone = np.sin(_sweep(t, f, 105 * pitch, 15) + 2.6 * np.sin(2 * np.pi * 141 * pitch * t)) * np.exp(-t / 0.13)
+    wobble = np.sin(_sweep(t, 520 * pitch, 150 * pitch, 6) + 1.8 * np.sin(2 * np.pi * 29 * t)) * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.20)
+    fizz = _sparks(t, rnd, 320, 0.006, 2200, 11000, np.clip(t / 0.03, 0, 1) * np.exp(-t / (0.16 + 0.06 * size)))
+    x = (0.95 + 0.25 * size) * thud + 0.75 * punch / np.max(np.abs(punch)) + 0.50 * tone + 0.30 * wobble + 0.28 * fizz / np.max(np.abs(fizz))
+    return _wav(_room(np.tanh(1.3 * x), rnd, 0.45 + 0.25 * size, 0.38), 0.92)
+
+
+def pulse_rifle(pitch, seed):
+    """One pulse of a cyborg's rifle, ten a second and many rifles at once: very short, dry, quiet in the lows."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.20)
+    zap = np.sin(_sweep(t, 3300 * pitch, 420 * pitch, 42) + 1.3 * np.sin(2 * np.pi * 311 * pitch * t)) * np.exp(-t / 0.026)
+    knock = np.sin(_sweep(t, 420 * pitch, 120 * pitch, 38)) * np.exp(-t / 0.032)
+    snap = _band(rnd.standard_normal(len(t)), 1200, 9000) * np.exp(-t / 0.007)
+    return _wav(_room(np.tanh(1.2 * (0.5 * zap + 0.75 * knock + 0.6 * snap / np.max(np.abs(snap)))), rnd, 0.16, 0.22), 0.80)
+
+
+def gauss_shot(pitch, seed):
+    """The Vanguard's gauss cannon: a dry crack, a tone that snaps down, a short boom, the coils ring out."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.15)
+    crack = _band(rnd.standard_normal(len(t)), 700, 10500) * np.exp(-t / 0.012)
+    blast = _band(rnd.standard_normal(len(t)), 100, 2100) * np.exp(-t / 0.060)
+    snap = np.sin(_sweep(t, 3300 * pitch, 130 * pitch, 27) + 2.2 * np.exp(-t / 0.08) * np.sin(2 * np.pi * 131 * pitch * t)) * np.exp(-t / 0.095)
+    boom = np.sin(_sweep(t, 180 * pitch, 42 * pitch, 15)) * np.exp(-t / 0.17)
+    ring = sum(a * np.sin(2 * np.pi * f * pitch * t) * np.exp(-t / d) for f, a, d in ((466, 1.0, 0.22), (740, 0.6, 0.16), (1245, 0.3, 0.10)))
+    x = 0.85 * crack / np.max(np.abs(crack)) + 0.85 * blast / np.max(np.abs(blast)) + 0.48 * snap + 1.1 * boom + 0.10 * ring
+    return _wav(_room(np.tanh(1.35 * x), rnd, 0.6, 0.38), 0.93)
+
+
+def gauss_hit(pitch, seed):
+    """Its slug strikes: clang, blast, sparks."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.0)
+    clang = sum(a * np.sin(2 * np.pi * f * pitch * t) * np.exp(-t / d) for f, a, d in ((262, 1.0, 0.11), (587, 0.8, 0.08), (1046, 0.5, 0.055), (1865, 0.35, 0.035)))
+    blast = _band(rnd.standard_normal(len(t)), 90, 3600) * np.exp(-t / 0.070)
+    boom = np.sin(_sweep(t, 165 * pitch, 40 * pitch, 15)) * np.exp(-t / 0.18)
+    rain = _sparks(t, rnd, 160, 0.008, 1800, 9000, np.clip((t - 0.05) / 0.05, 0, 1) * np.exp(-t / 0.28))
+    x = blast / np.max(np.abs(blast)) + 0.95 * boom + 0.26 * clang + 0.26 * rain / np.max(np.abs(rain))
+    return _wav(_room(np.tanh(1.3 * x), rnd, 0.55, 0.38), 0.90)
+
+
 def coils_charge(pitch, seed):
     """The Goliath's coils charge for a second: a hum that climbs in six steps, crackle that grows, a held breath at the end."""
     rnd = np.random.default_rng(seed)
@@ -607,6 +656,12 @@ def build_files():
         **{f"jghpuls{i + 1}": pulse_shot(p, 171 + i) for i, p in enumerate((1.0, 0.94, 1.07, 0.89))},
         **{f"jghstart{i + 1}": plasma_launch(p, 181 + i) for i, p in enumerate((1.0, 0.92, 1.08))},
         **{f"jghplasma{i + 1}": plasma_burst(p, 191 + i) for i, p in enumerate((1.0, 0.9, 1.1))},
+        **{f"jgaschuss{i + 1}": plasma_cannon(p, 311 + i, 1) for i, p in enumerate((1.0, 0.93, 1.07, 0.88))},
+        **{f"jgmschuss{i + 1}": plasma_cannon(p, 321 + i, 2) for i, p in enumerate((0.86, 0.80, 0.92))},
+        **{f"jgmtreffer{i + 1}": plasma_burst(p, 331 + i) for i, p in enumerate((0.72, 0.66, 0.78))},
+        **{f"jgcpuls{i + 1}": pulse_rifle(p, 341 + i) for i, p in enumerate((1.0, 0.94, 1.06, 0.89, 1.11))},
+        **{f"jgvschuss{i + 1}": gauss_shot(p, 351 + i) for i, p in enumerate((1.0, 0.94, 1.06, 0.90))},
+        **{f"jgvtreffer{i + 1}": gauss_hit(p, 361 + i) for i, p in enumerate((1.0, 0.91, 1.09))},
         "jgsladen": sun_swells(231), "jgseinschlag": sun_strikes(241), "jgsstrahl": sun_burns(251),
         **{f"jgfsprung{i + 1}": drone_leaps(p, 261 + i) for i, p in enumerate((1.0, 0.92, 1.1))},
         "jgfeintritt": drone_enters(271), "jgffrisst": drone_eats(281), "jgfheraus": drone_leaves(291),

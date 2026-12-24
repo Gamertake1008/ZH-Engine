@@ -948,6 +948,10 @@ protected:
 	enum { MAX_MULTI_TARGET_DECALS = 8 };
 	RadiusDecal									m_multiTargetDecals[MAX_MULTI_TARGET_DECALS];
 	Int													m_multiTargetDecalCount;
+	// Haupt-PC 24/12/2026: while aiming a power that is forbidden near something, red circles show where.
+	enum { MAX_FORBIDDEN_ZONES = 16 };
+	RadiusDecal									m_forbiddenZones[MAX_FORBIDDEN_ZONES];
+	Int													m_forbiddenZoneCount;
 	Real												m_curRadiusCursorRadius;
 	Real												m_curRadiusCursorShownRadius;	///< size the cursor circle has now (smaller while aiming extra targets)
 

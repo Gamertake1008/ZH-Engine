@@ -865,7 +865,7 @@ UpdateSleepTime ProductionUpdate::update()
 				us->getID());
 
 			// print a message to the local player, if it wants one
-			if( us->isLocallyViewed() && !upgrade->getDisplayNameLabel().isEmpty() )
+			if( us->isLocallyViewed() && !upgrade->getDisplayNameLabel().isEmpty() && upgrade->shouldAnnounce( TheGameLogic->getFrame() ) )
 			{
 				UnicodeString msg;
 				UnicodeString format = TheGameText->fetch( "UPGRADE:UpgradeComplete" );
