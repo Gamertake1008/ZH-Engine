@@ -206,7 +206,8 @@ def werft_und_kuppel(liste, alle):
         s[2][6:9] = [0, 1, 0]
         gruppe[3].append(s)
         alle[name] = s
-    # Die Aegis-Kuppel ist zum Schutz da: gezündet wird sie, wenn der Gegner in der Basis steht, auf jeder Stufe
+    # Die Aegis-Kuppel ist zum Schutz da: gezündet wird sie, wenn der Gegner in der Basis steht, auf jeder Stufe (den Alarm _INVASION_ALERT gibt es auf Leicht nicht)
+    angriff = next(k for k in aktionen(alle['USA Invasion Alert - Try']) if k[2][1] == 'SKIRMISH_VALUE_IN_AREA')
     for name in ('USA Fire Particle Cannon', 'USA Particle Cannon AI'):
         alle.pop(name)
         for g in liste[3]:
@@ -214,10 +215,11 @@ def werft_und_kuppel(liste, alle):
         s = alle[name + ' H']
         s[2][6:9] = [1, 1, 1]
         n = 0
-        for k in aktionen(s):
-            if k[2][1] == 'FLAG' and k[2][2][0][3] == '_LAUNCH_ATTACK':
-                k[2][2][0] = (*k[2][2][0][:3], '_INVASION_ALERT')
-                n += 1
+        for oder in s[3]:
+            for i, k in enumerate(oder[3] if oder[0] == 'OrCondition' else ()):
+                if k[2][1] == 'FLAG' and k[2][2][0][3] == '_LAUNCH_ATTACK':
+                    oder[3][i] = copy.deepcopy(angriff)
+                    n += 1
         if n != 1:
             fehler(f'{name}: Bedingung nicht gefunden')
 
