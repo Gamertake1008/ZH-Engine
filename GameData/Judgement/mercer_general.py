@@ -4,7 +4,7 @@ Science/Mercer.ini, der Schildkauf in Upgrade/Mercer.ini, die Texte in Texte/Mer
 
 VORLÄUFIG: Modelle, Stimmen und Knopfbilder kommen beim Bauen aus vorhandenen Einheiten der USA (Spalte „von“), bis es
 die eigenen gibt. Hier geändert wird nur, was Mercer anders macht. Alle Zahlen sind erste Werte vor dem Ausbalancieren.
-Der Computer kann ihn noch nicht spielen (ComputerCanPlay = No).
+Der Computergegner steht in mercer_ki.py.
 """
 import os
 import re
@@ -1337,7 +1337,7 @@ def spieler(ini):
                        ('EnabledImage', 'JGMercerWappen'), ('ArmyTooltip', f'TOOLTIP:{N}'), ('Features', f'GUI:{N}Merkmale'), ('MedallionRegular', 'JGMercerWappen'),
                        ('MedallionHilite', 'JGMercerWappen'), ('MedallionSelect', 'JGMercerWappen')):
         s = setze(s, feld, wert)
-    return dran(s, '  ComputerCanPlay = No')
+    return s
 
 
 def steuerleiste(ini):

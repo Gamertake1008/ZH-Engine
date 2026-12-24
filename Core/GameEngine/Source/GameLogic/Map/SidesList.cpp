@@ -477,6 +477,65 @@ static Bool ParseTeamsDataChunk(DataChunkInput &file, DataChunkInfo *info, void 
 	return true;
 }
 
+#if RTS_ZEROHOUR
+//-------------------------------------------------------------------------------------------------
+/** Maps only know the sides of the original game. The standard scripts may know more of them, so
+	* every side a computer opponent can play and the map does not have joins here, in the order of the
+	* player templates. A side without scripts is taken out again by removeSkirmishSidesWithoutScripts. */
+//-------------------------------------------------------------------------------------------------
+Int SidesList::addMissingSkirmishSides()
+{
+	const Int mapSides = m_numSkirmishSides;
+	for (Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i)
+	{
+		const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate(i);
+		if (!pt || !pt->isPlayableSide() || !pt->canComputerPlay())
+			continue;
+
+		Bool known = false;
+		for (Int j = 0; j < m_numSkirmishSides && !known; ++j)
+		{
+			AsciiString faction = m_skirmishSides[j].getDict()->getAsciiString(TheKey_playerFaction);
+			const PlayerTemplate *other = ThePlayerTemplateStore->findPlayerTemplate(NAMEKEY(faction));
+			known = other && other->getSide() == pt->getSide();
+		}
+		if (known)
+			continue;
+		if (m_numSkirmishSides >= MAX_PLAYER_COUNT)
+		{
+			DEBUG_CRASH(("No room for the skirmish side %s", pt->getSide().str()));
+			break;
+		}
+
+		AsciiString name;
+		name.format("Skirmish%s", pt->getSide().str());
+		Dict d;
+		d.setAsciiString(TheKey_playerName, name);
+		d.setAsciiString(TheKey_playerFaction, pt->getName());
+		m_skirmishSides[m_numSkirmishSides++].init(&d);
+	}
+	return mapSides;
+}
+
+//-------------------------------------------------------------------------------------------------
+void SidesList::removeSkirmishSidesWithoutScripts( Int firstSide )
+{
+	Int kept = firstSide;
+	for (Int i = firstSide; i < m_numSkirmishSides; ++i)
+	{
+		ScriptList *scripts = m_skirmishSides[i].getScriptList();
+		if (scripts == nullptr || (scripts->getScript() == nullptr && scripts->getScriptGroup() == nullptr))
+			continue;
+		if (kept != i)
+			m_skirmishSides[kept] = m_skirmishSides[i];
+		++kept;
+	}
+	for (Int i = kept; i < m_numSkirmishSides; ++i)
+		m_skirmishSides[i].clear();
+	m_numSkirmishSides = kept;
+}
+#endif
+
 void SidesList::prepareForMP_or_Skirmish()
 {
 	m_skirmishTeamrec.clear();
@@ -525,6 +584,9 @@ void SidesList::prepareForMP_or_Skirmish()
 			path = "data\\Scripts\\SkirmishScripts.scb";
 		DEBUG_LOG(("Skirmish map using standard scripts"));
 		m_skirmishTeamrec.clear();
+#if RTS_ZEROHOUR
+		const Int mapSides = addMissingSkirmishSides();
+#endif
 		CachedFileInputStream theInputStream;
 		if (theInputStream.open(path)) {
 				ChunkInputStream *pStrm = &theInputStream;
@@ -534,6 +596,9 @@ void SidesList::prepareForMP_or_Skirmish()
 				file.registerParser( "ScriptTeams", AsciiString::TheEmptyString, ParseTeamsDataChunk );
 				if (!file.parse(this)) {
 					DEBUG_LOG(("ERROR - Unable to read in skirmish scripts."));
+#if RTS_ZEROHOUR
+					removeSkirmishSidesWithoutScripts(mapSides);
+#endif
 					return;
 				}
 				ScriptList *scripts[MAX_PLAYER_COUNT];
@@ -564,6 +629,9 @@ void SidesList::prepareForMP_or_Skirmish()
 					static_readPlayerNames[i].clear();
 				}
 		}
+#if RTS_ZEROHOUR
+		removeSkirmishSidesWithoutScripts(mapSides);
+#endif
 
 
 	}

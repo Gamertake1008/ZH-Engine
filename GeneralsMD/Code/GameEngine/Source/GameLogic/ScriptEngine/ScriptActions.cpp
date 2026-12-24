@@ -4268,7 +4268,9 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
 	        Coord3D location;
           Bool locationFound = FALSE;
 
-					locationFound = pPlayer->computeSuperweaponTarget(power, &location, enemyNdx, radius);
+					// Judgement 24/12/2026: A dome protects, so it goes where the player's own buildings and units are worth most.
+					const Int targetNdx = power->getSpecialPowerType() == SPECIAL_DOME ? pPlayer->getPlayerIndex() : enemyNdx;
+					locationFound = pPlayer->computeSuperweaponTarget(power, &location, targetNdx, radius);
 
 					if( locationFound && power->getSpecialPowerType() == SPECIAL_SNEAK_ATTACK )
 					{

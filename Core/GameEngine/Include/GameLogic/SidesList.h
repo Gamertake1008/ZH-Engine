@@ -199,6 +199,11 @@ protected:
 	TeamsInfoRec	m_teamrec;
 	TeamsInfoRec	m_skirmishTeamrec;
 
+#if RTS_ZEROHOUR
+	Int addMissingSkirmishSides();													///< returns how many sides the map has itself
+	void removeSkirmishSidesWithoutScripts( Int firstSide );
+#endif
+
 	Bool validateAllyEnemyList(const AsciiString& tname, AsciiString& allies);
 };
 

@@ -419,11 +419,12 @@ def main(spielordner, ausgabe):
     dateien.update(mercer_general.build_files(ini, dateien))
     import bauleiste
     dateien.update(bauleiste.build_files(ini, dateien, lies_aus_big, os.path.join(spielordner, 'WindowZH.big')))
+    import mercer_ki
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
-    dateien[ai] = gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))
+    dateien[ai] = mercer_ki.aidata(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai]))))
     with open(os.path.join(spielordner, 'Data', 'Scripts', 'SkirmishScripts.scb'), 'rb') as f:
-        dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = gla_luft_ki.skripte(f.read())
+        dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = mercer_ki.skripte(gla_luft_ki.skripte(f.read()))
 
     namen = sorted(dateien, key=str.lower)
     daten = [dateien[k] if isinstance(dateien[k], bytes) else dateien[k].replace('\n', '\r\n').encode('latin-1') for k in namen]
