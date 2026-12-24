@@ -33,6 +33,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "Common/GameState.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
 #include "Common/ThingTemplate.h"
@@ -108,6 +109,10 @@ HelixContain::~HelixContain()
 
 void HelixContain::onObjectCreated()
 {
+	// A loaded object brings its payload from the save file, a new one would stay on the map without an owner.
+	if( TheGameState->isInLoadGame() )
+		return;
+
   HelixContain::createPayload();
 }
 
