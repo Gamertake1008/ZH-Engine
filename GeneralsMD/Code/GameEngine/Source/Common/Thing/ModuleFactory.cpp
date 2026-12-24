@@ -418,8 +418,6 @@ void ModuleFactory::init()
 	addModule( WeaponBonusUpdate );
 	addModule( MissileAIUpdate );
 	addModule( NeutronMissileUpdate );
-	addModule( BarrageCannonUpdate );
-	addModule( StrikePathUpdate );
 	addModule( FireSpreadUpdate );
 	addModule( FireWeaponUpdate );
 	addModule( FlammableUpdate );
@@ -586,6 +584,8 @@ void ModuleFactory::init()
 		addModule( ShieldDomeUpdate );
 		addModule( SkyBeamUpdate );
 		addModule( DevourUpdate );
+		addModule( BarrageCannonUpdate );
+		addModule( StrikePathUpdate );
 		addModule( WreckUpdate );
 		addModule( WreckHaulerUpdate );
 		addModule( WreckWelderUpdate );
@@ -601,7 +601,7 @@ void ModuleFactory::init()
 		addModule( GridSpecialPower );
 
 		// Object::findModule asks for the plain names, too. Not only then, in the middle of a game.
-		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate", "SkyBeamUpdate", "DevourUpdate",
+		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate", "SkyBeamUpdate", "DevourUpdate", "BarrageCannonUpdate", "StrikePathUpdate",
 			"WreckUpdate", "WreckHaulerUpdate", "WreckWelderUpdate", "ScrapYardUpdate", "SideGunUpdate", "AttachmentUpgrade", "MagnetCraneUpdate", "ScrapSlingUpdate", "ScrapSpecialPower", "GridNodeUpdate", "GridUserUpdate", "GroundingUpdate", "GridSpecialPower" })
 			TheNameKeyGenerator->nameToKey( name );
 	}
