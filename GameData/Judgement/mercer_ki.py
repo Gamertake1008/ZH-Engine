@@ -28,36 +28,44 @@ KRAEFTE = {'SuperweaponParticleUplinkCannon': 'JudgementAegisDome', 'Superweapon
            'SpecialPowerSpySatellite': 'JudgementSystemScan'}
 # Trupps, die Mercers eigene Einheiten zeigen (sonst gilt TRUPPE). Der Preis bleibt in der Nähe des Vorbilds, weil auch dieser Computergegner sparen muss.
 TRUPPS = {
+    'USA Alert Invasion Tanks': (('Vanguard', 1),),
+    'USA Alert Invasion Light Vehicles': (('Vanguard', 1),),
     'USA E 2ND Wave Crusader': (('Vanguard', 1),),
     'USA E 3RD Wave MissleDef': (('Titan', 1), ('Cyborg', 1)),
-    'USA N 1ST Wave Humvees': (('Phantom', 2),),
+    'USA N 1ST Wave Humvees': (('Phantom', 1), ('Vanguard', 1)),
     'USA N Guard Combat Zone': (('Phantom', 1), ('Cyborg', 2)),
-    'USA N 2ND Wave Fast Attack': (('Titan', 2), ('Cyborg', 2), ('Phantom', 1)),
-    'USA N 2ND Wave Tanks': (('Vanguard', 2), ('Phantom', 1), ('Naniten', 1)),
-    'USA N 3RD Wave Fast Attack': (('Titan', 2), ('Cyborg', 3), ('Traeger', 1)),
+    'USA N 2ND Wave Fast Attack': (('Vanguard', 2), ('Cyborg', 2)),
+    'USA N 2ND Wave Tanks': (('Vanguard', 3),),
+    'USA N 3RD Wave Fast Attack': (('Vanguard', 2), ('Cyborg', 3), ('Traeger', 1)),
     'USA N 3RD Wave Tanks': (('Vanguard', 3), ('Laserfahrzeug', 1), ('Naniten', 1)),
-    'USA N 3RD Wave Artillery': (('Artillerie', 2), ('Vanguard', 1)),
-    'USA N 4TH Wave Fast Attack': (('Phantom', 2), ('Fressdrohne', 2), ('Cyborg', 4)),
+    'USA N 3RD Wave Artillery': (('Artillerie', 1), ('Vanguard', 2)),
+    'USA N 4TH Wave Fast Attack': (('Vanguard', 2), ('Fressdrohne', 1), ('Cyborg', 3)),
     'USA N 4TH Wave Tanks': (('Atlas', 1), ('Vanguard', 2), ('Zenit', 1)),
-    'USA N 4TH Wave Artillery': (('Artillerie', 2), ('Goliath', 1)),
-    'USA H 1ST Wave Rush': (('Cyborg', 4), ('Vanguard', 1)),
-    'USA H 2ND Wave Fast Attack': (('Phantom', 2), ('Titan', 2), ('Cyborg', 2)),
-    'USA H 2ND Wave Tanks': (('Vanguard', 3), ('Laserfahrzeug', 1)),
-    'USA H 3RD Wave Tanks F': (('Vanguard', 3), ('Naniten', 1)),
-    'USA H 3RD Wave Tanks C': (('Phantom', 3), ('Fressdrohne', 2)),
+    'USA N 4TH Wave Artillery': (('Artillerie', 1), ('Goliath', 1), ('Vanguard', 1)),
+    'USA H 1ST Wave Rush': (('Cyborg', 1), ('Vanguard', 2)),
+    'USA H 1ST Wave Supply Hunters': (('Vanguard', 1), ('Phantom', 1)),
+    'USA H 2ND Wave Fast Attack': (('Vanguard', 3), ('Cyborg', 1)),
+    'USA H 2ND Wave Tanks': (('Vanguard', 4),),
+    'USA H 3RD Wave Tanks F': (('Vanguard', 4), ('Naniten', 1)),
+    'USA H 3RD Wave Tanks C': (('Vanguard', 3), ('Laserfahrzeug', 1)),
     'USA H 4TH Wave Tanks F': (('Atlas', 2), ('Zenit', 1)),
     'USA H 4TH Wave Tanks B': (('Goliath', 1), ('Vanguard', 2), ('Naniten', 1)),
-    'USA H 4TH Wave Artillery F': (('Artillerie', 2), ('Laserfahrzeug', 1)),
+    'USA H 4TH Wave Artillery F': (('Artillerie', 1), ('Vanguard', 2)),
     'USA H 4TH Wave Burton': (('Ghost', 1), ('Cyborg', 3)),
     'USA H 5TH Wave Tanks F': (('Goliath', 2), ('Zenit', 1), ('Naniten', 1)),
     'USA H 5TH Wave Tanks B': (('Atlas', 2), ('Vanguard', 2), ('Zenit', 1)),
     'USA H 5TH Wave Tanks C': (('SuperMech', 1), ('Naniten', 2)),
-    'USA H 5TH Wave Artillery C': (('Sonne', 1), ('Laserfahrzeug', 1)),
+    'USA H 5TH Wave Artillery C': (('Sonne', 1), ('Vanguard', 1)),
     'USA H 5TH Wave Burton': (('Ghost', 1), ('Zecke', 3)),
     'USA H 5TH Wave Auroras': (('Bomber', 2), ('Abfangjaeger', 2)),
-    'USA CT - Air 1': (('Laserfahrzeug', 1), ('Titan', 1)),
+    'USA CT - Air 1': (('Laserfahrzeug', 1),),
     'USA CT - Air 2': (('Zenit', 1),),
-    'USA Air Defender 1': (('Laserfahrzeug', 2),),
+    'USA CT - Infantry 1': (('Phantom', 1), ('Cyborg', 3)),
+    'USA CT - Tank 1': (('Vanguard', 2),),
+    'USA CT - Tank 2': (('Vanguard', 2), ('Titan', 1)),
+    'USA CT - Tank 3': (('Vanguard', 3),),
+    'USA CT - Base Def 2': (('Artillerie', 1), ('Vanguard', 1)),
+    'USA Air Defender 1': (('Laserfahrzeug', 1), ('Zenit', 1)),
     'USA Air Defender 2': (('Zenit', 1), ('Abfangjaeger', 1)),
     'USA Stealth Defender 1': (('Ghost', 1),),
 }
@@ -228,7 +236,7 @@ def neue_trupps(trupps):
         for k, (t, x) in list(w.items()):
             if x == 'USA Alert Tank':              # gibt es schon im Original nicht
                 w[k] = (t, '')
-        eigene = TRUPPS.get(name)
+        eigene = (('Titan', 1),) if name.startswith('USA Garrison P') else TRUPPS.get(name)
         if eigene:
             for i in range(1, 8):
                 e, n = eigene[i - 1] if i <= len(eigene) else ('', 0)

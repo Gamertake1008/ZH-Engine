@@ -105,7 +105,8 @@ inline Real ConvertAngularVelocityInDegreesPerSecToRadsPerFrame(Real degPerSec)
 // ----------------------------------------------------------------------------------------------
 enum
 {
-	MAX_PLAYER_COUNT = 16											///< max number of Players.
+	MAX_PLAYER_COUNT = 16,											///< max number of Players.
+	MAX_SKIRMISH_SIDES = 32											///< max number of sides a map and the skirmish scripts can know.
 };
 
 // ----------------------------------------------------------------------------------------------
