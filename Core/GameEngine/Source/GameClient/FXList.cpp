@@ -1107,6 +1107,9 @@ void FXList::doFXObj(const Object* primary, const Object* secondary) const
 	if (primary && primary->getShroudedStatus(playerIndex) > OBJECTSHROUD_PARTIAL_CLEAR)
 		return;	//the primary object is fogged or shrouded so don't bother with the effect.
 
+	// Without a shooter the energy effects take the colour of the object itself, for example when it dies.
+	const FXPlayerColour playerColour( FXPlayerColour::get() ? nullptr : primary );
+
 	if (primary)
 		doCrater(primary->getPosition());
 	for (FXNuggetList::const_iterator it = m_nuggets.begin(); it != m_nuggets.end(); ++it)

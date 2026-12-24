@@ -96,13 +96,13 @@ FAEHIGKEITEN = {
     'AegisKuppel': ('JudgementAegisDome', 'JGMAegis', None, 'FRIENDLY_SPECIALPOWER'),
     'OverlordVirus': ('JudgementOverlordVirus', 'JGMVirus', 'SCIENCE_JudgementOverlordVirus', 'OFFENSIVE_SPECIALPOWER'),
     'SystemScan': ('JudgementSystemScan', 'JGMScan', 'SCIENCE_JudgementSystemScan', 'SPYSATELLITE'),
-    'ExosuitAbwurf': ('JudgementExosuitAbwurf', 'SACParatroopers', 'SCIENCE_JudgementExosuitAbwurf', 'PARADROP'),
+    'ExosuitAbwurf': ('JudgementExosuitAbwurf', 'JGMAbwurf', 'SCIENCE_JudgementExosuitAbwurf', 'PARADROP'),
 }
 #  Rangfenster: Rang -> Platz -> (Wissenschaft, Bild)
 RAENGE = {
     'Rank1': {1: ('SchildKondensatoren', 'JGMKondensator'), 2: ('SystemScan', 'JGMScan')},
-    'Rank3': {1: ('ExosuitAbwurf', 'SACParatroopers'), 2: ('Sonne', 'JGMSonne')},
-    'Rank8': {1: ('Schildverstaerkung', 'JGMVerstaerkung'), 2: ('OverlordVirus', 'JGMVirus'), 3: ('SuperMech', 'SAPaladin')},
+    'Rank3': {1: ('ExosuitAbwurf', 'JGMAbwurf'), 2: ('Sonne', 'JGMSonne')},
+    'Rank8': {1: ('Schildverstaerkung', 'JGMVerstaerkung'), 2: ('OverlordVirus', 'JGMVirus'), 3: ('SuperMech', 'JGMSuperMech')},
 }
 FREISCHALTUNG = {'SuperMech': 'SCIENCE_JudgementSuperMech', 'Sonne': 'SCIENCE_JudgementSonne'}      # erst mit einem Generalspunkt zu bauen
 SCHILD = '''    ShieldPercent = 50%
@@ -610,6 +610,11 @@ def fussvolk(s, name):
     if not n or (geruest and re.search(rf'\b{vorbild}_', s, re.I)):
         fehler(f'Modell {vorbild} nicht überall ersetzt')
     s = re.sub(r'^(\s*(?:Idle)?Animation[ \t]*=[ \t]*\S+[ \t]+)([1-9][\d.]*)', lambda m: f'{m.group(1)}{float(m.group(2)) * faktor:g}', s, flags=re.M)
+    if name == 'Titan':                                  # springt nur in der geschlossenen Landekapsel ab: bis sie aufklappt, sieht man ihn nicht
+        s, n = re.subn(r'^    TransitionState[ \t]*=[ \t]*TRANS_(?:Falling TRANS_Chute|Chute TRANS_Stand)\b.*?^    End[^\n]*\n', '', s, flags=re.S | re.M)
+        s, m = re.subn(r'^(    ConditionState[ \t]*=[ \t]*(?:FREEFALL|PARACHUTING)[ \t]*\n).*?(^    End)', r'\g<1>      Model = NONE\n\g<2>', s, flags=re.S | re.M)
+        if (n, m) != (2, 2):
+            fehler(f'Titan: {n} Übergänge und {m} Zustände des Fallschirms gefunden, erwartet je 2')
     return ersetze(s, r'^(Object[^\n]*\n)', rf'\g<1>  Scale = {faktor}\n')
 
 
@@ -1024,6 +1029,21 @@ def hilfsobjekte(ini):
     s = setze(s, 'Model', 'JGMLAT', 2)
     s = ersetze(s, r'^(    ConditionState = REALLYDAMAGED[^\n]*\n\s*Model[ \t]*=)[^\n]*', r'\g<1> JGMLATD')
     aus = s + '\n\n'
+    s = original(ini, 'Object', 'AmericaParachute')         # Landekapsel des Exosuit-Abwurfs: verhält sich wie ein Fallschirm, fällt schneller, bleibt aufgeklappt liegen
+    s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}Kapsel')
+    s = tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_01\b', '  Draw = W3DModelDraw ModuleTag_01\n    OkToChangeModelColor = Yes\n    ParticlesAttachedToAnimatedBones = Yes\n    ConditionState = NONE\n      Model = JGMKAP\n'
+                      + ''.join(f'      ParticleSysBone = SCHUB{i:02d} {N}Kapsel{t}\n' for i in range(1, 5) for t in ('Schub', 'Duese')) + f'      ParticleSysBone = BODEN {N}KapselGlut\n      ParticleSysBone = BODEN {N}KapselFahne\n    End\n  End')
+    s = ersetze(s, r'^(  Locomotor = SET_NORMAL)[^\n]*', rf'\g<1> {N}KapselLocomotor')
+    for feld, wert in (('PitchRateMax', 8), ('RollRateMax', 8), ('ParachuteOpenDist', '2.0'), ('ParachuteOpenSound', 'JGSonneLaden'), ('SinkDelay', 0), ('SinkRate', 0), ('DestructionDelay', f'0\n    FX = INITIAL {N}KapselAufschlag\n    OCL = INITIAL OCL_{N}Kapsel')):
+        s = setze(s, feld, wert)
+    aus += s + '\n\n'
+    s = original(ini, 'Object', 'DeadCrusaderHulk')         # die gelandete Kapsel klappt auf, bleibt 15 s liegen und versinkt; niemand stößt an ihr an
+    s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}KapselOffen')
+    s = setze(s, 'Model', 'JGMKAP\n      Animation = JGMKAP.JGMKAP\n      AnimationMode = ONCE')
+    for feld, wert in (('MinLifetime', 15000), ('MaxLifetime', 15000), ('KillWhenRestingOnGround', 'No'), ('SinkRate', 3)):
+        s = setze(s, feld, wert)
+    s = ersetze(s, r'^(  Draw = W3DModelDraw ModuleTag_01[^\n]*)', r'\g<1>\n    OkToChangeModelColor = Yes')
+    aus += dran(s, '  Shadow = SHADOW_VOLUME') + '\n\n'
     s = original(ini, 'Object', 'PatriotMissile')           # Granate des Zenit: keine Rakete, darum lenken Täuschkörper und Raketenabwehr sie nicht ab
     s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}ZenitGranate')
     s = ersetze(s, r'^(  KindOf[ \t]*=)[^\n]*', r'\g<1> PROJECTILE')
@@ -1255,6 +1275,7 @@ def fahrwerke(ini):
             + f('ScudLauncherLocomotor', 'Sonne', 24, 45, Acceleration=20, AccelerationDamaged=20, Braking=30, MinTurnSpeed=8)
             + f('HumveeLocomotor', 'Traeger', 42, 100, Acceleration=60, AccelerationDamaged=60)
             + f('SentryLocomotor', 'Fressdrohne', 50, 300)
+            + f('ParachuteLocomotor', 'Kapsel', 110, 60, Acceleration=220, AccelerationDamaged=220, LiftDamaged=100, SpeedLimitZ=48, PitchStiffness=0.06, RollStiffness=0.06, PitchDamping=0.05, RollDamping=0.05)
             + f('OverlordLocomotor', 'Zenit', 26, 70, Acceleration=20, AccelerationDamaged=20)
             + felder('Locomotor', N + 'ZenitGranateLocomotor', Surfaces='AIR', Speed=750, MinSpeed=400, Acceleration=3000, Braking=0, TurnRate=900, MaxThrustAngle=60,
                      AllowAirborneMotiveForce='Yes', Appearance='THRUST', CloseEnoughDist=1)
@@ -1342,7 +1363,7 @@ def pruefe(neu, dateien, ini):
     """Das Spiel übergeht unbekannte Namen stumm (Einheit ohne Waffe, leerer Knopf). Darum hier: jeder eigene Name muss
     irgendwo definiert sein, und nichts darf auf Einheiten oder Gebäude der normalen USA zurückführen."""
     alles = '\n'.join(neu.values())
-    da = set(re.findall(r'^(?:Object|Weapon|Armor|Locomotor|CommandButton|CommandSet|ObjectCreationList|Science|SpecialPower|Upgrade|ParticleSystem|FXList)[ \t]+(\S+)',
+    da = set(re.findall(r'^(?:Object|Weapon|Armor|Locomotor|CommandButton|CommandSet|ObjectCreationList|Science|SpecialPower|Upgrade|ParticleSystem|FXList|AudioEvent)[ \t]+(\S+)',
                         '\n'.join([alles, *(t for t in dateien.values() if isinstance(t, str)), *ini.values()]), re.M))
     for zeile in re.findall(r'^[^=\n]*=[^\n]*', alles, re.M):
         feld, wert = (t.strip() for t in zeile.split('=', 1))
@@ -1374,21 +1395,64 @@ def texte_pruefen(neu):
         fehler('Texte fehlen: ' + ', '.join(fehlt))
 
 
+# Cyborg-Stimmen: Welche Art jede Einheit spricht (scripts/models/mercer/stimmen.py rechnet die Originale dafür um).
+# Die Käfer-Drohnen (Zecke, Fressdrohne) piepen schon elektronisch, Gebäude sprechen nicht.
+STIMMEN = {'Cyborg': 'c', 'Titan': 't', 'Ghost': 'g', 'Goliath': 's', 'SuperMech': 's', 'Raptor': 'f', 'Abfangjaeger': 'f', 'Bomber': 'f', 'Transporter': 'f', 'Hornisse': 'f',
+           'Bulldozer': 'p', 'Vanguard': 'p', 'Phantom': 'p', 'Atlas': 'p', 'Artillerie': 'p', 'Laserfahrzeug': 'p', 'Naniten': 'p', 'Zenit': 'p', 'Sonne': 'p', 'Traeger': 'p'}
+
+
+STUMM = 'irancl', 'vhumhunc'                          # nennt das Original, es gibt sie dort aber gar nicht
+
+
+def stimmen(ini, objekte):
+    """Jede Stimme dieser Einheiten wird ein eigenes Ereignis mit den umgerechneten Tönen jgm<Art>_<Original>. Das Funkknacken davor und danach bleibt."""
+    ereignisse = {}
+    for name, art in STIMMEN.items():
+        alt = next(iter(re.findall(rf'^Object[ \t]+{N}{name}\n.*?^End\b', objekte, re.M | re.S)), None)
+        if alt is None:
+            fehler(f'Stimmen: {name} gibt es nicht')
+
+        def neu(m):
+            if m.group(2) in ('NoSound', 'PilotVoiceEject'):              # der Pilot am Schleudersitz ist ein Mensch
+                return m.group(0)
+            ereignisse[f'{N}{art.upper()}{m.group(2)}'] = art, m.group(2)
+            return f'{m.group(1)}{N}{art.upper()}{m.group(2)}'
+        s, n = re.subn(r'^(\s*Voice\w*[ \t]*=[ \t]*)(\w+)', neu, alt, flags=re.M)
+        if n < 4:
+            fehler(f'Stimmen: {name} hat nur {n}')
+        objekte = objekte.replace(alt, s, 1)
+    text = ''
+    for neuer_name, (art, von) in sorted(ereignisse.items()):
+        s = original(ini, 'AudioEvent', von)
+        s = ersetze(s, r'^AudioEvent[ \t]+\S+', f'AudioEvent {neuer_name}')
+        s, n = re.subn(r'^(\s*Sounds[ \t]*=)([^\n;]*)', lambda m: m.group(1) + ''.join(f' jgm{art}_{w}' for w in m.group(2).split() if w.lower() not in STUMM), s, flags=re.M)
+        if not n:
+            fehler(f'Stimmen: {von} hat keine Töne')
+        text += s + '\n\n'
+    return objekte, text
+
+
 def build_files(ini, dateien):
     kopf = '; Erzeugt von GameData/Judgement/mercer_general.py. Hier nichts ändern.\n\n'
     abwurf = original(ini, 'ObjectCreationList', 'SUPERWEAPON_Paradrop1')
     abwurf = ersetze(abwurf, r'^ObjectCreationList[ \t]+\S+', 'ObjectCreationList OCL_JudgementExosuitAbwurf')
     abwurf = setze(abwurf, 'Payload', f'{N}Titan 3')
+    abwurf = setze(abwurf, 'PutInContainer', N + 'Kapsel')
+    abwurf = setze(setze(abwurf, 'DeliveryDistance', 130), 'PreOpenDistance', 0)          # die mittlere Kapsel trifft den Zielkreis
+    abwurf = setze(setze(abwurf, 'ParachuteDirectly', 'No'), 'DropDelay', 420)          # jede fällt gerade herunter, so liegen sie nebeneinander
+    abwurf += f'\n\nObjectCreationList OCL_{N}Kapsel\n  CreateObject\n    ObjectNames = {N}KapselOffen\n    Count = 1\n    Disposition = LIKE_EXISTING\n  End\nEnd\n'
     pad = original(ini, 'ObjectCreationList', 'OCL_LGen_ReinforcementPadUSAVehicle')
     pad = ersetze(pad, r'^ObjectCreationList[ \t]+\S+', f'ObjectCreationList OCL_{N}Verstaerkung')
     pad = setze(pad, 'Payload', f'{N}Vanguard 1')
     wrackteile, wracklisten = wracks(ini)
     neu = {
         'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
-        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel() + mercer_effekte.fressdrohne_partikel() + mercer_effekte.zecke_partikel() + mercer_effekte.jet_partikel(),
-        'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen() + mercer_effekte.sonne_listen() + mercer_effekte.fressdrohne_listen() + mercer_effekte.jet_listen(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
+        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel() + mercer_effekte.fressdrohne_partikel() + mercer_effekte.zecke_partikel() + mercer_effekte.jet_partikel() + mercer_effekte.kapsel_partikel(),
+        'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen() + mercer_effekte.sonne_listen() + mercer_effekte.fressdrohne_listen() + mercer_effekte.jet_listen() + mercer_effekte.kapsel_listen(), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
         'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }
+    GERADE[0] = 'Stimmen'
+    neu['Object'], neu['Voice'] = stimmen(ini, neu['Object'])
     GERADE[0] = 'Prüfung'
     pruefe(neu, dateien, ini)
     texte_pruefen(neu)

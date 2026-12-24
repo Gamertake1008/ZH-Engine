@@ -1,4 +1,4 @@
-"""Packt die gebauten Modelle: py paket.py <Ordner mit W3D und PNG> <MercerZH.big>
+"""Packt die gebauten Modelle und Stimmen: py paket.py <Ordner mit W3D und PNG> <MercerZH.big> [Ordner von stimmen.py]
 
 Texturen werden DDS (DXT1) mit allen Verkleinerungen; das Spiel sucht zu jeder .tga im Modell zuerst die .dds.
 """
@@ -42,8 +42,10 @@ def leuchtbild(bild):
     return Image.merge('RGB', (grau, grau, grau))
 
 
-def main(ordner, ziel):
+def main(ordner, ziel, stimmen=None):
     d = {}
+    for p in glob.glob(os.path.join(stimmen, 'jgm?_*.wav')) if stimmen else ():
+        d[f'Data\\Audio\\Sounds\\{os.path.basename(p)}'] = open(p, 'rb').read()
     for p in sorted(glob.glob(os.path.join(ordner, 'JGM*'))):
         n, e = os.path.splitext(os.path.basename(p))
         if e.upper() == '.W3D':
@@ -64,4 +66,4 @@ def main(ordner, ziel):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:])

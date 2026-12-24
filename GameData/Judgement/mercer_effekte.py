@@ -310,6 +310,34 @@ def jet_partikel():
             tempo=((-4.4, 4.4), (-4.4, 4.4), (0.05, 0.8)), bremse=0.91, dreh=0.04, trift=(0, 0, 0.05)))
 
 
+def kapsel_partikel():
+    """Landekapsel des Exosuit-Abwurfs: Bremstriebwerke, glühender Hitzeschild mit Rauchfahne, Aufschlag, Dampf beim Aufklappen."""
+    p = functools.partial(partikel, wer='Kapsel')
+    unten = lambda a, b: ((-0.15, 0.15), (-0.15, 0.15), (-b, -a))          # noqa: E731
+    return (
+        p('Schub', 'EXFuzzyDot', True, leben=(8, 13), system=0, groesse=(4.6, 6.2), wuchs=-0.24, alpha=((0.9, 0), (0.45, 6), (0, 13)), anzahl=5, tempo=unten(1.6, 3.0), stufe='WEAPON_TRAIL')
+        + p('Duese', 'JGMStern', True, leben=(2, 3), system=0, groesse=(16, 24), alpha=((1, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        + p('Glut', 'JGMKugel', leben=(9, 16), system=0, groesse=(9, 13), wuchs=-0.2, alpha=((0.9, 0), (0.5, 7), (0, 16)), farben=FEUER, anzahl=3, tempo=((-0.3, 0.3), (-0.3, 0.3), (0.6, 1.6)), kugel=5, dreh=0.1, stufe='WEAPON_TRAIL')
+        + p('Fahne', 'EXSmokePuf07', shader='ALPHA', leben=(50, 90), system=0, groesse=(7, 11), wuchs=0.28, alpha=((0, 0), (0.42, 6), (0.2, 40), (0, 90)), farben=(((120, 106, 98), 0), ((92, 90, 92), 40)), anzahl=2,
+            tempo=((-0.2, 0.2), (-0.2, 0.2), (0.3, 0.8)), kugel=4, dreh=0.03, wind='PingPong', stufe='WEAPON_TRAIL')
+        + p('Stern', 'JGMStern', True, leben=(5, 7), groesse=(80, 104), wuchs=5, alpha=((1, 0), (0.8, 3), (0, 7)))
+        + p('Ring', 'JGMRing', True, leben=(14, 17), system=7, groesse=(16, 20), wuchs=6.4, wuchsdaempfung=0.93, alpha=((0.9, 0), (0.5, 8), (0, 17)), pause=5)
+        + p('Bogen', 'JGMBlitze', True, leben=(3, 5), system=26, groesse=(18, 38), wuchs=1.2, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 3), kugel=12)
+        + p('Staub', 'EXSmokePuff', shader='ALPHA', leben=(46, 84), groesse=(10, 16), wuchs=1.1, wuchsdaempfung=0.95, alpha=((0, 0), (0.55, 5), (0.28, 36), (0, 84)), farben=(((206, 184, 148), 0), ((190, 172, 144), 34)), anzahl=(16, 20),
+            tempo=((-3.4, 3.4), (-3.4, 3.4), (0.1, 1.0)), kugel=6, bremse=0.91, dreh=0.04)
+        + p('Erde', 'JGMKugel', shader='ALPHA', leben=(30, 54), groesse=(1.6, 3.4), alpha=((1, 0), (1, 30), (0, 54)), farben=(((96, 76, 52), 0),), anzahl=(16, 22), tempo=((-2.6, 2.6), (-2.6, 2.6), (2.0, 5.2)), bremse=0.98, schwer=0.17, dreh=0.3)
+        + p('Funken', 'EXFuzzyDot', True, leben=(16, 32), system=3, groesse=(1.2, 2.4), alpha=((1, 0), (1, 16), (0, 32)), anzahl=(9, 12), tempo=((-3.2, 3.2), (-3.2, 3.2), (0.8, 4.0)), bremse=0.96, schwer=0.14)
+        + p('Dampf', 'EXSmokePuff', shader='ALPHA', leben=(26, 46), system=16, spaeter=(6, 8), groesse=(5, 8), wuchs=0.7, wuchsdaempfung=0.96, alpha=((0, 0), (0.5, 4), (0, 46)), farben=(((226, 230, 238), 0),), anzahl=3,
+            tempo=((-2.0, 2.0), (-2.0, 2.0), (0.2, 1.4)), kugel=7, bremse=0.93, dreh=0.05)
+        + p('Licht', 'JGMBlende', True, leben=(150, 190), spaeter=8, groesse=(54, 60), alpha=((0, 0), (0.55, 14), (0.4, 110), (0, 190))))
+
+
+def kapsel_listen():
+    liste = functools.partial(_liste, wer='Kapsel')
+    return liste('Aufschlag', _ton('JGGoliathEinschlag'), _licht(170, 620), ('ViewShake', dict(Type='NORMAL')), ('TerrainScorch', dict(Type='RANDOM', Radius=22)),
+                 'Stern', 'Ring', 'Bogen', 'Staub', 'Erde', 'Funken', 'Dampf', 'Licht')
+
+
 def _licht(radius, dauer, hell=255, an=0):
     return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=an, DecreaseTime=dauer, PlayerColored='Yes')
 

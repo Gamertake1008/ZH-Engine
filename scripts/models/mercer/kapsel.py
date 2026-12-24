@@ -199,7 +199,7 @@ def baue(schaden=0, schnee=0, neu=True):
         blatt(nr)
     knochen('BODEN', (0, 0, -1))
     knochen('PARA_COG', (0, 0, 70))
-    knochen('PARA_ATTCH', (0, 0, 8.0))
+    knochen('PARA_ATTCH', (0, 0, 22.0))            # so hoch taucht der Titan bei der Landung auf: ganz in der noch geschlossenen Kapsel
 
 
 def klappe(t):
