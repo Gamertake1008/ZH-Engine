@@ -363,6 +363,8 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/NeutronBlastBehavior.h
     Include/GameLogic/Module/NeutronMissileSlowDeathUpdate.h
     Include/GameLogic/Module/NeutronMissileUpdate.h
+    Include/GameLogic/Module/BarrageCannonUpdate.h
+    Include/GameLogic/Module/StrikePathUpdate.h
     Include/GameLogic/Module/ObjectCreationUpgrade.h
     Include/GameLogic/Module/ObjectDefectionHelper.h
     Include/GameLogic/Module/ObjectHelper.h
@@ -373,6 +375,8 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/DomeSpecialPower.h
     Include/GameLogic/Module/DevourUpdate.h
     Include/GameLogic/Module/SkyBeamUpdate.h
+    Include/GameLogic/Module/GridSpecialPower.h
+    Include/GameLogic/Module/ScrapSpecialPower.h
     Include/GameLogic/Module/SystemScanUpdate.h
     Include/GameLogic/Module/TakeoverSpecialPower.h
     Include/GameLogic/Module/OCLUpdate.h
@@ -389,6 +393,9 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/PoisonedBehavior.h
     Include/GameLogic/Module/PowerIncomeUpdate.h
     Include/GameLogic/Module/ShieldDomeUpdate.h
+    Include/GameLogic/Module/GridUpdate.h
+    Include/GameLogic/Module/ScrapWeaponUpdate.h
+    Include/GameLogic/Module/WreckUpdate.h
     Include/GameLogic/Module/PowerPlantUpdate.h
     Include/GameLogic/Module/PowerPlantUpgrade.h
     Include/GameLogic/Module/POWTruckAIUpdate.h
@@ -499,6 +506,8 @@ set(GAMEENGINE_SRC
     Include/GameLogic/TurretAI.h
     Include/GameLogic/Dome.h
     Include/GameLogic/Takeover.h
+    Include/GameLogic/PowerGrid.h
+    Include/GameLogic/Scrapyard.h
     Include/GameLogic/VictoryConditions.h
     Include/GameLogic/Weapon.h
     Include/GameLogic/WeaponBonusConditionFlags.h
@@ -969,6 +978,8 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/SpecialPower/FireWeaponPower.cpp
     Source/GameLogic/Object/SpecialPower/OCLSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/DomeSpecialPower.cpp
+    Source/GameLogic/Object/SpecialPower/GridSpecialPower.cpp
+    Source/GameLogic/Object/SpecialPower/ScrapSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/TakeoverSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/SpecialAbility.cpp
     Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
@@ -1027,6 +1038,8 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/MobMemberSlavedUpdate.cpp
     Source/GameLogic/Object/Update/NeutronMissileSlowDeathUpdate.cpp
     Source/GameLogic/Object/Update/NeutronMissileUpdate.cpp
+    Source/GameLogic/Object/Update/BarrageCannonUpdate.cpp
+    Source/GameLogic/Object/Update/StrikePathUpdate.cpp
     Source/GameLogic/Object/Update/OCLUpdate.cpp
     Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp
     Source/GameLogic/Object/Update/PhysicsUpdate.cpp
@@ -1034,6 +1047,9 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/PointDefenseLaserUpdate.cpp
     Source/GameLogic/Object/Update/PowerIncomeUpdate.cpp
     Source/GameLogic/Object/Update/ShieldDomeUpdate.cpp
+    Source/GameLogic/Object/Update/GridUpdate.cpp
+    Source/GameLogic/Object/Update/ScrapWeaponUpdate.cpp
+    Source/GameLogic/Object/Update/WreckUpdate.cpp
     Source/GameLogic/Object/Update/PowerPlantUpdate.cpp
     Source/GameLogic/Object/Update/ProductionExitUpdate/DefaultProductionExitUpdate.cpp
     Source/GameLogic/Object/Update/ProductionExitUpdate/QueueProductionExitUpdate.cpp
@@ -1099,6 +1115,8 @@ set(GAMEENGINE_SRC
     Source/GameLogic/System/GameLogic.cpp
     Source/GameLogic/System/Dome.cpp
     Source/GameLogic/System/Takeover.cpp
+    Source/GameLogic/System/PowerGrid.cpp
+    Source/GameLogic/System/Scrapyard.cpp
 #    Source/GameLogic/System/GameLogicDispatch.cpp
 #    Source/GameLogic/System/RankInfo.cpp
 #    Source/GameNetwork/Connection.cpp

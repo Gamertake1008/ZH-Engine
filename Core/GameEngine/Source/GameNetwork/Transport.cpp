@@ -187,6 +187,13 @@ Bool Transport::update()
 	return retval;
 }
 
+void Transport::flush()
+{
+	doSend();
+	while (m_udpsock && m_udpsock->Repeat())
+		Sleep(10);
+}
+
 Bool Transport::doSend() {
 	if (!m_udpsock)
 	{

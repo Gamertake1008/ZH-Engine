@@ -1931,7 +1931,20 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
     }
   }
 
-	if( structure->hasSpecialPower( SPECIAL_NEUTRON_MISSILE ) ||
+	// TheSuperHackers @feature Kollege 23/12/2026 superweapons EVA has no words for: a message instead
+	AsciiString evaText;
+	for( BehaviorModule** m = structure->getBehaviorModules(); *m; ++m )
+	{
+		const SpecialPowerModuleInterface *sp = (*m)->getSpecialPower();
+		if( sp && sp->getSpecialPowerTemplate() && sp->getSpecialPowerTemplate()->getEvaText().isNotEmpty() )
+			evaText = sp->getSpecialPowerTemplate()->getEvaText();
+	}
+	if( evaText.isNotEmpty() )
+	{
+		evaText.concat( "Built" );
+		TheInGameUI->message( evaText );
+	}
+	else if( structure->hasSpecialPower( SPECIAL_NEUTRON_MISSILE ) ||
 			structure->hasSpecialPower( NUKE_SPECIAL_NEUTRON_MISSILE ) ||
 			structure->hasSpecialPower( SUPW_SPECIAL_NEUTRON_MISSILE ) )
   {

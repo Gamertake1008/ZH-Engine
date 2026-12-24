@@ -112,7 +112,14 @@ struct ResearchTree
 	ScienceVec						m_fallbackSciences;	///< in campaign and challenge, where the ranks stay
 	std::vector<ResearchMilestone>	m_milestones;
 	AsciiString						m_background;
-	ResearchTree() : m_startPoints(0), m_pointInterval(0) { }
+	AsciiString						m_iconPrefix;		///< of the images <prefix>Punkt, <prefix>Haken and <prefix>Doktrin-1..3
+	RGBColor						m_barColor;			///< of the bars above and below the tree
+	RGBColor						m_frameColor;		///< of lines and frames
+	ResearchTree() : m_startPoints(0), m_pointInterval(0), m_iconPrefix("JGF")
+	{
+		m_barColor.setFromInt(0x15110B);
+		m_frameColor.setFromInt(0x8E6D38);
+	}
 };
 
 struct ScienceResearch

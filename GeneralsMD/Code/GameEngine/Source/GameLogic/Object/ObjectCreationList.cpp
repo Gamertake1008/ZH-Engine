@@ -62,6 +62,7 @@
 #include "GameLogic/Module/LifetimeUpdate.h"
 #include "GameLogic/Module/RadiusDecalUpdate.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Scrapyard.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"
@@ -1359,6 +1360,11 @@ protected:
 			}
 			DEBUG_ASSERTCRASH(tmpl, ("Object %s not found",m_names[pick].str()));
 			if (!tmpl)
+				continue;
+
+			// Judgement 23/12/2026: the wreck that the Scrap Baron collects comes instead (Scrapyard.h).
+			if (tmpl->isKindOf(KINDOF_HULK) && sourceObj && sourceObj->isKindOf(KINDOF_VEHICLE) && !sourceObj->isKindOf(KINDOF_AIRCRAFT)
+				&& TheScrapyards->isCollecting())
 				continue;
 
 			Object *debris = TheThingFactory->newObject( tmpl, debrisOwner );

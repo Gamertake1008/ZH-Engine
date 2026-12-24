@@ -1,0 +1,2 @@
+# Label = Deutsch | Englisch   (Namen der mitgelieferten Karten, Karten/)
+MAP:JudgementSandbox = Sandbox Generäle | Sandbox Generals

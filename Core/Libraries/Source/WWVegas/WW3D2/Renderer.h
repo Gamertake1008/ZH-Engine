@@ -535,6 +535,7 @@ public:
         Rail,   // W3DRailFx
         Dome,   // W3DDomeFx
         Ground, // W3DGroundFx
+        Lightning, // W3DLightningFx
         Count
     };
     static void Begin_Energy(EnergyEffect effect);

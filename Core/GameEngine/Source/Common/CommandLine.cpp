@@ -36,7 +36,9 @@
 #include "GameClient/ClientInstance.h"
 #include "GameClient/TerrainVisual.h" // for TERRAIN_LOD_MIN definition
 #include "GameClient/GameText.h"
+#include "GameNetwork/NetRelay.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "GameNetwork/OnlineLobby.h"
 #include "Common/FrameRateLimit.h"
 #include "WW3D2/texturefilter.h"
 
@@ -1234,6 +1236,32 @@ Int parseJoinLAN(char *args[], int num)
 	return 1;
 }
 
+Int parseLobby(char *args[], int num)
+{
+	if (num > 1)
+	{
+		if (!OnlineLobby::setAddress(args[1]))
+		{
+			DEBUG_LOG(("-lobby: the address is too long, the game uses the usual server"));
+		}
+		return 2;
+	}
+	return 1;
+}
+
+Int parseRelay(char *args[], int num)
+{
+	if (num > 2)
+	{
+		if (!NetRelay::configure(args[1], args[2]))
+		{
+			DEBUG_LOG(("-relay: malformed address or ticket, the game stays on the local network"));
+		}
+		return 3;
+	}
+	return 1;
+}
+
 Int parseIgnoreReplaySyncErrors(char *args[], int)
 {
 	TheDebugIgnoreReplaySyncErrors = true;
@@ -1783,6 +1811,13 @@ static CommandLineParam paramsForEngineInit[] =
 	// TheSuperHackers @feature Join the network game hosted at this IPv4 address, as with the direct
 	// connect screen. A launcher that lists the games of the network starts the game with it.
 	{ "-joinLAN", parseJoinLAN },
+
+	// TheSuperHackers @feature Another server for the list of online games than the usual one, for tests.
+	{ "-lobby", parseLobby },
+
+	// TheSuperHackers @feature Play network games through a relay server: address:port and the ticket
+	// for one slot of a room. The LAN lobby then shows the players of the room.
+	{ "-relay", parseRelay },
 
 	// TheSuperHackers @feature xezon 03/08/2025 Force full viewport for 'Control Bar Pro' Addons like GenTool did it.
 	{ "-forcefullviewport", parseFullViewport },

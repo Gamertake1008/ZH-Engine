@@ -1557,6 +1557,15 @@ Bool ActionManager::canDoSpecialPowerAtLocation( const Object *obj, const Coord3
 			case SPECIAL_CLEANUP_AREA:
 			case SPECIAL_BATTLESHIP_BOMBARDMENT:
 			case SPECIAL_TAKEOVER:
+			case SPECIAL_SCRAP_COLLECT:
+			case SPECIAL_SCRAP_REVIVE:
+			case SPECIAL_SCRAP_WELD:
+			case SPECIAL_SCRAP_SLING:
+			case SPECIAL_SCRAP_CONVOY:
+			case SPECIAL_GRID_LEAP:
+			case SPECIAL_THUNDERBOLT:
+			case SPECIAL_MAST_DROP:
+			case SPECIAL_SKY_PILLAR:
 				//Don't allow "damaging" special powers in shrouded areas, but Fogged are okay.
 				return ThePartitionManager->getShroudStatusForPlayer( obj->getControllingPlayer()->getPlayerIndex(), loc ) != CELLSHROUD_SHROUDED;
 
@@ -1985,6 +1994,8 @@ Bool ActionManager::canDoSpecialPower( const Object *obj, const SpecialPowerTemp
 			case SPECIAL_DETONATE_DIRTY_NUKE:
 			case SPECIAL_CHANGE_BATTLE_PLANS:
 			case SPECIAL_LAUNCH_BAIKONUR_ROCKET:
+			case SPECIAL_SCRAP_LEVEL:
+			case SPECIAL_GRID_OVERCHARGE:
 				//Detonate's any existing charges
 				return true;
 		}

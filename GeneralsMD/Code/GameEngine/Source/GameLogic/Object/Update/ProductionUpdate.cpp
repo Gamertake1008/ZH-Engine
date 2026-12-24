@@ -53,6 +53,7 @@
 #include "GameLogic/Module/ParkingPlaceBehavior.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Scrapyard.h"
 #include "GameLogic/ScriptEngine.h"
 
 
@@ -803,6 +804,7 @@ UpdateSleepTime ProductionUpdate::update()
 									continue;
 								create->onBuildComplete();
 							}
+							TheScrapyards->onVehicleBuilt( newObj );
 
 							if( production->getProductionQuantity() == production->getProductionQuantityRemaining() )
 							{

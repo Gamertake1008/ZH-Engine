@@ -690,6 +690,7 @@ protected:
 
 	void destroyPlacementIcons();													///< Destroy placement icons
 	void handleBuildPlacements();													///< handle updating of placement icons based on mouse pos
+	void showPowerGrid();																				///< the edge of the power net while its masts or users are placed or selected
 	void handleRadiusCursor();																	///< handle updating of "radius cursors" that follow the mouse pos
 
 	void incrementSelectCount() { ++m_selectCount; }			///< Increase by one the running total of "selected" drawables

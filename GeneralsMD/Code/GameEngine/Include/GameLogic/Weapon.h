@@ -493,6 +493,7 @@ protected:
 	Bool canLatchOnto(const Object *source, const Object *victim) const;	///< see m_latchName
 	void latchOnto(Object *source, Object *victim) const;
 	void jamWeapons(const Object *source, Object *victim) const;	///< see m_jamFrames
+	void affectVehicle(const Object *source, Object *victim) const;	///< slow down, finish, shock
 	void fireRailShot(const Object *source, WeaponSlotType wslot, Int specificBarrelToUse, const Object *victim, const Coord3D *victimPos, const WeaponBonus& bonus, Bool inflictDamage) const;
 	void trimOldHistoricDamage() const;
 	void trimTriggeredHistoricDamage() const;
@@ -588,6 +589,11 @@ private:
 	const FXList *m_pierceFX;								///< railguns: played at everything the shot hits; other weapons without a projectile: at the target
 	UnsignedInt m_jamFrames;								///< enemy artillery that it hits cannot shoot for so long
 	Real m_jamMinRange;											///< artillery: vehicles that shoot at the ground at least this far
+	Real m_slowFactor;											///< enemy vehicles that it hits only have this part of their speed
+	UnsignedInt m_slowFrames;								///< for so long
+	Real m_finishBelowHealth;								///< enemy vehicles with less than this part of their health are destroyed at once
+	Real m_shockCharge;											///< charge for enemy vehicles, with enough of it they are paralysed (PowerGridManager::shock)
+	UnsignedInt m_shockFrames;							///< for so long
 	AsciiString m_latchName;								///< who shoots clings to the enemy vehicle as this object (StickyBombUpdate, LifetimeUpdate) and is gone
 	UnsignedInt m_latchFrames;							///< so long it clings and paralyses the vehicle, then the object dies (and explodes)
 	Bool m_leapsAtTarget;										///< who shoots leaps at the target itself (DevourUpdate), the weapon alone does no damage

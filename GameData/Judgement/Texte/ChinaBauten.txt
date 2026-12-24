@@ -1,0 +1,13 @@
+# Label = Deutsch | Englisch   (Chinas Gebäude, china_bauten.py)
+UPGRADE:JudgementChinaLautsprecher = Lautsprecher | Loudspeakers
+CONTROLBAR:JudgementChinaLautsprecher = &Lautsprecher | &Loudspeakers
+CONTROLBAR:ToolTipJudgementChinaLautsprecher = Stellt Masten mit Lautsprechern an diesem Gebäude auf. Eigene Soldaten und Fahrzeuge in der Nähe erhalten jede Sekunde 4 % ihres Lebens zurück. | Puts up loudspeaker masts on this structure. Friendly soldiers and vehicles nearby regain 4% of their health every second.
+UPGRADE:JudgementChinaPanzerplatten = Panzerplatten | Armor Plates
+CONTROLBAR:JudgementChinaPanzerplatten = &Panzerplatten | Armor &Plates
+CONTROLBAR:ToolTipJudgementChinaPanzerplatten = Verkleidet dieses Gebäude mit Panzerstahl. Es nimmt ein Viertel weniger Schaden. | Covers this structure with armor steel. It takes a quarter less damage.
+UPGRADE:JudgementChinaDachposten = Dachposten | Rooftop Post
+CONTROLBAR:JudgementChinaDachposten = &Dachposten | &Rooftop Post
+CONTROLBAR:ToolTipJudgementChinaDachposten = Setzt einen Wachposten mit Maschinengewehr auf dieses Gebäude. Er schießt auf Feinde in der Nähe. An der Gatling-Kanone leitet er das Feuer: mehr Reichweite und Wirkung. | Puts a guard post with a machine gun on this structure. It fires at enemies nearby. On the Gattling Cannon it directs the fire: more range and damage.
+UPGRADE:JudgementChinaReaktorkern = Reaktorkern | Reactor Core
+CONTROLBAR:JudgementChinaReaktorkern = &Reaktorkern | Reactor &Core
+CONTROLBAR:ToolTipJudgementChinaReaktorkern = Baut offene Reaktorkerne an dieses Gebäude. Wird es beschossen, verstrahlt es alle Feinde am Boden in der Nähe. | Adds open reactor cores to this structure. When it is hit, it irradiates all enemy ground units nearby.

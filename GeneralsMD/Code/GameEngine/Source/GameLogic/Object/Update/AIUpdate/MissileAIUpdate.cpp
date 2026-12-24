@@ -61,6 +61,7 @@ const Real BIGNUM = 99999.0f;
 MissileAIUpdateModuleData::MissileAIUpdateModuleData()
 {
 	m_tryToFollowTarget = true;
+	m_aimDownAtTarget = false;
 	m_fuelLifetime = 0;
 	m_ignitionDelay = 0;
 	m_initialVel = 0;
@@ -85,6 +86,7 @@ void MissileAIUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
 
 	static const FieldParse dataFieldParse[] =
 	{
+		{ "AimDownAtTarget",			INI::parseBool,		nullptr, offsetof( MissileAIUpdateModuleData, m_aimDownAtTarget ) },
 		{ "TryToFollowTarget",			INI::parseBool,		nullptr, offsetof( MissileAIUpdateModuleData, m_tryToFollowTarget ) },
 		{ "FuelLifetime",						INI::parseDurationUnsignedInt,		nullptr, offsetof( MissileAIUpdateModuleData, m_fuelLifetime ) },
 		{ "IgnitionDelay",					INI::parseDurationUnsignedInt,		nullptr, offsetof( MissileAIUpdateModuleData, m_ignitionDelay ) },
@@ -246,6 +248,20 @@ void MissileAIUpdate::projectileFireAtObjectOrPosition( const Object *victim, co
 	dir.Normalize();
 	dir.Z += 2*zFactor;
 	dir.Normalize();
+	// TheSuperHackers @feature Kollege 23/12/2026 A flame from the hands of a soldier starts above a tank and
+	// would pass over it. Start it at the lower half of the target.
+	if (d->m_aimDownAtTarget)
+	{
+		Real aimZ = victimPos->z;
+		if (victim)
+			aimZ = victim->getPosition()->z + 0.4f * victim->getGeometryInfo().getMaxHeightAbovePosition();
+		const Real dirXY = WWMath::Sqrt(sqr(dir.X) + sqr(dir.Y));
+		if (aimZ < obj->getPosition()->z && dirXY > 0.0f)
+		{
+			dir.Z = dirXY * (aimZ - obj->getPosition()->z) / xyDist;
+			dir.Normalize();
+		}
+	}
 	PhysicsBehavior* physics = getObject()->getPhysics();
 	if (physics && initialVelToUse > 0)
 	{

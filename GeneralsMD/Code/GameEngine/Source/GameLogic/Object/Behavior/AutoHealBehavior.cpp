@@ -288,6 +288,10 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 
 	const AutoHealBehaviorModuleData *data = getAutoHealBehaviorModuleData();
 
+	// TheSuperHackers @feature Kollege 23/12/2026 Heal a part of the maximum health, so that it matters for tanks as well.
+	Real amount = data->m_healingAmount;
+	if ( data->m_healingPercent > 0.0f )
+		amount += data->m_healingPercent * obj->getBodyModule()->getMaxHealth();
 
 #if RETAIL_COMPATIBLE_CRC
 	if ( data->m_radius == 0.0f )
@@ -295,13 +299,13 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 	// TheSuperHackers @bugfix arcticdolphin 25/10/2026 Allow instant repairs while an aura is active.
 	if ( data->m_radius == 0.0f || data->m_singleBurst )
 #endif
-		obj->attemptHealing(data->m_healingAmount, getObject());
+		obj->attemptHealing(amount, getObject());
 	else
 	{
 		if( data->m_expelsParasites )
 			DevourUpdate::expelFrom( obj );
 		// Several of them do not add up, for the shield neither.
-		if( obj->attemptHealingFromSoleBenefactor( data->m_healingAmount, getObject(), data->m_healingDelay ) && data->m_shieldCharge > 0.0f )
+		if( obj->attemptHealingFromSoleBenefactor( amount, getObject(), data->m_healingDelay ) && data->m_shieldCharge > 0.0f )
 			obj->getBodyModule()->chargeShield( data->m_shieldCharge );
 	}
 
@@ -309,7 +313,10 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 	ParticleSystem *system = TheParticleSystemManager->createParticleSystem( data->m_unitHealPulseParticleSystemTmpl );
 	if( system )
 	{
-		system->setPosition( obj->getPosition() );
+		if ( data->m_healingPercent > 0.0f )
+			system->attachToObject( obj );
+		else
+			system->setPosition( obj->getPosition() );
 	}
 
 	m_soonestHealFrame = TheGameLogic->getFrame() + data->m_healingDelay;// In case onDamage tries to wake us up early
@@ -383,7 +390,10 @@ void AutoHealBehavior::createEmitters()
 		ParticleSystem *particleSystem = TheParticleSystemManager->createParticleSystem(d->m_radiusParticleSystemTmpl);
 		if( particleSystem )
 		{
-			particleSystem->setPosition( getObject()->getPosition() );
+			if ( d->m_healingPercent > 0.0f )
+				particleSystem->attachToObject( getObject() );
+			else
+				particleSystem->setPosition( getObject()->getPosition() );
 			m_radiusParticleSystemID = particleSystem->getSystemID();
 		}
 	}

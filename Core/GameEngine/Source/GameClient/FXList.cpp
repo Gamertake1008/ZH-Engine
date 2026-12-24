@@ -45,6 +45,7 @@
 
 #if RTS_ZEROHOUR
 #include "GameLogic/Dome.h"
+#include "GameClient/LightningEffects.h"
 #endif
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
@@ -864,12 +865,98 @@ EMPTY_DTOR(FXListAtBonePosFXNugget)
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 
+/** Judgement 23/12/2026: a bolt from the first place to the second one, or out of the sky. Drawing only. */
+class LightningFXNugget : public FXNugget
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(LightningFXNugget, "LightningFXNugget")
+public:
+
+	LightningFXNugget() : m_width(1.0f), m_branches(3), m_frames(9), m_skyHeight(0.0f), m_spread(0.0f), m_count(1)
+	{
+		m_color.red = 0.35f;
+		m_color.green = 0.7f;
+		m_color.blue = 1.0f;
+	}
+
+	virtual void doFXObj(const Object* primary, const Object* secondary) const override
+	{
+		if (primary)
+			strike(primary->getPosition(), secondary ? secondary->getPosition() : nullptr);
+	}
+
+	virtual void doFXPos(const Coord3D *primary, const Matrix3D* /*primaryMtx*/, const Real /*primarySpeed*/, const Coord3D *secondary, const Real /*overrideRadius*/ ) const override
+	{
+		if (primary)
+			strike(primary, secondary);
+	}
+
+	static void parse(INI *ini, void *instance, void* /*store*/, const void* /*userData*/)
+	{
+		static const FieldParse myFieldParse[] =
+		{
+			{ "Color",				INI::parseRGBColor,							nullptr, offsetof( LightningFXNugget, m_color ) },
+			{ "Width",				INI::parseReal,									nullptr, offsetof( LightningFXNugget, m_width ) },
+			{ "Branches",			INI::parseInt,									nullptr, offsetof( LightningFXNugget, m_branches ) },
+			{ "Lifetime",			INI::parseDurationUnsignedInt,	nullptr, offsetof( LightningFXNugget, m_frames ) },
+			{ "SkyHeight",		INI::parseReal,									nullptr, offsetof( LightningFXNugget, m_skyHeight ) },
+			{ "Spread",				INI::parseReal,									nullptr, offsetof( LightningFXNugget, m_spread ) },
+			{ "Count",				INI::parseInt,									nullptr, offsetof( LightningFXNugget, m_count ) },
+			{ nullptr, nullptr, nullptr, 0 }
+		};
+
+		LightningFXNugget* nugget = newInstance( LightningFXNugget );
+		ini->initFromINI(nugget, myFieldParse);
+		((FXList*)instance)->addFXNugget(nugget);
+	}
+
+private:
+
+	void strike(const Coord3D *primary, const Coord3D *secondary) const
+	{
+		if (!TheLightningEffects || (m_skyHeight <= 0.0f && !secondary))
+			return;
+		for (Int i = 0; i < m_count; ++i)
+		{
+			LightningBolt bolt;
+			bolt.start = *primary;
+			bolt.end = m_skyHeight > 0.0f ? *primary : *secondary;
+			if (m_spread > 0.0f)
+			{
+				bolt.end.x += GameClientRandomValueReal(-m_spread, m_spread);
+				bolt.end.y += GameClientRandomValueReal(-m_spread, m_spread);
+			}
+			if (m_skyHeight > 0.0f)
+			{
+				bolt.start.x += GameClientRandomValueReal(-0.2f, 0.2f) * m_skyHeight;
+				bolt.start.y += GameClientRandomValueReal(-0.2f, 0.2f) * m_skyHeight;
+				bolt.start.z += m_skyHeight;
+			}
+			bolt.width = m_width;
+			bolt.branches = m_branches;
+			bolt.frames = m_frames;
+			bolt.colour = m_color;
+			TheLightningEffects->reportBolt(bolt);
+		}
+	}
+
+	RGBColor		m_color;
+	Real				m_width;
+	Int					m_branches;
+	UnsignedInt	m_frames;
+	Real				m_skyHeight;		///< not 0: out of the sky, from this height
+	Real				m_spread;
+	Int					m_count;
+};
+EMPTY_DTOR(LightningFXNugget)
+
+//-------------------------------------------------------------------------------------------------
 static const FieldParse TheFXListFieldParse[] =
 {
 	{ "Sound",											SoundFXNugget::parse, nullptr, 0},
 	{ "RayEffect",									RayEffectFXNugget::parse, nullptr, 0},
 	{ "Tracer",											TracerFXNugget::parse, nullptr, 0},
 	{ "LightPulse",									LightPulseFXNugget::parse, nullptr, 0},
+	{ "Lightning",									LightningFXNugget::parse, nullptr, 0},
 	{ "ViewShake",									ViewShakeFXNugget::parse, nullptr, 0},
 	{ "TerrainScorch",							TerrainScorchFXNugget::parse, nullptr, 0},
 	{ "ParticleSystem",							ParticleSystemFXNugget::parse, nullptr, 0},

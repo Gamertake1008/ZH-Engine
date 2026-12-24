@@ -1,0 +1,13 @@
+# Stahlwerk auf Platz 13 der chinesischen Bulldozer. Gebäude und Fahrzeuge: china_panzer.py
+Aendere CommandSet ChinaDozerCommandSet
+Nach 12\s*= 13 = Command_JudgementBaueChinaStahlwerk
+Ende
+Aendere CommandSet Tank_ChinaDozerCommandSet
+Nach 12\s*= 13 = Tank_Command_JudgementBaueChinaStahlwerk
+Ende
+Aendere CommandSet Infa_ChinaDozerCommandSet
+Nach 12\s*= 13 = Infa_Command_JudgementBaueChinaStahlwerk
+Ende
+Aendere CommandSet Nuke_ChinaDozerCommandSet
+Nach 12\s*= 13 = Nuke_Command_JudgementBaueChinaStahlwerk
+Ende

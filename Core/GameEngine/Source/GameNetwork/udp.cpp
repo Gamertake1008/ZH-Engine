@@ -147,6 +147,14 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   int retval;
   int status;
 
+  // Through a relay every packet comes from the relay, so any free port on any network card will do.
+  const UnsignedShort relayPort = Port;
+  if (NetRelay::isActive())
+  {
+    IP = INADDR_ANY;
+    Port = 0;
+  }
+
   IP=htonl(IP);
   Port=htons(Port);
 
@@ -188,6 +196,9 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   retval=SetBlocking(FALSE);
   if (retval==-1)
     fprintf(stderr,"Couldn't set nonblocking mode!\n");
+
+  if (NetRelay::isActive())
+    m_relay.open(fd, relayPort);
 
   return(OK);
 }
@@ -245,7 +256,10 @@ Int UDP::Write(const unsigned char *msg,UnsignedInt len,UnsignedInt IP,UnsignedS
   to.sin_family=AF_INET;
 
   ClearStatus();
-  retval=sendto(fd,(const char *)msg,len,0,(struct sockaddr *)&to,sizeof(to));
+  if (m_relay.isOpen())
+    retval=m_relay.write(msg,len,IP,port);
+  else
+    retval=sendto(fd,(const char *)msg,len,0,(struct sockaddr *)&to,sizeof(to));
   #ifdef _WIN32
   if (retval==SOCKET_ERROR)
 	{
@@ -268,7 +282,10 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
 
   if (from!=nullptr)
   {
-    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,&alen);
+    if (m_relay.isOpen())
+      retval=m_relay.read(msg,len,from);
+    else
+      retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,&alen);
     #ifdef _WIN32
     if (retval == SOCKET_ERROR)
 		{
@@ -289,7 +306,10 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
   }
   else
   {
-    retval=recvfrom(fd,(char *)msg,len,0,nullptr,nullptr);
+    if (m_relay.isOpen())
+      retval=m_relay.read(msg,len,nullptr);
+    else
+      retval=recvfrom(fd,(char *)msg,len,0,nullptr,nullptr);
     #ifdef _WIN32
     if (retval==SOCKET_ERROR)
 		{

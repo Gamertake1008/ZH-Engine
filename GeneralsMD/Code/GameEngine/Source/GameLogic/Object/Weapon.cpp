@@ -73,6 +73,8 @@
 #include "GameLogic/Module/DevourUpdate.h"
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Locomotor.h"
+#include "GameLogic/PowerGrid.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Weapon.h"
@@ -197,6 +199,11 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "PreAttackFX",							INI::parseFXList,												nullptr,							offsetof(WeaponTemplate, m_preAttackFX) },
 	{ "JamTime",									INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_jamFrames) },
 	{ "JamMinRange",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_jamMinRange) },
+	{ "SlowFactor",								INI::parsePercentToReal,								nullptr,							offsetof(WeaponTemplate, m_slowFactor) },
+	{ "SlowTime",									INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_slowFrames) },
+	{ "FinishBelowHealth",				INI::parsePercentToReal,								nullptr,							offsetof(WeaponTemplate, m_finishBelowHealth) },
+	{ "ShockCharge",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_shockCharge) },
+	{ "ShockTime",								INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_shockFrames) },
 	{ "LatchObject",							INI::parseAsciiString,									nullptr,							offsetof(WeaponTemplate, m_latchName) },
 	{ "LatchTime",								INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_latchFrames) },
 	{ "LeapsAtTarget",						INI::parseBool,													nullptr,							offsetof(WeaponTemplate, m_leapsAtTarget) },
@@ -354,6 +361,11 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_airKillFX											= nullptr;
 	m_jamFrames											= 0;
 	m_jamMinRange										= 0.0f;
+	m_slowFactor										= 1.0f;
+	m_slowFrames										= 0;
+	m_finishBelowHealth							= 0.0f;
+	m_shockCharge										= 0.0f;
+	m_shockFrames										= 0;
 	m_latchName.clear();
 	m_latchFrames										= 0;
 	m_leapsAtTarget									= FALSE;
@@ -1010,6 +1022,12 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 			)
 		{
 			handled = TRUE;		// then let's just pretend like we did the fx by returning true
+		}
+		else if (fx == nullptr && sourceObj->getWeaponInWeaponSlot(wslot) != nullptr && sourceObj->getWeaponInWeaponSlot(wslot) != firingWeapon)
+		{
+			// A weapon of a module (FireWeaponUpdate) without an effect, such as the radiation around a tank.
+			// It only borrows the slot: the barrel of the real weapon in this slot must not recoil or flash.
+			handled = TRUE;
 		}
 		else
 		{
@@ -2043,6 +2061,33 @@ void WeaponTemplate::jamWeapons(const Object *source, Object *victim) const
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Judgement 23/12/2026: the harpoon and the scrap heroine (Scrap Baron), lightning (Thunder and Lightning). */
+//-------------------------------------------------------------------------------------------------
+void WeaponTemplate::affectVehicle(const Object *source, Object *victim) const
+{
+	if (source == nullptr || victim->isEffectivelyDead() || victim->getRelationship(source) == ALLIES
+		|| !victim->isKindOf(KINDOF_VEHICLE) || victim->isKindOf(KINDOF_AIRCRAFT) || victim->isKindOf(KINDOF_STRUCTURE))
+		return;
+
+	if (m_shockCharge > 0.0f)
+		TheGrids->shock(victim, m_shockCharge, m_shockFrames);
+	if (m_slowFrames > 0 && victim->getAI() && victim->getAI()->getCurLocomotor())
+		victim->getAI()->getCurLocomotor()->slowDown(m_slowFactor, TheGameLogic->getFrame() + m_slowFrames);
+
+	const BodyModuleInterface *body = victim->getBodyModule();
+	if (m_finishBelowHealth > 0.0f && body && body->getHealth() < body->getMaxHealth() * m_finishBelowHealth)
+	{
+		DamageInfo finish;
+		finish.in.m_damageType = DAMAGE_UNRESISTABLE;
+		finish.in.m_deathType = DEATH_NORMAL;
+		finish.in.m_sourceID = source->getID();
+		finish.in.m_sourcePlayerMask = source->getControllingPlayer() ? source->getControllingPlayer()->getPlayerMask() : 0;
+		finish.in.m_amount = body->getMaxHealth();
+		victim->attemptDamage(&finish);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Judgement 23/12/2026: General Mercer's EMP tick. Not a second one as long as the vehicle is paralysed. */
 //-------------------------------------------------------------------------------------------------
 Bool WeaponTemplate::canLatchOnto(const Object *source, const Object *victim) const
@@ -2347,6 +2392,8 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 
 			if (m_jamFrames > 0)
 				jamWeapons(source, curVictim);
+			if (m_slowFrames > 0 || m_finishBelowHealth > 0.0f || m_shockCharge > 0.0f)
+				affectVehicle(source, curVictim);
 			if (m_latchName.isNotEmpty() && curVictim == primaryVictim)
 				latchOnto(source, curVictim);
 

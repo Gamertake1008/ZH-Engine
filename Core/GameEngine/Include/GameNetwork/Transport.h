@@ -52,6 +52,7 @@ public:
 
 	Bool doRecv();		///< call this to service the receive packets
 	Bool doSend();		///< call this to service the send queue.
+	void flush();			///< Send everything now, with all copies for the relay. Waits up to half a second for them.
 
 	Bool queueSend(UnsignedInt addr, UnsignedShort port, const UnsignedByte *buf, Int len /*,
 		NetMessageFlags flags, Int id */);				///< Queue a packet for sending to the specified address and port.  This will be sent on the next update() call.

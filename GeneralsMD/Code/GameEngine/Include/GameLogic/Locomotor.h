@@ -326,6 +326,7 @@ public:
 		m_maxSpeed = speed;
 	}
 	void setMaxSpeedToMinSpeed() { setMaxSpeed(m_template->m_minSpeed); }
+	void slowDown(Real factor, UnsignedInt until) { m_slowFactor = factor; m_slowUntil = until; }		///< only this part of its speed until this frame
 	void setMaxAcceleration(Real accel) { m_maxAccel = accel; }
 	void setMaxBraking(Real braking) { m_maxBraking = braking; }
 	void setMaxTurnRate(Real turn) { m_maxTurnRate = turn; }
@@ -475,6 +476,9 @@ private:
 	Real				m_angleOffset;
 	Real				m_offsetIncrement;
 	UnsignedInt m_donutTimer;				///< Frame time to keep units from doing the donut. jba.
+
+	Real				m_slowFactor = 1.0f;		///< see slowDown
+	UnsignedInt	m_slowUntil = 0;
 
 
 };

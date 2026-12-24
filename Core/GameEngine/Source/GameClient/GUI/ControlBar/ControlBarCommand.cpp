@@ -54,6 +54,7 @@
 #include "GameLogic/Weapon.h"
 #if RTS_ZEROHOUR
 #include "GameLogic/Takeover.h"
+#include "GameLogic/Module/ScrapSpecialPower.h"
 #endif
 
 #include "GameClient/InGameUI.h"
@@ -1494,6 +1495,12 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 				{
 					return COMMAND_RESTRICTED;
 				}
+			}
+			else if( mod->getSpecialPowerTemplate()->getSpecialPowerType() == SPECIAL_SCRAP_LEVEL )
+			{
+				// Judgement 23/12/2026: the level that new vehicles come out of the factory with stays pressed.
+				if( static_cast<const ScrapSpecialPower *>(mod)->isLevelOn() )
+					return COMMAND_ACTIVE;
 			}
 			else if( mod->getSpecialPowerTemplate()->getSpecialPowerType() == SPECIAL_CHANGE_BATTLE_PLANS )
 			{

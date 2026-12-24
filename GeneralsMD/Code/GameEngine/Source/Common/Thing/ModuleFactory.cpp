@@ -146,6 +146,8 @@
 #include "GameLogic/Module/AutoDepositUpdate.h"
 #include "GameLogic/Module/MissileAIUpdate.h"
 #include "GameLogic/Module/NeutronMissileUpdate.h"
+#include "GameLogic/Module/BarrageCannonUpdate.h"
+#include "GameLogic/Module/StrikePathUpdate.h"
 #include "GameLogic/Module/OCLUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #ifdef ALLOW_SURRENDER
@@ -214,6 +216,9 @@
 #include "GameLogic/Module/ExperienceScalarUpgrade.h"
 #include "GameLogic/Module/MaxHealthUpgrade.h"
 #include "GameLogic/Module/ShieldDomeUpdate.h"
+#include "GameLogic/Module/GridUpdate.h"
+#include "GameLogic/Module/ScrapWeaponUpdate.h"
+#include "GameLogic/Module/WreckUpdate.h"
 #include "GameLogic/Module/ShieldUpgrade.h"
 
 // create includes
@@ -268,6 +273,8 @@
 #include "GameLogic/Module/DomeSpecialPower.h"
 #include "GameLogic/Module/SkyBeamUpdate.h"
 #include "GameLogic/Module/DevourUpdate.h"
+#include "GameLogic/Module/GridSpecialPower.h"
+#include "GameLogic/Module/ScrapSpecialPower.h"
 #include "GameLogic/Module/SystemScanUpdate.h"
 #include "GameLogic/Module/TakeoverSpecialPower.h"
 #ifdef ALLOW_DEMORALIZE
@@ -411,6 +418,8 @@ void ModuleFactory::init()
 	addModule( WeaponBonusUpdate );
 	addModule( MissileAIUpdate );
 	addModule( NeutronMissileUpdate );
+	addModule( BarrageCannonUpdate );
+	addModule( StrikePathUpdate );
 	addModule( FireSpreadUpdate );
 	addModule( FireWeaponUpdate );
 	addModule( FlammableUpdate );
@@ -577,9 +586,23 @@ void ModuleFactory::init()
 		addModule( ShieldDomeUpdate );
 		addModule( SkyBeamUpdate );
 		addModule( DevourUpdate );
+		addModule( WreckUpdate );
+		addModule( WreckHaulerUpdate );
+		addModule( WreckWelderUpdate );
+		addModule( ScrapYardUpdate );
+		addModule( SideGunUpdate );
+		addModule( AttachmentUpgrade );
+		addModule( MagnetCraneUpdate );
+		addModule( ScrapSlingUpdate );
+		addModule( ScrapSpecialPower );
+		addModule( GridNodeUpdate );
+		addModule( GridUserUpdate );
+		addModule( GroundingUpdate );
+		addModule( GridSpecialPower );
 
 		// Object::findModule asks for the plain names, too. Not only then, in the middle of a game.
-		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate", "SkyBeamUpdate", "DevourUpdate" })
+		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate", "SkyBeamUpdate", "DevourUpdate",
+			"WreckUpdate", "WreckHaulerUpdate", "WreckWelderUpdate", "ScrapYardUpdate", "SideGunUpdate", "AttachmentUpgrade", "MagnetCraneUpdate", "ScrapSlingUpdate", "ScrapSpecialPower", "GridNodeUpdate", "GridUserUpdate", "GroundingUpdate", "GridSpecialPower" })
 			TheNameKeyGenerator->nameToKey( name );
 	}
 

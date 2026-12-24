@@ -53,6 +53,8 @@
 
 #define DEFAULT_PROTOCOL 0
 
+#include "GameNetwork/NetRelay.h"
+
 //#include "wlib/wstypes.h"
 //#include "wlib/wtime.h"
 
@@ -64,6 +66,7 @@ class UDP
   UnsignedInt       myIP;
   UnsignedShort       myPort;
   struct       sockaddr_in  addr;
+  NetRelay::Channel m_relay;		// Used instead of direct packets if the game plays through a relay
 
  public:
   // These defines specify a system independent way to
@@ -103,6 +106,7 @@ class UDP
   Int           Bind(const char *Host,UnsignedShort port);
   Int           Write(const unsigned char *msg,UnsignedInt len,UnsignedInt IP,UnsignedShort port);
   Int           Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from);
+  Bool          Repeat() { return m_relay.isOpen() && m_relay.repeat(); }		// See NetRelay::Channel::repeat
   sockStat         GetStatus();
   void             ClearStatus();
   //int              Wait(Int sec,Int usec,fd_set &returnSet);

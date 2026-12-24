@@ -79,6 +79,8 @@
 #include "GameLogic/Damage.h"
 #include "GameLogic/Dome.h"
 #include "GameLogic/Takeover.h"
+#include "GameLogic/PowerGrid.h"
+#include "GameLogic/Scrapyard.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/Weapon.h"
@@ -107,6 +109,7 @@
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/GameSpy/GameResultsThread.h"
+#include "GameNetwork/OnlineLobby.h"
 
 #include "Common/version.h"
 
@@ -262,6 +265,7 @@ GameEngine::~GameEngine()
 //	TheShell = nullptr;
 
 	TheGameResultsQueue->endThreads();
+	OnlineLobby::close();
 
 	// TheSuperHackers @fix helmutbuhler 03/06/2025
 	// Reset all subsystems before deletion to prevent crashing due to cross dependencies.
@@ -597,6 +601,8 @@ void GameEngine::init()
 		initSubsystem(TheVictoryConditions,"TheVictoryConditions", createVictoryConditions(), nullptr);
 		initSubsystem(TheTakeovers,"TheTakeovers", MSGNEW("GameEngineSubsystem") TakeoverManager, nullptr);
 		initSubsystem(TheDomes,"TheDomes", MSGNEW("GameEngineSubsystem") DomeManager, nullptr);
+		initSubsystem(TheScrapyards,"TheScrapyards", MSGNEW("GameEngineSubsystem") ScrapyardManager, nullptr);
+		initSubsystem(TheGrids,"TheGrids", MSGNEW("GameEngineSubsystem") PowerGridManager, nullptr);
 
 
 

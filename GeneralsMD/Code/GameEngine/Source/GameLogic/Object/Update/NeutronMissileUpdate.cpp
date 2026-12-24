@@ -731,15 +731,9 @@ UpdateSleepTime NeutronMissileUpdate::update()
 				doFall();
 				fallEnded = TheGameLogic->getFrame() >= m_fallStartFrame + m_fallFrames;
 			}
-			else
-			{
-				// once dead (HeightDie) it keeps its last speed into the ground, as a diving missile does
-				Coord3D pos = *getObject()->getPosition();
-				pos.x += m_vel.x;
-				pos.y += m_vel.y;
-				pos.z += m_vel.z;
-				getObject()->setPosition( &pos );
-			}
+			// Once dead (HeightDie has put it on the ground) it stays where it struck: its blasts follow up to a
+			// second later and are measured in 3D from its position. When it kept its speed, a warhead was
+			// hundreds of feet below the ground by then and hurt nobody.
 			break;
 
 		case DEAD:

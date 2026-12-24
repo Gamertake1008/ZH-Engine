@@ -137,6 +137,40 @@ private:
 	Real m_scale;
 };
 
+/// the looks of the tree that is shown: its images and colors
+const ResearchTree* s_tree = nullptr;
+
+const Image* treeImage(const char* name)
+{
+	AsciiString image = s_tree ? s_tree->m_iconPrefix : AsciiString("JGF");
+	image.concat(name);
+	return TheMappedImageCollection->findImageByName(image);
+}
+
+Color shadeOf(const RGBColor& color, Real scale)
+{
+	return GameMakeColor(min(255, REAL_TO_INT(color.red * 255 * scale + 0.5f)), min(255, REAL_TO_INT(color.green * 255 * scale + 0.5f)),
+		min(255, REAL_TO_INT(color.blue * 255 * scale + 0.5f)), 255);
+}
+Color barColor(Real scale = 1.0f) { return s_tree ? shadeOf(s_tree->m_barColor, scale) : COLOR_SHADOW; }
+Color frameColor(Real scale = 1.0f) { return s_tree ? shadeOf(s_tree->m_frameColor, scale) : COLOR_DIM; }
+
+/// a tree can have its own names for the pages: RESEARCH:<tree>Page1 instead of RESEARCH:Page1
+UnicodeString pageName(Int page)
+{
+	AsciiString name;
+	if (s_tree)
+	{
+		Bool exists = FALSE;
+		name.format("RESEARCH:%sPage%d", s_tree->m_name.str(), page);
+		const UnicodeString text = TheGameText->fetch(name, &exists);
+		if (exists)
+			return text;
+	}
+	name.format("RESEARCH:Page%d", page);
+	return TheGameText->fetch(name);
+}
+
 UnicodeString label(const char* name)
 {
 	return TheGameText->fetch(name);
@@ -323,12 +357,10 @@ void drawCard(const Painter& paint, const Player* player, ScienceType science, c
 	paint.text(nameOf(science), x, box.y + 2, 10, TRUE, textColor);
 
 	UnicodeString line;
-	AsciiString pageName;
-	pageName.format("RESEARCH:Page%d", page);
 	if (research->m_column == 0)
 		line = label("RESEARCH:Doctrine");
 	else
-		line.format(label("RESEARCH:Tier"), TheGameText->fetch(pageName).str(), research->m_column);
+		line.format(label("RESEARCH:Tier"), pageName(page).str(), research->m_column);
 	paint.text(line, x, box.y + 24, 9, FALSE, closed ? textColor : tierColors[min(research->m_column, 5)]);
 
 	const Int cost = TheScienceStore->getSciencePurchaseCost(science);
@@ -346,7 +378,7 @@ void drawCard(const Painter& paint, const Player* player, ScienceType science, c
 	{
 		paint.text(label("RESEARCH:CostLabel"), x, box.y + 42, 9, FALSE, textColor);
 		for (Int i = 0; i < cost; ++i)
-			paint.image(TheMappedImageCollection->findImageByName("JGFPunkt"), x + 48 + 18 * i, box.y + 42, 16, 16,
+			paint.image(treeImage("Punkt"), x + 48 + 18 * i, box.y + 42, 16, 16,
 				bright ? 0xFFFFFFFF : GameMakeColor(shade, shade, shade, 255));
 	}
 
@@ -359,7 +391,7 @@ void drawCard(const Painter& paint, const Player* player, ScienceType science, c
 		paint.frame(box.x - 1, box.y - 1, box.w + 2, box.h + 2, science == s_hover ? 4 : 3, pageColor(page, 255, wave));
 	}
 	else
-		paint.frame(box.x, box.y, box.w, box.h, 2, closed ? GameMakeColor(50, 43, 30, 255) : GameMakeColor(96, 80, 50, 255));
+		paint.frame(box.x, box.y, box.w, box.h, 2, closed ? GameMakeColor(50, 43, 30, 255) : frameColor(0.7f));
 }
 
 void drawLinks(const Painter& paint, const Player* player, ScienceType science, const ScienceResearch* research, const Int (&tops)[MAX_RESEARCH_PAGES + 1])
@@ -409,8 +441,8 @@ void drawTree(const Painter& paint, const Player* player)
 	if (maxScroll(tops) > 0)
 	{
 		const Box thumb = scrollThumb(tops);
-		paint.fill(SCROLL_X, TREE_TOP, SCROLL_W, TREE_BOTTOM - TREE_TOP, GameMakeColor(14, 11, 7, 255));
-		paint.fill(thumb.x + 1, thumb.y, thumb.w - 2, thumb.h, s_grab >= 0 ? COLOR_TITLE : GameMakeColor(150, 118, 62, 255));
+		paint.fill(SCROLL_X, TREE_TOP, SCROLL_W, TREE_BOTTOM - TREE_TOP, barColor(0.65f));
+		paint.fill(thumb.x + 1, thumb.y, thumb.w - 2, thumb.h, s_grab >= 0 ? COLOR_TITLE : frameColor(1.06f));
 	}
 }
 
@@ -438,14 +470,14 @@ void drawMilestones(const Painter& paint, const Player* player, const ResearchTr
 		const ResearchMilestone& milestone = tree->m_milestones[cells[i]];
 		const Bool reached = player->isResearchMilestoneDone(cells[i]);
 		const Int x = 14 + step * i, progress = reached ? milestone.m_count : min(player->getResearchMilestoneProgress(milestone), milestone.m_count);
-		paint.fill(x, y, width, 56, GameMakeColor(33, 26, 16, 255));
+		paint.fill(x, y, width, 56, barColor(1.55f));
 		paint.text(TheGameText->fetch(milestone.m_label), x + 9, y + 6, 9, TRUE, reached ? COLOR_GREEN : COLOR_TEXT);
 		if (reached)
-			paint.image(TheMappedImageCollection->findImageByName("JGFHaken"), x + width - 26, y + 24, 18, 18, COLOR_GREEN);
+			paint.image(treeImage("Haken"), x + width - 26, y + 24, 18, 18, COLOR_GREEN);
 		else
 		{
 			for (Int p = 0; p < milestone.m_points; ++p)
-				paint.image(TheMappedImageCollection->findImageByName("JGFPunkt"), x + width - 24 - 17 * p, y + 24, 16, 16);
+				paint.image(treeImage("Punkt"), x + width - 24 - 17 * p, y + 24, 16, 16);
 			UnicodeString count;
 			count.format(L"%d / %d", progress, milestone.m_count);
 			paint.text(count, x + 9, y + 25, 9, FALSE, COLOR_DIM);
@@ -464,17 +496,16 @@ void drawTabs(const Painter& paint, const Player* player)
 	{
 		const Int page = tabs[tab], x = TAB_X + (Int)tab * TAB_W;
 		const Bool active = page == s_page, closed = chosen != 0 && page >= 0 && page != chosen;
-		const Color color = page < 0 ? GameMakeColor(166, 128, 66, 255) : closed ? GameMakeColor(80, 72, 58, 255) : pageColor(page);
+		const Color color = page < 0 ? frameColor(1.17f) : closed ? GameMakeColor(80, 72, 58, 255) : pageColor(page);
 		if (active)
-			paint.fill(x, TAB_Y, TAB_W - 6, TAB_H, page < 0 ? GameMakeColor(78, 60, 32, 255) : pageColor(page, 255, 0.42f));
+			paint.fill(x, TAB_Y, TAB_W - 6, TAB_H, page < 0 ? frameColor(0.55f) : pageColor(page, 255, 0.42f));
 		paint.fill(x, TAB_Y, TAB_W - 6, 3, color);
-		AsciiString icon, name;
-		icon.format("JGFDoktrin%d", page);
-		name.format("RESEARCH:Page%d", page);
-		paint.image(TheMappedImageCollection->findImageByName(icon), x + 10, TAB_Y + 10, 28, 28, color);
-		paint.text(page < 0 ? label("RESEARCH:PageAll") : TheGameText->fetch(name), x + 46, TAB_Y + 14, 13, TRUE, closed ? COLOR_DIM : active ? COLOR_TITLE : COLOR_TEXT);
+		AsciiString icon;
+		icon.format("Doktrin%d", page);
+		paint.image(treeImage(icon.str()), x + 10, TAB_Y + 10, 28, 28, color);
+		paint.text(page < 0 ? label("RESEARCH:PageAll") : pageName(page), x + 46, TAB_Y + 14, 13, TRUE, closed ? COLOR_DIM : active ? COLOR_TITLE : COLOR_TEXT);
 		if (page > 0 && page == chosen)
-			paint.image(TheMappedImageCollection->findImageByName("JGFHaken"), x + TAB_W - 32, TAB_Y + 14, 20, 20, COLOR_GREEN);
+			paint.image(treeImage("Haken"), x + TAB_W - 32, TAB_Y + 14, 20, 20, COLOR_GREEN);
 	}
 }
 
@@ -531,6 +562,7 @@ void drawResearch(GameWindow* window, WinInstanceData* /*instData*/)
 	const ResearchTree* tree = player ? player->getResearchTree() : nullptr;
 	if (!tree)
 		return;
+	s_tree = tree;
 
 	if (s_chosen != chosenPage(player))
 	{
@@ -559,14 +591,14 @@ void drawResearch(GameWindow* window, WinInstanceData* /*instData*/)
 	paint.image(TheMappedImageCollection->findImageByName(tree->m_background), 0, 0, WIN_W, WIN_H);
 	drawTree(paint, player);
 
-	const Color bronze = GameMakeColor(142, 109, 56, 255);
-	paint.fill(0, 0, WIN_W, TREE_TOP, GameMakeColor(21, 17, 11, 255));
-	paint.fill(0, TREE_TOP - 2, WIN_W, 2, bronze);
+	const Color line = frameColor();
+	paint.fill(0, 0, WIN_W, TREE_TOP, barColor());
+	paint.fill(0, TREE_TOP - 2, WIN_W, 2, line);
 	drawTabs(paint, player);
 	UnicodeString points;
 	points.format(L"%d", player->getSciencePurchasePoints());
 	paint.text(label("RESEARCH:Points"), 1430, 27, 13, TRUE, COLOR_TEXT, 2);
-	paint.image(TheMappedImageCollection->findImageByName("JGFPunkt"), 1438, 20, 32, 32);
+	paint.image(treeImage("Punkt"), 1438, 20, 32, 32);
 	paint.text(points, 1476, 17, 22, TRUE, player->getSciencePurchasePoints() > 0 ? COLOR_GREEN : COLOR_DIM);
 	const Int seconds = player->getSecondsToResearchPoint();
 	if (seconds >= 0)
@@ -579,13 +611,13 @@ void drawResearch(GameWindow* window, WinInstanceData* /*instData*/)
 	paint.frame(CLOSE_X, CLOSE_Y, CLOSE_SIZE, CLOSE_SIZE, 2, GameMakeColor(210, 120, 70, 255));
 	paint.text(UnicodeString(L"X"), CLOSE_X + CLOSE_SIZE / 2 + 1, CLOSE_Y + 5, 14, TRUE, COLOR_TEXT, 1);
 
-	paint.fill(0, DETAIL_Y, WIN_W, MILESTONE_Y - DETAIL_Y, GameMakeColor(18, 14, 9, 255));
-	paint.fill(0, DETAIL_Y, WIN_W, 2, bronze);
-	paint.fill(0, MILESTONE_Y, WIN_W, WIN_H - MILESTONE_Y, GameMakeColor(11, 8, 5, 255));
-	paint.fill(0, MILESTONE_Y, WIN_W, 1, bronze);
+	paint.fill(0, DETAIL_Y, WIN_W, MILESTONE_Y - DETAIL_Y, barColor(0.85f));
+	paint.fill(0, DETAIL_Y, WIN_W, 2, line);
+	paint.fill(0, MILESTONE_Y, WIN_W, WIN_H - MILESTONE_Y, barColor(0.5f));
+	paint.fill(0, MILESTONE_Y, WIN_W, 1, line);
 	drawDetails(paint, player);
 	drawMilestones(paint, player, tree);
-	paint.frame(0, 0, WIN_W, WIN_H, 3, bronze);
+	paint.frame(0, 0, WIN_W, WIN_H, 3, line);
 }
 
 void click(Int x, Int y)

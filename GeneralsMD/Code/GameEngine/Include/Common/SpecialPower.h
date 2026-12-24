@@ -125,6 +125,9 @@ public:
 	/// SkirmishScripts.scb only know the original names), empty if none. Set on derived powers such as the
 	/// Nuke General's Skyfire Protocol (ScriptAlias = SuperweaponNeutronMissile).
 	const AsciiString& getScriptAlias() const { return getFO()->m_scriptAlias; }
+	/// Label of a text that takes the place of EVA's words about nuclear missiles: <label>Built, <label>Ready and
+	/// <label>Launched are shown as messages. Empty = EVA speaks as always.
+	const AsciiString& getEvaText() const { return getFO()->m_evaText; }
 	AcademyClassificationType getAcademyClassificationType() const { return m_academyClassificationType; }
 
 private:
@@ -148,6 +151,7 @@ private:
 	Bool							m_sharedNSync;				///< If true, this is a special that is shared between all of a player's command centers
 	Bool							m_shortcutPower;		///< Is this shortcut power capable of being fired by the side panel?
 	AsciiString				m_scriptAlias;				///< see getScriptAlias()
+	AsciiString				m_evaText;						///< see getEvaText()
 
 	static const FieldParse m_specialPowerFieldParse[];		///< the parse table
 
