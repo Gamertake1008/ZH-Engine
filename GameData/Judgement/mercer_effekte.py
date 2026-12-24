@@ -259,6 +259,57 @@ def zecke_partikel():
             + p('Entladung', 'JGMBlitze', True, leben=(3, 5), system=0, groesse=(14, 26), wuchs=0.9, alpha=((1, 0), (0.2, 2), (0.9, 3), (0, 5)), pause=(1, 4), kugel=9))
 
 
+def jet_partikel():
+    """Raptor, Abfangjäger und Bomber: Triebwerke, Nachbrenner, Raketenspuren, Einschläge, die Plasmabombe."""
+    p = functools.partial(partikel, wer='Jet')
+    return (
+        # ---- Triebwerk im Flug und Nachbrenner beim Angriff
+        p('Abgas', 'EXFuzzyDot', True, leben=(5, 9), system=0, groesse=(3.0, 4.0), wuchs=-0.26, alpha=((0.55, 0), (0.2, 5), (0, 9)), anzahl=4, stufe='WEAPON_TRAIL')
+        + p('Duese', 'JGMBlende', True, leben=(2, 3), system=0, groesse=(7, 9), alpha=((0.8, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        + p('Brenner', 'EXFuzzyDot', True, leben=(9, 15), system=0, groesse=(4.6, 6.0), wuchs=-0.28, alpha=((0.85, 0), (0.4, 7), (0, 15)), anzahl=6, stufe='WEAPON_TRAIL')
+        + p('Brennkern', 'JGMStern', True, leben=(2, 3), system=0, groesse=(17, 24), alpha=((0.9, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        # ---- Schubgebläse des Transporters: Schein und Lichtfetzen nach unten
+        + p('Schub', 'JGMBlende', True, leben=(7, 11), system=0, groesse=(9, 13), wuchs=-0.5, alpha=((0.30, 0), (0, 11)), pause=(1, 2), tempo=((-0.1, 0.1), (-0.1, 0.1), (-1.5, -0.9)), stufe='CONSTANT')
+        # ---- Ionenrakete des Raptors: Spur mit kleinen Entladungen; am Ziel laufen Bögen über die Panzerung (die Artillerie ist gestört)
+        + p('IonSpur', 'EXFuzzyDot', True, leben=(12, 20), system=0, groesse=(2.2, 3.0), wuchs=-0.10, alpha=((0.8, 0), (0.4, 8), (0, 20)), anzahl=8, stufe='WEAPON_TRAIL')
+        + p('IonGlut', 'JGMBlitze', True, leben=(2, 3), system=0, groesse=(7, 13), alpha=((1, 0), (0, 3)), pause=1, stufe='WEAPON_TRAIL')
+        + p('IonBlitz', 'JGMStern', True, leben=(4, 6), groesse=(40, 54), wuchs=3, alpha=((1, 0), (0.7, 2), (0, 6)))
+        + p('IonKern', 'JGMBlende', leben=(3, 4), groesse=(22, 28), wuchs=-2, alpha=((1, 0), (0, 4)))
+        + p('IonBogen', 'JGMBlitze', True, leben=(3, 5), system=28, groesse=(16, 32), wuchs=0.8, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 4), kugel=8)
+        + p('IonRing', 'JGMRing', True, leben=(9, 11), groesse=(7, 10), wuchs=4.6, wuchsdaempfung=0.92, alpha=((0.8, 0), (0, 11)))
+        + p('IonFunken', 'EXFuzzyDot', True, leben=(14, 26), groesse=(1.1, 2.0), alpha=((1, 0), (0.9, 14), (0, 26)), anzahl=(9, 13), tempo=((-2, 2), (-2, 2), (0.8, 3.4)), bremse=0.95, schwer=0.14)
+        # ---- Luftrakete des Abfangjägers: heller Schweif mit feinem Rauch, am Ziel eine kleine Luftexplosion
+        + p('LuftSpur', 'EXFuzzyDot', True, leben=(7, 12), system=0, groesse=(1.7, 2.3), wuchs=-0.10, alpha=((0.95, 0), (0, 12)), anzahl=8, stufe='WEAPON_TRAIL')
+        + p('LuftRauch', 'EXSmokePuff', shader='ALPHA', leben=(30, 46), system=0, groesse=(1.8, 2.6), wuchs=0.10, alpha=((0.0, 0), (0.24, 4), (0, 46)), farben=(((205, 205, 212), 0),), anzahl=4, stufe='WEAPON_TRAIL')
+        + p('LuftBall', 'JGMKugel', leben=(10, 17), groesse=(8, 12), wuchs=1.4, wuchsdaempfung=0.88, alpha=((0.95, 0), (0.7, 6), (0, 17)), farben=FEUER, anzahl=(2, 3), tempo=(0.2, 0.9), kugel=2.5, dreh=0.06)
+        + p('LuftRing', 'JGMRing', True, leben=(8, 10), groesse=(8, 11), wuchs=5.6, wuchsdaempfung=0.92, alpha=((0.8, 0), (0, 10)))
+        + p('LuftSplitter', 'EXFuzzyDot', True, leben=(12, 22), groesse=(1.2, 2.2), alpha=((1, 0), (1, 10), (0, 22)), anzahl=(9, 13), tempo=(1.6, 4.2), bremse=0.95, schwer=0.05)
+        # ---- Plasmabombe im Fall: Kugel aus Licht mit Bögen und Schweif
+        + p('BombeKern', 'JGMBlende', True, leben=(2, 3), system=0, groesse=(24, 30), alpha=((0.9, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        + p('BombeWeiss', 'JGMBlende', leben=(2, 3), system=0, groesse=(9, 11), alpha=((1, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        + p('BombeBogen', 'JGMBlitze', True, leben=(2, 4), system=0, groesse=(18, 30), alpha=((1, 0), (0, 4)), pause=(0, 1), stufe='WEAPON_TRAIL')
+        + p('BombeSchweif', 'JGMKugel', True, leben=(12, 22), system=0, groesse=(6, 9), wuchs=-0.25, alpha=((0.6, 0), (0.3, 9), (0, 22)), anzahl=3, dreh=0.1, stufe='WEAPON_TRAIL')
+        # ---- Einschlag: Blitz, aufquellende Kuppel aus Licht, drei Druckwellen, Säule, Bögen am Boden, glühende Brocken mit Fahnen, Schmelze, Pilz aus Rauch
+        + p('Blitz', 'JGMStern', True, leben=(6, 8), groesse=(150, 190), wuchs=9, alpha=((1, 0), (0.9, 3), (0, 8)))
+        + p('Weiss', 'JGMBlende', leben=(6, 8), groesse=(96, 116), wuchs=-4, alpha=((1, 0), (1, 3), (0, 8)))
+        + p('Schein', 'JGMBlende', True, leben=(30, 38), groesse=(170, 210), wuchs=2, alpha=((0.6, 0), (0.32, 14), (0, 38)))
+        + p('Kuppel', 'JGMKugel', True, leben=(20, 34), system=6, groesse=(20, 30), wuchs=3.0, wuchsdaempfung=0.90, alpha=((0.95, 0), (0.6, 12), (0, 34)), anzahl=(4, 5), tempo=((-2.0, 2.0), (-2.0, 2.0), (0.3, 2.8)), kugel=6, bremse=0.91, dreh=0.08)
+        + p('Feuer', 'JGMKugel', leben=(26, 42), system=5, groesse=(12, 19), wuchs=1.9, wuchsdaempfung=0.92, alpha=((0.95, 0), (0.75, 16), (0, 42)), farben=((FEUER[0][0], 0), (FEUER[1][0], 13), (FEUER[2][0], 28), (FEUER[3][0], 42)), anzahl=(3, 4),
+            tempo=((-1.5, 1.5), (-1.5, 1.5), (0.8, 3.2)), kugel=6, bremse=0.94, dreh=0.05)
+        + p('Saeule', 'JGMKugel', True, leben=(16, 26), system=14, groesse=(10, 15), wuchs=0.6, alpha=((0.8, 0), (0.5, 10), (0, 26)), anzahl=2, tempo=((-0.3, 0.3), (-0.3, 0.3), (2.6, 5.4)), kugel=4, bremse=0.95, dreh=0.12)
+        + p('Welle', 'JGMRing', True, leben=(20, 24), system=13, groesse=(14, 20), wuchs=9.5, wuchsdaempfung=0.945, alpha=((1, 0), (0.6, 9), (0, 24)), pause=5)
+        + p('Bogen', 'JGMBlitze', True, leben=(3, 6), system=34, groesse=(40, 80), wuchs=2, alpha=((1, 0), (0.2, 2), (0.9, 3), (0, 6)), pause=(1, 2), kugel=18)
+        + p('Brocken', 'JGMKugel', leben=(44, 74), groesse=(3.2, 5.6), wuchs=-0.03, alpha=((1, 0), (0.9, 44), (0, 74)), farben=(((255, 220, 150), 0), ((255, 130, 40), 26), ((160, 46, 10), 64)), anzahl=(10, 14), tempo=((-2.6, 2.6), (-2.6, 2.6), (2.2, 5.0)),
+            bremse=0.98, schwer=0.12, dreh=0.3, spur='Fahne')
+        + p('Fahne', 'EXFuzzyDot', True, leben=(12, 20), system=62, groesse=(2.4, 3.6), wuchs=-0.12, alpha=((0.6, 0), (0, 20)), anzahl=1)
+        + p('Regen', 'EXFuzzyDot', True, leben=(26, 52), system=4, groesse=(1.4, 2.8), alpha=((1, 0), (1, 26), (0, 52)), anzahl=(12, 16), tempo=((-4, 4), (-4, 4), (1.6, 6.4)), bremse=0.965, schwer=0.13)
+        + p('Schmelze', 'JGMBlende', True, leben=(110, 150), groesse=(50, 60), wuchs=0.05, alpha=((0.7, 0), (0.42, 60), (0, 150)))
+        + p('Pilz', 'EXSmokePuf07', shader='ALPHA', leben=(100, 170), system=12, spaeter=(5, 9), groesse=(16, 24), wuchs=1.2, wuchsdaempfung=0.97, alpha=((0, 0), (0.55, 10), (0.32, 70), (0, 170)),
+            farben=(((140, 98, 74), 0), ((42, 40, 42), 22), ((72, 71, 74), 120)), anzahl=(1, 2), tempo=((-0.7, 0.7), (-0.7, 0.7), (0.6, 2.2)), kugel=8, bremse=0.96, dreh=0.02, trift=(0, 0, 0.10), wind='PingPong')
+        + p('Staub', 'EXSmokePuff', shader='ALPHA', leben=(44, 76), groesse=(12, 18), wuchs=1.4, wuchsdaempfung=0.95, alpha=((0, 0), (0.4, 6), (0.2, 34), (0, 76)), farben=(((214, 190, 152), 0), ((196, 176, 146), 34)), anzahl=(14, 18),
+            tempo=((-4.4, 4.4), (-4.4, 4.4), (0.05, 0.8)), bremse=0.91, dreh=0.04, trift=(0, 0, 0.05)))
+
+
 def _licht(radius, dauer, hell=255, an=0):
     return 'LightPulse', dict(Color=f'R:{hell} G:{hell} B:{hell}', Radius=radius, IncreaseTime=an, DecreaseTime=dauer, PlayerColored='Yes')
 
@@ -286,6 +337,16 @@ def hornisse_listen():
             + liste('Treffer', _licht(34, 90), 'Einschlag', 'Spritzer', 'Staub')
             + liste('Start', _licht(80, 180), 'Startblitz', vorn('Startrauch', -14))
             + liste('Plasma', _ton('JGHornisseEinschlag'), _licht(130, 420), brand, 'Blitz', 'Weiss', 'Schein', 'Plasma', 'Feuer', 'Welle', 'Entladung', 'Funken', 'Rauch'))
+
+
+def jet_listen():
+    liste, vorn = functools.partial(_liste, wer='Jet'), functools.partial(_vorn, wer='Jet')
+    plasma = ('Blitz', 'Weiss', 'Schein', 'Kuppel', 'Feuer', 'Saeule', 'Welle', 'Bogen', 'Brocken', 'Regen', 'Schmelze', 'Pilz', 'Staub')
+    return (liste('RaptorTreffer', _ton('JGHornisseEinschlag'), _licht(105, 420), ('TerrainScorch', dict(Type='RANDOM', Radius=9)), 'IonBlitz', 'IonKern', 'IonBogen', 'IonRing', 'IonFunken')
+            + liste('JaegerTreffer', _ton('JGZenitBurst'), _licht(110, 260), 'IonBlitz', 'IonKern', 'LuftBall', 'LuftRing', 'LuftSplitter')
+            + liste('BomberEinschlag', _ton('ExplosionCarpetBomb'), _ton('JGSonneEinschlag'), _licht(360, 1500), ('ViewShake', dict(Type='STRONG')), ('TerrainScorch', dict(Type='RANDOM', Radius=34)), *plasma)
+            + liste('BomberTod', _ton('JGZenitKill'), _licht(240, 900), ('ViewShake', dict(Type='NORMAL')), 'Blitz', 'Weiss', 'Schein', 'Feuer', 'Welle', 'Bogen', 'Brocken', 'Pilz')
+            + liste('JetTod', _ton('JGZenitKill'), _licht(170, 700), 'IonBlitz', 'Weiss', 'Feuer', 'IonBogen', 'LuftRing', 'Brocken', 'Pilz'))
 
 
 def fressdrohne_listen():

@@ -1322,6 +1322,8 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 	m_isIdentity = true;
 	m_transform.Make_Identity();
 	m_skipParentXfrm = false;
+	m_hasBoneParentXfrm = false;
+	m_boneParentXfrm.Make_Identity();
 
 	m_isStopped = false;
 	m_burstRequested = false;
@@ -2401,6 +2403,15 @@ void ParticleSystem::applyParentTransform(const Matrix3D &parentXfrm)
 	if (m_skipParentXfrm)
 	{
 		//this particle system is already in world space so no need to apply parent xform.
+		if (m_hasBoneParentXfrm && m_boneParentXfrm != parentXfrm)
+		{
+			Matrix3D inverse, moved, local;
+			m_boneParentXfrm.Get_Orthogonal_Inverse(inverse);
+			moved.mul(parentXfrm, inverse);
+			local.mul(moved, m_localTransform);
+			m_localTransform = local;
+			m_boneParentXfrm = parentXfrm;
+		}
 		applyLocalTransform();
 	}
 	else

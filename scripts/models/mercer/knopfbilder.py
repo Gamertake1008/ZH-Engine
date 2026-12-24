@@ -19,6 +19,8 @@ import fressdrohne  # noqa: E402
 import ghost  # noqa: E402
 import goliath  # noqa: E402
 import hornisse  # noqa: E402
+import jets  # noqa: E402
+import kapsel  # noqa: E402
 import kaserne  # noqa: E402
 import kraftwerk  # noqa: E402
 import kuppelgenerator  # noqa: E402
@@ -34,6 +36,7 @@ import titan  # noqa: E402
 import serverfarm  # noqa: E402
 import strategiezentrum  # noqa: E402
 import traeger  # noqa: E402
+import transporter  # noqa: E402
 import tuerme  # noqa: E402
 import zecke  # noqa: E402
 import schildkuppel  # noqa: E402
@@ -1045,6 +1048,96 @@ def hornisse_szene():
         schein(ort(n, (-3, 0, 0)), 0.75, (0.36, 0.13, 1.0), 2.4)
 
 
+def im_flug(baue, lage_, groesse, wendung, drehungen=None):
+    """Flugzeug in die Luft heben: lage_ = Haltung in Bauweite, Fahrwerk eingezogen. Rueckgabe wie fahrzeug, dazu die Orte der Knochen."""
+    def heben(F):
+        for n in F:
+            F[n] = lage_ @ F[n]
+        for t in list(k.TEILE):
+            if t[1] == 'FAHRWERK':
+                k.TEILE.remove(t)
+                bpy.data.objects.remove(t[0])
+            else:
+                t[0].matrix_world = lage_ @ t[0].matrix_world
+    P = fahrzeug(baue, drehungen or {}, groesse, wendung, heben)
+    return P, lambda n, d=(0, 0, 0): P(n, k.KNOCHEN[n][1] + Vector(d))
+
+
+def nachbrenner(ort, n, lang, r, kraft=1.0):
+    """Strahl des Triebwerks: heller Kern mit Stosszellen, darum der blaeuliche Schein."""
+    a = ort(n)
+    z = (ort(n, (-100, 0, 0)) - a).normalized()
+    for i in range(16):
+        t = (i / 15) ** 1.15
+        g = r * (1.0 - 0.72 * t)
+        schein(a + z * lang * t, g * 2.5, (0.34, 0.12, 1.0), 1.1 * kraft * (1 - t) ** 1.1 + 0.05)
+    for i in range(6):
+        schein(a + z * lang * (0.03 + 0.085 * i), r * (0.95 - 0.10 * i), (0.80, 0.62, 1.0), 3.2 * kraft * (1 - i / 7))
+    walze(a, a + z * lang * 0.42, r * 0.34, 'licht', r2=r * 0.05, seiten=12, schicht='licht')
+    lampe(tuple(a + z * 0.4), (0.36, 0.12, 1.0), 130 * kraft, 0.3)
+
+
+def raptor_szene():
+    """Der Raptor zieht hoch und feuert zwei Ionenraketen ab."""
+    buehne((13.6, -10.4, 3.3), (0.9, 0.2, 4.35), 45)
+    P, ort = im_flug(jets.raptor, Matrix.Translation((0, 0, 58)) @ dreh('X', 34) @ dreh('Y', -7), 0.070, 14)
+    for n in ('ENGINE01', 'ENGINE02'):
+        nachbrenner(ort, n, 4.4, 0.40)
+    for i, (n, v, weit) in enumerate((('WEAPONA02', -1, 78), ('WEAPONA04', -1, 34))):
+        bogen = [ort(n, (x, v * 10 * math.sin(min(x / 60, 1) * math.pi / 2), -5 * min(x / 20, 1))) for x in [weit * j / 8 for j in range(9)]]
+        plasmarakete(bogen[-1], (bogen[-1] - bogen[-2]).normalized(), bogen[-2::-1], 0.075)
+
+
+def abfangjaeger_szene():
+    """Der Abfangjaeger legt sich in die Kurve; oben zieht ein getroffener Gegner eine Rauchspur."""
+    buehne((13.4, -10.6, 2.9), (0.8, 0.1, 4.2), 45)
+    P, ort = im_flug(jets.jaeger, Matrix.Translation((0, 0, 56)) @ dreh('X', 46) @ dreh('Y', -10), 0.068, 16)
+    nachbrenner(ort, 'ENGINE01', 4.4, 0.40)
+    nachbrenner(ort, 'ENGINE02', 4.4, 0.40)
+    for n, weit, v in (('WEAPONA01', 58, 1), ('WEAPONA02', 40, -1), ('WEAPONA04', 24, -1)):
+        bogen = [ort(n, (x, v * 0.10 * x, 0.04 * x)) for x in [weit * j / 8 for j in range(9)]]
+        plasmarakete(bogen[-1], (bogen[-1] - bogen[-2]).normalized(), bogen[-2::-1], 0.060)
+
+
+def bomber_szene():
+    """Der Bomber ueber dem Schlachtfeld, unter ihm faellt die Plasmabombe."""
+    buehne((13.8, -10.2, 3.6), (0.8, 0.2, 3.9), 43)
+    P, ort = im_flug(jets.bomber, Matrix.Translation((0, 0, 66)) @ dreh('X', 24) @ dreh('Y', 4), 0.066, 6)
+    for n in ('ENGINE01', 'ENGINE02'):
+        nachbrenner(ort, n, 3.0, 0.42)
+    kern = ort('REAKTOR')
+    schein(kern, 1.1, (0.42, 0.16, 1.0), 1.4)
+    schein(kern, 0.45, (0.85, 0.70, 1.0), 4.0)
+    b = Vector((2.6, -1.6, 1.75))
+    schein(b, 0.22, (1.0, 0.97, 1.0), 20.0)
+    schein(b, 0.36, (1.0, 0.94, 1.0), 14.0)
+    schein(b, 1.5, (0.36, 0.12, 1.0), 2.2)
+    schein(b, 0.7, (0.80, 0.64, 1.0), 5.0)
+    for _ in range(12):
+        z = b + Vector([R.uniform(-1, 1) for _ in range(3)]).normalized() * R.uniform(0.7, 1.3)
+        blitz(b, z, 0.018, 0.2, 2)
+    a = ort('WEAPONA01')
+    for i in range(12):
+        t = i / 12
+        schein(b.lerp(a, t), 0.55 * (1 - t) + 0.12, (0.36, 0.12, 1.0), 1.0 * (1 - t))
+    lampe(tuple(b), (0.38, 0.12, 1.0), 420, 0.4)
+
+
+def transporter_szene():
+    """Der Transporter schwebt mit laufenden Geblaesen ueber dem Feld, darunter haengt eine Kiste am Seil."""
+    buehne((13.6, -10.4, 3.1), (0.9, 0.0, 3.9), 44)
+    P, ort = im_flug(transporter.baue, Matrix.Translation((0, 0, 56)) @ dreh('X', 17) @ dreh('Y', 4), 0.056, -10,
+                     {f'PROPELLER{i:02d}': dreh('Z', 17 * i) for i in range(1, 5)})
+    for i in range(1, 5):
+        n = f'SCHUB{i:02d}'
+        a = ort(n)
+        z = (ort(n, (0, 0, -100)) - a).normalized()
+        for j in range(12):
+            t = j / 11
+            schein(a + z * 2.3 * t, 0.62 * (1 - 0.35 * t), (0.34, 0.12, 1.0), 1.3 * (1 - t) ** 1.3 + 0.03)
+        lampe(tuple(a + z * 0.3), (0.36, 0.12, 1.0), 90, 0.3)
+
+
 def naniten_szene():
     buehne((11.6, -9.6, 3.0), (0.9, 0.4, 1.35), 52)
     P = fahrzeug(naniten.baue, {}, 0.075, 8)
@@ -1131,12 +1224,58 @@ def titan_szene():
     strahl(a, b, 0.026, 10, 40, 2.2)
 
 
+def abwurf_szene():
+    """Exosuit-Abwurf: vorn steht der Titan in der aufgeklappten Kapsel, dahinter stuerzt die naechste mit Bremstriebwerken herab."""
+    buehne((13.4, -10.6, 5.2), (0.7, 0.0, 2.75), 45)
+    fertig, g = [], 0.074
+
+    def weg():
+        fertig.extend(k.TEILE)
+        k.TEILE.clear()
+        LOSE.clear()
+
+    def hoch(m):
+        def f(F):
+            for n in F:
+                F[n] = m @ F[n]
+            for o, _, _ in k.TEILE:
+                o.matrix_world = m @ o.matrix_world
+        return f
+    soldaten(soldat.Figur('NITHNT_SKL', 2), titan.titan, 'NITHNT', 'STA', 5, g * soldat.MASS * 1.45 / kapsel.MASS, -28)
+    for o in {t[0].parent for t in k.TEILE}:
+        o.location.z += 7.9 * g
+    weg()
+    offen = {}
+    for nr in range(1, 5):
+        w = math.radians(45 + 90 * (nr - 1))
+        offen[f'BLATT{nr:02d}'] = Matrix.Rotation(math.radians(kapsel.OFFEN), 4, Vector((-math.sin(w), math.cos(w), 0)))
+    fahrzeug(kapsel.baue, offen, g, 12)
+    lampe((0, 0, 1.2), (0.40, 0.14, 1.0), 160, 0.5)
+    weg()
+    k.KNOCHEN.clear()
+    P = fahrzeug(kapsel.baue, {}, g * 0.62, 30, hoch(Matrix.Translation((-6, 160, 112)) @ dreh('Y', 9) @ dreh('X', -6)), zeichnen=False)
+    for nr in range(1, 5):
+        n = f'SCHUB{nr:02d}'
+        o = k.KNOCHEN[n][1]
+        a = P(n, o)
+        z = (P(n, o + Vector((o.x, o.y, 0)).normalized() * 40 + Vector((0, 0, -100))) - a).normalized()
+        for j in range(14):
+            t = j / 13
+            schein(a + z * 2.6 * t, 0.42 * (1 - 0.5 * t), (0.45, 0.20, 1.0), 2.2 * (1 - t) ** 1.2 + 0.04)
+        schein(a, 0.30, (0.92, 0.80, 1.0), 6.0)
+    u = P('BODEN', (0, 0, -4))
+    schein(u, 1.7, (1.0, 0.42, 0.12), 1.0)
+    schein(u, 0.9, (1.0, 0.75, 0.40), 1.6)
+    lampe(tuple(u), (0.6, 0.3, 1.0), 300, 0.5)
+    k.TEILE.extend(fertig)
+
+
 def ghost_szene():
     buehne((7.6, -6.6, 1.75), (0.55, 0.1, 1.98), 96)
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, zecke=zecke_szene, hornisse=hornisse_szene,
+SZENEN = dict(abwurf=abwurf_szene, raptor=raptor_szene, abfangjaeger=abfangjaeger_szene, bomber=bomber_szene, transporter=transporter_szene, cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, zecke=zecke_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':

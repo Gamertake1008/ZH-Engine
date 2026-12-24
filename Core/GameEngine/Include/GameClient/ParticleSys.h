@@ -652,7 +652,7 @@ public:
 	void rotateLocalTransformX( Real x );				///< rotate local transform matrix
 	void rotateLocalTransformY( Real y );				///< rotate local transform matrix
 	void rotateLocalTransformZ( Real z );				///< rotate local transform matrix
-	void setSkipParentXfrm(Bool enable) { m_skipParentXfrm = enable; } ///<disable transforming particle system with parent matrix.
+	void setSkipParentXfrm(Bool enable, const Matrix3D *parentXfrm = nullptr) { m_skipParentXfrm = enable; m_hasBoneParentXfrm = enable && parentXfrm != nullptr; if (m_hasBoneParentXfrm) m_boneParentXfrm = *parentXfrm; } ///<disable transforming particle system with parent matrix.
 
 	const Coord3D *getDriftVelocity() { return &m_driftVelocity; }	///< get the drift velocity of the system
 
@@ -834,6 +834,10 @@ protected:
 	Bool							m_isFirstPos;													///< true if this system hasn't been drawn before.
 	Bool							m_isSaveable;													///< true if this system should be saved/loaded
 	Bool							m_skipParentXfrm;											///< true if this system is already in world space.
+	// TheSuperHackers @bugfix Judgement 24/12/2026 The bone position is only refreshed while the model is drawn. Remember
+	// where the parent was then, so that the system keeps following it off screen instead of staying behind (not saved).
+	Bool							m_hasBoneParentXfrm;
+	Matrix3D					m_boneParentXfrm;
 
 
 	// the actual particle system data is inherited from ParticleSystemInfo

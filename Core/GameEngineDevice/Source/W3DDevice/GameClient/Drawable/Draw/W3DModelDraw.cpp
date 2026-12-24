@@ -2721,7 +2721,7 @@ Bool W3DModelDraw::updateBonesForClientParticleSystems()
 				sys->rotateLocalTransformZ(orientation);
 
         sys->setLocalTransform(&boneTransform);
-        sys->setSkipParentXfrm(true);
+        sys->setSkipParentXfrm(true, drawable->getTransformMatrix());
 
 			}
 		}
