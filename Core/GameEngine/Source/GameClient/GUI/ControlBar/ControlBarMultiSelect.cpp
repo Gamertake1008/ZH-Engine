@@ -243,6 +243,10 @@ void ControlBar::drawPortrait( GameWindow *window, WinInstanceData *instData )
 	const BodyModuleInterface *body = obj ? obj->getBodyModule() : nullptr;
 	if (body == nullptr || body->getMaxHealth() <= 0.0f)
 		return;
+	// the numbers would give away what an enemy in disguise really is
+	const Drawable *draw = obj->getDrawable();
+	if (draw && draw->getStealthLook() == STEALTHLOOK_DISGUISED_ENEMY)
+		return;
 
 	IRegion2D t;
 	ICoord2D size;
