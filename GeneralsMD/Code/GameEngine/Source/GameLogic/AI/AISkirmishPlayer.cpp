@@ -284,6 +284,7 @@ void AISkirmishPlayer::processBaseBuilding()
 				{
 					// we have the money, deduct it
 					m_player->getMoney()->withdraw( cost );
+					m_player->takeRebuildDiscount( bldgPlan, INVALID_ID );
 
 					// inst-construct the building
 					bldg = buildStructureNow(bldgPlan, bldgInfo);

@@ -616,6 +616,8 @@ UpdateSleepTime StealthUpdate::update()
 	{
 		const StealthUpdateModuleData *data = getStealthUpdateModuleData();
 		stealthDelay = data->m_stealthDelay;
+		if( const Player *owner = self->getControllingPlayer() )
+			stealthDelay = REAL_TO_INT( (Real)stealthDelay * max( 0.0f, 1.0f - owner->getResearchBonus( RESEARCH_STEALTH_DELAY, self->getTemplate() ) ) );
 	}
 	else
 	{
@@ -877,6 +879,8 @@ void StealthUpdate::markAsDetected(UnsignedInt numFrames)
 		const StealthUpdateModuleData *data = getStealthUpdateModuleData();
 		//Use the standard module data information (because we stealth ourself)
 		stealthDelay = data->m_stealthDelay;
+		if( const Player *owner = self->getControllingPlayer() )
+			stealthDelay = REAL_TO_INT( (Real)stealthDelay * max( 0.0f, 1.0f - owner->getResearchBonus( RESEARCH_STEALTH_DELAY, self->getTemplate() ) ) );
 		orderIdlesToAttack = data->m_orderIdleEnemiesToAttackMeUponReveal;
 	}
 	else

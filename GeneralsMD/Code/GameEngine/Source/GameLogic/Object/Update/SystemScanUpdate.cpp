@@ -55,6 +55,7 @@ SystemScanUpdate::SystemScanUpdate( Thing *thing, const ModuleData *moduleData )
 {
 	const UnsignedInt frames = max( getSystemScanUpdateModuleData()->m_scanFrames, 1u );
 	m_startFrame = TheGameLogic->getFrame();
+	m_extended = FALSE;
 	m_endFrame = m_startFrame + frames;
 	setWakeFrame( getObject(), UPDATE_SLEEP( frames ) );
 	s_scans.push_back( this );
@@ -69,6 +70,15 @@ SystemScanUpdate::~SystemScanUpdate()
 //-------------------------------------------------------------------------------------------------
 UpdateSleepTime SystemScanUpdate::update()
 {
+	// Judgement 25/12/2026: with RESEARCH_SCAN_TIME it goes on for a while, once
+	const Player *owner = getObject()->getControllingPlayer();
+	const UnsignedInt longer = owner && !m_extended ? REAL_TO_INT( owner->getResearchBonus( RESEARCH_SCAN_TIME ) * LOGICFRAMES_PER_SECOND ) : 0;
+	m_extended = TRUE;
+	if( longer > 0 )
+	{
+		m_endFrame = TheGameLogic->getFrame() + longer;
+		return UPDATE_SLEEP( longer );
+	}
 	TheGameLogic->destroyObject( getObject() );
 	return UPDATE_SLEEP_FOREVER;
 }
@@ -110,12 +120,14 @@ void SystemScanUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void SystemScanUpdate::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 	UpdateModule::xfer( xfer );
 	xfer->xferUnsignedInt( &m_startFrame );
 	xfer->xferUnsignedInt( &m_endFrame );
+	if( version >= 2 )
+		xfer->xferBool( &m_extended );
 }
 
 // ------------------------------------------------------------------------------------------------

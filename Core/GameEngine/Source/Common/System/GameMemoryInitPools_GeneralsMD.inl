@@ -358,6 +358,8 @@ static PoolSizeRec PoolSizes[] =
 	{ "GroundingUpdate", 16, 16 },
 	{ "GridSpecialPower", 16, 16 },
 	{ "DomeSpecialPower", 8, 8 },
+	{ "MercerSpecialPower", 32, 32 },
+	{ "StompUpdate", 16, 16 },
 	{ "TakeoverSpecialPower", 8, 8 },
 	{ "SystemScanUpdate", 8, 8 },
 	{ "SkyBeamUpdate", 8, 8 },

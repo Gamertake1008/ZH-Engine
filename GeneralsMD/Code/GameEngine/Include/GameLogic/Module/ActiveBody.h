@@ -39,6 +39,7 @@
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class BodyParticleSystem;
 class ParticleSystemTemplate;
+class WeaponTemplate;
 
 //-------------------------------------------------------------------------------------------------
 /** Active body module */
@@ -61,6 +62,7 @@ public:
 	Real m_shieldArc;												///< it only stops what comes from this angle in front of the object (0 = from everywhere)
 	Bool m_shieldNeedsUpgrade;							///< no shield until a ShieldUpgrade module activates it
 	Bool m_shieldOffWhileStealthed;					///< stealthed it does not protect, but keeps its strength and recharges
+	const WeaponTemplate *m_shieldBurstWeapon;	///< fired around it when the shield breaks, with RESEARCH_SHIELD_BURST
 
 	ActiveBodyModuleData();
 
@@ -148,6 +150,9 @@ protected:
 	Real absorbWithShield( Real amount, const Object *damager );	///< takes damage off the shield, returns what it absorbed
 	Real getMaxShieldOf( const Player *owner ) const;
 	Bool isShieldOffByStealth() const;
+	UnsignedInt getShieldRechargeDelay( const Player *owner ) const;
+	Real getShieldEmpPart( const Player *owner ) const;
+	void attemptDamageInternal( DamageInfo *damageInfo );
 	Bool isShieldInTheWay( const Object *damager ) const;		///< with ShieldArc: does it stop hits of this attacker
 	Real getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) const;		///< also from when on it recharges
 
@@ -176,6 +181,7 @@ private:
 	UnsignedInt						m_shieldSetFrame;				///< frame of the last change
 	UnsignedInt						m_shieldRechargeFrame;	///< recharges from this frame on
 	Bool									m_shieldActive;					///< has its shield: from the start, or since it was bought
+	Bool									m_shieldBroke;					///< not saved, only during attemptDamage
 
 	BodyDamageType				m_curDamageState;				///< last known damage state
 	UnsignedInt						m_nextDamageFXTime;

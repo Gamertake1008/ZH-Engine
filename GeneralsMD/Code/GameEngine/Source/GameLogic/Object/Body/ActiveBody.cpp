@@ -142,6 +142,7 @@ ActiveBodyModuleData::ActiveBodyModuleData()
 	m_shieldArc = 0.0f;
 	m_shieldNeedsUpgrade = FALSE;
 	m_shieldOffWhileStealthed = FALSE;
+	m_shieldBurstWeapon = nullptr;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -165,6 +166,7 @@ void ActiveBodyModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "ShieldArc",								INI::parseAngleReal,						nullptr,		offsetof( ActiveBodyModuleData, m_shieldArc ) },
 		{ "ShieldNeedsUpgrade",				INI::parseBool,									nullptr,		offsetof( ActiveBodyModuleData, m_shieldNeedsUpgrade ) },
 		{ "ShieldOffWhileStealthed",	INI::parseBool,									nullptr,		offsetof( ActiveBodyModuleData, m_shieldOffWhileStealthed ) },
+		{ "ShieldBurstWeapon",				INI::parseWeaponTemplate,				nullptr,		offsetof( ActiveBodyModuleData, m_shieldBurstWeapon ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
   p.add(dataFieldParse);
@@ -190,6 +192,7 @@ ActiveBody::ActiveBody( Thing *thing, const ModuleData* moduleData ) :
 	m_shieldSetFrame(TheGameLogic->getFrame()),
 	m_shieldRechargeFrame(0),
 	m_shieldActive(true),
+	m_shieldBroke(false),
 	m_indestructible(false)
 {
 	m_shieldActive = !getActiveBodyModuleData()->m_shieldNeedsUpgrade;
@@ -395,10 +398,26 @@ void ActiveBody::activateShield()
 	m_shieldSetFrame = now;
 	m_shieldRechargeFrame = now;
 	if( m_lastDamageTimestamp != InvalidBodyTimestamp )
-		m_shieldRechargeFrame = max( now, m_lastDamageTimestamp + getActiveBodyModuleData()->m_shieldRechargeDelay );
+		m_shieldRechargeFrame = max( now, m_lastDamageTimestamp + getShieldRechargeDelay( getObject()->getControllingPlayer() ) );
 }
 
 //-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+UnsignedInt ActiveBody::getShieldRechargeDelay( const Player *owner ) const
+{
+	const UnsignedInt delay = getActiveBodyModuleData()->m_shieldRechargeDelay;
+	const Real sooner = owner && owner->hasResearchEffects() ? owner->getResearchBonus( RESEARCH_SHIELD_DELAY, getObject()->getTemplate() ) : 0.0f;
+	return sooner > 0.0f ? (UnsignedInt)REAL_TO_INT( (Real)delay * max( 0.0f, 1.0f - sooner ) ) : delay;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** This part of it an EMP leaves, 0 = nothing. */
+//-------------------------------------------------------------------------------------------------
+Real ActiveBody::getShieldEmpPart( const Player *owner ) const
+{
+	return owner && owner->hasResearchEffects() ? min( 1.0f, owner->getResearchBonus( RESEARCH_SHIELD_EMP, getObject()->getTemplate() ) ) : 0.0f;
+}
+
 //-------------------------------------------------------------------------------------------------
 Bool ActiveBody::isShieldOffByStealth() const
 {
@@ -425,7 +444,7 @@ Real ActiveBody::getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) 
 		return 0.0f;
 
 	const Object *obj = getObject();
-	if( obj->isDisabledByType( DISABLED_EMP ) || obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+	if( (obj->isDisabledByType( DISABLED_EMP ) && getShieldEmpPart( owner ) <= 0.0f) || obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
 		return 0.0f;
 
 	Real left = m_shieldLeft;
@@ -433,10 +452,9 @@ Real ActiveBody::getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) 
 	const UnsignedInt now = TheGameLogic->getFrame();
 	if( owner )
 	{
-		// Both: after a sabotage the energy is back a frame before the player notices.
-		if( owner->isBrownOut() || !owner->getEnergy()->hasSufficientPower() )
+		if( !owner->areShieldsPowered() )
 		{
-			rechargeFrame = max( rechargeFrame, now + data->m_shieldRechargeDelay );
+			rechargeFrame = max( rechargeFrame, now + getShieldRechargeDelay( owner ) );
 			return 0.0f;
 		}
 
@@ -445,7 +463,7 @@ Real ActiveBody::getShieldOf( const Player *owner, UnsignedInt& rechargeFrame ) 
 		if( restored > m_shieldSetFrame )
 		{
 			left = 0.0f;
-			rechargeFrame = max( rechargeFrame, restored + data->m_shieldRechargeDelay );
+			rechargeFrame = max( rechargeFrame, restored + getShieldRechargeDelay( owner ) );
 		}
 	}
 
@@ -494,7 +512,7 @@ Bool ActiveBody::canChargeShield() const
 		return FALSE;
 
 	const Player *owner = obj->getControllingPlayer();
-	if( owner && ( owner->isBrownOut() || !owner->getEnergy()->hasSufficientPower() ) )
+	if( owner && !owner->areShieldsPowered() )
 		return FALSE;
 	UnsignedInt rechargeFrame;
 	return getShieldOf( owner, rechargeFrame ) < maxShield;
@@ -519,13 +537,27 @@ void ActiveBody::collapseShield( UnsignedInt blockedUntilFrame )
 	if( getMaxShield() <= 0.0f )
 		return;
 
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Player *owner = getObject()->getControllingPlayer();
+	const Real part = getShieldEmpPart( owner );
+	if( part > 0.0f )
+	{
+		// Hardened: it loses only a part, and not again while the same EMP goes on.
+		if( !getObject()->isDisabledByType( DISABLED_EMP ) )
+		{
+			settleShield( owner );
+			m_shieldLeft = min( m_shieldLeft, getMaxShield() ) * part;
+			m_shieldRechargeFrame = max( m_shieldRechargeFrame, now + getShieldRechargeDelay( owner ) );
+		}
+		return;
+	}
+
 	if( getShield() > 0.0f && TheShieldEffects )
 		TheShieldEffects->reportCollapse( getObject() );
 
-	const UnsignedInt now = TheGameLogic->getFrame();
 	m_shieldLeft = 0.0f;
 	m_shieldSetFrame = now;
-	m_shieldRechargeFrame = max( now, blockedUntilFrame ) + getActiveBodyModuleData()->m_shieldRechargeDelay;
+	m_shieldRechargeFrame = max( now, blockedUntilFrame ) + getShieldRechargeDelay( owner );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -556,7 +588,9 @@ Real ActiveBody::absorbWithShield( Real amount, const Object *damager )
 	// Every hit starts the wait anew, also one the empty shield could not stop.
 	m_shieldLeft = shield - absorbed;
 	m_shieldSetFrame = now;
-	m_shieldRechargeFrame = max( m_shieldRechargeFrame, now + getActiveBodyModuleData()->m_shieldRechargeDelay );
+	m_shieldRechargeFrame = max( m_shieldRechargeFrame, now + getShieldRechargeDelay( getObject()->getControllingPlayer() ) );
+	if( absorbed > 0.0f && m_shieldLeft <= 0.0f )
+		m_shieldBroke = TRUE;
 
 	// Drawing only: nothing comes back from there.
 	if( absorbed > 0.0f && TheShieldEffects )
@@ -593,6 +627,24 @@ static Bool damageIgnoresShield( DamageType type )
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void ActiveBody::attemptDamage( DamageInfo *damageInfo )
+{
+	m_shieldBroke = FALSE;
+	attemptDamageInternal( damageInfo );
+	if( !m_shieldBroke )
+		return;
+
+	// Judgement 25/12/2026: a shield that breaks hits the enemies around it. Only now that this damage is dealt.
+	m_shieldBroke = FALSE;
+	const WeaponTemplate *burst = getActiveBodyModuleData()->m_shieldBurstWeapon;
+	Object *obj = getObject();
+	const Player *owner = obj->getControllingPlayer();
+	if( burst && owner && owner->getResearchBonus( RESEARCH_SHIELD_BURST, obj->getTemplate() ) > 0.0f )
+		TheWeaponStore->createAndFireTempWeapon( burst, obj, obj->getPosition() );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void ActiveBody::attemptDamageInternal( DamageInfo *damageInfo )
 {
 	validateArmorAndDamageFX();
 

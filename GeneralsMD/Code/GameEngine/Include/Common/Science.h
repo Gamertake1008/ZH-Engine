@@ -67,6 +67,24 @@ enum ResearchEffectType CPP_11(: Int)
 	RESEARCH_POINT_SPEED,			///< the points that come by themselves come faster (percent)
 	RESEARCH_SHIELD,				///< stronger energy shields (percent)
 	RESEARCH_SHIELD_RECHARGE,		///< energy shields recharge faster (percent)
+	RESEARCH_PIERCE,				///< railguns go through so many targets more
+	RESEARCH_DAMAGE_STRUCTURE,		///< more weapon damage to structures (percent)
+	RESEARCH_KILL_HEAL,				///< whoever kills an enemy is repaired (percent of the maximum health)
+	RESEARCH_SHIELD_BUILT_IN,		///< new units come with their shield (1)
+	RESEARCH_SHIELD_RESERVE,		///< energy shields hold on without power (seconds)
+	RESEARCH_SHIELD_EMP,			///< an EMP leaves this part of an energy shield (percent)
+	RESEARCH_SHIELD_DELAY,			///< energy shields begin to recharge earlier (percent)
+	RESEARCH_SHIELD_BURST,			///< a shield that breaks fires ShieldBurstWeapon of its body (1)
+	RESEARCH_STEALTH_DELAY,			///< goes back into stealth earlier (percent)
+	RESEARCH_DOME_TIME,				///< a called dome stands longer (seconds)
+	RESEARCH_LATCH_TIME,			///< what clings to a vehicle paralyses it longer (seconds)
+	RESEARCH_TAKEOVER_TIME,			///< what is taken over stays longer (seconds)
+	RESEARCH_TAKEOVER_TARGETS,		///< the virus takes so many vehicles more
+	RESEARCH_POWER_INCOME,			///< more money from spare power (percent)
+	RESEARCH_SCAN_TIME,				///< a system scan lasts longer (seconds)
+	RESEARCH_BOUNTY,				///< money for every enemy destroyed (percent of its price)
+	RESEARCH_REBUILD_COST,			///< structures the enemy destroyed are cheaper to build again (percent)
+	RESEARCH_STOMP,					///< StompUpdate shakes the ground (1)
 	RESEARCH_EFFECT_COUNT
 };
 
@@ -76,6 +94,7 @@ struct ResearchEffect
 	Real				m_value;
 	KindOfMaskType		m_kindOf;		///< any of these; empty means everything
 	KindOfMaskType		m_kindOfNot;	///< none of these
+	std::vector<AsciiString>	m_names;	///< "Only:Name": these objects or upgrades and nothing else
 };
 
 typedef std::vector<ResearchEffect> ResearchEffectVec;

@@ -163,11 +163,16 @@ static Int findName(const char* token, const char* const* names, Int count)
 }
 
 //-----------------------------------------------------------------------------
-/** The rest of the line: KINDOF names, "-NAME" excludes. */
-static void parseResearchKinds(INI* ini, KindOfMaskType& kindOf, KindOfMaskType* kindOfNot)
+/** The rest of the line: KINDOF names, "-NAME" excludes, "Only:Name" is one object or upgrade. */
+static void parseResearchKinds(INI* ini, KindOfMaskType& kindOf, KindOfMaskType* kindOfNot, std::vector<AsciiString>* names = nullptr)
 {
 	for (const char* token = ini->getNextTokenOrNull(); token; token = ini->getNextTokenOrNull())
 	{
+		if (names && strncmp(token, "Only:", 5) == 0)
+		{
+			names->push_back(token + 5);
+			continue;
+		}
 		const Bool exclude = *token == '-' && kindOfNot != nullptr;
 		const Int bit = KindOfMaskType::getSingleBitFromName(exclude ? token + 1 : token);
 		if (bit < 0)
@@ -199,13 +204,16 @@ static void parseResearchEffect(INI* ini, void* /*instance*/, void* store, const
 	static const char* const names[RESEARCH_EFFECT_COUNT] =
 	{
 		"INCOME", "PASSIVE_INCOME", "COST", "BUILD_TIME", "UPGRADE_COST", "DAMAGE", "RANGE", "RATE_OF_FIRE", "ARMOR", "HEAL",
-		"VETERAN", "SALVAGE_RADAR", "POINT_SPEED", "SHIELD", "SHIELD_RECHARGE"
+		"VETERAN", "SALVAGE_RADAR", "POINT_SPEED", "SHIELD", "SHIELD_RECHARGE",
+		"PIERCE", "DAMAGE_STRUCTURE", "KILL_HEAL", "SHIELD_BUILT_IN", "SHIELD_RESERVE", "SHIELD_EMP", "SHIELD_DELAY", "SHIELD_BURST",
+		"STEALTH_DELAY", "DOME_TIME", "LATCH_TIME", "TAKEOVER_TIME", "TAKEOVER_TARGETS", "POWER_INCOME", "SCAN_TIME", "BOUNTY",
+		"REBUILD_COST", "STOMP"
 	};
 	ResearchEffect effect;
 	effect.m_type = (ResearchEffectType)findName(ini->getNextToken(), names, RESEARCH_EFFECT_COUNT);
 	const char* value = ini->getNextToken();
 	effect.m_value = strchr(value, '%') ? INI::scanPercentToReal(value) : INI::scanReal(value);
-	parseResearchKinds(ini, effect.m_kindOf, &effect.m_kindOfNot);
+	parseResearchKinds(ini, effect.m_kindOf, &effect.m_kindOfNot, &effect.m_names);
 	((ResearchEffectVec*)store)->push_back(effect);
 }
 

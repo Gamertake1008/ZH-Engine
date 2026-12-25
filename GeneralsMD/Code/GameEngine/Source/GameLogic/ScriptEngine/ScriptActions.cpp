@@ -4269,10 +4269,13 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
           Bool locationFound = FALSE;
 
 					// Judgement 24/12/2026: A dome protects, so it goes where the player's own buildings and units are worth most.
-					const Int targetNdx = power->getSpecialPowerType() == SPECIAL_DOME ? pPlayer->getPlayerIndex() : enemyNdx;
+					const SpecialPowerType type = power->getSpecialPowerType();
+					const Bool helps = type == SPECIAL_DOME || type == SPECIAL_MERCER_MINI_DOME || type == SPECIAL_MERCER_SHIELD_CHARGE || type == SPECIAL_MERCER_NANITE_CLOUD
+						|| type == SPECIAL_MERCER_FIRE_CONTROL || type == SPECIAL_MERCER_STEALTH_FIELD || type == SPECIAL_MERCER_TURRET_DROP;
+					const Int targetNdx = helps ? pPlayer->getPlayerIndex() : enemyNdx;
 					locationFound = pPlayer->computeSuperweaponTarget(power, &location, targetNdx, radius);
 
-					if( locationFound && power->getSpecialPowerType() == SPECIAL_SNEAK_ATTACK )
+					if( locationFound && (type == SPECIAL_SNEAK_ATTACK || type == SPECIAL_MERCER_TURRET_DROP) )
 					{
 						//We need to modify the location. We're already calculated the sweet spot, but we need to modify that
 						//position if we can't place it in the current location.

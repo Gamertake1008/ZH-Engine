@@ -50,6 +50,7 @@ StrikePathUpdateModuleData::StrikePathUpdateModuleData()
 	m_duration = 0;
 	m_speed = 0.0f;
 	m_minLength = 0.0f;
+	m_maxLength = 0.0f;
 	m_leadIn = 0.0f;
 	m_height = 0.0f;
 	m_arcHeight = 0.0f;
@@ -80,6 +81,7 @@ StrikePathUpdateModuleData::StrikePathUpdateModuleData()
 		{ "Duration",				INI::parseDurationUnsignedInt,	nullptr, offsetof( StrikePathUpdateModuleData, m_duration ) },
 		{ "Speed",					INI::parseVelocityReal,					nullptr, offsetof( StrikePathUpdateModuleData, m_speed ) },
 		{ "MinLength",			INI::parseReal,									nullptr, offsetof( StrikePathUpdateModuleData, m_minLength ) },
+		{ "MaxLength",			INI::parseReal,									nullptr, offsetof( StrikePathUpdateModuleData, m_maxLength ) },
 		{ "LeadIn",					INI::parseReal,									nullptr, offsetof( StrikePathUpdateModuleData, m_leadIn ) },
 		{ "Height",					INI::parseReal,									nullptr, offsetof( StrikePathUpdateModuleData, m_height ) },
 		{ "ArcHeight",			INI::parseReal,									nullptr, offsetof( StrikePathUpdateModuleData, m_arcHeight ) },
@@ -126,7 +128,7 @@ StrikePathUpdate::~StrikePathUpdate()
 }
 
 //-------------------------------------------------------------------------------------------------
-Object* StrikePathUpdate::create( const AsciiString &thingName, const Object *source, const Coord3D &start, const Coord3D &end, Bool useStartHeight )
+Object* StrikePathUpdate::create( const AsciiString &thingName, const Object *source, const Coord3D &start, const Coord3D &end, Bool useStartHeight, UnsignedInt delay )
 {
 	const ThingTemplate *tmpl = TheThingFactory->findTemplate( thingName );
 	if (tmpl == nullptr || source == nullptr || source->getControllingPlayer() == nullptr)
@@ -141,6 +143,7 @@ Object* StrikePathUpdate::create( const AsciiString &thingName, const Object *so
 	if (path)
 	{
 		path->launch( start, end, useStartHeight );
+		path->m_startFrame += delay;
 		path->beginApproach( source );
 	}
 	return obj;
@@ -164,7 +167,9 @@ void StrikePathUpdate::launch( const Coord3D &start, const Coord3D &end, Bool us
 	}
 	dx /= length;
 	dy /= length;
-	const Real wanted = length < d->m_minLength ? d->m_minLength : length;
+	Real wanted = length < d->m_minLength ? d->m_minLength : length;
+	if (d->m_maxLength > 0.0f && wanted > d->m_maxLength)
+		wanted = d->m_maxLength;
 	m_start.x -= dx * d->m_leadIn;
 	m_start.y -= dy * d->m_leadIn;
 	m_end.x = start.x + dx * (wanted + d->m_leadIn);
@@ -377,6 +382,8 @@ UpdateSleepTime StrikePathUpdate::update()
 		m_startFrame = TheGameLogic->getFrame();
 	}
 
+	if (TheGameLogic->getFrame() < m_startFrame)
+		return UPDATE_SLEEP_NONE;					// waits for its turn
 	const UnsignedInt age = TheGameLogic->getFrame() - m_startFrame;
 	const Real t = (Real)MIN( age, m_frames ) / (Real)m_frames;
 	moveTo( t );

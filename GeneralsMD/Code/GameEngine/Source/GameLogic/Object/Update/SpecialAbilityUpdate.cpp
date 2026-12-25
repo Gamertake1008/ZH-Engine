@@ -1406,7 +1406,8 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
     case SPECIAL_TAKEOVER_TURRET:
     {
       Object *target = TheGameLogic->findObjectByID( m_targetID );
-      if( !target || !TheTakeovers->takeOver( target, object->getControllingPlayer(), data->m_effectDuration ) )
+      if( !target || !TheTakeovers->takeOver( target, object->getControllingPlayer(), data->m_effectDuration
+				+ REAL_TO_INT( getObject()->getControllingPlayer()->getResearchBonus( RESEARCH_TAKEOVER_TIME, getObject()->getTemplate() ) * LOGICFRAMES_PER_SECOND ) ) )
       {
         return;
       }

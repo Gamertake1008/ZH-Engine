@@ -1851,6 +1851,9 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 	Real behind = 0.0f;				// how far it flies on
 	Real slope = 0.0f;				// up or down, per unit
 	Bool stopped = !hasLine || m_pierceDistance <= 0.0f;
+	UnsignedInt pierceTargets = m_pierceTargets;
+	if (const Player *owner = source->getControllingPlayer())
+		pierceTargets += REAL_TO_INT(owner->getResearchBonus(RESEARCH_PIERCE, source->getTemplate()));
 
 	if (hasLine)
 	{
@@ -1911,7 +1914,7 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 	if (reachesVictim)
 		targets.push_back({ victimID, toAim });
 
-	if (hasLine && m_pierceTargets > 1)
+	if (hasLine && pierceTargets > 1)
 	{
 		Coord3D middle;
 		middle.set(start.x + direction.x * length * 0.5f, start.y + direction.y * length * 0.5f, start.z);
@@ -1966,11 +1969,11 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 		// Only so many, and the target is always one of them.
 		size_t kept = 0;
 		Bool hasVictim = !reachesVictim;
-		for (size_t i = 0; i < targets.size() && kept < m_pierceTargets; ++i)
+		for (size_t i = 0; i < targets.size() && kept < pierceTargets; ++i)
 		{
 			if (targets[i].id == victimID)
 				hasVictim = TRUE;
-			else if (!hasVictim && kept + 1 == m_pierceTargets)
+			else if (!hasVictim && kept + 1 == pierceTargets)
 				continue;
 			targets[kept++] = targets[i];
 		}
@@ -1979,7 +1982,7 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 
 	// The last one it can go through stops it.
 	Real end = length;
-	if (!targets.empty() && targets.size() >= max(m_pierceTargets, 1u))
+	if (!targets.empty() && targets.size() >= max(pierceTargets, 1u))
 	{
 		end = targets.back().way;
 		stopped = TRUE;
@@ -2110,13 +2113,16 @@ void WeaponTemplate::latchOnto(Object *source, Object *victim) const
 	static NameKeyType key_StickyBombUpdate = NAMEKEY("StickyBombUpdate");
 	LifetimeUpdate *lifetime = (LifetimeUpdate *)object->findUpdateModule(key_LifetimeUpdate);
 	StickyBombUpdate *sticky = (StickyBombUpdate *)object->findUpdateModule(key_StickyBombUpdate);
+	UnsignedInt frames = m_latchFrames;
+	if (const Player *owner = source->getControllingPlayer())
+		frames += REAL_TO_INT(owner->getResearchBonus(RESEARCH_LATCH_TIME, source->getTemplate()) * LOGICFRAMES_PER_SECOND);
 	if (lifetime)
-		lifetime->setLifetimeRange(m_latchFrames, m_latchFrames);
+		lifetime->setLifetimeRange(frames, frames);
 	object->setOrientation(source->getOrientation());
 	if (sticky)
 		sticky->initStickyBomb(victim, source);
 
-	victim->setDisabledUntil(DISABLED_EMP, TheGameLogic->getFrame() + m_latchFrames);
+	victim->setDisabledUntil(DISABLED_EMP, TheGameLogic->getFrame() + frames);
 	TheGameLogic->destroyObject(source);
 }
 
@@ -2167,6 +2173,8 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 		Real secondaryRadius = getSecondaryDamageRadius(bonus);
 		Real primaryDamage = getPrimaryDamage(bonus);
 		Real secondaryDamage = getSecondaryDamage(bonus);
+		const Player *shootingPlayer = source ? source->getControllingPlayer() : nullptr;
+		const Real structureBonus = shootingPlayer && shootingPlayer->hasResearchEffects() ? shootingPlayer->getResearchBonus(RESEARCH_DAMAGE_STRUCTURE, source->getTemplate()) : 0.0f;
 		Int affects = getAffectsMask();
 
 		// TheSuperHackers @feature Judgement 23/12/2026 A shell bursts at a position, so it has no primary victim. Whoever is ordered
@@ -2348,6 +2356,8 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			// note, don't bother with damage multipliers here...
 			// that's handled internally by the attemptDamage() method.
 			damageInfo.in.m_amount = (curVictimDistSqr <= primaryRadiusSqr) ? primaryDamage : secondaryDamage;
+			if (structureBonus > 0.0f && curVictim->isKindOf(KINDOF_STRUCTURE))
+				damageInfo.in.m_amount *= 1.0f + structureBonus;
 
 			if( killSelf )
 			{

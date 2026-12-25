@@ -3067,6 +3067,13 @@ void Object::scoreTheKill( const Object *victim )
 		controller->getScoreKeeper()->addObjectDestroyed(victim);
 		controller->addSkillPointsForKill(this, victim);
 		controller->doBountyForKill(this, victim);
+
+		// Judgement 25/12/2026: General Mercer's research
+		if (victimController && victim->isKindOf(KINDOF_STRUCTURE) && !victim->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION))
+			victimController->noteStructureLost(victim->getTemplate());
+		const Real heal = controller->getResearchBonus(RESEARCH_KILL_HEAL, getTemplate());
+		if (heal > 0.0f && !isEffectivelyDead() && getBodyModule())
+			attemptHealing(getBodyModule()->getMaxHealth() * heal, this);
 	}
 
 	// Now handle experience, if we can gain any

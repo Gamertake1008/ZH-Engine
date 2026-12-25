@@ -81,6 +81,10 @@ public:
 	const ObjectCreationList*	m_mirvOCL;
 	Real											m_mirvMarkRadius;	///< size of the aiming circle of an extra target (its blast), 0 = 0.47 x RadiusCursorRadius
 	AsciiString								m_strikeObject;		///< TheSuperHackers @feature Kollege 23/12/2026 no OCL: this object (StrikePathUpdate) travels from the first clicked point to the second (MirvTargets = 1, at most MirvRadius apart)
+	std::vector< std::pair<ScienceType, AsciiString> >	m_upgradeStrike;	///< Judgement 25/12/2026: with this science that object, the first one that fits
+	Int												m_strikeLines;		///< so many lines side by side
+	Real											m_strikeSpacing;
+	UnsignedInt								m_strikeDelay;		///< each one starts so much later
 	Bool											m_driveToTarget;	///< TheSuperHackers @feature Kollege 23/12/2026 what the OCL creates (at the edge of the map) drives to the target and attacks on its way
 	Bool											m_mirvSplit;			///< TheSuperHackers @feature Haupt-PC 17/12/2026: no MirvOCL; the main missile carries the extra targets and splits above its target (NeutronMissileUpdate SplitWarhead)
 

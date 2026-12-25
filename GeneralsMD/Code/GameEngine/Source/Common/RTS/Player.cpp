@@ -84,6 +84,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/AISkirmishPlayer.h"
 #include "GameLogic/ExperienceTracker.h"
+#include "GameLogic/Module/UpgradeModule.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Scripts.h"
 #include "GameLogic/PartitionManager.h"
@@ -1805,6 +1806,25 @@ void Player::onUnitCreated( Object *factory, Object *unit )
 	m_scoreKeeper.addObjectBuilt(unit);
 
 	// Judgement: research can train new units
+	if( getResearchBonus(RESEARCH_SHIELD_BUILT_IN, unit->getTemplate()) > 0.0f )
+	{
+		static const NameKeyType key_ShieldUpgrade = NAMEKEY( "ShieldUpgrade" );
+		UpgradeModuleInterface *shield = nullptr;
+		for( BehaviorModule **module = unit->getBehaviorModules(); *module && !shield; ++module )
+			if( (*module)->getModuleNameKey() == key_ShieldUpgrade )
+				shield = (*module)->getUpgrade();
+		if( shield && !shield->isAlreadyUpgraded() )
+		{
+			for( const UpgradeTemplate *upgrade = TheUpgradeCenter->firstUpgradeTemplate(); upgrade; upgrade = upgrade->friend_getNext() )
+				if( shield->wouldUpgrade( upgrade->getUpgradeMask() ) )
+				{
+					unit->giveUpgrade( upgrade );
+					break;
+				}
+			if( unit->getBodyModule() )
+				unit->getBodyModule()->chargeShield( 1.0f );
+		}
+	}
 	const Int veterancy = REAL_TO_INT(getResearchBonus(RESEARCH_VETERAN, unit->getTemplate()));
 	if( veterancy > 0 && unit->getExperienceTracker() )
 		unit->getExperienceTracker()->setMinVeterancyLevel( (VeterancyLevel)min( veterancy, (Int)LEVEL_ELITE ) );
@@ -2737,11 +2757,12 @@ void Player::doBountyForKill(const Object* killer, const Object* victim)
 		return;
 
 	Int costToBuild = victim->getTemplate()->calcCostToBuild(victim->getControllingPlayer());
+	const Real bountyPercent = m_cashBountyPercent + getResearchBonus(RESEARCH_BOUNTY, victim->getTemplate());
 #if RETAIL_COMPATIBLE_CRC
-	Int bounty = REAL_TO_INT_CEIL(costToBuild * m_cashBountyPercent);
+	Int bounty = REAL_TO_INT_CEIL(costToBuild * bountyPercent);
 #else
 	// TheSuperHackers @bugfix Stubbjax 20/02/2026 Subtract epsilon to ensure bounty is rounded up correctly.
-	Int bounty = WWMath::Ceil((costToBuild * m_cashBountyPercent) - WWMATH_EPSILON);
+	Int bounty = WWMath::Ceil((costToBuild * bountyPercent) - WWMATH_EPSILON);
 #endif
 
 	if( bounty )
@@ -3108,6 +3129,12 @@ void Player::resetResearch()
 	m_researchPointWork = 0;
 	m_researchMilestones[0] = m_researchMilestones[1] = 0;
 	m_researchEffects.clear();
+	m_fortressArmor = 0.0f;
+	m_fortressEndFrame = 0;
+	m_radioSilenceEndFrame = 0;
+	m_powerLostFrame = 0;
+	m_lostStructures.clear();
+	m_rebuiltStructures.clear();
 }
 
 //=============================================================================
@@ -3128,7 +3155,17 @@ void Player::rebuildResearchEffects()
 		if (const ResearchEffectVec* effects = TheScienceStore->getEffects(*it))
 			m_researchEffects.insert(m_researchEffects.end(), effects->begin(), effects->end());
 	}
+	if (m_fortressEndFrame > 0)
+	{
+		ResearchEffect fortress;
+		fortress.m_type = RESEARCH_ARMOR;
+		fortress.m_value = m_fortressArmor;
+		fortress.m_kindOf.set(KINDOF_STRUCTURE);
+		m_researchEffects.push_back(fortress);
+	}
 }
+
+static void showShieldPowerLoss( Object *obj, void * );
 
 //=============================================================================
 static void settleShieldOf( Object *obj, void * )
@@ -3144,13 +3181,21 @@ void Player::settleShields()
 }
 
 //=============================================================================
-Real Player::getResearchBonus(ResearchEffectType type, const ThingTemplate* object) const
+Real Player::getResearchBonus(ResearchEffectType type, const ThingTemplate* object, const AsciiString* upgrade) const
 {
 	Real bonus = 0.0f;
 	for (ResearchEffectVec::const_iterator it = m_researchEffects.begin(); it != m_researchEffects.end(); ++it)
 	{
 		if (it->m_type != type)
 			continue;
+		if (!it->m_names.empty())
+		{
+			// only what is named
+			const AsciiString* name = object ? &object->getName() : upgrade;
+			if (name && std::find(it->m_names.begin(), it->m_names.end(), *name) != it->m_names.end())
+				bonus += it->m_value;
+			continue;
+		}
 		if (object && it->m_kindOf.any() && !object->isAnyKindOf(it->m_kindOf))
 			continue;
 		if (object && it->m_kindOfNot.any() && object->isAnyKindOf(it->m_kindOfNot))
@@ -3269,11 +3314,100 @@ Int Player::getSecondsToResearchPoint() const
 }
 
 //=============================================================================
+// Judgement 25/12/2026: General Mercer's research
+//=============================================================================
+void Player::startFortress( Real armor, UnsignedInt frames )
+{
+	m_fortressArmor = armor;
+	m_fortressEndFrame = TheGameLogic->getFrame() + frames;
+	rebuildResearchEffects();
+}
+
+//=============================================================================
+void Player::silenceRadar( UnsignedInt frames )
+{
+	m_radioSilenceEndFrame = max( m_radioSilenceEndFrame, TheGameLogic->getFrame() + frames );
+}
+
+//=============================================================================
+Bool Player::isRadarSilenced() const
+{
+	return TheGameLogic && TheGameLogic->getFrame() < m_radioSilenceEndFrame;
+}
+
+//=============================================================================
+/** Only during a shortage: until then the shields go on as if there was power. */
+UnsignedInt Player::getShieldReserveEnd() const
+{
+	return m_powerLostFrame + REAL_TO_INT( getResearchBonus( RESEARCH_SHIELD_RESERVE ) * LOGICFRAMES_PER_SECOND );
+}
+
+//=============================================================================
+Bool Player::areShieldsPowered() const
+{
+	if( m_brownOut )
+		return TheGameLogic->getFrame() < getShieldReserveEnd();
+	// After a sabotage the energy is gone a frame before the player notices.
+	return getEnergy()->hasSufficientPower() || getResearchBonus( RESEARCH_SHIELD_RESERVE ) > 0.0f;
+}
+
+//=============================================================================
+void Player::noteStructureLost( const ThingTemplate *structure )
+{
+	if( getResearchBonus( RESEARCH_REBUILD_COST ) > 0.0f )
+		++m_lostStructures[ structure->getName() ];
+}
+
+//=============================================================================
+Real Player::getRebuildDiscount( const ThingTemplate *structure ) const
+{
+	if( m_lostStructures.empty() )
+		return 0.0f;
+	std::map<AsciiString, Int>::const_iterator it = m_lostStructures.find( structure->getName() );
+	return it != m_lostStructures.end() && it->second > 0 ? getResearchBonus( RESEARCH_REBUILD_COST ) : 0.0f;
+}
+
+//=============================================================================
+void Player::takeRebuildDiscount( const ThingTemplate *structure, ObjectID building )
+{
+	if( getRebuildDiscount( structure ) <= 0.0f )
+		return;
+	--m_lostStructures[ structure->getName() ];
+	if( building != INVALID_ID )
+		m_rebuiltStructures.push_back( building );
+}
+
+//=============================================================================
+void Player::returnRebuildDiscount( const ThingTemplate *structure, ObjectID building )
+{
+	std::vector<ObjectID>::iterator it = std::find( m_rebuiltStructures.begin(), m_rebuiltStructures.end(), building );
+	if( it == m_rebuiltStructures.end() )
+		return;
+	m_rebuiltStructures.erase( it );
+	++m_lostStructures[ structure->getName() ];
+}
+
+//=============================================================================
+void Player::updateMercerResearch()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if( m_fortressEndFrame > 0 && now >= m_fortressEndFrame )
+	{
+		m_fortressEndFrame = 0;
+		rebuildResearchEffects();
+	}
+	// The reserve is used up: now the shields go out.
+	if( m_brownOut && now == getShieldReserveEnd() && now > m_powerLostFrame )
+		iterateObjects( showShieldPowerLoss, nullptr );
+}
+
+//=============================================================================
 void Player::updateResearch()
 {
 	const UnsignedInt now = TheGameLogic->getFrame();
 	if (!m_researchChecked && now > 0)
 		startResearch();
+	updateMercerResearch();
 
 	if (!m_researchActive || now % LOGICFRAMES_PER_SECOND != 0 || !isPlayerActive())
 		return;
@@ -3802,6 +3936,9 @@ void Player::enableRadar()
 //-------------------------------------------------------------------------------------------------
 Bool Player::hasRadar() const
 {
+	if( isRadarSilenced() )
+		return FALSE;
+
 	if( m_radarDisabled  && (m_disableProofRadarCount == 0) )
 		return FALSE;// Nope, no matter how many you have, if I say no, you don't have it
 
@@ -3845,10 +3982,17 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 	// TheSuperHackers @feature Judgement 22/12/2026 This is called on every change of the power, the energy
 	// shields need to know when a shortage starts and ends. They are off while it lasts (ActiveBody::getShield)
 	// and recharge from nothing afterwards.
+	// 25/12/2026: with a reserve (RESEARCH_SHIELD_RESERVE) they go out only when that is used up, and a shortage
+	// that was shorter does not count at all.
+	const UnsignedInt now = TheGameLogic->getFrame();
 	if( brownOut && !m_brownOut )
-		iterateObjects( showShieldPowerLoss, nullptr );
-	else if( !brownOut && m_brownOut )
-		m_powerRestoredFrame = TheGameLogic->getFrame();
+	{
+		m_powerLostFrame = now;
+		if( getShieldReserveEnd() <= now )
+			iterateObjects( showShieldPowerLoss, nullptr );
+	}
+	else if( !brownOut && m_brownOut && now >= getShieldReserveEnd() )
+		m_powerRestoredFrame = now;
 	m_brownOut = brownOut;
 
 	iterateObjects( doPowerDisable, &brownOut );// This function is so cool.
@@ -4603,13 +4747,14 @@ void Player::crc( Xfer *xfer )
 	* 9: Judgement: research
 	* 10: Judgement: research points that come by themselves
 	* 11: Judgement: energy shields of the player are without power
+	* 12: Judgement: General Mercer's research
 	*/
 // ------------------------------------------------------------------------------------------------
 void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 11;
+	const XferVersion currentVersion = 12;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4988,6 +5133,41 @@ void Player::xfer( Xfer *xfer )
 			xfer->xferInt( &m_researchPointWork );
 		else
 			m_researchPointWork = 0;
+		if (version >= 12)
+		{
+			xfer->xferReal( &m_fortressArmor );
+			xfer->xferUnsignedInt( &m_fortressEndFrame );
+			xfer->xferUnsignedInt( &m_radioSilenceEndFrame );
+			xfer->xferUnsignedInt( &m_powerLostFrame );
+			Int count = (Int)m_lostStructures.size();
+			xfer->xferInt( &count );
+			if (xfer->getXferMode() == XFER_LOAD)
+			{
+				m_lostStructures.clear();
+				for (Int i = 0; i < count; ++i)
+				{
+					AsciiString name;
+					Int lost = 0;
+					xfer->xferAsciiString( &name );
+					xfer->xferInt( &lost );
+					m_lostStructures[ name ] = lost;
+				}
+			}
+			else
+			{
+				for (std::map<AsciiString, Int>::iterator it = m_lostStructures.begin(); it != m_lostStructures.end(); ++it)
+				{
+					AsciiString name = it->first;
+					xfer->xferAsciiString( &name );
+					xfer->xferInt( &it->second );
+				}
+			}
+			count = (Int)m_rebuiltStructures.size();
+			xfer->xferInt( &count );
+			m_rebuiltStructures.resize( count );
+			for (Int i = 0; i < count; ++i)
+				xfer->xferObjectID( &m_rebuiltStructures[ i ] );
+		}
 	}
 	else
 	{

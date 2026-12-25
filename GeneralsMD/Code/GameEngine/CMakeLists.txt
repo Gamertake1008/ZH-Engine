@@ -376,6 +376,8 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/DevourUpdate.h
     Include/GameLogic/Module/SkyBeamUpdate.h
     Include/GameLogic/Module/GridSpecialPower.h
+    Include/GameLogic/Module/MercerSpecialPower.h
+    Include/GameLogic/Module/StompUpdate.h
     Include/GameLogic/Module/ScrapSpecialPower.h
     Include/GameLogic/Module/SystemScanUpdate.h
     Include/GameLogic/Module/TakeoverSpecialPower.h
@@ -979,6 +981,8 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/SpecialPower/OCLSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/DomeSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/GridSpecialPower.cpp
+    Source/GameLogic/Object/SpecialPower/MercerSpecialPower.cpp
+    Source/GameLogic/Object/Update/StompUpdate.cpp
     Source/GameLogic/Object/SpecialPower/ScrapSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/TakeoverSpecialPower.cpp
     Source/GameLogic/Object/SpecialPower/SpecialAbility.cpp

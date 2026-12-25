@@ -83,6 +83,9 @@ OCLSpecialPowerModuleData::OCLSpecialPowerModuleData()
 	m_mirvOCL = nullptr;
 	m_mirvMarkRadius = 0.0f;
 	m_mirvSplit = FALSE;
+	m_strikeLines = 1;
+	m_strikeSpacing = 0.0f;
+	m_strikeDelay = 0;
 	m_driveToTarget = FALSE;
 }
 
@@ -97,6 +100,15 @@ static void parseOCLUpgradePair( INI* ini, void * /*instance*/, void *store, con
 
 	std::vector<OCLSpecialPowerModuleData::Upgrades>* s = (std::vector<OCLSpecialPowerModuleData::Upgrades>*)store;
 	s->push_back(up);
+}
+
+//-------------------------------------------------------------------------------------------------
+static void parseUpgradeStrike( INI* ini, void * /*instance*/, void *store, const void* /*userData*/ )
+{
+	std::pair<ScienceType, AsciiString> strike;
+	INI::parseScience( ini, nullptr, &strike.first, nullptr );
+	INI::parseAsciiString( ini, nullptr, &strike.second, nullptr );
+	((std::vector< std::pair<ScienceType, AsciiString> > *)store)->push_back( strike );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -117,6 +129,10 @@ static void parseOCLUpgradePair( INI* ini, void * /*instance*/, void *store, con
 		{ "MirvOCL", INI::parseObjectCreationList, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvOCL ) },
 		{ "MirvMarkRadius", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvMarkRadius ) },
 		{ "StrikeObject", INI::parseAsciiString, nullptr, offsetof( OCLSpecialPowerModuleData, m_strikeObject ) },
+		{ "UpgradeStrikeObject", parseUpgradeStrike, nullptr, offsetof( OCLSpecialPowerModuleData, m_upgradeStrike ) },
+		{ "StrikeLines", INI::parseInt, nullptr, offsetof( OCLSpecialPowerModuleData, m_strikeLines ) },
+		{ "StrikeSpacing", INI::parseReal, nullptr, offsetof( OCLSpecialPowerModuleData, m_strikeSpacing ) },
+		{ "StrikeDelay", INI::parseDurationUnsignedInt, nullptr, offsetof( OCLSpecialPowerModuleData, m_strikeDelay ) },
 		{ "DriveToTarget", INI::parseBool, nullptr, offsetof( OCLSpecialPowerModuleData, m_driveToTarget ) },
 		{ "MirvSplit", INI::parseBool, nullptr, offsetof( OCLSpecialPowerModuleData, m_mirvSplit ) },
 		{ nullptr, nullptr, nullptr, 0 }
@@ -212,7 +228,30 @@ void OCLSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, 
 	{
 		std::vector<Coord3D> extra;
 		pickExtraTargets( targetCoord, extra );
-		StrikePathUpdate::create( modData->m_strikeObject, getObject(), targetCoord, extra.empty() ? targetCoord : extra[0], FALSE );
+		const Coord3D end = extra.empty() ? targetCoord : extra[0];
+		AsciiString strike = modData->m_strikeObject;
+		const Player *owner = getObject()->getControllingPlayer();
+		for (size_t i = 0; owner && i < modData->m_upgradeStrike.size(); ++i)
+			if (owner->hasScience( modData->m_upgradeStrike[i].first ))
+			{
+				strike = modData->m_upgradeStrike[i].second;
+				break;
+			}
+		// side by side, one after the other
+		Real dx = end.x - targetCoord.x, dy = end.y - targetCoord.y;
+		const Real length = WWMath::Sqrt( dx*dx + dy*dy );
+		dx = length > 1.0f ? dx / length : 1.0f;
+		dy = length > 1.0f ? dy / length : 0.0f;
+		for (Int line = 0; line < modData->m_strikeLines; ++line)
+		{
+			const Real side = ((Real)line - (Real)(modData->m_strikeLines - 1) * 0.5f) * modData->m_strikeSpacing;
+			Coord3D from = targetCoord, to = end;
+			from.x -= dy * side;
+			from.y += dx * side;
+			to.x -= dy * side;
+			to.y += dx * side;
+			StrikePathUpdate::create( strike, getObject(), from, to, FALSE, line * modData->m_strikeDelay );
+		}
 		return;
 	}
 	if (BarrageCannonUpdate *cannon = BarrageCannonUpdate::find( getObject() ))

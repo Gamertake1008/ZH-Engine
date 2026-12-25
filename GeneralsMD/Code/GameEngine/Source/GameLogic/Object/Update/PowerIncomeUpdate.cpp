@@ -152,11 +152,12 @@ UpdateSleepTime PowerIncomeUpdate::update()
 	if (now < m_payFrame)
 		return UPDATE_SLEEP( m_payFrame - now );
 
-	const Int money = REAL_TO_INT_FLOOR( getUsedPower() * getPowerIncomeUpdateModuleData()->m_moneyPerPower );
+	Player *player = getObject()->getControllingPlayer();
+	const Int money = REAL_TO_INT_FLOOR( getUsedPower() * getPowerIncomeUpdateModuleData()->m_moneyPerPower
+		* (1.0f + (player ? player->getResearchBonus( RESEARCH_POWER_INCOME ) : 0.0f)) );
 	if (money > 0)
 	{
 		Object *obj = getObject();
-		Player *player = obj->getControllingPlayer();
 		player->getMoney()->deposit( money );
 		player->getScoreKeeper()->addMoneyEarned( money );
 

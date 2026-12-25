@@ -730,7 +730,17 @@ public:
 	Bool isResearchActive() const { return m_researchActive; }
 	Bool hasResearchEffects() const { return !m_researchEffects.empty(); }
 	const ResearchTree* getResearchTree() const;						///< the tree if research is active, else null
-	Real getResearchBonus(ResearchEffectType type, const ThingTemplate* object = nullptr) const;	///< sum of the bonuses for this object
+	Real getResearchBonus(ResearchEffectType type, const ThingTemplate* object = nullptr, const AsciiString* upgrade = nullptr) const;	///< sum of the bonuses for this object or upgrade
+
+	// Judgement 25/12/2026: General Mercer's research
+	void startFortress( Real armor, UnsignedInt frames );		///< his structures take so much less damage for a while
+	void silenceRadar( UnsignedInt frames );								///< no radar for a while
+	Bool isRadarSilenced() const;
+	Bool areShieldsPowered() const;													///< enough power, or the reserve still lasts (RESEARCH_SHIELD_RESERVE)
+	void noteStructureLost( const ThingTemplate *structure );		///< an enemy destroyed it (RESEARCH_REBUILD_COST)
+	Real getRebuildDiscount( const ThingTemplate *structure ) const;
+	void takeRebuildDiscount( const ThingTemplate *structure, ObjectID building );		///< paid: the next one costs the full price again
+	void returnRebuildDiscount( const ThingTemplate *structure, ObjectID building );	///< cancelled: refund what it cost
 	Bool isResearchMilestoneDone(Int index) const { return (m_researchMilestones[index / 32] & (1u << (index % 32))) != 0; }
 	Int getResearchMilestoneProgress(const ResearchMilestone& milestone) const;
 	Int getResearchPointsSpent() const { return m_researchPointsSpent; }
@@ -811,6 +821,14 @@ private:
 	Int										m_researchPointWork;			///< (SAVE) grows every second, a full interval is a point
 	UnsignedInt						m_researchMilestones[2];	///< (SAVE) one bit for each milestone reached
 	ResearchEffectVec			m_researchEffects;			///< from m_sciences, not saved
+	Real									m_fortressArmor;				///< (SAVE)
+	UnsignedInt						m_fortressEndFrame;			///< (SAVE) 0 = none
+	UnsignedInt						m_radioSilenceEndFrame;	///< (SAVE)
+	UnsignedInt						m_powerLostFrame;				///< (SAVE) when the last power shortage began
+	std::map<AsciiString, Int>	m_lostStructures;	///< (SAVE) how many of each kind enemies destroyed
+	std::vector<ObjectID>	m_rebuiltStructures;		///< (SAVE) were built with the discount
+	void updateMercerResearch();
+	UnsignedInt getShieldReserveEnd() const;
 	void resetResearch();
 	void startResearch();
 	void updateResearch();

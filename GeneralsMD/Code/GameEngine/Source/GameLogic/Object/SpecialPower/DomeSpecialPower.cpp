@@ -123,7 +123,8 @@ void DomeSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle,
 	SpecialPowerModule::doSpecialPowerAtLocation( loc, angle, commandOptions );
 
 	const DomeSpecialPowerModuleData *data = getDomeSpecialPowerModuleData();
-	TheDomes->create( getObject()->getControllingPlayer(), loc, data->m_domeRadius, data->m_domeFrames, getObject()->getID() );
+	const UnsignedInt longer = REAL_TO_INT( getObject()->getControllingPlayer()->getResearchBonus( RESEARCH_DOME_TIME, getObject()->getTemplate() ) * LOGICFRAMES_PER_SECOND );
+	TheDomes->create( getObject()->getControllingPlayer(), loc, data->m_domeRadius, data->m_domeFrames + longer, getObject()->getID() );
 }
 
 // ------------------------------------------------------------------------------------------------

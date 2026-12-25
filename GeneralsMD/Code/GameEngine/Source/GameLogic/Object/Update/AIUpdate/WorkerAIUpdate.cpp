@@ -403,6 +403,7 @@ Object *WorkerAIUpdate::construct( const ThingTemplate *what,
 		Money *money = owningPlayer->getMoney();
 
 		money->withdraw( what->calcCostToBuild( owningPlayer ) );
+		owningPlayer->takeRebuildDiscount( what, obj->getID() );
 
 	}
 

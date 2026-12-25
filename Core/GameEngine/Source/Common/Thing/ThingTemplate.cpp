@@ -1574,6 +1574,7 @@ Int ThingTemplate::calcCostToBuild( const Player* player) const
 	factionModifier *= player->getProductionCostChangeBasedOnKindOf( m_kindof );
 #if RTS_ZEROHOUR
 	factionModifier *= 1.0f - min( player->getResearchBonus( RESEARCH_COST, this ), 0.75f );
+	factionModifier *= 1.0f - player->getRebuildDiscount( this );
 #endif
 	return getBuildCost() * factionModifier * player->getHandicap()->getHandicap(Handicap::BUILDCOST, this);
 }

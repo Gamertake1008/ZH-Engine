@@ -2006,6 +2006,9 @@ bool GameLogic::onDozerCancelConstruct(MAYBE_UNUSED GameMessage *msg, AIGroupPtr
 	if( !building->testStatus(OBJECT_STATUS_RECONSTRUCTING))
 	{
 		Money *money = msgPlayer->getMoney();
+#if RTS_ZEROHOUR
+		msgPlayer->returnRebuildDiscount( building->getTemplate(), building->getID() );
+#endif
 		UnsignedInt amount = building->getTemplate()->calcCostToBuild( msgPlayer );
 		money->deposit( amount, TRUE, FALSE );
 	}

@@ -1566,10 +1566,23 @@ Bool ActionManager::canDoSpecialPowerAtLocation( const Object *obj, const Coord3
 			case SPECIAL_THUNDERBOLT:
 			case SPECIAL_MAST_DROP:
 			case SPECIAL_SKY_PILLAR:
+			case SPECIAL_MERCER_RAIL_STRIKE:
+			case SPECIAL_MERCER_ORBITAL_BATTERY:
+			case SPECIAL_MERCER_TANK_DROP:
+			case SPECIAL_MERCER_FIRE_CONTROL:
+			case SPECIAL_MERCER_SHIELD_CHARGE:
+			case SPECIAL_MERCER_NANITE_CLOUD:
+			case SPECIAL_MERCER_DECOYS:
+			case SPECIAL_MERCER_SHUTDOWN:
+			case SPECIAL_MERCER_RECALL:
+			case SPECIAL_MERCER_STEALTH_FIELD:
+			case SPECIAL_MERCER_BLACKOUT:
 				//Don't allow "damaging" special powers in shrouded areas, but Fogged are okay.
 				return ThePartitionManager->getShroudStatusForPlayer( obj->getControllingPlayer()->getPlayerIndex(), loc ) != CELLSHROUD_SHROUDED;
 
 			case SPECIAL_DOME:
+			case SPECIAL_MERCER_MINI_DOME:
+			case SPECIAL_MERCER_TURRET_DROP:
 				return isPointOnMap( loc ) && mod->isLocationAllowed( loc )
 					&& ThePartitionManager->getShroudStatusForPlayer( obj->getControllingPlayer()->getPlayerIndex(), loc ) != CELLSHROUD_SHROUDED;
 
@@ -1743,6 +1756,9 @@ Bool ActionManager::canDoSpecialPowerAtObject( const Object *obj, const Object *
 
 			case SPECIAL_BLACKLOTUS_STEAL_CASH_HACK:
 				return canStealCashViaHacking( obj, target, commandSource );
+
+			case SPECIAL_MERCER_RADIO_SILENCE:
+				return target->isKindOf( KINDOF_STRUCTURE ) && r == ENEMIES && target->getControllingPlayer() && target->getControllingPlayer()->isPlayableSide();
 
 			case SPECIAL_CASH_HACK:
 				//Can only disable enemy supply centers.
@@ -1996,6 +2012,7 @@ Bool ActionManager::canDoSpecialPower( const Object *obj, const SpecialPowerTemp
 			case SPECIAL_LAUNCH_BAIKONUR_ROCKET:
 			case SPECIAL_SCRAP_LEVEL:
 			case SPECIAL_GRID_OVERCHARGE:
+			case SPECIAL_MERCER_FORTRESS:
 				//Detonate's any existing charges
 				return true;
 		}

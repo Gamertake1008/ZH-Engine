@@ -176,7 +176,7 @@ Int UpgradeTemplate::calcCostToBuild( Player *player ) const
 {
 
 	///@todo modify this by any player handicaps
-	const Real research = player->getResearchBonus( RESEARCH_UPGRADE_COST );
+	const Real research = player->getResearchBonus( RESEARCH_UPGRADE_COST, nullptr, &m_name );
 	return research > 0.0f ? REAL_TO_INT( m_cost * (1.0f - min( research, 0.75f )) ) : m_cost;
 
 }

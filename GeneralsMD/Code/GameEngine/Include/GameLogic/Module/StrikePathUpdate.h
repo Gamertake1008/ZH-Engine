@@ -44,6 +44,7 @@ public:
 	UnsignedInt m_duration;				///< (frames) for the whole way; unused if Speed is set
 	Real m_speed;									///< (distance per frame) instead of Duration
 	Real m_minLength;							///< a shorter line is made this long
+	Real m_maxLength;							///< and a longer one is cut off here, 0 = never
 	Real m_leadIn;								///< the object starts this far before the first point and leaves this far behind the last
 	Real m_height;								///< above the ground
 	Real m_arcHeight;							///< the way rises this far above the line between both ends (shells)
@@ -80,7 +81,7 @@ public:
 	/// Set off. With useStartHeight the way begins at the height of start (a muzzle), else above the ground.
 	void launch( const Coord3D &start, const Coord3D &end, Bool useStartHeight );
 	/// Create the object for source's player and set it off.
-	static Object* create( const AsciiString &thingName, const Object *source, const Coord3D &start, const Coord3D &end, Bool useStartHeight );
+	static Object* create( const AsciiString &thingName, const Object *source, const Coord3D &start, const Coord3D &end, Bool useStartHeight, UnsignedInt delay = 0 );
 
 	virtual UpdateSleepTime update() override;
 

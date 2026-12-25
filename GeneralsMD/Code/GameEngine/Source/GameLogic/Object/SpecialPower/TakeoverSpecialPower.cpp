@@ -81,7 +81,9 @@ void TakeoverSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real an
 	SpecialPowerModule::doSpecialPowerAtLocation( loc, angle, commandOptions );
 
 	const TakeoverSpecialPowerModuleData *data = getTakeoverSpecialPowerModuleData();
-	TheTakeovers->addField( getObject()->getControllingPlayer(), loc, data->m_fieldRadius, data->m_warningFrames, data->m_takeoverFrames, data->m_maxTargets );
+	const UnsignedInt longer = REAL_TO_INT( getObject()->getControllingPlayer()->getResearchBonus( RESEARCH_TAKEOVER_TIME, getObject()->getTemplate() ) * LOGICFRAMES_PER_SECOND );
+	const Int more = REAL_TO_INT( getObject()->getControllingPlayer()->getResearchBonus( RESEARCH_TAKEOVER_TARGETS, getObject()->getTemplate() ) );
+	TheTakeovers->addField( getObject()->getControllingPlayer(), loc, data->m_fieldRadius, data->m_warningFrames, data->m_takeoverFrames + longer, data->m_maxTargets + more );
 }
 
 // ------------------------------------------------------------------------------------------------
