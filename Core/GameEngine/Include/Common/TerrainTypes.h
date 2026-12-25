@@ -33,6 +33,9 @@
 #include "Common/GameMemory.h"
 #include "Common/SubsystemInterface.h"
 
+#include <string>
+#include <unordered_map>
+
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
 struct FieldParse;
 
@@ -219,7 +222,7 @@ public:
 	virtual void reset() override { }
 	virtual void update() override { }
 
-	TerrainType *findTerrain( AsciiString name );		///< find terrain by name
+	TerrainType *findTerrain( const AsciiString& name );		///< find terrain by name
 	TerrainType *newTerrain( AsciiString name );			///< allocate a new terrain
 
 	/// get first terrain in list
@@ -231,6 +234,10 @@ public:
 protected:
 
 	TerrainType *m_terrainList;						///< list of available terrain types
+
+	// TheSuperHackers @performance Judgement 25/12/2026 The same types by name. The search for a building
+	// site asks for thousands of points of the ground; walking the list for each took up to 240 ms.
+	std::unordered_map<std::string, TerrainType *> m_terrainByName;
 
 };
 

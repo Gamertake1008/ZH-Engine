@@ -111,21 +111,10 @@ TerrainTypeCollection::~TerrainTypeCollection()
 //-------------------------------------------------------------------------------------------------
 /** Find a terrain type given the name */
 //-------------------------------------------------------------------------------------------------
-TerrainType *TerrainTypeCollection::findTerrain( AsciiString name )
+TerrainType *TerrainTypeCollection::findTerrain( const AsciiString& name )
 {
-	TerrainType *terrain;
-
-	for( terrain = m_terrainList; terrain; terrain = terrain->friend_getNext() )
-	{
-
-		if( terrain->getName() == name )
-			return terrain;
-
-	}
-
-	// not found
-	return nullptr;
-
+	const auto it = m_terrainByName.find( name.str() );
+	return it != m_terrainByName.end() ? it->second : nullptr;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -158,6 +147,7 @@ TerrainType *TerrainTypeCollection::newTerrain( AsciiString name )
 	// tie to list
 	terrain->friend_setNext( m_terrainList );
 	m_terrainList = terrain;
+	m_terrainByName[ name.str() ] = terrain;	// the newest first, as in the list
 
 	// return the new terrain
 	return terrain;
