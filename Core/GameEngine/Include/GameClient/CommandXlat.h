@@ -36,6 +36,7 @@ class CommandTranslator : public GameMessageTranslator
 {
 public:
 	static void resetMultiTarget();
+	static void getStrikeLines( const Coord3D &mouse, std::vector<Coord3D>& ends );	///< Judgement: start and end of every line if the next click were here
 	static const std::vector<Coord3D>& getMultiTargets();
 	static Real getMultiTargetMarkRadius();	///< aiming circle of an extra target, 0 = 0.47 x the main circle	///< targets of a multi-target power clicked so far	///< forget the targets of a multi-target power (MIRV) being aimed
 

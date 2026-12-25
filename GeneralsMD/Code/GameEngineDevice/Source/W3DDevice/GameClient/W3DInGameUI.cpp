@@ -41,6 +41,10 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/CommandXlat.h"
+#include "GameClient/Mouse.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/W3DGUICallbacks.h"
 #include "W3DDevice/GameClient/W3DInGameUI.h"
@@ -386,6 +390,42 @@ void W3DInGameUI::reset()
 //-------------------------------------------------------------------------------------------------
 /** Draw member for the W3D implementation of the game user interface */
 //-------------------------------------------------------------------------------------------------
+/** Judgement 25/12/2026: after the first click of a power that strikes along a line, show that line up to the mouse. */
+static void drawStrikeLines( View *view )
+{
+	if (TheInGameUI->getGUICommand() == nullptr || CommandTranslator::getMultiTargets().empty() || ThePlayerList->getLocalPlayer() == nullptr)
+		return;
+	Coord3D mouse;
+	if (!view->screenToTerrain( &TheMouse->getMouseStatus()->pos, &mouse ))
+		return;
+	std::vector<Coord3D> ends;
+	CommandTranslator::getStrikeLines( mouse, ends );
+	const Color color = ThePlayerList->getLocalPlayer()->getPlayerColor() | 0xFF000000;
+	const Real width = MAX( 2.0f, TheDisplay->getHeight() / 360.0f );
+	for (size_t i = 0; i + 1 < ends.size(); i += 2)
+	{
+		// short pieces, so that the line follows the ground
+		const Real dx = ends[i + 1].x - ends[i].x, dy = ends[i + 1].y - ends[i].y;
+		const Int pieces = MAX( 1, REAL_TO_INT( sqrtf( dx*dx + dy*dy ) / 15.0f ) );
+		ICoord2D last;
+		Bool lastSeen = FALSE;
+		for (Int k = 0; k <= pieces; ++k)
+		{
+			Coord3D p;
+			p.x = ends[i].x + dx * k / pieces;
+			p.y = ends[i].y + dy * k / pieces;
+			p.z = TheTerrainLogic->getGroundHeight( p.x, p.y ) + 1.0f;
+			ICoord2D now;
+			const Bool seen = view->worldToScreen( &p, &now );
+			if (seen && lastSeen)
+				TheDisplay->drawLine( last.x, last.y, now.x, now.y, width, color );
+			last = now;
+			lastSeen = seen;
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void W3DInGameUI::draw()
 {
 	TheDisplay->beginBatch();
@@ -414,6 +454,8 @@ void W3DInGameUI::draw()
 
 			// draw placement angle selection if needed
 			drawPlaceAngle( view );
+
+			drawStrikeLines( view );
 
 		}
 

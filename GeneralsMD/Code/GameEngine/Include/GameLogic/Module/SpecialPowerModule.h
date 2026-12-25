@@ -77,6 +77,8 @@ public:
 	virtual Bool isLocationAllowed( const Coord3D *loc ) const { return TRUE; }
 	/// Circles that the radius of this power must not touch, as far as the player knows them. For the display while aiming.
 	virtual void getForbiddenZones( std::vector<ForbiddenZone>& zones ) const { }
+	/// Judgement 25/12/2026: what flies along the line between two clicks: start and end of every line, for the display while aiming.
+	virtual void getStrikeLines( const Coord3D &first, const Coord3D &second, std::vector<Coord3D>& ends ) const { }
 	virtual Real getExtraTargetMarkRadius() const { return 0.0f; }	///< aiming circle of one extra target (0 = default)
 	virtual void doSpecialPowerUsingWaypoints( const Waypoint *way, UnsignedInt commandOptions ) = 0;
 	virtual void markSpecialPowerTriggered( const Coord3D *location ) = 0;

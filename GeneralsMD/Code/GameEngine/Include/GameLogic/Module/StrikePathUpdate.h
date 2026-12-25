@@ -85,6 +85,9 @@ public:
 	/// Create the object for source's player and set it off.
 	static Object* create( const AsciiString &thingName, const Object *source, const Coord3D &start, const Coord3D &end, Bool useStartHeight, UnsignedInt delay = 0 );
 
+	/// How long the way of such an object gets when the clicks are this far apart.
+	static Real getWayLength( const AsciiString &thingName, Real clicked );
+
 	virtual UpdateSleepTime update() override;
 
 protected:

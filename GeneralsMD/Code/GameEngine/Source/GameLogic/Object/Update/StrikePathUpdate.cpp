@@ -153,6 +153,24 @@ Object* StrikePathUpdate::create( const AsciiString &thingName, const Object *so
 }
 
 //-------------------------------------------------------------------------------------------------
+Real StrikePathUpdate::getWayLength( const AsciiString &thingName, Real clicked )
+{
+	const ThingTemplate *tmpl = TheThingFactory->findTemplate( thingName );
+	if (tmpl == nullptr)
+		return clicked;
+	const ModuleInfo& modules = tmpl->getBehaviorModuleInfo();
+	for (Int i = 0; i < modules.getCount(); ++i)
+	{
+		if (modules.getNthName( i ).compareNoCase( "StrikePathUpdate" ) != 0)
+			continue;
+		const StrikePathUpdateModuleData *d = (const StrikePathUpdateModuleData *)modules.getNthData( i );
+		const Real wanted = MAX( clicked, d->m_minLength );
+		return d->m_maxLength > 0.0f ? MIN( wanted, d->m_maxLength ) : wanted;
+	}
+	return clicked;
+}
+
+//-------------------------------------------------------------------------------------------------
 void StrikePathUpdate::launch( const Coord3D &start, const Coord3D &end, Bool useStartHeight )
 {
 	const StrikePathUpdateModuleData *d = getStrikePathUpdateModuleData();

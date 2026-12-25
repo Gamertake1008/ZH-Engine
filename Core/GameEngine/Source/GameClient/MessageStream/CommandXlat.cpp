@@ -1186,6 +1186,7 @@ GameMessage::Type CommandTranslator::issueAttackCommand( Drawable *target,
 static std::vector<Coord3D> s_multiTargets;
 static const CommandButton *s_multiTargetCommand = nullptr;
 static Real s_multiTargetMarkRadius = 0.0f;
+static ObjectID s_multiTargetSource = INVALID_ID;
 static Bool s_keepGuiCommand = FALSE;
 
 const std::vector<Coord3D>& CommandTranslator::getMultiTargets()
@@ -1198,8 +1199,20 @@ Real CommandTranslator::getMultiTargetMarkRadius()
 	return s_multiTargetMarkRadius;
 }
 
+void CommandTranslator::getStrikeLines( const Coord3D &mouse, std::vector<Coord3D>& ends )
+{
+	ends.clear();
+#if !RTS_GENERALS
+	const Object *source = s_multiTargets.empty() ? nullptr : TheGameLogic->findObjectByID( s_multiTargetSource );
+	const SpecialPowerModuleInterface *power = source && s_multiTargetCommand ? source->getSpecialPowerModule( s_multiTargetCommand->getSpecialPowerTemplate() ) : nullptr;
+	if (power)
+		power->getStrikeLines( s_multiTargets.back(), mouse, ends );
+#endif
+}
+
 void CommandTranslator::resetMultiTarget()
 {
+	s_multiTargetSource = INVALID_ID;
 	s_multiTargets.clear();
 	s_multiTargetCommand = nullptr;
 	s_multiTargetMarkRadius = 0.0f;
@@ -1256,6 +1269,8 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 			if (sp)
 			{
 				extraTargets = sp->getExtraTargetCount();
+				if (commandType == DO_COMMAND)
+					s_multiTargetSource = sourceObj->getID();
 				extraRadius = sp->getExtraTargetRadius();
 				extraMarkRadius = sp->getExtraTargetMarkRadius();
 			}

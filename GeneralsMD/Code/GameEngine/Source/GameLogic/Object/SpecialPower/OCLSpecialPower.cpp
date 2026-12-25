@@ -312,6 +312,40 @@ Real OCLSpecialPower::getExtraTargetMarkRadius() const
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The same lines as in doSpecialPowerAtLocation, only for the eye. */
+void OCLSpecialPower::getStrikeLines( const Coord3D &first, const Coord3D &second, std::vector<Coord3D>& ends ) const
+{
+	const OCLSpecialPowerModuleData *d = getOCLSpecialPowerModuleData();
+	const Player *owner = getObject()->getControllingPlayer();
+	if (d->m_strikeObject.isEmpty() || d->m_mirvTargets < 1 || owner == nullptr)
+		return;
+	AsciiString strike = d->m_strikeObject;
+	for (size_t i = 0; i < d->m_upgradeStrike.size(); ++i)
+		if (owner->hasScience( d->m_upgradeStrike[i].first ))
+		{
+			strike = d->m_upgradeStrike[i].second;
+			break;
+		}
+	Real dx = second.x - first.x, dy = second.y - first.y;
+	Real length = sqrtf( dx*dx + dy*dy );
+	dx = length > 1.0f ? dx / length : 1.0f;
+	dy = length > 1.0f ? dy / length : 0.0f;
+	length = StrikePathUpdate::getWayLength( strike, d->m_mirvRadius > 0.0f ? MIN( length, d->m_mirvRadius ) : length );
+	for (Int line = 0; line < d->m_strikeLines; ++line)
+	{
+		const Real side = ((Real)line - (Real)(d->m_strikeLines - 1) * 0.5f) * d->m_strikeSpacing;
+		Coord3D from = first;
+		from.x -= dy * side;
+		from.y += dx * side;
+		Coord3D to = from;
+		to.x += dx * length;
+		to.y += dy * length;
+		ends.push_back( from );
+		ends.push_back( to );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** The extra targets: the clicked ones (kept within MirvRadius of the main target), the rest on the most
 		expensive enemy structures in range, the rest on a circle around the main target. */
 void OCLSpecialPower::pickExtraTargets( const Coord3D &main, std::vector<Coord3D> &targets ) const

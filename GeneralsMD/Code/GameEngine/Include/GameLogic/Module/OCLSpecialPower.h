@@ -116,6 +116,7 @@ public:
 	virtual Int getExtraTargetCount() const override;
 	virtual Real getExtraTargetRadius() const override;
 	virtual Real getExtraTargetMarkRadius() const override;
+	virtual void getStrikeLines( const Coord3D &first, const Coord3D &second, std::vector<Coord3D>& ends ) const override;
 
 	/// The extra targets of the special power message being executed (set by GameLogic around the call).
 	static void setPendingExtraTargets( const Coord3D *targets, Int count );
