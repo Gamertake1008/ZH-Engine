@@ -32,6 +32,7 @@
 #include "Common/Radar.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
 #include "GameClient/InGameUI.h"
@@ -104,6 +105,34 @@ Real logN(Real value, Real logBase)
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Judgement: income left and power right of the money. They stand on the battlefield beside the money tab, where no
+	* style of the bar has lines or colours that make them hard to read. */
+static void drawBarNumbers( Player *player )
+{
+	const Real scaleX = TheDisplay->getWidth() / 800.0f, scaleY = TheDisplay->getHeight() / 600.0f;
+	static const NameKeyType moneyKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:MoneyDisplay" );
+	GameWindow *bar = TheWindowManager->winGetWindowFromId( nullptr, moneyKey );
+	if (!bar)
+		return;
+	ICoord2D pos, size;
+	bar->winGetScreenPosition( &pos.x, &pos.y );
+	bar->winGetSize( &size.x, &size.y );
+	const Int points = max( 8, REAL_TO_INT( 8.0f * scaleY ) ), beside = REAL_TO_INT( 50 * scaleX ), middle = pos.y + size.y / 2;
+	const Color white = GameMakeColor( 235, 235, 235, 255 );
+	AsciiString text;
+	if (UIStyle::getExtras() & UI_EXTRA_INCOME)
+	{
+		text.format( "+%u $/min", player->getMoney()->getCashPerMinute() );
+		UIStyle::drawText( text, pos.x - beside, middle, points, white, 2 );
+	}
+	const Int used = player->getEnergy()->getConsumption(), made = player->getEnergy()->getProduction();
+	if ((UIStyle::getExtras() & UI_EXTRA_POWER) && (used > 0 || made > 0))
+	{
+		text.translate( TheGameText->FETCH_OR_SUBSTITUTE_FORMAT( "GUI:JudgementUIStrom", L"Power %d / %d", used, made ) );
+		UIStyle::drawText( text, pos.x + size.x + beside, middle, points, used > made ? GameMakeColor( 255, 90, 70, 255 ) : white, 0 );
+	}
+}
+
 /** Temporary power meter drawing ... there are some problems with this meter, that is
 	* what to do when the player doesn't have power, builds a building before a power plant
 	* etc, but I don't want to spend time on this since it's not a task right now and I'm
@@ -139,6 +168,7 @@ void W3DPowerDraw( GameWindow *window, WinInstanceData *instData )
 	window->winGetScreenPosition( &pos.x, &pos.y );
 	window->winGetSize( &size.x, &size.y );
 
+	drawBarNumbers( player );
 	static Real pixelsPerInterval = size.x / TheGlobalData->m_powerBarIntervals;
 	Int delta = TheGlobalData->m_powerBarYellowRange;
 
@@ -298,6 +328,7 @@ void W3DPowerDrawA( GameWindow *window, WinInstanceData *instData )
 	window->winGetScreenPosition( &pos.x, &pos.y );
 	window->winGetSize( &size.x, &size.y );
 
+	drawBarNumbers( player );
 	static Real pixelsPerInterval = size.x / TheGlobalData->m_powerBarIntervals;
 	Int delta = TheGlobalData->m_powerBarYellowRange;
 

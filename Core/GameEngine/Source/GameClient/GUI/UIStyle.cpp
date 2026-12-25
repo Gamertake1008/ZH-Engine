@@ -28,7 +28,12 @@
 #include "Common/UserPreferences.h"
 #include "GameClient/Color.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/DisplayString.h"
+#include "GameClient/DisplayStringManager.h"
+#include "GameClient/GameFont.h"
 #include "GameClient/Image.h"
+
+#include <map>
 
 namespace
 {
@@ -36,10 +41,11 @@ namespace
 	{
 		Bool loaded;
 		Int style;
+		Int extras;
 		Bool ownColor;
 		Color color;
 		UserPreferences hotkeys;
-		Settings() : loaded(FALSE), style(UI_STYLE_ORIGINAL), ownColor(FALSE), color(0) {}
+		Settings() : loaded(FALSE), style(UI_STYLE_ORIGINAL), extras(UI_EXTRA_ALL), ownColor(FALSE), color(0) {}
 	};
 
 	Settings& settings()
@@ -52,6 +58,7 @@ namespace
 			s.style = prefs.getInt("UIStil", UI_STYLE_ORIGINAL);
 			if (s.style < UI_STYLE_ORIGINAL || s.style >= UI_STYLE_COUNT)
 				s.style = UI_STYLE_ORIGINAL;
+			s.extras = prefs.getInt("UIZusatz", UI_EXTRA_ALL) & UI_EXTRA_ALL;
 			Int r, g, b;
 			AsciiString farbe = prefs.getAsciiString("UIFarbe", AsciiString::TheEmptyString);
 			s.ownColor = farbe.isNotEmpty() && sscanf(farbe.str(), "%d %d %d", &r, &g, &b) == 3;
@@ -77,6 +84,76 @@ namespace
 
 	const Color WHITE = 0xFFFFFFFF;
 	const Color BLACK = 0xFF000000;
+
+	std::map<AsciiString, DisplayString *> s_texts;
+}
+
+//-----------------------------------------------------------------------------
+Int UIStyle::getExtras()
+{
+	return settings().extras;
+}
+
+//-----------------------------------------------------------------------------
+void UIStyle::setExtras( Int extras )
+{
+	settings().extras = extras & UI_EXTRA_ALL;
+	OptionPreferences prefs;
+	prefs.setInt("UIZusatz", settings().extras);
+	prefs.write();
+}
+
+//-----------------------------------------------------------------------------
+void UIStyle::freeTexts()
+{
+	for (std::map<AsciiString, DisplayString *>::iterator it = s_texts.begin(); it != s_texts.end(); ++it)
+		if (TheDisplayStringManager)
+			TheDisplayStringManager->freeDisplayString(it->second);
+	s_texts.clear();
+}
+
+//-----------------------------------------------------------------------------
+void UIStyle::drawText( const AsciiString& text, Int x, Int y, Int points, Color color, Int align )
+{
+	if (text.isEmpty() || !TheDisplayStringManager || !TheFontLibrary)
+		return;
+	// every text keeps its picture, so nothing is laid out anew per frame; a long game does not collect them forever
+	if (s_texts.size() > 400)
+		freeTexts();
+	AsciiString key;
+	key.format("%d|%s", points, text.str());
+	DisplayString *&string = s_texts[key];
+	if (!string)
+	{
+		string = TheDisplayStringManager->newDisplayString();
+		string->setFont(TheFontLibrary->getFont("Arial", max(6, points), TRUE));
+		UnicodeString wide;
+		wide.translate(text);
+		string->setText(wide);
+	}
+	Int w = 0, h = 0;
+	string->getSize(&w, &h);
+	string->draw(x - (align == 1 ? w / 2 : align == 2 ? w : 0), y - h / 2, color, BLACK);
+}
+
+//-----------------------------------------------------------------------------
+void UIStyle::drawButtonTexts( Int x, Int y, Int width, Int height, const AsciiString& key, Int seconds )
+{
+	if (seconds > 0 && (getExtras() & UI_EXTRA_TIME))
+	{
+		AsciiString time;
+		if (seconds >= 60)
+			time.format("%d:%02d", seconds / 60, seconds % 60);
+		else
+			time.format("%d", seconds);
+		drawText(time, x + width / 2, y + height / 2, height * 28 / 100, WHITE, 1);
+	}
+	if (key.getLength() == 1 && (getExtras() & UI_EXTRA_KEYS))
+	{
+		AsciiString upper = key;
+		upper.toUpper();
+		drawText(upper, x + width - max(2, width / 20), y + height * 82 / 100, height * 20 / 100, GameMakeColor(255, 220, 120, 255), 2);
+	}
 }
 
 //-----------------------------------------------------------------------------

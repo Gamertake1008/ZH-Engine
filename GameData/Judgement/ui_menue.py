@@ -181,13 +181,16 @@ def build_files(lies_aus_big, spielordner):
         baustein(opt, 'OptionsMenu.wnd:GammaLabel', 'LabelHelligkeit', (156, 318, 380, 342), 'GUI:JudgementUIHelligkeit'),
         baustein(opt, 'OptionsMenu.wnd:SliderGamma', 'SliderHelligkeit', (164, 342, 372, 366)),
         # rechts: Hinweis auf die Tastenbelegung (eigenes Kapitel im Optionsmenü)
-        baustein(opt, 'OptionsMenu.wnd:GammaLabel', 'Hinweis', (398, 64, 634, 120), 'GUI:JudgementUIHinweisTasten'),
+        baustein(opt, 'OptionsMenu.wnd:GammaLabel', 'Hinweis', (398, 60, 634, 146), 'GUI:JudgementUIHinweisTasten'),
+        # darunter die kleinen Anzeigen auf der Leiste (UIStyle.h UI_EXTRA_*)
+        baustein(opt, 'OptionsMenu.wnd:DetailLabel', 'LabelZusatz', (398, 160, 634, 184), 'GUI:JudgementUIZusatz'),
+        *(baustein(opt, 'OptionsMenu.wnd:CheckAlternateMouse', f'CheckZusatz{i}', (402, 160 + 28 * i, 634, 184 + 28 * i), f'GUI:JudgementUIZusatz{i}') for i in (1, 2, 3, 4)),
         # unten wie im Optionsmenü
         baustein(opt, 'OptionsMenu.wnd:ButtonDefaults', 'ButtonStandard', (152, 528, 308, 560), 'GUI:JudgementUIStandard'),
         baustein(opt, 'OptionsMenu.wnd:ButtonAccept', 'ButtonAccept', (312, 528, 471, 560)),
         baustein(opt, 'OptionsMenu.wnd:ButtonBack', 'ButtonBack', (476, 528, 635, 560)),
     ]
-    hinweis = kinder[-4]
+    hinweis = next(k for k in kinder if k.name().endswith(':Hinweis'))
     hinweis.setze('STATUS', 'ENABLED+WRAP_CENTERED')
     seite = _seite(opt, opt_kopf, NAME, kinder)
 

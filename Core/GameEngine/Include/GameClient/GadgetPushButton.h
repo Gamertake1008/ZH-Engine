@@ -75,7 +75,8 @@ void GadgetButtonEnableCheckLike( GameWindow *g, Bool makeCheckLike, Bool initia
 
 void GadgetButtonSetText( GameWindow *g, UnicodeString text );
 void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color ); //Darkens the progress
-void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color ); //Darkens the remaining portion.
+void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color, Int seconds = 0 ); //Darkens the remaining portion. seconds: time left, written on it
+void GadgetButtonSetKey( GameWindow *g, const AsciiString& key );	//Judgement: hotkey written in the corner
 void GadgetButtonDrawOverlayImage( GameWindow *g, const Image *image );
 void GadgetButtonSetOverlayColor( GameWindow *g, Color color );
 void GadgetButtonSetBorder( GameWindow *g, Color color, Bool drawBorder = TRUE );

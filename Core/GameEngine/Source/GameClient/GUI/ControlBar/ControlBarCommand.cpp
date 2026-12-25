@@ -84,6 +84,12 @@ struct PopulateInvButtonData
 	Object *transport;			 ///< the transport
 };
 
+/// Judgement: whole seconds left on a clock, for the player to read
+static Int clockSeconds( Real frames )
+{
+	return frames > 0.0f ? REAL_TO_INT_CEIL( REAL_TO_INT( frames + 0.5f ) / (Real)LOGICFRAMES_PER_SECOND ) : 0;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Used for the callback iterator on transport contents to do the actual GUI fill */
 //-------------------------------------------------------------------------------------------------
@@ -857,7 +863,11 @@ void ControlBar::updateContextCommand()
 				//				text.format( L"%.0f%%", produce->getPercentComplete() );
 				//				GadgetButtonSetText( win, text );
 
-				GadgetButtonDrawInverseClock(win,produce->getPercentComplete(), m_buildUpClockColor);
+				// Judgement: with the time left at the speed of now
+				Player *builder = obj->getControllingPlayer();
+				const Int buildFrames = produce->getProductionType() == PRODUCTION_UNIT ? produce->getProductionObject()->calcTimeToBuild( builder )
+					: produce->getProductionUpgrade()->calcTimeToBuild( builder );
+				GadgetButtonDrawInverseClock( win, produce->getPercentComplete(), m_buildUpClockColor, clockSeconds( buildFrames * (1.0f - produce->getPercentComplete() / 100.0f) ) );
 
 			}
 
@@ -1387,7 +1397,7 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 					if ( w->getStatus() == RELOADING_CLIP)
 					{
 						Int percent = w->getPercentReadyToFire() * 100;
-						GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor );
+						GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor, clockSeconds( (Real)w->getPossibleNextShotFrame() - now ) );
 					}
 					return COMMAND_NOT_READY;
 				}
@@ -1484,9 +1494,10 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 			}
 			else if( mod->isReady() == FALSE )
 			{
-				Int percent =  mod->getPercentReady() * 100;
+				const Real ready = mod->getPercentReady();
+				Int percent = ready * 100;
 
-				GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor );
+				GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor, clockSeconds( command->getSpecialPowerTemplate()->getReloadTime() * (1.0f - ready) ) );
 				return COMMAND_NOT_READY;
 			}
 			else if( SpecialAbilityUpdate *spUpdate = obj->findSpecialAbilityUpdate( command->getSpecialPowerTemplate()->getSpecialPowerType() ) )

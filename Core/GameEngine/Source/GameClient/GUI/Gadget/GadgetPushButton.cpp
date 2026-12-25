@@ -605,6 +605,7 @@ PushButtonData * getNewPushButtonData()
 	p->drawClock = NO_CLOCK;
 	p->overlayImage = nullptr;
 	p->overlayColor = 0xFFFFFFFF;
+	p->secondsClock = 0;
 	return p;
 }
 
@@ -660,7 +661,7 @@ void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
 // GadgetButtonDrawInverseClock ======================================================
 /** Set to draw an inversed rectClock on the button */
 //=============================================================================
-void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color )
+void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color, Int seconds )
 {
 
 	if( g == nullptr )
@@ -673,7 +674,18 @@ void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color )
 	pData->drawClock = INVERSE_CLOCK;
 	pData->percentClock = percent;
 	pData->colorClock = color;
+	pData->secondsClock = seconds;
 
+}
+
+void GadgetButtonSetKey( GameWindow *g, const AsciiString& key )
+{
+	if( g == nullptr )
+		return;
+
+	PushButtonData *pData = getOrCreatePushButtonData( g );
+	if( pData )
+		pData->key = key;
 }
 
 void GadgetButtonDrawOverlayImage( GameWindow *g, const Image *image )

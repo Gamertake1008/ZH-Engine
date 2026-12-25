@@ -45,6 +45,10 @@ WEGLEISTEN = {
     2: {1: 'Bulldozer', 3: '@SystemScan', 5: '@Notladung', 7: '@Nanitenwolke', 9: '@MiniKuppel', 2: '@Turmabwurf', 4: '@Festung'},
     3: {1: 'Bulldozer', 3: '@SystemScan', 5: '@Trugbilder', 7: '@Systemabsturz', 9: '@OverlordVirus', 11: '@Blackout', 2: '@Rueckruf', 4: '@Kontoangriff', 6: '@Funkstille', 8: '@Tarnfeld'},
 }
+# Taste je Fähigkeit (deutsch, englisch): ein Buchstabe aus dem Namen, in der Zentrale jedes Weges nur einmal
+TASTEN = {'Schienenschlag': 'LL', 'Orbitalbatterie': 'OO', 'Panzerabwurf': 'PT', 'Feuerleitung': 'FF', 'Notladung': 'NE', 'Nanitenwolke': 'AN', 'Turmabwurf': 'TT', 'MiniKuppel': 'MM', 'Festung': 'FF',
+          'Trugbilder': 'GY', 'Systemabsturz': 'YS', 'Rueckruf': 'KL', 'Kontoangriff': 'OA', 'Funkstille': 'II', 'Tarnfeld': 'NH', 'Blackout': 'BB'}
+BELEGT = {'Bulldozer': 'DD', '@SystemScan': 'CC', '@OverlordVirus': 'VV', '@ExosuitAbwurf': 'XX'}
 AUFRUESTUNGEN = ('Weg1', 'Weg2', 'Weg3', 'Plasmabrand', 'Sparkuppel', 'Sprengfalle', 'Schwebeturbo')
 TRUGBILDER = {1: (3, 150, 1), 2: (5, 150, 1), 3: (7, 450, 3)}           # Stufe: Anzahl, Leben, Objekt
 #  Solange ein Knopfbild fehlt, steht dieses vorhandene an seiner Stelle
@@ -427,8 +431,17 @@ def texte():
     z += [f'RESEARCH:MercerMilestone{i} = {t} | {e}' for i, (_, _, _, t, e, _) in enumerate(MEILENSTEINE)]
     for f in baum():
         z += [f"SCIENCE:{N}F_{f['k']} = {f['name']} | {f['en']}", f"SCIENCE:Text{N}F_{f['k']} = {f['text']} | {f['text_en']}"]
+    for weg, plaetze in WEGLEISTEN.items():
+        for s in (0, 1):
+            tasten = [(BELEGT.get(p) or TASTEN[p[1:]])[s] for p in plaetze.values()]
+            if len(set(tasten)) != len(tasten):
+                fehler(f'Weg {weg}: Taste doppelt {tasten}')
+
+    def mit_taste(name, taste):
+        i = name.upper().find(taste)
+        return name[:i] + '&' + name[i:] if i >= 0 else fehler(f'{name}: kein {taste}')
     for k, w in KRAFT.items():
-        z += [f'CONTROLBAR:{N}{k} = {w[6][0]} | {w[6][1]}', f'CONTROLBAR:ToolTip{N}{k} = {w[7][0]} | {w[7][1]}']
+        z += [f'CONTROLBAR:{N}{k} = {mit_taste(w[6][0], TASTEN[k][0])} | {mit_taste(w[6][1], TASTEN[k][1])}', f'CONTROLBAR:ToolTip{N}{k} = {w[7][0]} | {w[7][1]}']
     return '\n'.join(z) + '\n'
 
 

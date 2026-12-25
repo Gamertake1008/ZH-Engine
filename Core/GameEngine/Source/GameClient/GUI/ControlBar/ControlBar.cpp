@@ -1008,6 +1008,7 @@ ControlBar::ControlBar()
 //-------------------------------------------------------------------------------------------------
 ControlBar::~ControlBar()
 {
+	UIStyle::freeTexts();
 
 	if(m_scienceLayout)
 	{
@@ -1341,6 +1342,7 @@ void ControlBar::reset()
 	ResearchWindow::destroy();
 #endif
 	hideSpecialPowerShortcut();
+	UIStyle::freeTexts();
 	// do not destroy the rally drawable, it will get destroyed with everything else during a reset
 	m_rallyPointDrawableID = INVALID_DRAWABLE_ID;
 	if(m_radarAttackGlowWindow)
@@ -2574,10 +2576,14 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 	{
 		// Judgement: the player's own key for this button (Hotkeys.ini), else the '&' letter of its text.
 		AsciiString hotKey = UIStyle::getHotkey(commandButton);
-		if (hotKey.isEmpty())
+		// The shortcut bar at the right shows up with every selection: only a key the player chose works there, the
+		// letter of the text would take keys like "scatter" away from the selected units.
+		const GUICommandType type = commandButton->getCommandType();
+		if (hotKey.isEmpty() && type != GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT && type != GUI_COMMAND_SPECIAL_POWER_CONSTRUCT_FROM_SHORTCUT)
 			hotKey = TheHotKeyManager->searchHotKey(commandButton->getTextLabel());
 		if(hotKey.isNotEmpty())
 			TheHotKeyManager->addHotKey(button, hotKey);
+		GadgetButtonSetKey(button, hotKey);
 	}
 	GadgetButtonSetAltSound(button, "GUICommandBarClick");
 

@@ -52,6 +52,7 @@
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetPushButton.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/Display.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
@@ -251,6 +252,7 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 			TheDisplay->drawImage( pData->overlayImage, origin.x, origin.y, origin.x + size.x, origin.y + size.y, pData->overlayColor );
 		}
 
+		const Int seconds = pData->drawClock ? pData->secondsClock : 0;
 		if( pData->drawClock )
 		{
 			if( pData->drawClock == NORMAL_CLOCK )
@@ -264,6 +266,7 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 			pData->drawClock = NO_CLOCK;
 			window->winSetUserData(pData);
 		}
+		UIStyle::drawButtonTexts( origin.x, origin.y, size.x, size.y, pData->key, seconds );
 
 		if( pData->drawBorder && pData->colorBorder != GAME_COLOR_UNDEFINED )
 		{
@@ -420,6 +423,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 			TheDisplay->drawImage( pData->overlayImage, start.x, start.y, start.x + size.x, start.y + size.y, pData->overlayColor );
 		}
 
+		const Int seconds = pData->drawClock ? pData->secondsClock : 0;
 		if( pData->drawClock )
 		{
 			if( pData->drawClock == NORMAL_CLOCK )
@@ -433,6 +437,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 			pData->drawClock = NO_CLOCK;
 			window->winSetUserData(pData);
 		}
+		UIStyle::drawButtonTexts( start.x, start.y, size.x, size.y, pData->key, seconds );
 
 		if( pData->drawBorder && pData->colorBorder != GAME_COLOR_UNDEFINED )
 		{
@@ -679,6 +684,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 			TheDisplay->drawImage( pData->overlayImage, origin.x, origin.y, origin.x + size.x, origin.y + size.y, pData->overlayColor );
 		}
 
+		const Int seconds = pData->drawClock ? pData->secondsClock : 0;
 		if( pData->drawClock )
 		{
 			if( pData->drawClock == NORMAL_CLOCK )
@@ -692,6 +698,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 			pData->drawClock = NO_CLOCK;
 			window->winSetUserData(pData);
 		}
+		UIStyle::drawButtonTexts( start.x, start.y, size.x, size.y, pData->key, seconds );
 
 		if( pData->drawBorder && pData->colorBorder != GAME_COLOR_UNDEFINED )
 		{

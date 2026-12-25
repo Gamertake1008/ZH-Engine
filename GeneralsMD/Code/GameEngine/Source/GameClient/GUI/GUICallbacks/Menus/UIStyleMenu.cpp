@@ -62,6 +62,7 @@ namespace
 	GameWindow *s_wheel = nullptr;
 	GameWindow *s_preview = nullptr;
 	GameWindow *s_sliderBrightness = nullptr;
+	GameWindow *s_checkExtra[4] = {};	///< one per bit of UI_EXTRA_*
 
 	// The settings while the page is open; written only on Accept.
 	Int s_style = 0;
@@ -123,6 +124,13 @@ namespace
 		return hsvColor(s_hue, s_saturation, s_value);
 	}
 
+	void showExtras( Int extras )
+	{
+		for (Int i = 0; i < ARRAY_SIZE(s_checkExtra); ++i)
+			if (s_checkExtra[i])
+				GadgetCheckBoxSetChecked(s_checkExtra[i], (extras >> i) & 1);
+	}
+
 	void showColor()
 	{
 		const Color c = s_ownColor ? chosenColor() : UIStyle::getDefaultColor(s_style);
@@ -158,6 +166,11 @@ namespace
 	void applySettings()
 	{
 		UIStyle::set(s_style, s_ownColor, chosenColor());
+		Int extras = UIStyle::getExtras();
+		for (Int i = 0; i < ARRAY_SIZE(s_checkExtra); ++i)
+			if (s_checkExtra[i])
+				extras = GadgetCheckBoxIsChecked(s_checkExtra[i]) ? extras | (1 << i) : extras & ~(1 << i);
+		UIStyle::setExtras(extras);
 
 		// a running game shows the new bar and keys at once
 		if (TheControlBar && TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame())
@@ -262,6 +275,12 @@ static void JudgementOberflaecheInit( WindowLayout *layout, void *userData )
 	s_wheel = child("Farbrad");
 	s_preview = child("Farbvorschau");
 	s_sliderBrightness = child("SliderHelligkeit");
+	for (Int i = 0; i < ARRAY_SIZE(s_checkExtra); ++i)
+	{
+		AsciiString name;
+		name.format("CheckZusatz%d", i + 1);
+		s_checkExtra[i] = child(name.str());
+	}
 
 	loadSettings();
 
@@ -278,6 +297,7 @@ static void JudgementOberflaecheInit( WindowLayout *layout, void *userData )
 		s_wheel->winSetInputFunc(wheelInput);
 	setBrightnessSlider();
 	showColor();
+	showExtras(UIStyle::getExtras());
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -356,6 +376,7 @@ static WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, Unsi
 			}
 			else if (id == TheNameKeyGenerator->nameToKey("JudgementOberflaeche.wnd:ButtonStandard"))
 			{
+				showExtras(UI_EXTRA_ALL);
 				s_style = UI_STYLE_ORIGINAL;
 				s_ownColor = FALSE;
 				colorToHsv(UIStyle::getDefaultColor(s_style), &s_hue, &s_saturation, &s_value);
