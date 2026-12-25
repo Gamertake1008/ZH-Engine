@@ -1328,7 +1328,15 @@ void Drawable::updateDrawable(Real timeScale)
 			if (m_colorTintEnvelope == nullptr)
 				m_colorTintEnvelope = newInstance(TintEnvelope);
 
-      m_colorTintEnvelope->play( isKindOf( KINDOF_INFANTRY) ? &FRENZY_COLOR_INFANTRY:&FRENZY_COLOR, 30, 30, SUSTAIN_INDEFINITELY);
+			// Judgement 25/12/2026: Mercer's fire control glows in the player's colour, only the frenzy is red.
+			if (getObject() && getObject()->testWeaponBonusCondition( WEAPONBONUSCONDITION_FIRE_CONTROL ))
+			{
+				const Color house = getObject()->getIndicatorColor();
+				const RGBColor glow = { 0.45f * ((house >> 16) & 0xff) / 255.0f - 0.1f, 0.45f * ((house >> 8) & 0xff) / 255.0f - 0.1f, 0.45f * (house & 0xff) / 255.0f - 0.1f };
+				m_colorTintEnvelope->play( &glow, 30, 30, SUSTAIN_INDEFINITELY);
+			}
+			else
+				m_colorTintEnvelope->play( isKindOf( KINDOF_INFANTRY) ? &FRENZY_COLOR_INFANTRY:&FRENZY_COLOR, 30, 30, SUSTAIN_INDEFINITELY);
 
     }
 //		else if ( testTintStatus( TINT_STATUS_POISONED) )
