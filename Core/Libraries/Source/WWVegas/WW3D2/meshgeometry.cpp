@@ -54,6 +54,8 @@ static SimpleVecClass<Vector4> _PlaneEQArray(1024);
 #endif
 
 
+static SimpleVecClass<unsigned char> _RaySideArray(1024);		// for cast_ray_brute_force
+
 #if (OPTIMIZE_VNORM_RAM)
 static SimpleVecClass<Vector3> _VNormArray(1024);
 #endif
@@ -688,32 +690,59 @@ bool MeshGeometryClass::intersect_obbox_brute_force(OBBoxIntersectionTestClass &
 // This function gets used if the mesh does not have a CullTree.
 bool MeshGeometryClass::cast_ray_brute_force(RayCollisionTestClass & raytest)
 {
-	int srtri;
-	TriClass tri;
+	// Judgement 25/12/2026: this runs every frame for the model under the mouse. The planes of all polygons are not kept
+	// (OPTIMIZE_PLANEEQ_RAM) and were computed anew each time, up to 47 ms per frame for a detailed model. Now the vertices
+	// are seen along the ray and a polygon that lies on one side of it is skipped; only the few others are computed, exactly
+	// as before.
 	const Vector3 * loc = Get_Vertex_Array();
 	const TriIndex * polyverts = Get_Polygon_Array();
-#ifndef COMPUTE_NORMALS
-	const Vector4 * norms = Get_Plane_Array();
-#endif
+	const int vertex_count = Get_Vertex_Count();
+	const int poly_count = Get_Polygon_Count();
+	const Vector3 & start = raytest.Ray.Get_P0();
+	const Vector3 & dir = raytest.Ray.Get_Dir();
+	if (vertex_count <= 0 || poly_count <= 0) return false;
+
+	// two axes across the ray
+	const float ax = WWMath::Fabs(dir.X), ay = WWMath::Fabs(dir.Y), az = WWMath::Fabs(dir.Z);
+	const Vector3 other(ax <= ay && ax <= az ? 1.0f : 0.0f, ay < ax && ay <= az ? 1.0f : 0.0f, az < ax && az < ay ? 1.0f : 0.0f);
+	Vector3 u, v;
+	Vector3::Normalized_Cross_Product(dir, other, &u);
+	Vector3::Cross_Product(dir, u, &v);
+	const float start_u = Vector3::Dot_Product(start, u), start_v = Vector3::Dot_Product(start, v);
+
+	// far more than the rounding errors, so that no polygon is skipped wrongly
+	const float margin = 0.01f + 1.0e-4f * (WWMath::Fabs(start.X) + WWMath::Fabs(start.Y) + WWMath::Fabs(start.Z) + raytest.Ray.Get_Length());
+
+	_RaySideArray.Uninitialised_Grow(vertex_count);
+	unsigned char * sides = &(_RaySideArray[0]);
+	for (int i = 0; i < vertex_count; ++i) {
+		const float du = loc[i].X * u.X + loc[i].Y * u.Y + loc[i].Z * u.Z - start_u;
+		const float dv = loc[i].X * v.X + loc[i].Y * v.Y + loc[i].Z * v.Z - start_v;
+		sides[i] = (unsigned char)((du > margin) | ((du < -margin) << 1) | ((dv > margin) << 2) | ((dv < -margin) << 3));
+	}
 
 	/*
 	** Loop over each polygon
 	*/
+	TriClass tri;
+	Vector3 normal;
+	tri.N = &normal;
 	bool hit = false;
-	for (srtri=0; srtri < Get_Polygon_Count(); srtri++) {
+	for (int srtri = 0; srtri < poly_count; srtri++) {
 
-		// TODO: find a better way to do this?
-		tri.V[0] = &(loc[ polyverts[srtri][0] ]);
-		tri.V[1] = &(loc[ polyverts[srtri][1] ]);
-		tri.V[2] = &(loc[ polyverts[srtri][2] ]);
+		const TriIndex & poly = polyverts[srtri];
+		if (sides[poly[0]] & sides[poly[1]] & sides[poly[2]]) continue;
 
-#ifdef COMPUTE_NORMALS
-		static Vector3 _normal;
-		tri.N = &_normal;
-		tri.Compute_Normal();
-#else
-		tri.N = (Vector3 *)&(norms[srtri]);
-#endif
+		tri.V[0] = &(loc[ poly[0] ]);
+		tri.V[1] = &(loc[ poly[1] ]);
+		tri.V[2] = &(loc[ poly[2] ]);
+
+		// the same as in Compute_Plane_Equations
+		Vector3 a, b;
+		Vector3::Subtract(*tri.V[1], *tri.V[0], &a);
+		Vector3::Subtract(*tri.V[2], *tri.V[0], &b);
+		Vector3::Cross_Product(a, b, &normal);
+		normal.Normalize();
 
 		if (CollisionMath::Collide(raytest.Ray, tri, raytest.Result)) {
 			hit = true;
