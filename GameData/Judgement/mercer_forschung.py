@@ -444,7 +444,7 @@ def ki(text):
     alt = [re.findall(r'^\s*Science\s*=\s*(\S+)', s, re.M) for s in re.findall(r'^    SkillSet\d.*?^    End', b, re.S | re.M)]
     neu = ''
     for seite, start, ziele in ((1, ('Montagestrasse', 'Servernetz', 'Kondensatoren'), ('Exosuit1', 'Schiene1', 'Spulen', 'Schiene2', 'Panzerabwurf1', 'Schnelllader', 'Sonne', 'SuperMech', 'Schiene3', 'Totalangriff', 'Orbitalbatterie')),
-                                (2, ('Kondensatoren', 'Servernetz', 'Geruest'), ('Schilde1', 'Notladung1', 'Nanitenwolke1', 'Turmbau', 'Soforthuelle', 'Notladung2', 'SchwereTuerme', 'Schilde2', 'Festung', 'Nanitenwolke3', 'Dauerkuppel')),
+                                (2, ('Kondensatoren', 'Servernetz', 'Geruest'), ('Schilde1', 'Notladung1', 'MiniKuppel', 'Turmbau', 'Nanitenwolke1', 'Festung', 'Soforthuelle', 'SchwereTuerme', 'Schilde2', 'Nanitenwolke3', 'Dauerkuppel')),
                                 (3, ('Servernetz', 'SystemScan', 'Montagestrasse'), ('Marktdaten', 'Trugbilder1', 'Systemabsturz1', 'Schuerfprogramm', 'Kontoangriff1', 'Serverkuehlung', 'Virus', 'Trugbilder3', 'Kontoangriff2', 'Systemabsturz3', 'Blackout'))):
         folge = [k for z in start + ziele for k in weg(z)] + [f['k'] for f in sorted(FE, key=lambda f: f['spalte']) if f['seite'] == seite]
         liste = [f'{F}_{k}' for k in dict.fromkeys(folge)] + alt[(seite - 1) % len(alt)]

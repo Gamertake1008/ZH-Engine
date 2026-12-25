@@ -232,7 +232,8 @@ FAEHIGKEITEN = {'ANGRIFF': ('Trugbilder', 'Schienenschlag', 'Orbitalbatterie', '
 
 
 def faehigkeiten(liste, alle, vorbild):
-    """vorbild: das unveränderte Skript 'USA A10 AI - H' (bereit und Angriffsbefehl); es wird zu je einem Skript, das selbst auslöst und alle 5 s nachsieht."""
+    """vorbild: das unveränderte Skript 'USA A10 AI - H' (bereit und Angriffsbefehl); es wird zu je einem Skript, das selbst auslöst und alle 5 s nachsieht
+    (beim Angriffsbefehl jedes Bild, denn das Signal ist nur ganz kurz an)."""
     bereit, flagge = vorbild['USA A10 Fire - H'][3][0][3]
     feuer = next(k for k in vorbild['USA A10 Fire - H'][3] if k[0] == 'ScriptAction' and k[2][1] == 'SKIRMISH_FIRE_SPECIAL_POWER_AT_MOST_COST')
     alarm = next(k for k in aktionen(alle['USA Invasion Alert - Try']) if k[2][1] == 'SKIRMISH_VALUE_IN_AREA')
@@ -246,7 +247,7 @@ def faehigkeiten(liste, alle, vorbild):
         for kraft in namen:
             for stufe, an in (('N', [0, 1, 0]), ('H', [0, 0, 1])):
                 s = copy.deepcopy(vorbild['USA A10 Fire - H'])
-                s[2][0], s[2][1], s[2][4], s[2][5], s[2][6:9], s[2][10] = f'USA Mercer {kraft} - {stufe}', '', 1, 0, an, 5
+                s[2][0], s[2][1], s[2][4], s[2][5], s[2][6:9], s[2][10] = f'USA Mercer {kraft} - {stufe}', '', 1, 0, an, 0 if wann == 'ANGRIFF' and stufe == 'H' else 5
                 oder = copy.deepcopy(vorbild['USA A10 Fire - H'][3][0])
                 oder[3] = [mit(bereit, kraft)] + ([copy.deepcopy(flagge)] if wann == 'ANGRIFF' and stufe == 'H' else [copy.deepcopy(alarm)] if wann == 'WEHR' else [])
                 s[3] = [oder, mit(feuer, kraft)]
