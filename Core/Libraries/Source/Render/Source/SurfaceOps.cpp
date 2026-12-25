@@ -249,14 +249,20 @@ bool decode(const SurfaceView& src, const SurfaceRect& rect, Image& image)
 	if (isDxt(src.format))
 	{
 		const uint32_t blockBytes = src.format == d3dfmt::DXT1 ? 8 : 16;
-		for (uint32_t y = 0; y < image.height; ++y)
+		// each block once, and of it the texels inside the rectangle
+		for (uint32_t by = uint32_t(rect.top) / 4; by * 4 < uint32_t(rect.bottom); ++by)
 		{
-			for (uint32_t x = 0; x < image.width; ++x)
+			const uint32_t top = std::max(by * 4, uint32_t(rect.top)), bottom = std::min(by * 4 + 4, uint32_t(rect.bottom));
+			for (uint32_t bx = uint32_t(rect.left) / 4; bx * 4 < uint32_t(rect.right); ++bx)
 			{
-				const uint32_t sx = rect.left + x, sy = rect.top + y;
+				const uint32_t left = std::max(bx * 4, uint32_t(rect.left)), right = std::min(bx * 4 + 4, uint32_t(rect.right));
 				Color block[16];
-				decodeBlock(src.format, base + size_t(sy / 4) * src.pitch + size_t(sx / 4) * blockBytes, block);
-				image.at(x, y) = block[(sy & 3) * 4 + (sx & 3)];
+				decodeBlock(src.format, base + size_t(by) * src.pitch + size_t(bx) * blockBytes, block);
+				for (uint32_t sy = top; sy < bottom; ++sy)
+				{
+					for (uint32_t sx = left; sx < right; ++sx)
+						image.at(sx - rect.left, sy - rect.top) = block[(sy & 3) * 4 + (sx & 3)];
+				}
 			}
 		}
 		return true;
@@ -487,8 +493,10 @@ bool loadSurface(const SurfaceView& dst, const SurfaceRect* dstRect, const Surfa
 	Image image;
 	if (!decode(src, s, image))
 		return false;
-	const Image scaled = resample(image, d.right - d.left, d.bottom - d.top, filter);
-	return encode(dst, d, scaled);
+	const uint32_t width = d.right - d.left, height = d.bottom - d.top;
+	if (image.width == width && image.height == height)
+		return encode(dst, d, image);
+	return encode(dst, d, resample(image, width, height, filter));
 }
 
 bool filterMipChain(std::span<const SurfaceView> levels, SurfaceFilter filter)

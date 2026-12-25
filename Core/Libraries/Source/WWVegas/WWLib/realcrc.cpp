@@ -34,6 +34,7 @@
 
 #include "realcrc.h"
 #include <ctype.h>
+#include <string.h>
 
 //    CRC for poly 0x04C11DB7
 unsigned long  CRC32_Table[ 256 ] =
@@ -107,9 +108,47 @@ unsigned long  CRC32_Table[ 256 ] =
 #define CRC32(c,crc) (CRC32_Table[((unsigned long)(crc) ^ (c)) & 0xFFL] ^ (((crc) >> 8) & 0x00FFFFFFL))
 
 
+// TheSuperHackers @performance Judgement 25/12/2026 Eight bytes at a time (slicing by 8), with the same
+// result as byte by byte. This was a sixth of the time for loading a model.
+namespace
+{
+	struct CRC32SliceTables
+	{
+		unsigned int Slice[8][256];
+
+		CRC32SliceTables()
+		{
+			for ( int i = 0; i < 256; i++ ) {
+				Slice[0][i] = (unsigned int)CRC32_Table[i];
+			}
+			for ( int s = 1; s < 8; s++ ) {
+				for ( int i = 0; i < 256; i++ ) {
+					const unsigned int before = Slice[s - 1][i];
+					Slice[s][i] = Slice[0][before & 0xFF] ^ (before >> 8);
+				}
+			}
+		}
+	};
+}
+
+
 unsigned long	CRC_Memory( const unsigned char *data, unsigned long length, unsigned long crc )
 {
  	crc ^= 0xFFFFFFFF;									// invert previous CRC
+	if ( length >= 32 ) {
+		static const CRC32SliceTables tables;
+		const unsigned int (&t)[8][256] = tables.Slice;
+		unsigned int c = (unsigned int)crc;
+		for ( ; length >= 8; length -= 8, data += 8 ) {
+			unsigned int low, high;
+			memcpy( &low, data, 4 );
+			memcpy( &high, data + 4, 4 );
+			low ^= c;
+			c = t[7][low & 0xFF] ^ t[6][(low >> 8) & 0xFF] ^ t[5][(low >> 16) & 0xFF] ^ t[4][low >> 24]
+				^ t[3][high & 0xFF] ^ t[2][(high >> 8) & 0xFF] ^ t[1][(high >> 16) & 0xFF] ^ t[0][high >> 24];
+		}
+		crc = c;
+	}
 	while ( length-- ) {
 		crc = CRC32( *data++, crc );					// calc crc for each byte
 	}
