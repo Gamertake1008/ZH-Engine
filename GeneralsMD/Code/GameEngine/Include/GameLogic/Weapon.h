@@ -325,6 +325,7 @@ private:
 
 public:
 	void appendBonuses(WeaponBonusConditionFlags flags, WeaponBonus& bonus) const;
+	void setBonus(WeaponBonusConditionType condition, WeaponBonus::Field field, Real value) { m_bonus[condition].setField(field, value); }
 
 	void parseWeaponBonusSet(INI* ini);
 	static void parseWeaponBonusSet(INI* ini, void *instance, void* /*store*/, const void* /*userData*/);

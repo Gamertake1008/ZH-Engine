@@ -78,7 +78,7 @@ def wissenschaften():
     if soll - set(neu):
         fehler(f'Stufen ohne Feld: {sorted(soll - set(neu))}')
     aus = ''.join(felder('Science', n, PrerequisiteSciences='SCIENCE_AMERICA', SciencePurchasePointCost=0, IsGrantable='Yes') for n in neu)
-    for f in FE:
+    for f in sorted(FE, key=lambda f: (f['seite'], f['spalte'])):          # Vorgänger zuerst, sonst kennt sie das Spiel nicht
         w = dict(PrerequisiteSciences='SCIENCE_AMERICA' + (f" {F}_{f['vor']}" if f['vor'] else ''), SciencePurchasePointCost=f['preis'], IsGrantable='No', DisplayName=f"SCIENCE:{N}F_{f['k']}",
                  Description=f"SCIENCE:Text{N}F_{f['k']}", ResearchTree='Mercer', ResearchPage=f['seite'], ResearchColumn=f['spalte'], ResearchRow=f['zeile'], ResearchImage=f['bild'])
         if f['seite'] and f['spalte'] == 0:
@@ -476,8 +476,7 @@ def build_files(ini, dateien):
     teile, wirkungen = effekte()
     neu = {'Science': wissenschaften(), 'SpecialPower': kraefte(), 'Object': objekte(ini, t), 'ObjectCreationList': listen(ini, aus[general('ObjectCreationList')]), 'Weapon': waffen(dateien[general('Weapon')]),
            'Locomotor': schnell + '\n', 'ParticleSystem': teile, 'FXList': wirkungen, 'CommandButton': knoepfe(), 'CommandSet': leisten(), 'MappedImages\\HandCreated': bilder(),
-           'Upgrade': ''.join(felder('Upgrade', f'Upgrade_{N}{u}', Type='PLAYER', BuildTime='1.0', BuildCost=0) for u in AUFRUESTUNGEN),
-           'GameData': 'GameData\n  WeaponBonus = FIRE_CONTROL RATE_OF_FIRE 125%\nEnd\n'}
+           'Upgrade': ''.join(felder('Upgrade', f'Upgrade_{N}{u}', Type='PLAYER', BuildTime='1.0', BuildCost=0) for u in AUFRUESTUNGEN)}
     from mercer_general import pruefe, texte_pruefen
     pruefe({**{k: w for k, w in neu.items() if k != 'MappedImages\\HandCreated'}, 'umgebaut': t}, {**dateien, 'neu': '\n'.join(neu.values())}, ini)
     texte_pruefen(neu)
@@ -489,7 +488,7 @@ def build_files(ini, dateien):
         for d in ('JMFHINT', 'JMFSYMB'):
             with open(os.path.join(HIER, 'Forschung', d + '.png'), 'rb') as f:
                 aus[f'Art\\Textures\\{d}.tga'] = pngtga.tga(*pngtga.read_png(f.read()))
-        eintraege += eintrag('JMFHintergrund', 'JMFHINT.tga', 0, 0, 1024, 512, 1024, 512)
+        eintraege += eintrag('JMFHintergrund', 'JMFHINT.tga', 0, 0, 2048, 1024, 2048, 1024)
         for i, n in enumerate(('Punkt', 'Haken', 'Doktrin-1', 'Doktrin0', 'Doktrin1', 'Doktrin2', 'Doktrin3')):
             eintraege += eintrag('JMF' + n, 'JMFSYMB.tga', i * 128 + 2, 2, 124, 124, 1024, 128)
         aus['Data\\INI\\MappedImages\\HandCreated\\JudgementMercerForschung.ini'] += eintraege

@@ -215,6 +215,12 @@ void MercerSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angl
 	if (!canDoSpecialPower() || loc == nullptr)
 		return;
 
+	if (data->m_action == MERCER_FORTRESS)
+	{
+		// from a script: the place does not matter
+		doSpecialPower( commandOptions );
+		return;
+	}
 	if (data->m_action == MERCER_RADIO_SILENCE)
 	{
 		// from a script: whoever owns the enemy structure closest to there

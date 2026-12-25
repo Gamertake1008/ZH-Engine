@@ -146,6 +146,7 @@ def skripte(daten):
     alle = {s[2][0]: s for g in liste[3] for s in (g[3] if g[0] == 'ScriptGroup' else [g])}
 
     werft_und_kuppel(liste, alle)
+    faehigkeiten(liste, alle, {s[2][0]: s for g in listen[namen.index(VORLAGE)][3] for s in (g[3] if g[0] == 'ScriptGroup' else [g])})
     neue = neue_trupps(trupps)
     schilde(alle, neue)
     pruefe(alle, neue)
@@ -222,6 +223,35 @@ def werft_und_kuppel(liste, alle):
                     n += 1
         if n != 1:
             fehler(f'{name}: Bedingung nicht gefunden')
+
+
+# Neue Fähigkeiten des Forschungsbaums: ANGRIFF beim Angriffsbefehl (auf Mittel, sobald bereit), WEHR wenn der Gegner in der Basis steht, IMMER sobald bereit.
+# Der Rückruf fehlt mit Absicht: Er würde dem Computergegner den eigenen Angriff abbrechen.
+FAEHIGKEITEN = {'ANGRIFF': ('Trugbilder', 'Schienenschlag', 'Orbitalbatterie', 'Panzerabwurf', 'Systemabsturz', 'Blackout', 'Funkstille', 'Feuerleitung', 'Tarnfeld'),
+                'WEHR': ('MiniKuppel', 'Festung'), 'IMMER': ('Notladung', 'Nanitenwolke', 'Turmabwurf', 'Kontoangriff')}
+
+
+def faehigkeiten(liste, alle, vorbild):
+    """vorbild: das unveränderte Skript 'USA A10 AI - H' (bereit und Angriffsbefehl); es wird zu je einem Skript, das selbst auslöst und alle 5 s nachsieht."""
+    bereit, flagge = vorbild['USA A10 Fire - H'][3][0][3]
+    feuer = next(k for k in vorbild['USA A10 Fire - H'][3] if k[0] == 'ScriptAction' and k[2][1] == 'SKIRMISH_FIRE_SPECIAL_POWER_AT_MOST_COST')
+    alarm = next(k for k in aktionen(alle['USA Invasion Alert - Try']) if k[2][1] == 'SKIRMISH_VALUE_IN_AREA')
+    gruppe = next(g for g in liste[3] if g[0] == 'ScriptGroup' and g[2][0] == 'USA Generals Powers')
+
+    def mit(k, kraft):
+        k = copy.deepcopy(k)
+        k[2][2] = [(*p[:3], N + kraft) if p[0] != scb.COORD3D and p[3] == 'SuperweaponA10ThunderboltMissileStrike' else p for p in k[2][2]]
+        return k
+    for wann, namen in FAEHIGKEITEN.items():
+        for kraft in namen:
+            for stufe, an in (('N', [0, 1, 0]), ('H', [0, 0, 1])):
+                s = copy.deepcopy(vorbild['USA A10 Fire - H'])
+                s[2][0], s[2][1], s[2][4], s[2][5], s[2][6:9], s[2][10] = f'USA Mercer {kraft} - {stufe}', '', 1, 0, an, 5
+                oder = copy.deepcopy(vorbild['USA A10 Fire - H'][3][0])
+                oder[3] = [mit(bereit, kraft)] + ([copy.deepcopy(flagge)] if wann == 'ANGRIFF' and stufe == 'H' else [copy.deepcopy(alarm)] if wann == 'WEHR' else [])
+                s[3] = [oder, mit(feuer, kraft)]
+                gruppe[3].append(s)
+                alle[s[2][0]] = s
 
 
 def neue_trupps(trupps):

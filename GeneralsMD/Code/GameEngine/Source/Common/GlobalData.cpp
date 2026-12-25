@@ -1048,6 +1048,9 @@ GlobalData::GlobalData()
 
 	m_defaultStructureRubbleHeight = 1.0f;
 	m_weaponBonusSet = newInstance(WeaponBonusSet);
+	// Judgement 25/12/2026: General Mercer's fire control. GameData files of a mod come too late for this, they are
+	// read before the mod archives are there.
+	m_weaponBonusSet->setBonus(WEAPONBONUSCONDITION_FIRE_CONTROL, WeaponBonus::RATE_OF_FIRE, 1.25f);
 
 	m_shellMapName.set("Maps\\ShellMap1\\ShellMap1.map");
 	m_shellMapOn =TRUE;

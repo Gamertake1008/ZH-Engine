@@ -4222,6 +4222,56 @@ void ScriptActions::doNamedFireSpecialPowerAtWaypoint( const AsciiString& unit, 
 //-------------------------------------------------------------------------------------------------
 /** doNamedFireSpecialPowerAtArea */
 //-------------------------------------------------------------------------------------------------
+/** Judgement 25/12/2026: What helps units goes where it helps the computer player's units most: fire control and
+	* stealth where the most expensive ones are together, shields and repairs where the most is missing. */
+static Bool findUnitsToHelp( Player *player, SpecialPowerType type, Real radius, Coord3D *location )
+{
+	struct Candidate { Coord3D pos; Real worth; };
+	std::vector<Candidate> units;
+	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+	{
+		if (obj->getControllingPlayer() != player || obj->isEffectivelyDead() || obj->isContained() || !(obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_INFANTRY ))
+			|| obj->isKindOf( KINDOF_AIRCRAFT ) || obj->isKindOf( KINDOF_DOZER ) || obj->isKindOf( KINDOF_HARVESTER ) || obj->isKindOf( KINDOF_PROJECTILE ) || obj->isKindOf( KINDOF_DRONE ))
+			continue;
+		const BodyModuleInterface *body = obj->getBodyModule();
+		Real worth = (Real)obj->getTemplate()->calcCostToBuild( player );
+		if (type == SPECIAL_MERCER_SHIELD_CHARGE)
+			worth = body->getMaxShield() - body->getShield();
+		else if (type == SPECIAL_MERCER_NANITE_CLOUD)
+			worth = body->getMaxHealth() - body->getHealth();
+		else if (type == SPECIAL_MERCER_STEALTH_FIELD && !obj->isKindOf( KINDOF_VEHICLE ))
+			continue;
+		if (worth > 0.0f)
+			units.push_back( { *obj->getPosition(), worth } );
+	}
+	Real best = 0.0f;
+	for (const Candidate& middle : units)
+	{
+		Real sum = 0.0f;
+		for (const Candidate& unit : units)
+			if (sqr( unit.pos.x - middle.pos.x ) + sqr( unit.pos.y - middle.pos.y ) <= sqr( radius ))
+				sum += unit.worth;
+		if (sum > best)
+		{
+			best = sum;
+			*location = middle.pos;
+		}
+	}
+	// a scratch is not worth it
+	return best >= 400.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Judgement 25/12/2026: a finished supply center of the enemy, the first one built */
+static Object *findSupplyCenterToHack( const Player *enemy )
+{
+	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+		if (obj->getControllingPlayer() == enemy && obj->isKindOf( KINDOF_FS_SUPPLY_CENTER ) && !obj->isEffectivelyDead() && !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+			return obj;
+	return nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
 void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &player, const AsciiString& specialPower )
 {
 	Int enemyNdx;
@@ -4270,8 +4320,20 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
 
 					// Judgement 24/12/2026: A dome protects, so it goes where the player's own buildings and units are worth most.
 					const SpecialPowerType type = power->getSpecialPowerType();
-					const Bool helps = type == SPECIAL_DOME || type == SPECIAL_MERCER_MINI_DOME || type == SPECIAL_MERCER_SHIELD_CHARGE || type == SPECIAL_MERCER_NANITE_CLOUD
-						|| type == SPECIAL_MERCER_FIRE_CONTROL || type == SPECIAL_MERCER_STEALTH_FIELD || type == SPECIAL_MERCER_TURRET_DROP;
+					if (type == SPECIAL_CASH_HACK)
+					{
+						// only allowed at objects
+						if (Object *center = findSupplyCenterToHack( enemyPlayer ))
+							mod->doSpecialPowerAtObject( center, COMMAND_FIRED_BY_SCRIPT );
+						break;
+					}
+					if (type == SPECIAL_MERCER_SHIELD_CHARGE || type == SPECIAL_MERCER_NANITE_CLOUD || type == SPECIAL_MERCER_FIRE_CONTROL || type == SPECIAL_MERCER_STEALTH_FIELD)
+					{
+						if (findUnitsToHelp( pPlayer, type, radius, &location ))
+							mod->doSpecialPowerAtLocation( &location, INVALID_ANGLE, COMMAND_FIRED_BY_SCRIPT );
+						break;
+					}
+					const Bool helps = type == SPECIAL_DOME || type == SPECIAL_MERCER_MINI_DOME || type == SPECIAL_MERCER_TURRET_DROP || type == SPECIAL_MERCER_FORTRESS;
 					const Int targetNdx = helps ? pPlayer->getPlayerIndex() : enemyNdx;
 					locationFound = pPlayer->computeSuperweaponTarget(power, &location, targetNdx, radius);
 
