@@ -2,11 +2,11 @@
 Dieselben Blaetter und Formen wie im Spiel, dazu Sonnenschatten wie in der Engine."""
 import re,time,importlib
 from bau_teile import *
-MODUL=dict(JBBHQ='bau_hq',JBBKRAFT='bau_kraft',JBBNACH='bau_nach',JBBKAS='bau_kas'); BAUTEN=list(MODUL); TEAM=('team','fahne'); BLAU=(.22,.46,.92)
+MODUL=dict(JBBHQ='bau_hq',JBBKRAFT='bau_kraft',JBBNACH='bau_nach',JBBKAS='bau_kas'); BAUTEN=list(MODUL); MODUL.update(JBBWERK='bau_werk',JBBTURM='bau_turm',JBBFLAK='bau_flak'); BAUTEN2=list(MODUL)[4:]; TEILE2=['JBBWERKT','JBBFLAKR']; GROSS=dict(JBBTURM=(1024,1024,256),JBBFLAK=(1024,1024,256)); TEAM=('team','fahne'); BLAU=(.22,.46,.92)
 def baue(n): return importlib.import_module(MODUL[n]).bau()
 ZERST=dict(JBBKAS='bau_kas_e')          # eigener Bau fuer den Zustand E, mit eigenen Blaettern
 def zerst(n): return importlib.import_module(ZERST[n]).bau()
-def seed(n): return BAUTEN.index(n)*7+31
+def seed(n): return list(MODUL).index(n)*7+31
 RM=lambda q:A_([[1-2*(q[1]**2+q[2]**2),2*(q[0]*q[1]-q[2]*q[3]),2*(q[0]*q[2]+q[1]*q[3])],[2*(q[0]*q[1]+q[2]*q[3]),1-2*(q[0]**2+q[2]**2),2*(q[1]*q[2]-q[0]*q[3])],[2*(q[0]*q[2]-q[1]*q[3]),2*(q[1]*q[2]+q[0]*q[3]),1-2*(q[0]**2+q[1]**2)]])
 def stellung(B,S,bild,name='A'):
     """bewegliche Teile in der Haltung eines Bildes der Bewegung"""
@@ -29,7 +29,7 @@ def teilen(S): return [s for s in S if s.stil not in TEAM and s.stil not in BODE
 def farbbild(X): x=X.astype(float).mean(2,keepdims=True); return np.repeat(np.clip(x*244/max(1,np.percentile(x[x>0],97)),0,255),3,2).astype(np.uint8)
 def blaetter(B,n,G=2048,GB=2048,GT=512):
     """malt die drei Blaetter eines Bauwerks: Koerper, Boden, Spielerfarbe"""
-    a,b,t=teilen(B.S); ho=Hoehe([s for s in B.S if s.nur=='HDE' and s.knochen=='CHASSIS']); s=seed(n); return [Atlas(a,G).malen(s,ho),Atlas(b,GB).malen(s+1,ho),Atlas(t,GT).malen(s+2,ho)]
+    G,GB,GT=GROSS.get(n,(G,GB,GT)); a,b,t=teilen(B.S); ho=Hoehe([s for s in B.S if s.nur=='HDE' and s.knochen=='CHASSIS']); s=seed(n); return [Atlas(a,G).malen(s,ho),Atlas(b,GB).malen(s+1,ho),Atlas(t,GT).malen(s+2,ho)]
 def glut(B,S):
     """Nachtlichter: Scheine und erleuchtete Fenster als additive Flaechen: Punkte, UV, Dreiecke, Farbe"""
     V,U,F,C=[],[],[],[]

@@ -24,7 +24,37 @@ def modell(D,n,weg=(0,0,0),farbe=BLAU,bild_=None,lauf='A'):
         h=w.mesh_header(c.first(w.MESH_HEADER3)); f=lambda i,t,k:np.frombuffer(c.first(i).data,t).reshape(-1,k).astype(float); j=nr[n+'.'+h['mesh']]; V=f(w.VERTICES,'<f4',3)@R[j].T+ab[j]+weg; T=np.frombuffer(c.first(w.TRIANGLES).data,'<u4').reshape(-1,8)[:,:3].astype(int)
         U=np.frombuffer(c.first(w.MATERIAL_PASS).first(w.TEXTURE_STAGE).first(w.STAGE_TEXCOORDS).data,'<f4').reshape(-1,2)*(1,-1)+(0,1); N.append((V,f(w.VERTEX_NORMALS,'<f4',3)@R[j].T,U,T,tex(D,w.cstr(c.first(w.TEXTURES).children[0].first(w.TEXTURE_NAME).data)),farbe if h['mesh'].startswith('HOUSE') else (1,1,1)))
     return N
+def sand(N,e=320.):
+    """Wuestenboden unter die Szene"""
+    r=np.random.default_rng(4); S=np.clip(A_((150,130,96))*(.84+.3*rau(r,1024,1024,40,200,5)[...,None])*(.92+.16*rau(r,1024,1024,3,20,3)[...,None]),0,255).astype(np.uint8); return N+[(A_([(-e,-e,-.05),(e,-e,-.05),(e,e,-.05),(-e,e,-.05)],float),A_([(0,0,1.)]*4),A_([(0,0),(1,0),(1,1),(0,1)],float),A_([(0,1,2),(0,2,3)]),S,(1,1,1))]
+def zielen(D,n,weg,dreh,neig,farbe=BLAU):
+    """Turm mit gedrehtem TURRET und geneigtem TURRETEL (Grad), so wie das Spiel zielt; ohne die versteckten Muendungsfeuer"""
+    L=w.parse(D[n+'.W3D']); pv=w.pivots(next(c for c in L if c.type==w.HIERARCHY).first(w.PIVOTS)); ab=[]
+    for q in pv: ab.append(A_(q['t'],float)+(ab[q['parent']] if q['parent']>=0 else 0))
+    nm=[q['name'] for q in pv]; a,b=nm.index('TURRET'),nm.index('TURRETEL'); unter=lambda i,k:i==k or (pv[i]['parent']>=0 and unter(pv[i]['parent'],k))
+    hl=next(c for c in L if c.type==w.HLOD); O=[]; V=modell(D,n,(0,0,0),farbe); N_=[w.mesh_header(c.first(w.MESH_HEADER3))['mesh'] for c in L if c.type==w.MESH]; nr={w.cstr(s.data[4:36]):struct.unpack_from('<I',s.data)[0] for s in hl.first(w.HLOD_LOD_ARRAY).find(w.HLOD_SUB_OBJECT)}
+    for m,q in zip(N_,V):
+        if m.startswith('MUZZLEFX'): continue
+        P,N=q[0],q[1]; j=nr[n+'.'+m]
+        if unter(j,b): R=dm(0,-neig); P=(P-ab[b])@R.T+ab[b]; N=N@R.T
+        if unter(j,a): R=dm(dreh); P=(P-ab[a])@R.T+ab[a]; N=N@R.T
+        O.append((P+A_(weg,float),N,*q[2:]))
+    return O
+def zwei(arten):
+    """Bilder zum zweiten Paket (BricsBauten2): alle gross tor schaden schnee"""
+    D=lade(PAKET2); D['EXTNKMZL01.TGA']=D['JBBTURMG.TGA']; fz=lade('BricsFahrzeuge'); fz['EXTNKMZL01.TGA']=D['JBBTURMG.TGA']; pz=lambda x,y,z:[q for q in modell(fz,'JBVPANZ',(x,y,z)) if len(q[3])!=4]; wk=lambda z='',b=0,t=0,tb=None:modell(D,'JBBWERK'+z,bild_=b)+([] if 'E' in z else modell(D,'JBBWERKT'+z,bild_=t,lauf='AUF')); S=lambda name,*R:write_png(f'{BILD}/{PAKET2}_{name}.png',np.ascontiguousarray(np.concatenate([np.concatenate(r,1) for r in R])))
+    if 'alle' in arten: S('alle',[vorschau(sand(wk()+zielen(D,'JBBTURM',(79,-2,0),0,0)+zielen(D,'JBBFLAK',(76,-48,0),0,12)),B=2000,H=1300,winkel=-48,neig=42,zoom=4.75,karte=6000,mitte=(17,-9,10.5))])
+    if 'gross' in arten:
+        S('JBBWERK',[vorschau(wk(b=0),B=1700,H=1200,winkel=-45,neig=36,zoom=1.0,karte=5000)]); S('JBBTURM',[vorschau(zielen(D,'JBBTURM',(0,0,0),a,e),B=1000,H=900,winkel=w_,neig=30,zoom=1.) for a,e,w_ in((0,0,-50),(25,14,130))]); S('JBBFLAK',[vorschau(zielen(D,'JBBFLAK',(0,0,0),0,15)+z_,B=1000,H=960,winkel=-62,neig=33,zoom=.95 if z_ else .95*q_,mitte=(0,0,8.6)) for q_ in(1.,) for z_ in([],modell(D,'JBBFLAKR',bild_=6))]); S('JBBFLAKR',[vorschau(modell(D,'JBBFLAK'+z)+(modell(D,'JBBFLAKR'+z,bild_=b) if b else []),B=700,H=760,winkel=150,neig=30,zoom=.86,mitte=(0.,0.,8.5)) for z,b in(('',0),('',45),('_D',45),('_E',45))])
+    if 'tor' in arten or 'kran' in arten:
+        K_=dict(B=900,H=720,winkel=-20,neig=20,karte=5000,zoom=2.2,mitte=(29.,13.,10.)); W=lambda t:wk(t=t); 'tor' in arten and S('JBBWERK_tor',[vorschau(W(t),**K_) for t in(0,20,44)],[vorschau(W(44)+pz(x,13.,.5),**K_) for x in(2.,24.,50.)])
+        K_=dict(B=900,H=720,winkel=-62,neig=40,karte=5000,zoom=1.9,mitte=(2.,-24.,8.)); S('JBBWERK_kran',[vorschau(wk(b=b)+(pz(38.,-24.,.7) if b==370 else []),**K_) for b in(0,230,370)])
+    if 'schaden' in arten:
+        K_=dict(B=1200,H=900,winkel=-45,neig=38,karte=5000,zoom=1.); S('schaden',[vorschau(wk('_D'),**K_),vorschau(wk('_E'),**K_)],[np.concatenate([vorschau(zielen(D,n+z,(0,0,0),0,0),**{**K_,'B':600,'H':520}) for z in('_D','_E')],1) for n in('JBBTURM','JBBFLAK')])
+    if 'schnee' in arten:
+        K_=dict(B=1200,H=900,winkel=-45,neig=38,karte=5000,zoom=1.); S('schnee',[vorschau(wk('_S'),**K_),vorschau(wk('_ES'),**K_)],[np.concatenate([vorschau(zielen(D,n+z,(0,0,0),0,0),**{**K_,'B':600,'H':520}) for z in('_S','_DS')],1) for n in('JBBTURM','JBBFLAK')])
 if __name__=='__main__':
+    if sys.argv[1]=='zwei': zwei(sys.argv[2:]); sys.exit()
     D=lade()
     if sys.argv[1]=='alle':
         N=[q for n,x,y in(('JBBHQ',-52,52),('JBBKRAFT',52,48),('JBBNACH',-50,-50),('JBBKAS',46,-46)) for q in modell(D,n,(x,y,0))+(modell(D,'JBBHQT',(x,y,0)) if n=='JBBHQ' else [])]; r=np.random.default_rng(4); S=np.clip(A_((150,130,96))*(.84+.3*rau(r,1024,1024,40,200,5)[...,None])*(.92+.16*rau(r,1024,1024,3,20,3)[...,None]),0,255).astype(np.uint8); e=320.

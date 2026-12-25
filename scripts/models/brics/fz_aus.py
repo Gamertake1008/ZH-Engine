@@ -5,7 +5,7 @@ import struct,pickle,time
 from fz_alle import *
 sys.path.insert(0,'D:/ZH-Messung/modelle-hd')
 from bcenc_fast import encode; sys.path.pop(0); from terrainhd import down2,write_png,read_png
-PAKET='BricsFahrzeuge'; ZIEL=f'D:/ZH-Messung/general/big/{PAKET}.big'; ZW='D:/ZH-Messung/general/log/brics_fz'; BILDER='D:/ZH-Messung/general/bilder'; F=(256,204)
+PAKET='BricsFahrzeuge'; ZIEL=f'D:/ZH-Messung/general/big/{PAKET}.big'; ZW='D:/ZH-Messung/general/log/brics_fz'; BILDER='D:/ZH-Messung/general/bilder'; F=(256,204); BLITZ='EXTnkMzl01.tga'
 def dds(bild):
     a=bild.astype(np.float32); L=[]
     while a.shape[0]>=4: L.append(np.ascontiguousarray(np.clip(np.rint(a),0,255).astype(np.uint8))); a=down2(a) if a.shape[0]>4 else a[:0]
@@ -28,6 +28,10 @@ def modell(n,schaden):
     for i,k in enumerate(G(X['te'])): dazu(f'HOUSECOLOR{i+1:02}',k,an_(X['te'],k),w.vertex_material('farbe'),N0+'g.tga')
     for k in G(X['ke']): dazu(k,'CHASSIS',an_(X['ke'],k),kettenstoff(),KETTE,um=False)
     for m,S in X['teile'].items(): dazu(m,m,S,w.vertex_material('ladung'),N0+'L'+e+'.tga',True)
+    if n in FEUER:      # Muendungsfeuer: gekreuzte Flaechen mit dem Originalbild, von Haus aus unsichtbar (0x1000), das Spiel blendet sie beim Schuss ein
+        l,r=FEUER[n]; V=[(0,-r,0),(l,-r,0),(l,r,0),(0,r,0),(0,0,-r),(l,0,-r),(l,0,r),(0,0,r)]
+        for k in X['K']:
+            if k.startswith('MUZZLEFX'): M.append(w.mesh(N,k,[tuple(map(float,q)) for q in V],[(0.,0.,1.)]*8,[(0.,0.),(0.,1.),(1.,1.),(1.,0.)]*2,[(0,1,2),(0,2,3),(4,5,6),(4,6,7)],w.vertex_material('feuer'),texture=BLITZ,attrs=0x3000,shader=w.SHADER_ADDITIVE)); H.append((ix[k],f'{N}.{k}'))
     P[f'Art/W3D/{N}.W3D']=w.write([w.hierarchy(N,piv)]+M+[w.hlod(N,N,H)]); P[f'Art/Textures/{N}.dds']=dds(heller(X['B']))
     if X['te'] and not schaden: P[f'Art/Textures/{N0}g.tga']=tga(weiss(X['TB']))
     if X['teile']: P[f'Art/Textures/{N0}L{e}.dds']=dds(heller(X['LB']))
@@ -52,7 +56,7 @@ def weite(b,h,seed):
     M=y>hz+.02; t=auf(y,hz+.02,1); g=1/(t*1.1+.06); G=c((200,156,102.))*(1-.36*t)[...,None]*(.72+.52*r3(np.stack([(x-.5)*g*5+seed,g*6,x*0],-1),1.,6,5))[...,None]
     for s in(-.62,-.38,.30,.54): G*=(1-.30*np.exp(-(((x-.5)*g*.9-s-.05*np.sin(g*1.7))/.055)**2)*auf(t,.02,.2))[...,None]
     I=wo(M,G,I); return misch(I,(232,184,126),.50*np.exp(-((y-hz-.03)/.055)**2)*(.5+.8*W))
-BLICK=dict(bau=(38,20,1.10),last=(42,19,1.10))
+BLICK=dict(bau=(38,20,1.10),last=(42,19,1.10),panz=(30,20,1.12),spz=(44,20,1.10),flak=(38,20,1.10),spaeh=(40,16,1.08))
 def symbol(n,i):
     s=3; k=BLICK.get(n,(40,20,1.08)); X=fertig_(n); N=netze(X,tuple(X['teile']),(.86,.20,.14)); al=np.concatenate([q[0] for q in N]); al=al[al[:,2]<np.percentile(al[:,2],99.2)+1.5]
     g=weite(F[0]*s*2,F[1]*s*2,i+3); I=zeige(N,F[0]*s,F[1]*s,k[0],k[1],k[2]*.93,grund=g,boden=0.,rahmen=al,s=2).astype(float).reshape(F[1],s,F[0],s,3).mean((1,3))
@@ -77,10 +81,10 @@ def pruefen():
         for x in P: R,t=(np.eye(3),np.zeros(3)) if x['parent']<0 else W[x['parent']]; W.append((R@qmat(x['q']),t+R@c(x['t'])))
         L=[x for x in C if x.type==w.HLOD][0].first(w.HLOD_LOD_ARRAY).find(w.HLOD_SUB_OBJECT); B={w.cstr(x.data[4:36]):struct.unpack('<I',x.data[:4])[0] for x in L}; dr=0; ma=0
         for m in M:
-            h=w.mesh_header(m.first(w.MESH_HEADER3)); V=np.frombuffer(m.first(w.VERTICES).data,'<f4').reshape(-1,3); No=np.frombuffer(m.first(w.VERTEX_NORMALS).data,'<f4'); assert np.isfinite(V).all() and np.isfinite(No).all() and len(V)<65536; R,t=W[B[f"{h['container']}.{h['mesh']}"]]; Q=V@R.T+t; lo,hi=np.minimum(lo,Q.min(0)),np.maximum(hi,Q.max(0)); dr+=h['tris']; ma=max(ma,len(V))
+            h=w.mesh_header(m.first(w.MESH_HEADER3)); V=np.frombuffer(m.first(w.VERTICES).data,'<f4').reshape(-1,3); No=np.frombuffer(m.first(w.VERTEX_NORMALS).data,'<f4'); assert np.isfinite(V).all() and np.isfinite(No).all() and len(V)<65536; R,t=W[B[f"{h['container']}.{h['mesh']}"]]; Q=V@R.T+t; f_=h['mesh'].startswith('MUZZLEFX'); lo,hi=(lo,hi) if f_ else (np.minimum(lo,Q.min(0)),np.maximum(hi,Q.max(0))); dr+=h['tris']; ma=max(ma,len(V))
             for x in m.first(w.TEXTURES).find(w.TEXTURE):
                 q=w.cstr(x.first(w.TEXTURE_NAME).data).rsplit('.',1)[0].upper(); be.add(q)
-                if q not in T: fehl+=1; print('FEHLT',N,q)
+                if q not in T and q!=BLITZ[:-4].upper(): fehl+=1; print('FEHLT',N,q)
         print(f"{N:12} Dreiecke {dr:6} Netze {len(M):2} groesstes {ma} Punkte, von {np.round(lo,1)} bis {np.round(hi,1)}")
         if N[-2:]!='_D': print('      Netze',*(w.mesh_header(m.first(w.MESH_HEADER3))['mesh'] for m in M)); print('      Knochen',' '.join(f"{x['name']}({','.join('%.1f'%z for z in W[i][1])})" for i,x in enumerate(P) if i>0))
     print('fehlende Texturen:',fehl,' unbenutzt:',T-be,' Dateien',len(E))

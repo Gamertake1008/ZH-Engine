@@ -189,3 +189,14 @@ def bresche(p,n,R,seed,hoch=1.):
         for u,v in((a,b),(b,c_)): O.append(Stueck([[u[i],v[i]],[u[j],v[j]]],'bruch',n+(p-u[i])*(.4/R if u is a else -.4/R)))
     for _ in range(int(3+R)): i=r.integers(k); q=A_(Q(.9,.1)[i]); m=p+(q-p)*.45+n*r.uniform(.6,1.6); O+=rohrzug([q,(q+m)/2+n*.3,m],.08,'kabel',3)
     return O
+def blechloch(p,n,R,seed,hoch=1.):
+    """Einschlag in Stahl oder Wellblech: aufgerissener Blechrand statt Betonbruch, keine Bewehrung"""
+    O=[s for s in bresche(p,n,R,seed,hoch) if s.stil!='kabel']
+    for s in O:
+        if s.stil=='bruch': s.stil='glattstahl'; s.k={'farbe':(98,95,82)}
+    return O
+def trichter(p,n,R,seed):
+    """Granattrichter in Erde: dunkle Mulde, aufgeworfener Erdrand"""
+    O=[s for s in bresche(p,n,R,seed) if s.stil!='kabel']
+    for s in O: s.k={**s.k,'farbe':(58,46,32) if s.stil=='schwarz' else (124,104,70)}; s.stil='tief'
+    return O
