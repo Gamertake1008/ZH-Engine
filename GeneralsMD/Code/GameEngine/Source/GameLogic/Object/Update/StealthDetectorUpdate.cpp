@@ -74,6 +74,7 @@ void StealthDetectorUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "ExtraForbiddenKindOf",				KindOfMaskType::parseFromINI,				nullptr, offsetof( StealthDetectorUpdateModuleData, m_extraDetectKindofNot ) },
 		{ "CanDetectWhileGarrisoned",		INI::parseBool,											nullptr, offsetof( StealthDetectorUpdateModuleData, m_canDetectWhileGarrisoned ) },
 		{ "CanDetectWhileContained",		INI::parseBool,											nullptr, offsetof( StealthDetectorUpdateModuleData, m_canDetectWhileTransported ) },
+		{ "RequiresPlayerUpgrade",			INI::parseBool,											nullptr, offsetof( StealthDetectorUpdateModuleData, m_requiresPlayerUpgrade ) },
 
 		{ nullptr, nullptr, nullptr, 0 }
 	};
@@ -155,6 +156,10 @@ UpdateSleepTime StealthDetectorUpdate::update()
 	// We turn off forever the moment we are sold.
 	if( self->testStatus(OBJECT_STATUS_SOLD) )
 		return UPDATE_SLEEP_FOREVER;
+
+	// Some detectors, like the radar of a missile site, have to be bought first.
+	if( data->m_requiresPlayerUpgrade && !self->testWeaponSetFlag(WEAPONSET_PLAYER_UPGRADE) )
+		return UPDATE_SLEEP(data->m_updateRate);
 
 	//Are we contained by anything?
 	Object *containedBy = self->getContainedBy();
