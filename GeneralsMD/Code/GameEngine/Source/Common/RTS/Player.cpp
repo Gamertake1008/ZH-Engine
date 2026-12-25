@@ -3984,16 +3984,21 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 	// and recharge from nothing afterwards.
 	// 25/12/2026: with a reserve (RESEARCH_SHIELD_RESERVE) they go out only when that is used up, and a shortage
 	// that was shorter does not count at all.
-	const UnsignedInt now = TheGameLogic->getFrame();
-	if( brownOut && !m_brownOut )
+	// While a saved game loads, the structures come back one after the other and there may be too little power
+	// for a moment. That is no shortage (it emptied all shields); what was saved about it stays.
+	if( !TheGameState->isInLoadGame() )
 	{
-		m_powerLostFrame = now;
-		if( getShieldReserveEnd() <= now )
-			iterateObjects( showShieldPowerLoss, nullptr );
+		const UnsignedInt now = TheGameLogic->getFrame();
+		if( brownOut && !m_brownOut )
+		{
+			m_powerLostFrame = now;
+			if( getShieldReserveEnd() <= now )
+				iterateObjects( showShieldPowerLoss, nullptr );
+		}
+		else if( !brownOut && m_brownOut && now >= getShieldReserveEnd() )
+			m_powerRestoredFrame = now;
+		m_brownOut = brownOut;
 	}
-	else if( !brownOut && m_brownOut && now >= getShieldReserveEnd() )
-		m_powerRestoredFrame = now;
-	m_brownOut = brownOut;
 
 	iterateObjects( doPowerDisable, &brownOut );// This function is so cool.
 }
