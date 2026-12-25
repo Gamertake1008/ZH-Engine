@@ -127,7 +127,7 @@ def tore():
         for bed, art, flagge in (('', None, None), (f'DOOR_{nr}_OPENING', 'ONCE', 'START_FRAME_FIRST'), (f'DOOR_{nr}_WAITING_OPEN', 'MANUAL', 'START_FRAME_LAST'), (f'DOOR_{nr}_WAITING_TO_CLOSE', 'MANUAL', 'START_FRAME_LAST'),
                                  (f'DOOR_{nr}_CLOSING', 'ONCE_BACKWARDS', 'START_FRAME_LAST')):
             aus += zustaende(lambda b, s, sn, _: f'    ConditionState = {(bed + " " + b).strip() or "NONE"}{" RUBBLE" if s == 2 else ""}\n      Model = {"NONE" if s == 2 else m + ("_" + "D" * (s == 1) + "S" * sn if s or sn else "")}\n'
-                             + (lauf(f'{m}.{m}_A', art, flagge) if art and s < 2 else '') + '    End\n')
+                             + (lauf(f'{m}_A.{m}_A', art, flagge) if art and s < 2 else '') + '    End\n')
         for z in ('AWAITING_CONSTRUCTION', 'SOLD', 'AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED'):
             aus += zustaende(lambda b, *_: f'    ConditionState = {z} {b}'.rstrip() + '\n      Model = NONE\n    End\n')
         aus += '  End\n'

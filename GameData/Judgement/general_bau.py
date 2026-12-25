@@ -67,7 +67,7 @@ def fahrzeugbild(modell, art, waffen=None, turm='', achsen=0, bewegung=(), verst
 
 
 def hausbild(modell, bewegung=(), rauch=1, dampf=(), nacht=True, turm='', waffen=None, mehr='', knochen=()):
-    """bewegung wie oben: '{}' im Namen ist das Modell; steht still, wenn fast zerstört. knochen: Punkte, die die Spiellogik ausliest"""
+    """bewegung wie oben, das Skelett in der Datei heißt aber wie die Bewegung (<Modell>_A.<Modell>_A), sonst steht alles still; steht still, wenn fast zerstört. knochen: Punkte, die die Spiellogik ausliest"""
     kopf = (f'      Turret = {turm.split()[0]}\n' + (f'      TurretPitch = {turm.split()[1]}\n' if ' ' in turm else '') if turm else '') + rohre(waffen or {}) + mehr
     def name(s, sn):
         e = ('', 'D', 'E')[s] + 'S' * sn
@@ -77,7 +77,7 @@ def hausbild(modell, bewegung=(), rauch=1, dampf=(), nacht=True, turm='', waffen
     aus = '  Draw = W3DModelDraw ModuleTag_01\n    OkToChangeModelColor = Yes\n' + ''.join(f'    ExtraPublicBone = {k}\n' for k in knochen)
     for bed, w, *rest in bewegung or (('', None),):
         aus += zustaende(lambda b, s, sn, _: f'    ConditionState = {(bed + " " + b).strip() or "NONE"}{" RUBBLE" if s == 2 else ""}\n      Model = {name(s, sn)}\n{kopf}'
-                         + (lauf(f'{modell}.{modell}_{w}', *rest) if w else '') + (qualm if s < 2 else '') + brand[s] + '    End\n')
+                         + (lauf(f'{modell}_{w}.{modell}_{w}', *rest) if w else '') + (qualm if s < 2 else '') + brand[s] + '    End\n')
     aus += zustaende(lambda b, s, sn, _: f'    ConditionState = {BAU} {b}'.rstrip() + f'\n      Model = {name(s, sn)}\n{kopf}      Flags = ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT\n    End\n')
     leer = lambda z: zustaende(lambda b, *_: f'    ConditionState = {z} {b}'.rstrip() + '\n      Model = NONE\n    End\n')
     aus += leer('AWAITING_CONSTRUCTION') + leer('SOLD') + '  End\n'
@@ -209,7 +209,7 @@ class General:
         s = s.replace(z[0], bild(neu) if bild else neu)
         kopf = waffen + ('  MaxSimultaneousOfType = 1\n' if held else '') + ''.join(f'  UpgradeCameo{i} = {u}\n' for i, u in enumerate(auf, 1)) + voraus
         s = ersetze(s, r'^  DisplayName\b', lambda m: kopf + m[0])
-        for f in ('SelectPortrait', 'ButtonImage', 'ShroudClearingRange', 'CrushableLevel'):
+        for f in ('SelectPortrait', 'ButtonImage', 'ShroudClearingRange', 'CrushableLevel', 'BuildCost', 'BuildTime'):
             s = s if re.search(rf'^  {f}\s*=', s, re.M) else ersetze(s, r'^  DisplayName\b', lambda m: f'  {f} = x\n' + m[0])
         for f, w in (('SelectPortrait', self.symbol(name)), ('ButtonImage', self.symbol(name)), ('DisplayName', f'OBJECT:{self.n}{name}'), ('Side', self.seite), ('BuildCost', preis), ('BuildTime', f'{zeit}.0'),
                      ('VisionRange', sicht), ('ShroudClearingRange', max(300, sicht)), ('MaxHealth', f'{leben}.0'), ('InitialHealth', f'{leben}.0')):

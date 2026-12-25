@@ -1,0 +1,220 @@
+"""BRICS, die vierte Seite neben USA, China und GLA. Konzept: Plan/BRICS-Fraktion im Vault, Baukasten: general_bau.py.
+
+Etappe 1: Zentrale, Kraftwerk, Nachschub, Kaserne, Pionierpanzer, Laster und vier Soldaten. Die gemeinsamen Einheiten sind höchstens Durchschnitt,
+nie besser als das Gegenstück zum gleichen Preis; das Besondere kommt mit den Partnerländern.
+Modelle: scripts/models/brics, Pakete BricsInfanterie, BricsFahrzeuge und BricsBauten.
+"""
+import os
+import re
+
+from china_bauten import tor
+from china_superwaffen import S0, teilchen
+from general_bau import KETTE, RAD, General, dran, ersetze, fahrwerk, fahrzeugbild, felder, hausbild, modul, ohne_block, original, saetze, setze, ton, waffe
+
+N = 'JudgementBrics'
+HIER = os.path.dirname(os.path.abspath(__file__))
+LADEBILD = 'JGBricsLaden'
+
+
+class Brics(General):
+    def steuerleiste(self, ini):
+        s = super().steuerleiste(ini)
+        for f, w in (('RightHUDImage', self.wappen), ('CommandBarBorderColor', 'R:112 G:84 B:40 A:255'), ('ButtonBorderBuildColor', 'R:190 G:150 B:78 A:255')):
+            s = ersetze(s, rf'^([ \t]*{f}[ \t]+)[^\n]*', rf'\g<1>{w}')
+        return s
+
+
+G = Brics(N, 'Brics', 'AmericaSuperWeaponGeneral', 'JBB', {
+    'BricsInfanterie': (('Schuetze', 'Panzerjaeger', 'Pionier', 'Sanitaeter', 'Minenfeld'), 256, 256),
+    'BricsFahrzeuge': (('Pionierpanzer', 'Laster'), 512, 204),
+    'BricsBauten': (('Zentrale', 'Kraftwerk', 'Nachschub', 'Kaserne'), 512, 204)}, 'JGBricsWappen')
+
+GEBAEUDE = ('Kraftwerk', 'Nachschub', 'Kaserne', 'Zentrale')
+FAHRZEUGE = {'Pionierpanzer': 'JBVBAU', 'Laster': 'JBVLAST'}
+SOLDATEN = ('Schuetze', 'Panzerjaeger', 'Pionier', 'Sanitaeter')
+EROBERN = 'Upgrade_InfantryCaptureBuilding'
+
+
+# ---------------------------------------------------------------- Fahrzeuge
+def fahrzeuge(ini):
+    aus = G.fahrzeug(ini, 'Pionierpanzer', fahrzeugbild('JBVBAU', KETTE, bewegung=(('', 'A', 'MANUAL', 'START_FRAME_FIRST'), ('ACTIVELY_CONSTRUCTING', 'A', 'LOOP'))), 1000, 5, 280, (17, 9, 14), 'AmericaVehicleDozer', N + 'BauLoco', '',
+                     modul('DozerAIUpdate', '03', RepairHealthPercentPerSecond='2%', BoredTime=5000, BoredRange=150, AutoAcquireEnemiesWhenIdle='Yes'),
+                     modul('StealthDetectorUpdate', '20', DetectionRate=500, CanDetectWhileGarrisoned='No', CanDetectWhileContained='No', ExtraRequiredKindOf='MINE'), arten='DOZER', panzer='DozerArmor', walze=2, schwer=True)
+    aus += G.fahrzeug(ini, 'Laster', fahrzeugbild('JBVLAST', RAD, achsen=4, versteckt='LADUNG01', bewegung=(('', None), ('CARRYING', None))), 600, 7, 320, (18, 7, 13), 'AmericaVehicleHumvee', 'SupplyTruckLocomotor', '',
+                      modul('SupplyTruckAIUpdate', '03', MaxBoxes=4, SupplyCenterActionDelay=400, SupplyWarehouseActionDelay=1000, SupplyWarehouseScanDistance=700), arten='HARVESTER', panzer='TruckArmor', walze=2, schwer=True)
+    return re.sub(r'(ConditionState = CARRYING[^\n]*\n(?:(?!    End).*\n)*?)      HideSubObject = LADUNG01', r'\1      ShowSubObject = LADUNG01', aus)
+
+
+# ---------------------------------------------------------------- Soldaten: {Name: (Einheit mit demselben Skelett, {Modell des Originals: unseres})}
+SKELETT = {
+    'Schuetze': ('AmericaInfantryRanger', {'AIRngr_SKN': 'JBISCHUE', 'AIRngr_F_SKN': 'JBISCHUEF'}),
+    'Panzerjaeger': ('AmericaInfantryMissileDefender', {'NITHNT_SKN': 'JBIPANZ'}),
+    'Pionier': ('ChinaInfantryRedguard', {'NICNSC_SKN': 'JBIPION', 'NICNSC_F_SKN': 'JBIPIONF'}),
+    'Sanitaeter': ('AmericaInfantryPilot', {'AIRPlt_SKN': 'JBISANI'}),
+}
+
+
+def spricht(ini, von):
+    """alle Stimmen von einem anderen Soldaten: das Skelett des Pioniers stammt aus China, die Stimme nicht"""
+    def neu(s):
+        s = ohne_block(re.sub(r'^  Voice\w+\s*=[^\n]*\n', '', s, flags=re.M), r'UnitSpecificSounds\b')
+        return ersetze(setze(s, 'InitiateSound', 'RangerVoiceCapture'), r'^  KindOf\b', lambda m: ton(ini, von) + m[0])
+    return neu
+
+
+def zeichen(aendern):
+    """Änderungen am Zeichenmodul: neue Zustände stehen am Ende, bei Gleichstand gewinnt der frühere (Sterben, Fahne hissen)"""
+    def neu(d):
+        for a, b in aendern[1:]:
+            d = ersetze(d, a, b)
+        return ersetze(d, r'^  End[ \t]*\n?\Z', lambda m: aendern[0] + '  End\n')
+    return neu
+
+
+def zustand(wann, anim, art, flags='', key='', modell='', mehr=''):
+    return (f'    ConditionState = {wann}\n' + (f'      Model = {modell}\n' if modell else '') + f'      Animation = {anim}\n      AnimationMode = {art}\n' + (f'      Flags = {flags}\n' if flags else '')
+            + (f'      TransitionKey = {key}\n' if key else '') + mehr + '    End\n')
+
+
+def anlegen(skelett, nah, fern, key, key2):
+    """Erst anlegen (so lang wie PreAttackDelay), dann schießen: sonst geht der erste Schuss in die Luft"""
+    return (zustand('USING_WEAPON_A PREATTACK_A', f'{skelett}.{nah}', 'MANUAL', 'START_FRAME_FIRST', key)
+            + zustand('USING_WEAPON_A PREATTACK_A REALLYDAMAGED', f'{skelett}.{fern}', 'MANUAL', 'START_FRAME_FIRST', key2))
+
+
+def schuetze_bild():
+    """Der Rückstoß läuft nur während des Feuerstoßes, beim Nachladen hält er still auf das Ziel"""
+    s = 'AIRngr_SKL'
+    neu = anlegen(s, 'AIRngr_ATA', 'AIRngr_ATA2', 'TRANS_FiringA', 'TRANS_FiringAInjured') + zustand('USING_WEAPON_A RELOADING_A', f'{s}.AIRngr_ATA', 'ONCE', '', 'TRANS_FiringA')
+    return zeichen((neu + zustand('USING_WEAPON_A RELOADING_A REALLYDAMAGED', f'{s}.AIRngr_ATA2', 'MANUAL', 'START_FRAME_FIRST', 'TRANS_FiringAInjured'),
+                    (r'^(    IgnoreConditionStates\s*=)[^\n]*', r'\1 FIRING_A BETWEEN_FIRING_SHOTS_A')))
+
+
+def pionier_bild():
+    """Beim Minenräumen (MINE_CLEARING) trägt er statt des Gewehrs das Suchgerät und bewegt sich wie der Arbeiter der GLA"""
+    a = lambda n: f'UIWRKR_SKL.UIWRKR_{n}'
+    such = dict(modell='JBIPIOS')
+    beide = lambda wann: f'    AliasConditionState = {wann} REALLYDAMAGED\n'
+    neu = zustand('MINE_CLEARING', a('MS'), 'MANUAL', 'START_FRAME_FIRST', 'TRANS_Suchen', **such) + beide('MINE_CLEARING')
+    # ohne ATTACKING: gesucht wird der Zustand mit den meisten Treffern, sonst gewänne er auch beim Schießen gegen USING_WEAPON_A allein
+    neu += zustand('MINE_CLEARING USING_WEAPON_A', a('MS'), 'LOOP', '', 'TRANS_Suchen', **such) + beide('MINE_CLEARING USING_WEAPON_A')
+    neu += '    AliasConditionState = MINE_CLEARING USING_WEAPON_A PREATTACK_A\n' + beide('MINE_CLEARING USING_WEAPON_A PREATTACK_A')
+    neu += zustand('MINE_CLEARING MOVING', a('MSW') + ' 50', 'LOOP', 'RANDOMSTART', 'None', **such, mehr='      ParticleSysBone = None InfantryDustTrails\n') + beide('MINE_CLEARING MOVING')
+    neu += '    AliasConditionState = MINE_CLEARING MOVING ATTACKING\n' + beide('MINE_CLEARING MOVING ATTACKING')
+    neu += f'    TransitionState = TRANS_Stand TRANS_Suchen\n      Model = JBIPIOS\n      Animation = {a("TRB1")}\n      AnimationMode = ONCE\n    End\n'
+    neu += f'    TransitionState = TRANS_Suchen TRANS_Stand\n      Model = JBIPIOS\n      Animation = {a("TRB2")}\n      AnimationMode = ONCE\n    End\n'
+    return zeichen((anlegen('NICNSC_SKL', 'NICNSC_ATA', 'NICNSC_ATC', 'TRANS_Firing', 'TRANS_FiringDamaged') + neu,
+                    (r'^(    IgnoreConditionStates\s*=)[^\n]*', r'\1 FIRING_A BETWEEN_FIRING_SHOTS_A RELOADING_A')))
+
+
+def soldaten(ini):
+    raeumt = ('MINE_CLEARING_DETAIL', ['Weapon = PRIMARY WorkerMineDisarmingWeapon'])
+    faehig = 'SpecialAbility|SpecialAbilityUpdate|UnpauseSpecialPowerUpgrade|ArmorUpgrade|LockWeaponCreate'
+    s = lambda name, *a, **w: G.soldat(ini, name, SKELETT[name][0], SKELETT[name][1], *a, **w)
+    aus = s('Schuetze', 200, 5, 140, '', saetze(('None', [f'Weapon = PRIMARY {N}Gewehr'])), ohne=faehig, bild=schuetze_bild())
+    aus += s('Panzerjaeger', 300, 6, 105, '', saetze(('None', [f'Weapon = PRIMARY {N}Startrohr'])), ohne=faehig, sicht=200)
+    minen = modul('OCLSpecialPower', '40', SpecialPowerTemplate=N + 'Minenfeld', OCL=f'OCL_{N}Minenfeld', CreateLocation='USE_OWNER_OBJECT')
+    aus += s('Pionier', 350, 8, 130, '', saetze(('None', [f'Weapon = PRIMARY {N}Kurzgewehr']), raeumt), minen + modul('StealthDetectorUpdate', '41', DetectionRate=500, DetectionRange=100, ExtraRequiredKindOf='MINE'),
+             ohne='ArmorUpgrade|LockWeaponCreate', mehr=spricht(ini, 'AmericaInfantryRanger'), bild=pionier_bild())
+    pflege = modul('AutoHealBehavior', '40', StartsActive='Yes', HealingAmount=3, HealingDelay=1000, Radius=90, KindOf='INFANTRY', ShowRadius='Yes', UnitHealPulseParticleSystemName=N + 'Heilung')
+    zu_fuss = lambda t: ersetze(re.sub(r'^  Locomotor\s*=\s*SET_NORMAL_UPGRADED[^\n]*\n', '', t, flags=re.M), r'^(  Locomotor\s*=\s*SET_NORMAL)[^\n]*', r'\1 BasicHumanLocomotor')
+    return aus + s('Sanitaeter', 350, 8, 110, '', '', pflege, ohne=faehig + '|VeterancyCrateCollide|PilotFindVehicleUpdate|LocomotorSetUpgrade', arten_weg='CAN_ATTACK STEALTH_GARRISON IGNORES_SELECT_ALL NO_GARRISON', mehr=zu_fuss)
+
+
+# ---------------------------------------------------------------- Gebäude
+def hauptquartiertor():
+    """Das Torblatt ist ein eigenes Modell, damit Fahnen und Radar weiterlaufen; in Trümmern ist es weg"""
+    t = tor('JBBHQT', 'ModuleTag_03', 1).replace('JBBHQT_A.JBBHQT_A', 'JBBHQT_AUF.JBBHQT_AUF')
+    return re.sub(r'(ConditionState = [^\n]*(?:REALLYDAMAGED|RUBBLE)[^\n]*\n      Model = )[^\n]*\n(?:      [^\n]*\n)*', r'\1NONE\n', t)
+
+
+def gebaeude(ini):
+    fest = 'CAPTURABLE MP_COUNT_FOR_VICTORY SCORE_CREATE'
+    laeuft = (('', 'A', 'LOOP'),)
+    raus = lambda n, x0, x1, y=0: modul('DefaultProductionExitUpdate', n, UnitCreatePoint=f'X:{x0} Y:{y} Z:0', NaturalRallyPoint=f'X:{x1} Y:{y} Z:0')
+    z = G.gebaeude('Zentrale', hausbild('JBBHQ', laeuft, rauch=3) + hauptquartiertor(), 2000, 45, 5000, (55, 50, 40), fest + ' COMMANDCENTER FS_FACTORY AUTO_RALLYPOINT',
+                   modul('PreorderCreate', '20') + modul('ProductionUpdate', '06', NumDoorAnimations=1, DoorOpeningTime=1500, DoorWaitOpenTime=3000, DoorCloseTime=1500, ConstructionCompleteDuration=1500) + raus('21', 3, 78, 36.5) + modul('RadarUpdate', '22', RadarExtendTime=1000) + modul('RadarUpgrade', '23', TriggeredBy='Upgrade_ChinaRadar'),
+                   sicht=300, panzer='StructureArmorTough', winkel=-135, breite=25)
+    z += G.gebaeude('Kraftwerk', hausbild('JBBKRAFT', laeuft, rauch=3), 900, 10, 900, (39, 39, 30), fest + ' FS_POWER', strom=7)
+    z += G.gebaeude('Nachschub', hausbild('JBBNACH', laeuft, rauch=3), 1500, 10, 2000, (46, 40, 28), fest + ' CASH_GENERATOR AUTO_RALLYPOINT FS_SUPPLY_CENTER',
+                    modul('SupplyCenterCreate', '20') + modul('ProductionUpdate', '06') + modul('SupplyCenterProductionExitUpdate', '21', UnitCreatePoint='X:0 Y:0 Z:0', NaturalRallyPoint='X:60 Y:0 Z:0')
+                    + modul('SpawnBehavior', '22', SpawnNumber=1, SpawnReplaceDelay=9999, SpawnTemplateName=N + 'Laster', OneShot='Yes', CanReclaimOrphans='No', SlavesHaveFreeWill='Yes')
+                    + modul('SupplyCenterDockUpdate', '23', AllowsPassthrough='No', NumberApproachPositions=-1), voraus=G.braucht(['Kraftwerk']), tod='Small').replace('  BuildCost = 1500\n', '  BuildCost = 1500\n  RefundValue = 650\n', 1)
+    return z + G.gebaeude('Kaserne', hausbild('JBBKAS', laeuft, rauch=3), 500, 10, 1100, (36, 32, 22), fest + ' HEAL_PAD FS_FACTORY FS_BARRACKS AUTO_RALLYPOINT',
+                          modul('HealContain', '20', ContainMax=10, TimeForFullHeal=2000, AllowInsideKindOf='INFANTRY', AllowAlliesInside='Yes', AllowNeutralInside='No', AllowEnemiesInside='No')
+                          + modul('ProductionUpdate', '06') + raus('21', 0, 50), tod='Small', winkel=-135, breite=20)
+
+
+def mine(ini):
+    """Wie die Streumine Chinas, aber kleiner, und nach zwei Minuten wieder weg: kostenlos nachlegen darf keine Karte zudecken"""
+    s = ersetze(original(ini, 'Object', 'ChinaClusterMine'), r'^Object[ \t]+\S+', f'Object {N}Mine')
+    for f, w in (('DisplayName', f'OBJECT:{N}Mine'), ('NumVirtualMines', 5)):
+        s = setze(s, f, w)
+    return dran(s, modul('LifetimeUpdate', '20', MinLifetime=120000, MaxLifetime=120000)) + '\n\n'
+
+
+# ---------------------------------------------------------------- Waffen, Fahrwerke, Listen
+def waffen():
+    knall = dict(FireFX='WeaponFX_GenericMachineGunFire', VeterancyFireFX='HEROIC WeaponFX_GenericMachineGunFireWithRedTracers')
+    aus = waffe(N + 'Gewehr', 6, 105, 'SMALL_ARMS', takt=140, magazin=3, laden=1000, PreAttackDelay=250, PreAttackType='PER_ATTACK', FireSound='RangerWeapon', **knall)
+    aus += waffe(N + 'Kurzgewehr', 5, 90, 'SMALL_ARMS', takt=120, magazin=2, laden=930, PreAttackDelay=500, PreAttackType='PER_ATTACK', FireSound='RebelWeapon', **knall)
+    return aus + waffe(N + 'Startrohr', 66, 175, 'INFANTRY_MISSILE', radius=5.0, takt=2000, WeaponSpeed=500, RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', ScatterRadiusVsInfantry='10.0', ProjectileObject='MissileDefenderMissile',
+                       ProjectileExhaust='MissileDefenderMissileExhaust', VeterancyProjectileExhaust='HEROIC HeroicMissileDefenderMissileExhaust', ProjectileDetonationFX='WeaponFX_RocketBuggyMissileDetonation',
+                       FireFX='FX_BuggyMissileIgnition', FireSound='MissileDefenderWeapon', AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', ProjectileCollidesWith='STRUCTURES')
+
+
+def heilung():
+    """Grüne Funken an jedem, den der Sanitäter gerade heilt"""
+    return teilchen(N + 'Heilung', 'EXSpark02.tga', 'ADDITIVE', (24, 32), (3.6, 5.4), (-.04, 0), [((90, 255, 120), 0), ((60, 190, 80), 16), (S0, 30)], (5, 7), ('RING', 6, 6), ('ORTHO', -.05, .05, -.05, .05, .3, .6), dauer=1)
+
+
+def listen(ini):
+    pad = original(ini, 'ObjectCreationList', 'OCL_TnkGen_ReinforcementPadCHIVehicle')
+    s = ersetze(pad, r'^ObjectCreationList[ \t]+\S+', f'ObjectCreationList OCL_{N}Verstaerkung')
+    aus = ersetze(s, r'^(\s*Payload\s*=\s*)[^\n]*', rf'\g<1>{N}Laster 1') + '\n\n'
+    return aus + f'ObjectCreationList OCL_{N}Minenfeld\n  CreateObject\n    ObjectNames = {N}Mine\n    Count = 1\n    Disposition = ON_GROUND_ALIGNED\n  End\nEnd\n\n'
+
+
+# ---------------------------------------------------------------- Knöpfe
+KAMPF = {11: 'Command_AttackMove', 13: 'Command_Guard', 14: 'Command_Stop'}
+SAMMEL, WEG = 'Command_SetRallyPoint', 'Command_Sell'
+
+
+def knoepfe():
+    return G.bauknoepfe([*SOLDATEN, *FAHRZEUGE], GEBAEUDE) + G.kraftknopf('Minenfeld', N + 'Minenfeld', 'Minenfeld', optionen='OK_FOR_MULTI_SELECT')
+
+
+def leisten():
+    aus = G.leiste('Pionierpanzer', {**{i: '@' + g for i, g in enumerate(GEBAEUDE, 1)}, 13: 'Command_DisarmMinesAtPosition', 14: 'Command_Stop'}) + G.leiste('Laster', {14: 'Command_Stop'})
+    aus += G.leiste('Schuetze', KAMPF) + G.leiste('Panzerjaeger', KAMPF) + G.leiste('Sanitaeter', {13: 'Command_Guard', 14: 'Command_Stop'})
+    aus += G.leiste('Pionier', {1: EROBERKNOPF, 2: '@Minenfeld', 3: 'Command_DisarmMinesAtPosition', **KAMPF})
+    aus += G.leiste('Zentrale', {1: '@Pionierpanzer', 3: 'Command_UpgradeChinaRadar', 13: SAMMEL, 14: WEG}) + G.leiste('Nachschub', {1: '@Laster', 13: SAMMEL, 14: WEG}) + G.leiste('Kraftwerk', {14: WEG})
+    return aus + G.leiste('Kaserne', {**{i: '@' + n for i, n in enumerate(SOLDATEN, 1)}, 11: EROBERFORSCHUNG, 13: SAMMEL, 14: WEG}) + ''.join(G.leiste(n, {}) for n in ('Rank1', 'Rank3', 'Rank8', 'Kurzwahl'))
+
+
+EROBERKNOPF, EROBERFORSCHUNG = 'Command_ChinaInfantryRedGuardCaptureBuilding', 'Command_UpgradeAmericaRangerCaptureBuilding'
+
+
+def spieler(ini):
+    s = G.spieler(ini, 'R:206 G:158 B:72', 'Zentrale', 'Pionierpanzer', 0)
+    for f, w in (('BaseSide', 'Brics'), ('IntrinsicSciences', 'SCIENCE_BRICS'), ('LoadScreenImage', LADEBILD), ('FlagWaterMark', G.wappen)):
+        s = setze(s, f, w)
+    return s
+
+
+def build_files(ini, dateien):
+    wrackteile, wracklisten = G.wracks(FAHRZEUGE)
+    neu = {
+        'ParticleSystem': heilung(),
+        'Object': gebaeude(ini) + soldaten(ini) + fahrzeuge(ini) + mine(ini) + wrackteile, 'Weapon': waffen(), 'Locomotor': fahrwerk(ini, 'BattleMasterLocomotor', N + 'BauLoco', 30, 120), 'ObjectCreationList': listen(ini) + wracklisten,
+        'Science': felder('Science', 'SCIENCE_BRICS', PrerequisiteSciences='None', SciencePurchasePointCost=0, IsGrantable='No'),
+        'SpecialPower': G.kraft('Minenfeld', 'SPECIAL_SCRAP_LEVEL', 60000), 'CommandButton': knoepfe(), 'CommandSet': leisten(), 'PlayerTemplate': spieler(ini),
+    }
+    aus = G.abgeben(neu, dateien, ini, 'Brics')
+    import pngtga
+    with open(os.path.join(HIER, 'Wappen', LADEBILD + '.png'), 'rb') as f:
+        b, h, zeilen = pngtga.read_png(f.read())
+    schwarz = [(0, 0, 0, 255)] * (1024 - b)
+    aus[f'Art\\Textures\\{LADEBILD}.tga'] = pngtga.tga(1024, 1024, [list(z) + schwarz for z in zeilen] + [[(0, 0, 0, 255)] * 1024] * (1024 - h))
+    aus['Data\\INI\\MappedImages\\HandCreated\\JudgementBrics.ini'] += felder('MappedImage', LADEBILD, Texture=LADEBILD + '.tga', TextureWidth=1024, TextureHeight=1024, Coords='Left:0 Top:0 Right:800 Bottom:600', Status='NONE')
+    return aus

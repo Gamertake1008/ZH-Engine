@@ -66,7 +66,7 @@ CHINA = ('china_luft', 'china_infanterie', 'china_panzer', 'china_forschung', 'c
 
 # Generäle, deren Modelle noch nicht im Paket sind: ohne Startgebäude bietet das Spiel sie nicht an und lost sie nicht aus
 OHNE_MODELLE = ('FactionAmericaMercerGeneral',)
-NEUE_GENERAELE = ('infanterie_wappen', 'schrottbaron', 'donner')
+NEUE_GENERAELE = ('infanterie_wappen', 'schrottbaron', 'donner', 'brics')
 NICHT_INI_ORDNER = ('Karten', 'FXList', 'Ableitungen', 'Modelle')
 
 
