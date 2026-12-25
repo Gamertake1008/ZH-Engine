@@ -466,6 +466,7 @@ public:
 	Bool m_useGroundGlow;        ///< glowing ground (plasma, embers) along the particle cannon's path, drawing only (Options.ini GroundGlow, -groundGlow, -noGroundGlow)
 	Bool m_useGroundDetail;      ///< fine grain and variation on the ground (Options.ini GroundDetail, -groundDetail, -noGroundDetail)
 	Bool m_usePixelLights;       ///< dynamic lights per pixel on terrain and roads (Options.ini PixelLights, -pixelLights, -noPixelLights)
+	Bool m_preloadSides;         ///< load the models of all that the players can build on the load screen (-noPreloadSides)
 	Bool m_useGpuSkins;          ///< figures are deformed by their bones on the graphics card, not on the CPU
 	Bool m_useShadowMaps;        ///< soft shadows from a shadow map of the sun instead of the hard volume shadows (Options.ini ShadowMaps, -shadowMaps, -noShadowMaps)
 	Int m_textureFilterOverride; ///< -textureFilter <None|Point|Bilinear|Trilinear|Anisotropic>, over Options.ini; -1 none

@@ -326,6 +326,7 @@ public:
 	virtual const W3DModelDrawModuleData* getAsW3DModelDrawModuleData() const override { return this; }
 	virtual StaticGameLODLevel getMinimumRequiredGameLOD() const override { return m_minLODRequired;}
 	virtual AsciiString getWreckModelName() const override;
+	virtual void preloadModels( Bool night, Bool snowy ) const override;
 
 private:
 	static void parseConditionState( INI* ini, void *instance, void * /*store*/, const void* /*userData*/ );

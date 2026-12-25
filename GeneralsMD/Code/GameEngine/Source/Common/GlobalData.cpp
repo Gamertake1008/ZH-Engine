@@ -977,6 +977,7 @@ GlobalData::GlobalData()
 	m_usePixelLights = TRUE;
 	m_useGpuSkins = TRUE;
 	m_useShadowMaps = TRUE;
+	m_preloadSides = TRUE;
 	m_useShockwaves = TRUE;
 	m_useHeatShimmer = TRUE;
 	m_useDamageMarks = TRUE;

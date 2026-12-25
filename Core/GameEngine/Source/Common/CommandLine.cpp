@@ -474,6 +474,12 @@ Int parseShadowMaps(char *args[], int)
 	return 1;
 }
 
+Int parseNoPreloadSides(char *args[], int)
+{
+	TheWritableGlobalData->m_preloadSides = FALSE;
+	return 1;
+}
+
 Int parseNoShadowMaps(char *args[], int)
 {
 	TheWritableGlobalData->m_useShadowMaps = FALSE;
@@ -1747,6 +1753,7 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-noPixelLights", parseNoPixelLights },
 	{ "-shadowMaps", parseShadowMaps },
 	{ "-noShadowMaps", parseNoShadowMaps },
+	{ "-noPreloadSides", parseNoPreloadSides },
 	{ "-noGpuSkins", parseNoGpuSkins },
 	{ "-shockwaves", parseShockwaves },
 	{ "-noShockwaves", parseNoShockwaves },

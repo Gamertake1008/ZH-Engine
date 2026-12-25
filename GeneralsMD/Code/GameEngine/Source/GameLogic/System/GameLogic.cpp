@@ -75,6 +75,7 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/SidePreload.h"
 #include "GameClient/Snow.h"
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/View.h"
@@ -2084,6 +2085,23 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		else
 		{
 			TheGameClient->preloadAssets( TheGlobalData->m_timeOfDay );
+		}
+	}
+
+	// TheSuperHackers @performance Judgement 25/12/2026 The models of what the players can build, so that the
+	// first tank of a kind does not stop the game for up to 90 ms. Not with -captureFrames: drawing the load
+	// screen follows the wall clock.
+	if( TheGlobalData->m_preloadSides && !TheGlobalData->m_headless )
+	{
+		SidePreload preload;
+		UnsignedInt shown = timeGetTime();
+		while( preload.loadNext() )
+		{
+			if( !TheFrameCapture.isActive() && timeGetTime() > shown + 100 )
+			{
+				updateLoadProgress(LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS);
+				shown = timeGetTime();
+			}
 		}
 	}
 

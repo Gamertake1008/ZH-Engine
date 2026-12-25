@@ -1162,6 +1162,19 @@ AsciiString W3DModelDrawModuleData::getWreckModelName() const
 	return getBestModelNameForWB( flags );
 }
 
+//-------------------------------------------------------------------------------------------------
+// The models that validateStuffForTimeAndWeather loads. Only the assets, nothing that the logic reads is
+// worked out here: that stays with the first object.
+void W3DModelDrawModuleData::preloadModels( Bool night, Bool snowy ) const
+{
+	for (const ModelConditionInfo& info : m_conditionStates)
+	{
+		if (info.m_modelName.isNotEmpty() && !info.m_modelName.isNone()
+				&& (info.matchesMode(false, false) || info.matchesMode(night, snowy)))
+			TheDisplay->preloadModelAssets( info.m_modelName );
+	}
+}
+
 #ifdef CACHE_ATTACH_BONE
 //-------------------------------------------------------------------------------------------------
 const Vector3* W3DModelDrawModuleData::getAttachToDrawableBoneOffset(const Drawable* draw) const

@@ -115,6 +115,8 @@ public:
 	virtual StaticGameLODLevel getMinimumRequiredGameLOD() const { return (StaticGameLODLevel)0;}
 	/// Drawing modules: the model that it has when it is almost destroyed. For its wreck (WreckUpdate).
 	virtual AsciiString getWreckModelName() const { return AsciiString::TheEmptyString; }
+	/// Drawing modules: load the models that the first object of this kind needs, so that it needs not load them then.
+	virtual void preloadModels( Bool night, Bool snowy ) const { }
 
 	static void buildFieldParse(MultiIniFieldParse& p)
 	{
