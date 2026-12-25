@@ -1357,6 +1357,10 @@ void ControlBar::init()
 //-------------------------------------------------------------------------------------------------
 void ControlBar::reset()
 {
+	m_selectedKindsShown = FALSE;
+	m_portraitObject = INVALID_ID;
+	if (m_groupWindow)
+		m_groupWindow->winHide( TRUE );
 #if RTS_ZEROHOUR
 	ResearchWindow::destroy();
 #endif
