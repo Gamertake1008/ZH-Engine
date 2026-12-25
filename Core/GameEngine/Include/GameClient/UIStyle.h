@@ -60,7 +60,8 @@ enum
 	UI_EXTRA_SELECTION = 16,		///< which units are selected, how many of each and how damaged they are
 	UI_EXTRA_GROUPS = 32,				///< the groups 0-9 at the left edge of the screen
 	UI_EXTRA_HEALTH = 64,				///< health (and shield) of the selected unit as numbers
-	UI_EXTRA_ALL = 127
+	UI_EXTRA_BUILDS = 128,			///< everything that is being built, at the top of the screen
+	UI_EXTRA_ALL = 255
 };
 
 class UIStyle

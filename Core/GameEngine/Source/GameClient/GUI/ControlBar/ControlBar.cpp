@@ -968,6 +968,7 @@ ControlBar::ControlBar()
 	m_portraitObject = INVALID_ID;
 	m_portraitDraw = nullptr;
 	m_groupWindow = nullptr;
+	m_buildWindow = nullptr;
 	m_communicatorButton = nullptr;
 	m_currentSelectedDrawable = nullptr;
 	m_currContext = CB_CONTEXT_NONE;
@@ -1077,6 +1078,9 @@ ControlBar::~ControlBar()
 
 	if (m_groupWindow)
 		TheWindowManager->winDestroy( m_groupWindow );
+	if (m_buildWindow)
+		TheWindowManager->winDestroy( m_buildWindow );
+	m_buildWindow = nullptr;
 	m_groupWindow = nullptr;
 
 	if (m_rightHUDCameoWindow && m_rightHUDCameoWindow->winGetUserData())
@@ -1238,6 +1242,7 @@ void ControlBar::init()
 			m_rightHUDCameoWindow->winSetDrawFunc( drawPortrait );
 		}
 		createGroupWindow();
+		createBuildWindow();
 		for( i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
 		{
 			windowName.format( "ControlBar.wnd:UnitUpgrade%d", i+1 );
@@ -1361,6 +1366,8 @@ void ControlBar::reset()
 	m_portraitObject = INVALID_ID;
 	if (m_groupWindow)
 		m_groupWindow->winHide( TRUE );
+	if (m_buildWindow)
+		m_buildWindow->winHide( TRUE );
 #if RTS_ZEROHOUR
 	ResearchWindow::destroy();
 #endif
@@ -1516,6 +1523,7 @@ void ControlBar::update()
 
 	updateSpecialPowerShortcut();
 	updateGroupWindow();
+	updateBuildWindow();
 	// if we're an observer, don't do the complete update
 	if( m_isObserverCommandBar)
 	{

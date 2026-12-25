@@ -680,6 +680,9 @@ public:
 	static void drawPortrait( GameWindow *window, WinInstanceData *instData );	///< the portrait with count and health
 	static void drawGroups( GameWindow *window, WinInstanceData *instData );
 	static WindowMsgHandledType groupsInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+	static void drawBuilds( GameWindow *window, WinInstanceData *instData );	///< ControlBarOverview.cpp
+	static WindowMsgHandledType buildsInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+	static void buildsTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse );
 	static void groupsTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse );
 	static void selectedKindsTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse );
 
@@ -875,6 +878,8 @@ protected:
 	void showSelectedKinds();						///< Judgement: portrait panel after a multi selection
 	void createGroupWindow();						///< Judgement: the groups 0-9 at the left edge
 	void updateGroupWindow();
+	void createBuildWindow();						///< Judgement: what is being built, at the top of the screen
+	void updateBuildWindow();
 	void layoutCommandWindows( Bool extraSlots );	///< place the command buttons: two rows of seven or three rows of nine
 	void populateBuildQueue( Object *producer );
 	void populateStructureInventory( Object *building );
@@ -945,6 +950,7 @@ protected:
 	ObjectID m_portraitObject;					///< whose portrait is shown
 	GameWinDrawFunc m_portraitDraw;			///< draw function of the portrait from the .wnd
 	GameWindow *m_groupWindow;
+	GameWindow *m_buildWindow;
 	GameWindow *m_rightHUDUnitSelectParent;
 
 	GameWindow *m_communicatorButton;             ///< button for the communicator
