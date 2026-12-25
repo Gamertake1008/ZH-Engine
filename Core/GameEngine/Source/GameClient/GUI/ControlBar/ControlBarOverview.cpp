@@ -48,6 +48,7 @@ namespace
 	};
 
 	std::vector<Build> s_builds;
+	Int s_more = 0;					///< how many did not get a tile
 	UnsignedInt s_nextRefresh = 0;
 
 	void addBuild( Object *obj, void *userData )
@@ -154,7 +155,8 @@ void ControlBar::updateBuildWindow()
 		s_builds.clear();
 		player->iterateObjects( addBuild, &s_builds );
 		std::sort( s_builds.begin(), s_builds.end(), olderBuilding );
-		if (s_builds.size() > MAX_BUILDS)
+		s_more = MAX( 0, (Int)s_builds.size() - MAX_BUILDS );
+		if (s_more > 0)
 			s_builds.erase( s_builds.begin() + MAX_BUILDS, s_builds.end() );
 	}
 	if (s_builds.empty())
@@ -199,6 +201,12 @@ void ControlBar::drawBuilds( GameWindow *window, WinInstanceData *instData )
 			text.format( "x%d", b.queue );
 			UIStyle::drawText( text, x + width - gap, y + height * 80 / 100, points, GameMakeColor( 255, 220, 120, 255 ), 2 );
 		}
+	}
+	if (s_more > 0)
+	{
+		AsciiString text;
+		text.format( "+%d", s_more );
+		UIStyle::drawText( text, pos.x + (Int)s_builds.size() * tileWidth() + gap, pos.y + height / 2, points * 5 / 4, white, 0 );
 	}
 }
 
