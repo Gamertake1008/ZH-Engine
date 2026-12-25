@@ -3190,6 +3190,29 @@ void Object::clearWeaponSetFlag(WeaponSetType wst)
 }
 
 //-------------------------------------------------------------------------------------------------
+/** TheSuperHackers @feature Kollege 25/12/2026 Nothing ever took the mine clearing weapon set away again. That is right for
+	dozers and workers, but a soldier who carries a gun as well could never shoot again.
+	onlyIfUsed: the button sets the flag before the target is clicked, so becoming idle until then must not end it. */
+//-------------------------------------------------------------------------------------------------
+void Object::endMineClearing(Bool onlyIfUsed)
+{
+	if (!testWeaponSetFlag(WEAPONSET_MINE_CLEARING_DETAIL) || !m_ai || m_ai->getDozerAIInterface())
+		return;
+
+	const Weapon* weapon = getCurrentWeapon();
+	if (!weapon || (weapon->getAntiMask() & WEAPON_ANTI_MINE) == 0)
+		return;
+
+	// Disarming is not a shot, it has no last shot frame, but it takes ammo. No clip means nearly endless ammo.
+	const UnsignedInt full = weapon->getClipSize() > 0 ? weapon->getClipSize() : 0x7fffffff;
+	if (onlyIfUsed && weapon->getRemainingAmmo() == full)
+		return;
+
+	releaseWeaponLock(LOCKED_TEMPORARILY);
+	clearWeaponSetFlag(WEAPONSET_MINE_CLEARING_DETAIL);
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool Object::hasSpecialPower( SpecialPowerType type ) const
 {
 	return TEST_SPECIALPOWERMASK( m_specialPowerBits, type );

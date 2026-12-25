@@ -3081,12 +3081,19 @@ Bool AIGroup::setWeaponLockForGroup( WeaponSlotType weaponSlot, WeaponLockType l
 	return any;
 }
 
+void AIGroup::endMineClearingForGroup()
+{
+	for (Object *member : m_memberList)
+		member->endMineClearing(FALSE);
+}
+
 void AIGroup::releaseWeaponLockForGroup(WeaponLockType lockType)
 {
 	std::list<Object *>::iterator i;
 	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
 	{
 		(*i)->releaseWeaponLock(lockType);
+		(*i)->endMineClearing(FALSE);	// it is another order
 	}
 }
 

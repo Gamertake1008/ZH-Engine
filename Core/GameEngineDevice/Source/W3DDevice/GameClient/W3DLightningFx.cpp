@@ -336,13 +336,13 @@ void W3DLightningFx::addArea( const LightningArea& area, Real seconds, const Vec
 			return false;
 		for (const LightningArea& other : m_areas)
 		{
-			if (&other != &area && !other.planned && other.powered == area.powered
+			if (&other != &area && !other.planned && other.powered == area.powered && other.healing == area.healing
 				&& sqr(other.pos.x - x) + sqr(other.pos.y - y) < sqr(max(other.range - 0.5f, 0.0f)))
 				return true;
 		}
 		return false;
 	};
-	const Real colour = packEnergyColour(area.powered ? GameMakeColor(70, 165, 255, 255) : GameMakeColor(255, 60, 35, 255));
+	const Real colour = packEnergyColour(area.healing ? GameMakeColor(80, 235, 110, 255) : area.powered ? GameMakeColor(70, 165, 255, 255) : GameMakeColor(255, 60, 35, 255));
 	Vector3 points[AreaPieces + 1];
 	Int count = 0;
 	for (Int i = 0; i <= AreaPieces; ++i)

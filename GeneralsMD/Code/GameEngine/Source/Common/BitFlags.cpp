@@ -172,6 +172,8 @@ const char* const ModelConditionFlags::s_bitNameList[] =
 
 	"DISGUISED",
 
+	"MINE_CLEARING",
+
 	nullptr
 };
 static_assert(ARRAY_SIZE(ModelConditionFlags::s_bitNameList) == ModelConditionFlags::NumBits + 1, "Incorrect array size");

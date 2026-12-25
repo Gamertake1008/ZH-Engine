@@ -1412,6 +1412,7 @@ bool GameLogic::onDoGuardPosition(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &cur
 	GuardMode gm = (GuardMode)msg->getArgument( 1 )->integer;
 	if (currentlySelectedGroup)
 	{
+		currentlySelectedGroup->endMineClearingForGroup();
 		currentlySelectedGroup->groupGuardPosition(&loc, gm, CMD_FROM_PLAYER);
 	}
 
@@ -1427,6 +1428,7 @@ bool GameLogic::onDoGuardObject(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curre
 	GuardMode gm = (GuardMode)msg->getArgument( 1 )->integer;
 	if (currentlySelectedGroup)
 	{
+		currentlySelectedGroup->endMineClearingForGroup();
 		currentlySelectedGroup->groupGuardObject(obj, gm, CMD_FROM_PLAYER);
 	}
 

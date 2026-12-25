@@ -88,6 +88,7 @@
 #include "GameLogic/Scrapyard.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/AutoHealBehavior.h"
 #include "GameLogic/Module/GridUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
@@ -1858,15 +1859,40 @@ void InGameUI::handleBuildPlacements()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Judgement 25/12/2026: whoever selects a medic sees how far they heal. Drawing only. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::showHealingAreas( const Player *player )
+{
+	for (const Drawable *draw : *getAllSelectedDrawables())
+	{
+		const Object *obj = draw->getObject();
+		if (!obj || obj->getControllingPlayer() != player || obj->isEffectivelyDead())
+			continue;
+		const ModuleInfo& modules = obj->getTemplate()->getBehaviorModuleInfo();
+		for (Int i = 0; i < modules.getCount(); ++i)
+		{
+			if (modules.getNthName( i ) != "AutoHealBehavior")
+				continue;
+			const AutoHealBehaviorModuleData *data = static_cast<const AutoHealBehaviorModuleData *>(modules.getNthData( i ));
+			if (data->m_showRadius && data->m_radius > 0.0f)
+				TheLightningEffects->reportArea( { *draw->getPosition(), data->m_radius, FALSE, TRUE, FALSE } );
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Judgement 23/12/2026: the general Thunder and Lightning sees how far his power reaches. Drawing only. */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::showPowerGrid()
 {
-	if (!TheLightningEffects || !TheGrids)
+	if (!TheLightningEffects)
 		return;
 	TheLightningEffects->clearAreas();
 	const Player *player = rts::getObservedOrLocalPlayer();
 	if (!player)
+		return;
+	showHealingAreas( player );
+	if (!TheGrids)
 		return;
 
 	const GridNodeUpdateModuleData *data = nullptr;
@@ -1886,7 +1912,7 @@ void InGameUI::showPowerGrid()
 					&& sqr( node.pos.x - pos.x ) + sqr( node.pos.y - pos.y ) <= sqr( max( linkRange, node.linkRange ) ))
 					powered = TRUE;
 			}
-			TheLightningEffects->reportArea( { pos, range, powered, TRUE } );
+			TheLightningEffects->reportArea( { pos, range, powered, FALSE, TRUE } );
 		}
 	}
 	else
@@ -1911,7 +1937,7 @@ void InGameUI::showPowerGrid()
 		// where one sees it, a driving mast is ahead of the net
 		const Object *obj = TheGameLogic->findObjectByID( node.object );
 		const Drawable *draw = obj ? obj->getDrawable() : nullptr;
-		TheLightningEffects->reportArea( { draw ? *draw->getPosition() : node.pos, node.range, node.powered, FALSE } );
+		TheLightningEffects->reportArea( { draw ? *draw->getPosition() : node.pos, node.range, node.powered, FALSE, FALSE } );
 	}
 }
 

@@ -310,7 +310,7 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 	ParticleSystem *system = TheParticleSystemManager->createParticleSystem( data->m_unitHealPulseParticleSystemTmpl );
 	if( system )
 	{
-		if ( data->m_healingPercent > 0.0f )
+		if ( data->m_healingPercent > 0.0f || data->m_showRadius )
 			system->attachToObject( obj );
 		else
 			system->setPosition( obj->getPosition() );

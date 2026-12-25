@@ -1325,6 +1325,7 @@ StateReturnType AIIdleState::onEnter()
 	// We could possibly not have ai here if we were constructed this frame. Strange but true. :-<
 	if (ai)
 		ai->resetNextMoodCheckTime();
+	obj->endMineClearing(TRUE);
 
 	m_inited = true;
 

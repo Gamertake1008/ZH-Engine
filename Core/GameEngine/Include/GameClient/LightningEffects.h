@@ -53,6 +53,7 @@ struct LightningArea
 	Coord3D pos;
 	Real range;
 	Bool powered;
+	Bool healing;						///< soldiers are healed in here, no power
 	Bool planned;						///< of a mast that is still at the mouse: drawn by itself
 };
 

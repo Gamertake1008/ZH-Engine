@@ -691,6 +691,7 @@ protected:
 	void destroyPlacementIcons();													///< Destroy placement icons
 	void handleBuildPlacements();													///< handle updating of placement icons based on mouse pos
 	void showPowerGrid();																				///< the edge of the power net while its masts or users are placed or selected
+	void showHealingAreas( const Player *player );								///< how far the selected medics heal
 	void drawScrap();
 	void handleRadiusCursor();																	///< handle updating of "radius cursors" that follow the mouse pos
 

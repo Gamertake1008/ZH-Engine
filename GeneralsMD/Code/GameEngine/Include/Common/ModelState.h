@@ -231,6 +231,8 @@ enum ModelConditionFlagType CPP_11(: Int)
 	MODELCONDITION_USER_2,
 
 	MODELCONDITION_DISGUISED,
+
+	MODELCONDITION_MINE_CLEARING,	///< Kollege 25/12/2026 ordered to clear mines (WEAPONSET_MINE_CLEARING_DETAIL)
 //
 // Note: these values are saved in save files, so you MUST NOT REMOVE OR CHANGE
 // existing values!

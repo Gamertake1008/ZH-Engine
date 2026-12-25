@@ -1010,6 +1010,7 @@ public:
 	void setMineClearingDetail( Bool set );
 	Bool setWeaponLockForGroup( WeaponSlotType weaponSlot, WeaponLockType lockType ); ///< Set the groups' weapon choice.
 	void releaseWeaponLockForGroup(WeaponLockType lockType);///< Clear each guys weapon choice
+	void endMineClearingForGroup();										///< see Object::endMineClearing
 	void setWeaponSetFlag( WeaponSetType wst );
 
 protected:

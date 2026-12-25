@@ -59,6 +59,7 @@ public:
 	Bool									m_affectsWholePlayer; ///< I have more than a range, I try to affect everything the player owns
 	Bool									m_skipSelfForHealing; ///< Don't heal myself.
 	Real									m_shieldCharge;				///< With a radius: every pulse also charges energy shields by this part of their strength.
+	Bool									m_showRadius;					///< The owner sees the radius while one of these is selected; healing sparks follow the healed and stay hidden in the shroud
 	KindOfMaskType				m_kindOf;	//Only these types can heal -- defaults to everything.
 	KindOfMaskType				m_forbiddenKindOf;	//Only these types can heal -- defaults to everything.
 	const ParticleSystemTemplate*				m_radiusParticleSystemTmpl;					//Optional particle system meant to apply to entire effect for entire duration.
@@ -78,6 +79,7 @@ public:
 		m_affectsWholePlayer = FALSE;
 		m_skipSelfForHealing = FALSE;
 		m_shieldCharge = 0.0f;
+		m_showRadius = FALSE;
 		SET_ALL_KINDOFMASK_BITS( m_kindOf );
 		m_forbiddenKindOf.clear();
 	}
@@ -100,6 +102,7 @@ public:
 			{ "AffectsWholePlayer",			INI::parseBool,												nullptr, offsetof( AutoHealBehaviorModuleData, m_affectsWholePlayer ) },
 			{ "SkipSelfForHealing",			INI::parseBool,												nullptr, offsetof( AutoHealBehaviorModuleData, m_skipSelfForHealing ) },
 			{ "ShieldCharge",						INI::parsePercentToReal,							nullptr, offsetof( AutoHealBehaviorModuleData, m_shieldCharge ) },
+			{ "ShowRadius",							INI::parseBool,												nullptr, offsetof( AutoHealBehaviorModuleData, m_showRadius ) },
 			{ nullptr, nullptr, nullptr, 0 }
 		};
 
