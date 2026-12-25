@@ -62,7 +62,7 @@ namespace
 	GameWindow *s_wheel = nullptr;
 	GameWindow *s_preview = nullptr;
 	GameWindow *s_sliderBrightness = nullptr;
-	GameWindow *s_checkExtra[5] = {};	///< one per bit of UI_EXTRA_*
+	GameWindow *s_checkExtra[7] = {};	///< one per bit of UI_EXTRA_*
 
 	// The settings while the page is open; written only on Accept.
 	Int s_style = 0;

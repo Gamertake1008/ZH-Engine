@@ -676,6 +676,11 @@ public:
 	void getSelectedKinds( std::vector<SelectedKind>& kinds ) const;	///< empty unless the portrait panel shows them
 	static Int getSelectedKindTiles( GameWindow *window, Int kinds, IRegion2D tiles[MAX_SELECTED_KINDS] );	///< screen places, returns how many
 	static WindowMsgHandledType selectedKindsInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+	static void drawSelectedKind( const IRegion2D& tile, const SelectedKind& kind, Int number = -1 );	///< picture, count and health; number: of the group
+	static void drawPortrait( GameWindow *window, WinInstanceData *instData );	///< the portrait with count and health
+	static void drawGroups( GameWindow *window, WinInstanceData *instData );
+	static WindowMsgHandledType groupsInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+	static void groupsTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse );
 	static void selectedKindsTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse );
 
 	ControlBar();
@@ -868,6 +873,8 @@ protected:
 	void populateCommand( Object *obj );
 	void populateMultiSelect();
 	void showSelectedKinds();						///< Judgement: portrait panel after a multi selection
+	void createGroupWindow();						///< Judgement: the groups 0-9 at the left edge
+	void updateGroupWindow();
 	void layoutCommandWindows( Bool extraSlots );	///< place the command buttons: two rows of seven or three rows of nine
 	void populateBuildQueue( Object *producer );
 	void populateStructureInventory( Object *building );
@@ -935,6 +942,9 @@ protected:
 	GameWindow *m_rightHUDCameoWindow;									///< window of the right HUD display
 	GameWindow *m_rightHUDUpgradeCameos[MAX_RIGHT_HUD_UPGRADE_CAMEOS];
 	Bool m_selectedKindsShown;					///< the portrait panel shows the kinds of the selected units
+	ObjectID m_portraitObject;					///< whose portrait is shown
+	GameWinDrawFunc m_portraitDraw;			///< draw function of the portrait from the .wnd
+	GameWindow *m_groupWindow;
 	GameWindow *m_rightHUDUnitSelectParent;
 
 	GameWindow *m_communicatorButton;             ///< button for the communicator

@@ -965,6 +965,9 @@ ControlBar::ControlBar()
 		m_rightHUDUpgradeCameos[i];
 	m_rightHUDUnitSelectParent = nullptr;
 	m_selectedKindsShown = FALSE;
+	m_portraitObject = INVALID_ID;
+	m_portraitDraw = nullptr;
+	m_groupWindow = nullptr;
 	m_communicatorButton = nullptr;
 	m_currentSelectedDrawable = nullptr;
 	m_currContext = CB_CONTEXT_NONE;
@@ -1071,6 +1074,10 @@ ControlBar::~ControlBar()
 	}
 
 	m_radarAttackGlowWindow = nullptr;
+
+	if (m_groupWindow)
+		TheWindowManager->winDestroy( m_groupWindow );
+	m_groupWindow = nullptr;
 
 	if (m_rightHUDCameoWindow && m_rightHUDCameoWindow->winGetUserData())
 	{
@@ -1225,6 +1232,12 @@ void ControlBar::init()
 
 		id = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:CameoWindow" );
 		m_rightHUDCameoWindow = TheWindowManager->winGetWindowFromId( nullptr, id );
+		if (m_rightHUDCameoWindow)
+		{
+			m_portraitDraw = m_rightHUDCameoWindow->winGetDrawFunc();
+			m_rightHUDCameoWindow->winSetDrawFunc( drawPortrait );
+		}
+		createGroupWindow();
 		for( i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
 		{
 			windowName.format( "ControlBar.wnd:UnitUpgrade%d", i+1 );
@@ -1498,6 +1511,7 @@ void ControlBar::update()
 	}*/
 
 	updateSpecialPowerShortcut();
+	updateGroupWindow();
 	// if we're an observer, don't do the complete update
 	if( m_isObserverCommandBar)
 	{
@@ -2650,7 +2664,7 @@ void ControlBar::setControlCommand( const AsciiString& buttonWindowName, GameWin
 void ControlBar::setPortraitByImage( const Image *image )
 {
 	m_selectedKindsShown = FALSE;
-	GadgetButtonSetKey( m_rightHUDCameoWindow, AsciiString::TheEmptyString );
+	m_portraitObject = INVALID_ID;
 
 	if( image )
 	{
@@ -2685,7 +2699,7 @@ void ControlBar::setPortraitByImage( const Image *image )
 void ControlBar::setPortraitByObject( Object *obj )
 {
 	m_selectedKindsShown = FALSE;
-	GadgetButtonSetKey( m_rightHUDCameoWindow, AsciiString::TheEmptyString );
+	m_portraitObject = obj ? obj->getID() : INVALID_ID;
 
 	if( obj )
 	{

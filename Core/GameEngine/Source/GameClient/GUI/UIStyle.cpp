@@ -148,9 +148,7 @@ void UIStyle::drawButtonTexts( Int x, Int y, Int width, Int height, const AsciiS
 			time.format("%d", seconds);
 		drawText(time, x + width / 2, y + height / 2, height * 28 / 100, WHITE, 1);
 	}
-	if (key.getLength() > 1)
-		drawText(key, x + width - max(2, width / 20), y + height * 84 / 100, height * 24 / 100, WHITE, 2);
-	else if (key.getLength() == 1 && (getExtras() & UI_EXTRA_KEYS))
+	if (key.getLength() == 1 && (getExtras() & UI_EXTRA_KEYS))
 	{
 		AsciiString upper = key;
 		upper.toUpper();

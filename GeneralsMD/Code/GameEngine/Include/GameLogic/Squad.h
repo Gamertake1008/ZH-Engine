@@ -79,6 +79,7 @@ public:
 	void addObjectID(ObjectID objectID);							// add an object ID
 	void removeObject(Object *objectToRemove);				// remove an object
 	void clearSquad();																// remove all objects from this squad.
+	const VecObjectID& getObjectIDs() const { return m_objectIDs; }	///< for the display: looks without clearing away the dead
 	const VecObjectPtr& getAllObjects();					// get all objects on the list that haven't been deleted
 	const VecObjectPtr& getLiveObjects();					// get all objects that pass "isEffectivelyDead" test
 	Int getSizeOfGroup() const;										// get the current number of objects, including dead objects

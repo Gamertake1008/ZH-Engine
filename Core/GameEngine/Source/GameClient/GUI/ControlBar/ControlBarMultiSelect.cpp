@@ -32,8 +32,12 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/MessageStream.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "Common/ThingTemplate.h"
+#include "GameClient/Display.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GameWindowManager.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -44,7 +48,9 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/InGameUI.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Squad.h"
 
 
 
@@ -66,29 +72,30 @@ static Bool compareKinds( const SelectedKind& a, const SelectedKind& b )
 	return costA != costB ? costA > costB : a.thing->getTemplateID() < b.thing->getTemplateID();
 }
 
+static void addToKinds( std::vector<SelectedKind>& kinds, const Object *obj )
+{
+	size_t k = 0;
+	while (k < kinds.size() && !kinds[k].thing->isEquivalentTo( obj->getTemplate() ))
+		++k;
+	if (k == kinds.size())
+		kinds.push_back( SelectedKind( obj->getTemplate() ) );
+	else if (obj->getTemplate()->getTemplateID() < kinds[k].thing->getTemplateID())
+		kinds[k].thing = obj->getTemplate();	// the same picture whichever unit comes first
+	++kinds[k].count;
+	if (const BodyModuleInterface *body = obj->getBodyModule())
+	{
+		kinds[k].health += body->getHealth();
+		kinds[k].maxHealth += body->getMaxHealth();
+	}
+}
+
 static void collectSelectedKinds( std::vector<SelectedKind>& kinds )
 {
 	kinds.clear();
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
 	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
-	{
-		const Object *obj = *it ? (*it)->getObject() : nullptr;
-		if (!isShownObject( obj ))
-			continue;
-		size_t k = 0;
-		while (k < kinds.size() && !kinds[k].thing->isEquivalentTo( obj->getTemplate() ))
-			++k;
-		if (k == kinds.size())
-			kinds.push_back( SelectedKind( obj->getTemplate() ) );
-		else if (obj->getTemplate()->getTemplateID() < kinds[k].thing->getTemplateID())
-			kinds[k].thing = obj->getTemplate();	// the same picture whichever unit comes first
-		++kinds[k].count;
-		if (const BodyModuleInterface *body = obj->getBodyModule())
-		{
-			kinds[k].health += body->getHealth();
-			kinds[k].maxHealth += body->getMaxHealth();
-		}
-	}
+		if (*it && isShownObject( (*it)->getObject() ))
+			addToKinds( kinds, (*it)->getObject() );
 	std::sort( kinds.begin(), kinds.end(), compareKinds );
 }
 
@@ -109,12 +116,6 @@ void ControlBar::showSelectedKinds()
 	{
 		setPortraitByObject( nullptr );
 		m_selectedKindsShown = TRUE;
-	}
-	else if (kinds.size() == 1 && kinds[0].count > 1)
-	{
-		AsciiString count;
-		count.format( "x%d", kinds[0].count );
-		GadgetButtonSetKey( m_rightHUDCameoWindow, count );
 	}
 }
 
@@ -193,6 +194,226 @@ WindowMsgHandledType ControlBar::selectedKindsInput( GameWindow *window, Unsigne
 			TheInGameUI->selectDrawable( units[i] );
 	}
 	return MSG_HANDLED;
+}
+
+static Color healthColor( Real part )
+{
+	return part > 0.6f ? GameMakeColor( 60, 220, 60, 255 ) : part > 0.3f ? GameMakeColor( 240, 210, 40, 255 ) : GameMakeColor( 240, 60, 40, 255 );
+}
+
+static void drawHealthBar( const IRegion2D& t, Real part )
+{
+	const Int height = t.hi.y - t.lo.y, bar = MAX( 3, height / 12 ), inner = t.hi.x - t.lo.x - 4;
+	TheDisplay->drawFillRect( t.lo.x + 2, t.hi.y - bar - 2, inner, bar, GameMakeColor( 0, 0, 0, 200 ) );
+	TheDisplay->drawFillRect( t.lo.x + 2, t.hi.y - bar - 2, MAX( 1, REAL_TO_INT( inner * part ) ), bar, healthColor( part ) );
+}
+
+static Real healthPart( Real health, Real maxHealth )
+{
+	return maxHealth > 0.0f ? MAX( 0.0f, MIN( 1.0f, health / maxHealth ) ) : 1.0f;
+}
+
+void ControlBar::drawSelectedKind( const IRegion2D& t, const SelectedKind& kind, Int number )
+{
+	const Int width = t.hi.x - t.lo.x, height = t.hi.y - t.lo.y, gap = MAX( 3, width / 20 );
+	const Int points = MAX( 8, height * 26 / 100 );
+	TheDisplay->drawFillRect( t.lo.x, t.lo.y, width, height, GameMakeColor( 0, 0, 0, 255 ) );
+	const Image *picture = kind.thing->getSelectedPortraitImage();
+	if (picture == nullptr)
+		picture = kind.thing->getButtonImage();
+	if (picture)
+		TheDisplay->drawImage( picture, t.lo.x, t.lo.y, t.hi.x, t.hi.y );
+	TheDisplay->drawOpenRect( t.lo.x, t.lo.y, width, height, 1.0f, TheControlBar->getBorderColor() );
+	AsciiString text;
+	text.format( "%d", kind.count );
+	UIStyle::drawText( text, t.hi.x - gap, t.lo.y + height * 72 / 100, points, GameMakeColor( 255, 255, 255, 255 ), 2 );
+	if (number >= 0)
+	{
+		text.format( "%d", number );
+		UIStyle::drawText( text, t.lo.x + gap, t.lo.y + height * 24 / 100, points, GameMakeColor( 255, 220, 120, 255 ), 0 );
+	}
+	drawHealthBar( t, healthPart( kind.health, kind.maxHealth ) );
+}
+
+void ControlBar::drawPortrait( GameWindow *window, WinInstanceData *instData )
+{
+	if (TheControlBar->m_portraitDraw)
+		TheControlBar->m_portraitDraw( window, instData );
+	const Object *obj = TheGameLogic->findObjectByID( TheControlBar->m_portraitObject );
+	const BodyModuleInterface *body = obj ? obj->getBodyModule() : nullptr;
+	if (body == nullptr || body->getMaxHealth() <= 0.0f)
+		return;
+
+	IRegion2D t;
+	ICoord2D size;
+	window->winGetScreenPosition( &t.lo.x, &t.lo.y );
+	window->winGetSize( &size.x, &size.y );
+	t.hi.x = t.lo.x + size.x;
+	t.hi.y = t.lo.y + size.y;
+	const Color white = GameMakeColor( 255, 255, 255, 255 );
+	const Int gap = MAX( 3, size.x / 30 ), low = t.lo.y + size.y * 80 / 100;
+	AsciiString text;
+	std::vector<SelectedKind> kinds;
+	if (TheControlBar->m_currContext == CB_CONTEXT_MULTI_SELECT)
+		collectSelectedKinds( kinds );
+	if (kinds.size() == 1 && kinds[0].count > 1)
+	{
+		if ((UIStyle::getExtras() & UI_EXTRA_SELECTION) == 0)
+			return;
+		text.format( "x%d", kinds[0].count );
+		UIStyle::drawText( text, t.hi.x - gap, low - size.y / 20, size.y * 22 / 100, white, 2 );
+		drawHealthBar( t, healthPart( kinds[0].health, kinds[0].maxHealth ) );
+		return;
+	}
+	if ((UIStyle::getExtras() & UI_EXTRA_HEALTH) == 0 || !kinds.empty())
+		return;
+	// at least 1 as long as it lives
+	const Int points = size.y * 14 / 100;
+	text.format( "%d / %d", MAX( obj->isEffectivelyDead() ? 0 : 1, REAL_TO_INT( body->getHealth() ) ), REAL_TO_INT( body->getMaxHealth() ) );
+	UIStyle::drawText( text, t.lo.x + gap, low, points, white, 0 );
+	if (body->getMaxShield() > 0.0f && obj->getControllingPlayer())
+	{
+		text.format( "+%d", REAL_TO_INT( body->getShield() ) );
+		UIStyle::drawText( text, t.hi.x - gap, low, points, obj->getControllingPlayer()->getPlayerColor() | 0xFF000000, 2 );
+	}
+	drawHealthBar( t, healthPart( body->getHealth(), body->getMaxHealth() ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+// Judgement 25/12/2026: the groups made with Ctrl + number stand at the left edge above the map, each with its number, the
+// most frequent unit, the count and the health. A click is the same as the number key, a second click shows the group.
+//-------------------------------------------------------------------------------------------------
+struct GroupTile
+{
+	GroupTile() : number(0), kind(nullptr) {}
+	Int number;
+	SelectedKind kind;		///< picture of the most frequent kind, count and health of all
+};
+
+static void collectGroups( std::vector<GroupTile>& groups )
+{
+	groups.clear();
+	Player *player = ThePlayerList->getLocalPlayer();
+	if (player == nullptr)
+		return;
+	for (Int i = 1; i <= NUM_HOTKEY_SQUADS; ++i)
+	{
+		const Int number = i % NUM_HOTKEY_SQUADS;		// 1 to 9, then 0 like on the keyboard
+		const Squad *squad = player->getHotkeySquad( number );
+		if (squad == nullptr)
+			continue;
+		std::vector<SelectedKind> kinds;
+		const VecObjectID& ids = squad->getObjectIDs();
+		for (size_t k = 0; k < ids.size(); ++k)
+		{
+			const Object *obj = TheGameLogic->findObjectByID( ids[k] );
+			if (isShownObject( obj ) && !obj->isEffectivelyDead() && obj->getControllingPlayer() == player)
+				addToKinds( kinds, obj );
+		}
+		if (kinds.empty())
+			continue;
+		std::sort( kinds.begin(), kinds.end(), compareKinds );
+		GroupTile tile;
+		tile.number = number;
+		Int most = 0;
+		for (size_t k = 0; k < kinds.size(); ++k)
+		{
+			if (kinds[k].count > most)
+			{
+				most = kinds[k].count;
+				tile.kind.thing = kinds[k].thing;
+			}
+			tile.kind.count += kinds[k].count;
+			tile.kind.health += kinds[k].health;
+			tile.kind.maxHealth += kinds[k].maxHealth;
+		}
+		groups.push_back( tile );
+	}
+}
+
+static Int groupTileHeight()
+{
+	return TheDisplay->getHeight() * 28 / 600;
+}
+
+void ControlBar::createGroupWindow()
+{
+	// below the other windows, so that the menus cover it
+	m_groupWindow = TheWindowManager->winCreate( nullptr, WIN_STATUS_ENABLED | WIN_STATUS_BELOW | WIN_STATUS_HIDDEN | WIN_STATUS_NO_FOCUS, 0, 0, 10, 10, GameWinDefaultSystem );
+	if (m_groupWindow == nullptr)
+		return;
+	m_groupWindow->winSetDrawFunc( drawGroups );
+	m_groupWindow->winSetInputFunc( groupsInput );
+	m_groupWindow->winSetTooltipFunc( groupsTooltip );
+	m_groupWindow->winHide( TRUE );
+}
+
+void ControlBar::updateGroupWindow()
+{
+	if (m_groupWindow == nullptr)
+		return;
+	std::vector<GroupTile> groups;
+	static const NameKeyType barKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ControlBarParent" );
+	const GameWindow *bar = TheWindowManager->winGetWindowFromId( nullptr, barKey );
+	if ((UIStyle::getExtras() & UI_EXTRA_GROUPS) && !m_isObserverCommandBar && bar && !const_cast<GameWindow *>( bar )->winIsHidden() && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame())
+		collectGroups( groups );
+	if (groups.empty())
+	{
+		if (!m_groupWindow->winIsHidden())
+			m_groupWindow->winHide( TRUE );
+		return;
+	}
+	const Int height = groupTileHeight(), width = height * 4 / 3, all = height * (Int)groups.size();
+	m_groupWindow->winSetSize( width, all );
+	m_groupWindow->winSetPosition( 2, TheDisplay->getHeight() * 404 / 600 - all );
+	if (m_groupWindow->winIsHidden())
+		m_groupWindow->winHide( FALSE );
+}
+
+void ControlBar::drawGroups( GameWindow *window, WinInstanceData *instData )
+{
+	std::vector<GroupTile> groups;
+	collectGroups( groups );
+	ICoord2D pos, size;
+	window->winGetScreenPosition( &pos.x, &pos.y );
+	window->winGetSize( &size.x, &size.y );
+	const Int height = groupTileHeight();
+	for (size_t i = 0; i < groups.size() && (Int)(i + 1) * height <= size.y; ++i)
+	{
+		IRegion2D t;
+		t.lo.x = pos.x;
+		t.hi.x = pos.x + size.x;
+		t.lo.y = pos.y + (Int)i * height + 1;
+		t.hi.y = t.lo.y + height - 2;
+		drawSelectedKind( t, groups[i].kind, groups[i].number );
+	}
+}
+
+static Int findGroupAt( GameWindow *window, UnsignedInt mouse )
+{
+	std::vector<GroupTile> groups;
+	collectGroups( groups );
+	ICoord2D pos;
+	window->winGetScreenPosition( &pos.x, &pos.y );
+	const Int y = (Int)HILONGTOSHORT( mouse ) - pos.y, i = y < 0 ? -1 : y / groupTileHeight();
+	return i >= 0 && i < (Int)groups.size() ? groups[i].number : -1;
+}
+
+WindowMsgHandledType ControlBar::groupsInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	const Int number = msg == GWM_LEFT_UP ? findGroupAt( window, (UnsignedInt)mData1 ) : -1;
+	if (number < 0)
+		return GameWinBlockInput( window, msg, mData1, mData2 );
+	// the same as the number key: the selection code looks after the second press
+	TheMessageStream->appendMessage( (GameMessage::Type)(GameMessage::MSG_META_SELECT_TEAM0 + number) );
+	return MSG_HANDLED;
+}
+
+void ControlBar::groupsTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse )
+{
+	const Int number = findGroupAt( window, mouse );
+	if (number >= 0)
+		TheMouse->setCursorTooltip( TheGameText->FETCH_OR_SUBSTITUTE_FORMAT( "GUI:JudgementUIGruppeTipp", L"Group %d\nClick: select, twice: show", number ) );
 }
 
 //-------------------------------------------------------------------------------------------------
