@@ -25,11 +25,13 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/BuildAssistant.h"
 #include "Common/DrawModule.h"
 #include "Common/GameUtility.h"
 #include "Common/ModelState.h"
 #include "Common/Money.h"
 #include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
@@ -43,11 +45,18 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/WreckUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectIter.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Scrapyard.h"
+#include "GameLogic/TerrainLogic.h"
+#include "GameLogic/Weapon.h"
+
+static const Int MaxHeaps = 4;						///< of a press
+static const Int MountainHeaps = 3;
+static const UnsignedInt TrapDelay = 5;	///< frames between two looks around
 
 static Real getDistanceSqr( const Coord3D *a, const Coord3D *b )
 {
@@ -75,7 +84,12 @@ static void showAmount( const Object *obj, const char *label, Int amount )
 WreckUpdateModuleData::WreckUpdateModuleData() :
 	m_lifetime(180 * LOGICFRAMES_PER_SECOND),
 	m_fadeFrames(2 * LOGICFRAMES_PER_SECOND),
-	m_scrap(0)
+	m_scrap(0),
+	m_supply(0),
+	m_slowest(4),
+	m_trapWeapon(nullptr),
+	m_trapRange(40.0f),
+	m_trapFrames(300 * LOGICFRAMES_PER_SECOND)
 {
 }
 
@@ -88,6 +102,11 @@ void WreckUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "Lifetime",		INI::parseDurationUnsignedInt,	nullptr, offsetof( WreckUpdateModuleData, m_lifetime ) },
 		{ "FadeTime",		INI::parseDurationUnsignedInt,	nullptr, offsetof( WreckUpdateModuleData, m_fadeFrames ) },
 		{ "Scrap",			INI::parseInt,									nullptr, offsetof( WreckUpdateModuleData, m_scrap ) },
+		{ "Supply",			INI::parseInt,									nullptr, offsetof( WreckUpdateModuleData, m_supply ) },
+		{ "Slowest",		INI::parseInt,									nullptr, offsetof( WreckUpdateModuleData, m_slowest ) },
+		{ "TrapWeapon",	INI::parseWeaponTemplate,				nullptr, offsetof( WreckUpdateModuleData, m_trapWeapon ) },
+		{ "TrapRange",	INI::parseReal,									nullptr, offsetof( WreckUpdateModuleData, m_trapRange ) },
+		{ "TrapTime",		INI::parseDurationUnsignedInt,	nullptr, offsetof( WreckUpdateModuleData, m_trapFrames ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	p.add(dataFieldParse);
@@ -98,6 +117,9 @@ WreckUpdate::WreckUpdate( Thing *thing, const ModuleData* moduleData ) : UpdateM
 	m_origins(0),
 	m_claimedBy(INVALID_ID),
 	m_fading(FALSE),
+	m_trapPlayer(-1),
+	m_mined(0),
+	m_shownHeaps(-1),
 	m_painted(FALSE),
 	m_placed(FALSE)
 {
@@ -129,7 +151,73 @@ Bool WreckUpdate::isFreeFor( ObjectID hauler ) const
 {
 	if (m_fading)
 		return FALSE;
+	if (isMountain())				// there is room for many
+		return TRUE;
 	return m_claimedBy == INVALID_ID || m_claimedBy == hauler || TheGameLogic->findObjectByID( m_claimedBy ) == nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+UnsignedInt WreckUpdate::getLoadFrames( UnsignedInt frames ) const
+{
+	const WreckUpdateModuleData *data = getWreckUpdateModuleData();
+	if (!isMountain())
+		return frames;
+	return frames + frames * max( data->m_slowest - 1, 0 ) * min( m_mined, data->m_supply ) / data->m_supply;
+}
+
+//-------------------------------------------------------------------------------------------------
+Int WreckUpdate::takeLoad()
+{
+	const WreckUpdateModuleData *data = getWreckUpdateModuleData();
+	m_mined = min( m_mined + data->m_scrap, data->m_supply );
+	return data->m_scrap;
+}
+
+//-------------------------------------------------------------------------------------------------
+void WreckUpdate::makeTrap( const Player *player )
+{
+	m_trapPlayer = player->getPlayerIndex();
+	m_claimedBy = INVALID_ID;
+	m_painted = FALSE;
+	m_endFrame = TheGameLogic->getFrame() + getWreckUpdateModuleData()->m_trapFrames;
+	setWakeFrame( getObject(), UPDATE_SLEEP_NONE );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool WreckUpdate::isTrapOf( const Player *player ) const
+{
+	const Player *owner = isTrap() ? ThePlayerList->getNthPlayer( m_trapPlayer ) : nullptr;
+	return owner && player && (owner == player || owner->getRelationship( player->getDefaultTeam() ) == ALLIES);
+}
+
+//-------------------------------------------------------------------------------------------------
+/** TRUE when it has gone off. */
+Bool WreckUpdate::springTrap()
+{
+	const WreckUpdateModuleData *data = getWreckUpdateModuleData();
+	Object *obj = getObject();
+	Player *owner = ThePlayerList->getNthPlayer( m_trapPlayer );
+	if (!owner || !data->m_trapWeapon)
+		return FALSE;
+
+	Bool enemy = FALSE;
+	{
+		SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( obj->getPosition(), data->m_trapRange, FROM_BOUNDINGSPHERE_2D );
+		MemoryPoolObjectHolder hold( iter );
+		for (const Object *other = iter->first(); other && !enemy; other = iter->next())
+		{
+			enemy = (other->isKindOf( KINDOF_INFANTRY ) || other->isKindOf( KINDOF_VEHICLE )) && !other->isEffectivelyDead() && !other->isDestroyed()
+				&& !other->isAirborneTarget() && !other->isKindOf( KINDOF_PROJECTILE ) && owner->getRelationship( other->getTeam() ) == ENEMIES;
+		}
+	}
+	if (!enemy)
+		return FALSE;
+
+	// Until now it has belonged to nobody. The kills are his.
+	obj->setTeam( owner->getDefaultTeam() );
+	TheWeaponStore->createAndFireTempWeapon( data->m_trapWeapon, obj, obj->getPosition() );
+	TheGameLogic->destroyObject( obj );
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -168,10 +256,11 @@ UpdateSleepTime WreckUpdate::update()
 {
 	Object *obj = getObject();
 	Drawable *draw = obj->getDrawable();
-	if (draw && !m_painted)
+	if (draw && !m_painted && !isMountain())
 	{
 		static const RGBColor Rust = { -0.42f, -0.50f, -0.56f };
-		draw->colorTint( &Rust );
+		static const RGBColor Trap = { 0.15f, -0.45f, -0.55f };		// only who has made it sees that it is one
+		draw->colorTint( isTrapOf( rts::getObservedOrLocalPlayer() ) ? &Trap : &Rust );
 		m_painted = TRUE;
 	}
 
@@ -180,7 +269,33 @@ UpdateSleepTime WreckUpdate::update()
 		TheAI->pathfinder()->addObjectToPathfindMap( obj );
 	m_placed = TRUE;
 
+	if (isMountain())
+	{
+		// It gets lower, but the last heap stays. Drawing only.
+		const Int supply = getWreckUpdateModuleData()->m_supply;
+		const Int heaps = MountainHeaps - min( m_mined * MountainHeaps / supply, MountainHeaps - 1 );
+		if (draw && heaps != m_shownHeaps)
+		{
+			for (Int i = 1; i < MountainHeaps; ++i)
+			{
+				AsciiString name;
+				name.format( "BERG%02d", i + 1 );
+				draw->showSubObject( name, i < heaps );
+			}
+			draw->updateSubObjects();
+			m_shownHeaps = heaps;
+		}
+		return UPDATE_SLEEP( 30 );
+	}
+
 	const UnsignedInt now = TheGameLogic->getFrame();
+	if (isTrap() && !m_fading)
+	{
+		if (springTrap())
+			return UPDATE_SLEEP_FOREVER;
+		if (now < m_endFrame)
+			return UPDATE_SLEEP( min( m_endFrame - now, TrapDelay ) );
+	}
 	if (now < m_endFrame)
 		return UPDATE_SLEEP( m_endFrame - now );
 	if (!m_fading)
@@ -202,16 +317,19 @@ void WreckUpdate::crc( Xfer *xfer )
 	xfer->xferInt( &m_scrap );
 	xfer->xferObjectID( &m_claimedBy );
 	xfer->xferUnsignedInt( &m_endFrame );
+	xfer->xferInt( &m_trapPlayer );
+	xfer->xferInt( &m_mined );
 }
 
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: Judgement 25/12/2026: traps and mountains */
 // ------------------------------------------------------------------------------------------------
 void WreckUpdate::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -222,6 +340,11 @@ void WreckUpdate::xfer( Xfer *xfer )
 	xfer->xferObjectID( &m_claimedBy );
 	xfer->xferUnsignedInt( &m_endFrame );
 	xfer->xferBool( &m_fading );
+	if (version >= 2)
+	{
+		xfer->xferInt( &m_trapPlayer );
+		xfer->xferInt( &m_mined );
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -283,6 +406,22 @@ WreckHaulerUpdate::~WreckHaulerUpdate()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The entrance is at the front. */
+static Coord3D getEntrance( const Object *yard )
+{
+	const Real radius = yard->getGeometryInfo().getMajorRadius();
+	Coord3D pos = *yard->getPosition();
+	pos.x += Cos( yard->getOrientation() ) * (radius + 15.0f);
+	pos.y += Sin( yard->getOrientation() ) * (radius + 15.0f);
+	return pos;
+}
+
+static Bool isBesideYard( const Object *obj, const Object *yard )
+{
+	return getDistanceSqr( obj->getPosition(), yard->getPosition() ) < sqr( yard->getGeometryInfo().getMajorRadius() * 2.0f + 40.0f );
+}
+
+//-------------------------------------------------------------------------------------------------
 void WreckHaulerUpdate::setTask( HaulerTask task, UnsignedInt frames )
 {
 	m_task = task;
@@ -328,20 +467,26 @@ Object *WreckHaulerUpdate::findWreck() const
 	const Int player = obj->getControllingPlayer()->getPlayerIndex();
 	Object *best = nullptr;
 	Real bestDistance = 0.0f;
+	Bool bestMountain = FALSE;
 	SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( obj->getPosition(), getWreckHaulerUpdateModuleData()->m_searchRange, FROM_CENTER_2D );
 	MemoryPoolObjectHolder hold( iter );
 	for (Object *other = iter->first(); other; other = iter->next())
 	{
 		const WreckUpdate *wreck = other->getID() != m_unreachable && !other->isDestroyed() ? WreckUpdate::find( other ) : nullptr;
-		if (!wreck || !wreck->isFreeFor( obj->getID() ))
+		if (!wreck || !wreck->isFreeFor( obj->getID() ) || wreck->isTrapOf( obj->getControllingPlayer() ))
+			continue;
+		// The mountain does not run away. And only with an empty truck.
+		const Bool mountain = wreck->isMountain();
+		if (mountain && (m_wrecks > 0 || (best && !bestMountain)))
 			continue;
 		if (ThePartitionManager->getShroudStatusForPlayer( player, other->getPosition() ) == CELLSHROUD_SHROUDED)
 			continue;
 		const Real distance = getDistanceSqr( obj->getPosition(), other->getPosition() );
-		if (!best || distance < bestDistance || (distance == bestDistance && other->getID() < best->getID()))
+		if (!best || (bestMountain && !mountain) || distance < bestDistance || (distance == bestDistance && other->getID() < best->getID()))
 		{
 			best = other;
 			bestDistance = distance;
+			bestMountain = mountain;
 		}
 	}
 	return best;
@@ -432,9 +577,10 @@ UpdateSleepTime WreckHaulerUpdate::update()
 				setTask( TASK_SEEK );
 				return UPDATE_SLEEP_NONE;
 			}
-			const Real reach = obj->getGeometryInfo().getBoundingCircleRadius() + target->getGeometryInfo().getBoundingCircleRadius() + 5.0f;
+			// the others stand around the mountain, too
+			const Real reach = obj->getGeometryInfo().getBoundingCircleRadius() + target->getGeometryInfo().getBoundingCircleRadius() + (wreck->isMountain() ? 20.0f : 5.0f);
 			if (driveTo( target->getPosition(), reach ))
-				setTask( TASK_LOAD, data->m_loadFrames );
+				setTask( TASK_LOAD, wreck->getLoadFrames( data->m_loadFrames ) );
 			return UPDATE_SLEEP( HaulerDelay );
 		}
 
@@ -443,8 +589,14 @@ UpdateSleepTime WreckHaulerUpdate::update()
 			if (now < m_nextFrame)
 				return UPDATE_SLEEP( m_nextFrame - now );
 			Object *target = TheGameLogic->findObjectByID( m_target );
-			const WreckUpdate *wreck = WreckUpdate::find( target );
-			if (wreck && wreck->isFreeFor( obj->getID() ))
+			WreckUpdate *wreck = WreckUpdate::find( target );
+			if (wreck && wreck->isMountain())
+			{
+				m_cargo += wreck->takeLoad();
+				m_wrecks = data->m_capacity;
+				obj->setModelConditionState( MODELCONDITION_CARRYING );
+			}
+			else if (wreck && wreck->isFreeFor( obj->getID() ))
 			{
 				m_cargo += wreck->getScrap();
 				m_origins |= wreck->getOrigins();
@@ -462,12 +614,8 @@ UpdateSleepTime WreckHaulerUpdate::update()
 			const Object *yard = findYard();
 			if (!yard)
 				return UPDATE_SLEEP( HaulerIdleDelay );
-			// the entrance is at the front
-			const Real radius = yard->getGeometryInfo().getMajorRadius();
-			Coord3D pos = *yard->getPosition();
-			pos.x += Cos( yard->getOrientation() ) * (radius + 15.0f);
-			pos.y += Sin( yard->getOrientation() ) * (radius + 15.0f);
-			if (driveTo( &pos, 25.0f ) || (m_tries > HaulerMaxTries && getDistanceSqr( obj->getPosition(), yard->getPosition() ) < sqr( radius * 2.0f + 40.0f )))
+			const Coord3D pos = getEntrance( yard );
+			if (driveTo( &pos, 25.0f ) || (m_tries > HaulerMaxTries && isBesideYard( obj, yard )))
 				setTask( TASK_UNLOAD, data->m_unloadFrames );
 			return UPDATE_SLEEP( HaulerDelay );
 		}
@@ -542,7 +690,8 @@ WreckWelderUpdateModuleData::WreckWelderUpdateModuleData() :
 	m_price(0.3f),
 	m_fasterScience(SCIENCE_INVALID),
 	m_weldFX(nullptr),
-	m_doneFX(nullptr)
+	m_doneFX(nullptr),
+	m_makesTraps(FALSE)
 {
 }
 
@@ -558,6 +707,7 @@ void WreckWelderUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "FasterScience",	INI::parseScience,							nullptr, offsetof( WreckWelderUpdateModuleData, m_fasterScience ) },
 		{ "WeldFX",					INI::parseFXList,								nullptr, offsetof( WreckWelderUpdateModuleData, m_weldFX ) },
 		{ "DoneFX",					INI::parseFXList,								nullptr, offsetof( WreckWelderUpdateModuleData, m_doneFX ) },
+		{ "MakesTraps",			INI::parseBool,									nullptr, offsetof( WreckWelderUpdateModuleData, m_makesTraps ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	p.add(dataFieldParse);
@@ -584,7 +734,17 @@ WreckWelderUpdate *WreckWelderUpdate::find( const Object *obj )
 }
 
 //-------------------------------------------------------------------------------------------------
-Object *WreckWelderUpdate::findWreckNear( const Coord3D *pos, Real radius, const Player *player )
+Bool WreckWelderUpdate::canWorkOn( const Object *obj ) const
+{
+	const Player *player = getObject()->getControllingPlayer();
+	if (!getWreckWelderUpdateModuleData()->m_makesTraps)
+		return TheScrapyards->canRevive( obj, player );
+	const WreckUpdate *wreck = WreckUpdate::find( obj );
+	return wreck && player && !obj->isDestroyed() && !obj->isEffectivelyDead() && !wreck->isMountain() && !wreck->isTrapOf( player ) && wreck->isFreeFor( getObject()->getID() );
+}
+
+//-------------------------------------------------------------------------------------------------
+Object *WreckWelderUpdate::findWreckNear( const Coord3D *pos, Real radius ) const
 {
 	Object *best = nullptr;
 	Real bestDistance = 0.0f;
@@ -592,7 +752,7 @@ Object *WreckWelderUpdate::findWreckNear( const Coord3D *pos, Real radius, const
 	MemoryPoolObjectHolder hold( iter );
 	for (Object *other = iter->first(); other; other = iter->next())
 	{
-		if (!TheScrapyards->canRevive( other, player ))
+		if (!canWorkOn( other ))
 			continue;
 		const Real distance = getDistanceSqr( pos, other->getPosition() );
 		if (!best || distance < bestDistance || (distance == bestDistance && other->getID() < best->getID()))
@@ -640,7 +800,7 @@ UpdateSleepTime WreckWelderUpdate::update()
 	Player *player = obj->getControllingPlayer();
 	Object *wreck = TheGameLogic->findObjectByID( m_wreck );
 	const UnsignedInt now = TheGameLogic->getFrame();
-	if (obj->isEffectivelyDead() || !ai || !player || !TheScrapyards->canRevive( wreck, player )
+	if (obj->isEffectivelyDead() || !ai || !player || !canWorkOn( wreck )
 		|| (!ai->isIdle() && ai->getLastCommandSource() != CMD_FROM_AI))
 	{
 		stop();
@@ -659,7 +819,8 @@ UpdateSleepTime WreckWelderUpdate::update()
 		}
 		ai->aiIdle( CMD_FROM_AI );
 
-		const Int price = REAL_TO_INT_FLOOR( WreckUpdate::find( wreck )->getThing()->calcCostToBuild( player ) * data->m_price );
+		const ThingTemplate *thing = WreckUpdate::find( wreck )->getThing();
+		const Int price = data->m_makesTraps || !thing ? 0 : REAL_TO_INT_FLOOR( thing->calcCostToBuild( player ) * data->m_price );
 		if (player->getMoney()->countMoney() < (UnsignedInt)price)
 		{
 			if (obj->isLocallyControlled())
@@ -679,6 +840,13 @@ UpdateSleepTime WreckWelderUpdate::update()
 	{
 		FXList::doFXObj( data->m_weldFX, wreck );
 		return UPDATE_SLEEP( min( m_doneFrame - now, WelderDelay * 2 ) );
+	}
+	if (data->m_makesTraps)
+	{
+		stop();
+		WreckUpdate::find( wreck )->makeTrap( player );
+		FXList::doFXObj( data->m_doneFX, wreck );
+		return UPDATE_SLEEP_FOREVER;
 	}
 	Object *vehicle = TheScrapyards->revive( wreck, player, data->m_health );
 	if (vehicle)
@@ -722,8 +890,6 @@ void WreckWelderUpdate::loadPostProcess()
 // ScrapYardUpdate
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-static const Int MaxHeaps = 4;
-
 //-------------------------------------------------------------------------------------------------
 ScrapYardUpdateModuleData::ScrapYardUpdateModuleData() :
 	m_americanLoot(SCIENCE_INVALID),
@@ -747,6 +913,7 @@ void ScrapYardUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
 		{ "ScrapPerHeap",	INI::parseInt,									nullptr, offsetof( ScrapYardUpdateModuleData, m_scrapPerHeap ) },
 		{ "PressTime",		INI::parseDurationUnsignedInt,	nullptr, offsetof( ScrapYardUpdateModuleData, m_pressFrames ) },
 		{ "DeliverFX",		INI::parseFXList,								nullptr, offsetof( ScrapYardUpdateModuleData, m_deliverFX ) },
+		{ "NotPressed",		INI::parseAsciiStringVector,		nullptr, offsetof( ScrapYardUpdateModuleData, m_notPressed ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	p.add(dataFieldParse);
@@ -799,8 +966,81 @@ void ScrapYardUpdate::deliver( Int scrap, Int origins )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool ScrapYardUpdate::orderToPress( const Coord3D *pos, Real radius )
+{
+	const Player *player = getObject()->getControllingPlayer();
+	const std::vector<AsciiString> &spared = getScrapYardUpdateModuleData()->m_notPressed;
+	Object *best = nullptr;
+	Real bestDistance = 0.0f;
+	{
+		SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( pos, radius, FROM_BOUNDINGSPHERE_2D );
+		MemoryPoolObjectHolder hold( iter );
+		for (Object *other = iter->first(); other; other = iter->next())
+		{
+			// what costs scrap is made of it, even if it walks
+			const ThingTemplate *thing = other->getTemplate();
+			if (other->getControllingPlayer() != player || other->isDestroyed() || other->isEffectivelyDead() || !other->getAI() || other->isKindOf( KINDOF_STRUCTURE )
+				|| other->isKindOf( KINDOF_AIRCRAFT ) || other->isKindOf( KINDOF_PROJECTILE ) || thing->friend_getBuildCost() <= 0
+				|| (!other->isKindOf( KINDOF_VEHICLE ) && thing->getScrapCost() <= 0) || std::find( spared.begin(), spared.end(), thing->getName() ) != spared.end())
+				continue;
+			if (other->getContain() && other->getContain()->getContainCount() > 0)
+				continue;												// first the passengers have to get out
+			const Real distance = getDistanceSqr( pos, other->getPosition() );
+			if (!best || distance < bestDistance || (distance == bestDistance && other->getID() < best->getID()))
+			{
+				best = other;
+				bestDistance = distance;
+			}
+		}
+	}
+	if (!best)
+		return FALSE;
+
+	const ObjectID id = best->getID();
+	m_ordered.erase( std::remove_if( m_ordered.begin(), m_ordered.end(), [id]( const Ordered& ordered ) { return ordered.object == id; } ), m_ordered.end() );
+	const Ordered ordered = { id, 0 };
+	m_ordered.push_back( ordered );
+	const Coord3D entrance = getEntrance( getObject() );
+	best->getAI()->aiMoveToPosition( &entrance, CMD_FROM_AI );
+	setWakeFrame( getObject(), UPDATE_SLEEP_NONE );
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void ScrapYardUpdate::pressOrdered()
+{
+	const Object *yard = getObject();
+	const Coord3D entrance = getEntrance( yard );
+	for (size_t i = 0; i < m_ordered.size(); )
+	{
+		Ordered& ordered = m_ordered[i];
+		Object *obj = TheGameLogic->findObjectByID( ordered.object );
+		AIUpdateInterface *ai = obj ? obj->getAI() : nullptr;
+		Bool gone = !ai || obj->isDestroyed() || obj->isEffectivelyDead() || obj->getControllingPlayer() != yard->getControllingPlayer()
+			|| (!ai->isIdle() && ai->getLastCommandSource() != CMD_FROM_AI);			// the player has thought better of it
+		if (!gone && (getDistanceSqr( obj->getPosition(), &entrance ) <= sqr( 25.0f ) || (ordered.tries > HaulerMaxTries && isBesideYard( obj, yard ))))
+		{
+			const Int scrap = ScrapyardManager::getScrapOf( obj );
+			TheGameLogic->destroyObject( obj );
+			deliver( scrap, 0 );
+			gone = TRUE;
+		}
+		else if (!gone && ai->isIdle())
+		{
+			gone = ++ordered.tries > HaulerMaxTries * 2;
+			ai->aiMoveToPosition( &entrance, CMD_FROM_AI );
+		}
+		if (gone)
+			m_ordered.erase( m_ordered.begin() + i );
+		else
+			++i;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 UpdateSleepTime ScrapYardUpdate::update()
 {
+	pressOrdered();
 	Object *obj = getObject();
 	const Player *player = obj->getControllingPlayer();
 	if (m_pressEndFrame != 0 && TheGameLogic->getFrame() >= m_pressEndFrame)
@@ -836,6 +1076,157 @@ void ScrapYardUpdate::crc( Xfer *xfer )
 {
 	UpdateModule::crc( xfer );
 	xfer->xferUnsignedInt( &m_pressEndFrame );
+	for (Ordered& ordered : m_ordered)
+		xfer->xferObjectID( &ordered.object );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** Xfer method
+	* Version Info:
+	* 1: Initial version
+	* 2: Judgement 25/12/2026: vehicles that are to be taken apart */
+// ------------------------------------------------------------------------------------------------
+void ScrapYardUpdate::xfer( Xfer *xfer )
+{
+	XferVersion currentVersion = 2;
+	XferVersion version = currentVersion;
+	xfer->xferVersion( &version, currentVersion );
+
+	UpdateModule::xfer( xfer );
+	xfer->xferUnsignedInt( &m_pressEndFrame );
+	if (version >= 2)
+	{
+		UnsignedShort count = (UnsignedShort)m_ordered.size();
+		xfer->xferUnsignedShort( &count );
+		if (xfer->getXferMode() == XFER_LOAD)
+			m_ordered.assign( count, Ordered() );
+		for (Ordered& ordered : m_ordered)
+		{
+			xfer->xferObjectID( &ordered.object );
+			xfer->xferInt( &ordered.tries );
+		}
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+void ScrapYardUpdate::loadPostProcess()
+{
+	UpdateModule::loadPostProcess();
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// ScrapMountainUpdate
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+static const Int MountainMaxTries = 20;
+static const UnsignedInt MountainDelay = 5 * LOGICFRAMES_PER_SECOND;
+
+//-------------------------------------------------------------------------------------------------
+ScrapMountainUpdateModuleData::ScrapMountainUpdateModuleData() :
+	m_minDistance(120.0f),
+	m_maxDistance(300.0f),
+	m_spacing(400.0f)
+{
+}
+
+//-------------------------------------------------------------------------------------------------
+void ScrapMountainUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
+{
+	UpdateModuleData::buildFieldParse(p);
+	static const FieldParse dataFieldParse[] =
+	{
+		{ "Mountain",			INI::parseAsciiString,	nullptr, offsetof( ScrapMountainUpdateModuleData, m_thing ) },
+		{ "MinDistance",	INI::parseReal,					nullptr, offsetof( ScrapMountainUpdateModuleData, m_minDistance ) },
+		{ "MaxDistance",	INI::parseReal,					nullptr, offsetof( ScrapMountainUpdateModuleData, m_maxDistance ) },
+		{ "Spacing",			INI::parseReal,					nullptr, offsetof( ScrapMountainUpdateModuleData, m_spacing ) },
+		{ nullptr, nullptr, nullptr, 0 }
+	};
+	p.add(dataFieldParse);
+}
+
+//-------------------------------------------------------------------------------------------------
+ScrapMountainUpdate::ScrapMountainUpdate( Thing *thing, const ModuleData* moduleData ) : UpdateModule( thing, moduleData ),
+	m_done(FALSE),
+	m_tries(0)
+{
+}
+
+//-------------------------------------------------------------------------------------------------
+ScrapMountainUpdate::~ScrapMountainUpdate()
+{
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool ScrapMountainUpdate::isMountainNear() const
+{
+	SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( getObject()->getPosition(), getScrapMountainUpdateModuleData()->m_spacing, FROM_CENTER_2D );
+	MemoryPoolObjectHolder hold( iter );
+	for (const Object *other = iter->first(); other; other = iter->next())
+	{
+		const WreckUpdate *wreck = WreckUpdate::find( other );
+		if (wreck && wreck->isMountain())
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool ScrapMountainUpdate::place()
+{
+	static const Int Directions = 24;
+	static const Real Step = 25.0f;
+	const ScrapMountainUpdateModuleData *data = getScrapMountainUpdateModuleData();
+	const Object *obj = getObject();
+	const ThingTemplate *thing = TheThingFactory->findTemplate( data->m_thing );
+	Player *neutral = ThePlayerList->getNeutralPlayer();
+	if (!thing || !neutral)
+		return TRUE;
+
+	Region3D extent;
+	TheTerrainLogic->getExtent( &extent );
+	const Real away = WWMath::Atan2( obj->getPosition()->y - (extent.lo.y + extent.hi.y) * 0.5f, obj->getPosition()->x - (extent.lo.x + extent.hi.x) * 0.5f );
+	for (Real distance = data->m_minDistance; distance <= data->m_maxDistance; distance += Step)
+	{
+		for (Int i = 0; i < Directions; ++i)
+		{
+			// first straight away from the middle, then more and more to both sides
+			const Real angle = away + (i % 2 ? 1 : -1) * ((i + 1) / 2) * (2.0f * PI / Directions);
+			Coord3D pos = *obj->getPosition();
+			pos.x += Cos( angle ) * distance;
+			pos.y += Sin( angle ) * distance;
+			if (pos.x < extent.lo.x || pos.x > extent.hi.x || pos.y < extent.lo.y || pos.y > extent.hi.y)
+				continue;
+			pos.z = TheTerrainLogic->getGroundHeight( pos.x, pos.y );
+			if (TheBuildAssistant->isLocationLegalToBuild( &pos, thing, angle, BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::NO_OBJECT_OVERLAP, nullptr, neutral ) != LBC_OK)
+				continue;
+			Object *mountain = TheThingFactory->newObject( thing, neutral->getDefaultTeam() );
+			if (!mountain)
+				return TRUE;
+			mountain->setPosition( &pos );
+			mountain->setOrientation( angle );
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+UpdateSleepTime ScrapMountainUpdate::update()
+{
+	const Object *obj = getObject();
+	if (m_done || obj->isEffectivelyDead() || obj->testStatus( OBJECT_STATUS_SOLD ))
+		return UPDATE_SLEEP_FOREVER;
+	if (obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+		return UPDATE_SLEEP( LOGICFRAMES_PER_SECOND );
+	m_done = !ScrapyardManager::isCollector( obj->getControllingPlayer() ) || isMountainNear() || place() || ++m_tries >= MountainMaxTries;
+	return m_done ? UPDATE_SLEEP_FOREVER : UPDATE_SLEEP( MountainDelay );
+}
+
+// ------------------------------------------------------------------------------------------------
+void ScrapMountainUpdate::crc( Xfer *xfer )
+{
+	UpdateModule::crc( xfer );
+	xfer->xferBool( &m_done );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -843,18 +1234,19 @@ void ScrapYardUpdate::crc( Xfer *xfer )
 	* Version Info:
 	* 1: Initial version */
 // ------------------------------------------------------------------------------------------------
-void ScrapYardUpdate::xfer( Xfer *xfer )
+void ScrapMountainUpdate::xfer( Xfer *xfer )
 {
 	XferVersion currentVersion = 1;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	UpdateModule::xfer( xfer );
-	xfer->xferUnsignedInt( &m_pressEndFrame );
+	xfer->xferBool( &m_done );
+	xfer->xferInt( &m_tries );
 }
 
 // ------------------------------------------------------------------------------------------------
-void ScrapYardUpdate::loadPostProcess()
+void ScrapMountainUpdate::loadPostProcess()
 {
 	UpdateModule::loadPostProcess();
 }

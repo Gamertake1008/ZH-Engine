@@ -594,6 +594,9 @@ public:
 	/// Used only by Skirmish AI. Everyone else should call calcCostToBuild.
 	Int friend_getBuildCost() const { return m_buildCost; }
 
+	/// Judgement 25/12/2026: paid from the scrap of the player on top of the money (Scrapyard.h).
+	Int getScrapCost() const { return m_scrapCost; }
+
 	const AsciiString& getDefaultOwningSide() const { return m_defaultOwningSide; }
 
 	/// get us the table to parse the fields for thing templates
@@ -752,6 +755,7 @@ private:
 	// ---- Short-sized things
 	UnsignedShort		m_templateID;									///< id for net (etc.) transmission purposes
 	UnsignedShort		m_buildCost;									///< money to build (0 == not buildable)
+	UnsignedShort		m_scrapCost;									///< scrap to build, see getScrapCost
 	UnsignedShort		m_refundValue;								///< custom resale value, if sold. (0 == use default)
 	UnsignedShort		m_threatValue;								///< Threat map info
 	UnsignedShort		m_maxSimultaneousOfType;			///< max simultaneous of this unit we can have (per player) at one time. (0 == unlimited)

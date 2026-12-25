@@ -200,6 +200,13 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 						TheInGameUI->message( "GUI:NotEnoughMoneyToBuild" );
 						break;
 					}
+#if RTS_ZEROHOUR
+					else if (cmt == CANMAKE_NO_SCRAP)
+					{
+						TheInGameUI->message( "GUI:JudgementSchrottFehlt" );
+						break;
+					}
+#endif
 					else if (cmt == CANMAKE_QUEUE_FULL)
 					{
 						TheInGameUI->message( "GUI:ProductionQueueFull" );

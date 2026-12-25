@@ -691,6 +691,7 @@ protected:
 	void destroyPlacementIcons();													///< Destroy placement icons
 	void handleBuildPlacements();													///< handle updating of placement icons based on mouse pos
 	void showPowerGrid();																				///< the edge of the power net while its masts or users are placed or selected
+	void drawScrap();
 	void handleRadiusCursor();																	///< handle updating of "radius cursors" that follow the mouse pos
 
 	void incrementSelectCount() { ++m_selectCount; }			///< Increase by one the running total of "selected" drawables
@@ -766,6 +767,8 @@ protected:
 	VideoStreamInterface*				m_cameoVideoStream;///< Video stream;
 
 	// Network Latency Counter
+	DisplayString *							m_scrapString;					///< Judgement 25/12/2026: the stock beside the money (Scrapyard.h)
+	Int													m_lastScrap;
 	DisplayString *							m_networkLatencyString;
 	AsciiString									m_networkLatencyFont;
 	Int													m_networkLatencyPointSize;

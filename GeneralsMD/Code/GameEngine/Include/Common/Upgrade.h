@@ -168,6 +168,7 @@ public:
 
 	Int calcTimeToBuild( Player *player ) const;			///< time in logic frames it will take this player to "build" this UpgradeTemplate
 	Int calcCostToBuild( Player *player ) const;			///< calc the cost to build this upgrade
+	Int getScrapCost() const { return m_scrapCost; }	///< Judgement 25/12/2026: paid on top of the money (Scrapyard.h)
 
 	// field access
 	void setUpgradeName( const AsciiString& name ) { m_name = name; }
@@ -206,6 +207,7 @@ protected:
 	AsciiString m_displayNameLabel;			///< String manager label for UI display name
 	Real m_buildTime;										///< database # for how long it takes to "build" this
 	Int m_cost;													///< cost for production
+	Int m_scrapCost;														///< scrap to build this upgrade
 	UpgradeMaskType m_upgradeMask;			///< Unique bitmask for this upgrade template
 	AudioEventRTS	m_researchSound;			///< Sound played when upgrade researched.
 	AudioEventRTS	m_unitSpecificSound;	///< Secondary sound played when upgrade researched.

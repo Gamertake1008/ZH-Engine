@@ -23,6 +23,8 @@
 // leave a wreck, aircraft and buildings a heap. His haulers bring them to his press; there the scrap is a
 // stock of the player. With it his new vehicles come out of the factory as veterans, elites or heroes, as
 // he has switched it. His welders put a wreck together again.
+// 25/12/2026: the scrap is his second money. Units and upgrades have a ScrapCost, he can trade it, he takes
+// his own vehicles apart, and beside his headquarters is a mountain of it.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -71,6 +73,11 @@ public:
 
 	const ScrapAccount& getAccount( const Player *player ) const;
 	void deliver( const Player *player, Int scrap, Int origins );
+	Bool canPay( const Player *player, Int scrap ) const { return scrap <= 0 || (player && getAccount( player ).stock >= scrap); }
+	Bool pay( const Player *player, Int scrap );			///< FALSE and nothing taken if there is not enough
+	void refund( const Player *player, Int scrap );
+	/// What the press makes of it: as much as its wreck, and half of the scrap it has cost.
+	static Int getScrapOf( const Object *obj );
 	void setLevel( const Player *player, Int level, Int cost );
 	void onVehicleBuilt( Object *obj );		///< Pays for its rank if there is enough
 

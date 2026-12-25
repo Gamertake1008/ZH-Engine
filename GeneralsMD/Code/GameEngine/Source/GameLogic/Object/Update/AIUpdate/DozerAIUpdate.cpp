@@ -54,6 +54,7 @@
 #include "GameLogic/Module/CreateModule.h"
 #include "GameLogic/Module/DozerAIUpdate.h"
 #include "GameClient/InGameUI.h"
+#include "GameLogic/Scrapyard.h"
 
 
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
@@ -1719,6 +1720,7 @@ Object *DozerAIUpdate::construct( const ThingTemplate *what,
 		Money *money = owningPlayer->getMoney();
 
 		money->withdraw( what->calcCostToBuild( owningPlayer ) );
+		TheScrapyards->pay( owningPlayer, what->getScrapCost() );
 
 	}
 

@@ -63,6 +63,7 @@
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GameWindowID.h"
 #include "GameClient/GUICallbacks.h"
+#include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameClient/Mouse.h"
@@ -84,6 +85,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PowerGrid.h"
+#include "GameLogic/Scrapyard.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/GridUpdate.h"
@@ -1140,6 +1142,8 @@ InGameUI::InGameUI()
 	m_messagesOn = TRUE;
 
 	// TheSuperHackers @info the default font, size and positions of the various counters were chosen based on GenTools implementation
+	m_scrapString = nullptr;
+	m_lastScrap = -1;
 	m_networkLatencyString = nullptr;
 	m_networkLatencyFont = "Tahoma";
 	m_networkLatencyPointSize = TheGlobalData->m_networkLatencyFontSize;
@@ -2376,6 +2380,9 @@ void InGameUI::freeMessageResources()
 void InGameUI::freeCustomUiResources()
 {
 	TheDisplayStringManager->freeDisplayString(m_networkLatencyString);
+	TheDisplayStringManager->freeDisplayString(m_scrapString);
+	m_scrapString = nullptr;
+	m_lastScrap = -1;
 	m_networkLatencyString = nullptr;
 	TheDisplayStringManager->freeDisplayString(m_renderFpsString);
 	m_renderFpsString = nullptr;
@@ -3864,8 +3871,70 @@ void InGameUI::disregardDrawable( Drawable *draw )
 //-------------------------------------------------------------------------------------------------
 /** This is called after the WindowManager has drawn the menus. */
 //-------------------------------------------------------------------------------------------------
+/** Judgement 25/12/2026: the scrap of the Scrap Baron, in the look of the money to the right of it. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawScrap()
+{
+	static const NameKeyType moneyWindowKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:MoneyDisplay" );
+	const Player *player = TheControlBar->getCurrentlyViewedPlayer();
+	GameWindow *moneyWin = TheWindowManager->winGetWindowFromId( nullptr, moneyWindowKey );
+	if (!TheGameLogic->isInGame() || !moneyWin || !player || !ScrapyardManager::isCollector( player ))
+		return;
+	for (GameWindow *win = moneyWin; win; win = win->winGetParent())
+	{
+		if (win->winIsHidden())
+			return;
+	}
+
+	const Int stock = TheScrapyards->getAccount( player ).stock;
+	if (!m_scrapString)
+		m_scrapString = TheDisplayStringManager->newDisplayString();
+	if (m_scrapString->getFont() != moneyWin->winGetFont())
+		m_scrapString->setFont( moneyWin->winGetFont() );
+	if (stock != m_lastScrap || m_scrapString->getTextLength() == 0)
+	{
+		UnicodeString text;
+		text.format( L"%d", stock );
+		m_scrapString->setText( text );
+		m_lastScrap = stock;
+	}
+
+	Int x, y, width, height, textWidth, textHeight;
+	moneyWin->winGetScreenPosition( &x, &y );
+	moneyWin->winGetSize( &width, &height );
+	m_scrapString->getSize( &textWidth, &textHeight );
+	const Color frame = GameMakeColor( 150, 98, 44, 255 );
+	const Color orange = GameMakeColor( 255, 170, 60, 255 );
+	const Int gap = height / 8;
+	const Int icon = height - 2 * gap;
+	const Int boxWidth = max( textWidth + icon + 4 * gap, width * 2 / 3 );
+	x -= width / 2 + boxWidth;
+
+	// This is drawn after all windows, so stay away while a menu or dialog lies over the place.
+	GameWindow *bar = moneyWin;
+	while (bar->winGetParent())
+		bar = bar->winGetParent();
+	for (Int corner = 0; corner < 4; ++corner)
+	{
+		GameWindow *over = TheWindowManager->getWindowUnderCursor( x + (corner & 1 ? boxWidth : 0), y + (corner & 2 ? height : 0), TRUE );
+		while (over && over->winGetParent())
+			over = over->winGetParent();
+		if (over && over != bar)
+			return;
+	}
+	TheDisplay->drawFillRect( x, y, boxWidth, height, GameMakeColor( 0, 0, 0, 205 ) );
+	TheDisplay->drawOpenRect( x, y, boxWidth, height, 1.0f, frame );
+	static const Image *gear = TheMappedImageCollection->findImageByName( "JudgementSchrottZahnrad" );
+	const Int left = x + (boxWidth - icon - gap - textWidth) / 2;
+	if (gear)
+		TheDisplay->drawImage( gear, left, y + gap, left + icon, y + gap + icon, orange );
+	m_scrapString->draw( left + icon + gap, y + (height - textHeight) / 2, orange, GameMakeColor( 0, 0, 0, 255 ) );
+}
+
+//-------------------------------------------------------------------------------------------------
 void InGameUI::postWindowDraw()
 {
+	drawScrap();
 	Int hudOffsetX = 0;
 	Int hudOffsetY = 0;
 

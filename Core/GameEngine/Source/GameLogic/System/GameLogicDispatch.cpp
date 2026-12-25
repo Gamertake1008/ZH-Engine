@@ -72,6 +72,9 @@
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/Weapon.h"
+#if RTS_ZEROHOUR
+#include "GameLogic/Scrapyard.h"
+#endif
 
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
@@ -2008,6 +2011,9 @@ bool GameLogic::onDozerCancelConstruct(MAYBE_UNUSED GameMessage *msg, AIGroupPtr
 		Money *money = msgPlayer->getMoney();
 		UnsignedInt amount = building->getTemplate()->calcCostToBuild( msgPlayer );
 		money->deposit( amount, TRUE, FALSE );
+#if RTS_ZEROHOUR
+		TheScrapyards->refund( msgPlayer, building->getTemplate()->getScrapCost() );
+#endif
 	}
 
 	//

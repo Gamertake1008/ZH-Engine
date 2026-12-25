@@ -101,6 +101,7 @@
 #include "GameLogic/Module/BattlePlanUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Takeover.h"
+#include "GameLogic/Scrapyard.h"
 #include "GameLogic/VictoryConditions.h"
 
 #include "GameClient/ShieldEffects.h"
@@ -3524,7 +3525,7 @@ Bool Player::canAffordBuild( const ThingTemplate *whatToBuild ) const
 {
 	// make sure we have enough money to build this
 	const Money *money = getMoney();
-	if( whatToBuild->calcCostToBuild( this ) <= money->countMoney() )
+	if( whatToBuild->calcCostToBuild( this ) <= money->countMoney() && TheScrapyards->canPay( this, whatToBuild->getScrapCost() ) )
 	{
 		return true;
 	}

@@ -1280,6 +1280,10 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 			{
 				return COMMAND_RESTRICTED; //COMMAND_CANT_AFFORD;
 			}
+#if RTS_ZEROHOUR
+			if( makeType == CANMAKE_NO_SCRAP )
+				return COMMAND_RESTRICTED;
+#endif
 
 			break;
 		}
@@ -1499,8 +1503,11 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 			else if( mod->getSpecialPowerTemplate()->getSpecialPowerType() == SPECIAL_SCRAP_LEVEL )
 			{
 				// Judgement 23/12/2026: the level that new vehicles come out of the factory with stays pressed.
-				if( static_cast<const ScrapSpecialPower *>(mod)->isLevelOn() )
+				const ScrapSpecialPower *scrapPower = static_cast<const ScrapSpecialPower *>(mod);
+				if( scrapPower->isLevelOn() )
 					return COMMAND_ACTIVE;
+				if( !scrapPower->canTrade() )
+					return COMMAND_RESTRICTED;
 			}
 			else if( mod->getSpecialPowerTemplate()->getSpecialPowerType() == SPECIAL_CHANGE_BATTLE_PLANS )
 			{

@@ -243,6 +243,20 @@ void ControlBar::repopulateBuildTooltipLayout()
 	populateBuildTooltipLayout(commandButton);
 }
 
+#if RTS_ZEROHOUR
+/** Judgement 25/12/2026: behind the money what it costs in scrap (Scrapyard.h). */
+static void addScrapCost( UnicodeString& cost, Int scrap )
+{
+	if (scrap <= 0)
+		return;
+	UnicodeString text;
+	text.format( TheGameText->fetch( cost.isEmpty() ? "GUI:JudgementSchrottPreis" : "GUI:JudgementSchrottPreisDazu" ), scrap );
+	if (!cost.isEmpty())
+		cost.concat( L" " );
+	cost.concat( text );
+}
+#endif
+
 void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton, GameWindow *tooltipWin)
 {
 	if(!m_buildToolTipLayout)
@@ -346,6 +360,12 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 							descrip.concat( L"\n\n" );
 							descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipNotEnoughMoneyToBuild" ) );
 							break;
+#if RTS_ZEROHOUR
+						case CANMAKE_NO_SCRAP:
+							descrip.concat( L"\n\n" );
+							descrip.concat( TheGameText->fetch( "GUI:JudgementSchrottFehlt" ) );
+							break;
+#endif
 						case CANMAKE_QUEUE_FULL:
 							descrip.concat( L"\n\n" );
 							descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipCannotPurchaseBecauseQueueFull" ) );
@@ -429,6 +449,9 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 			{
 				cost.format( TheGameText->fetch("TOOLTIP:Cost"), costToBuild );
 			}
+#if RTS_ZEROHOUR
+			addScrapCost( cost, thingTemplate->getScrapCost() );
+#endif
 
 			// ask each prerequisite to give us a list of the non satisfied prerequisites
 			for( Int i=0; i<thingTemplate->getPrereqCount(); i++ )
@@ -526,6 +549,9 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 				{
 					cost.format( TheGameText->fetch("TOOLTIP:Cost"), costToBuild );
 				}
+#if RTS_ZEROHOUR
+				addScrapCost( cost, upgradeTemplate->getScrapCost() );
+#endif
 
 				if( missingScience )
 				{
@@ -622,7 +648,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 	win = TheWindowManager->winGetWindowFromId(m_buildToolTipLayout->getFirstWindow(), TheNameKeyGenerator->nameToKey("ControlBarPopupDescription.wnd:StaticTextCost"));
 	if(win)
 	{
-		if( costToBuild > 0 )
+		if( costToBuild > 0 || !cost.isEmpty() )
 		{
 			win->winHide( FALSE );
 			GadgetStaticTextSetText(win, cost);

@@ -24,6 +24,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/Money.h"
 #include "Common/Player.h"
 #include "Common/SpecialPower.h"
 #include "Common/Xfer.h"
@@ -37,7 +38,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Scrapyard.h"
 
-static const char *const ScrapActionNames[] = { "LEVEL", "COLLECT", "REVIVE", "WELD", "SLING", nullptr };
+static const char *const ScrapActionNames[] = { "LEVEL", "COLLECT", "REVIVE", "WELD", "SLING", "DISMANTLE", "BUY", "SELL", nullptr };
 static_assert(ARRAY_SIZE(ScrapActionNames) == SCRAP_ACTION_COUNT + 1, "Incorrect array size");
 
 //-------------------------------------------------------------------------------------------------
@@ -46,6 +47,7 @@ ScrapSpecialPowerModuleData::ScrapSpecialPowerModuleData() :
 	m_radius(100.0f),
 	m_level(0),
 	m_cost(0),
+	m_money(0),
 	m_health(0.5f),
 	m_fx(nullptr)
 {
@@ -62,6 +64,7 @@ ScrapSpecialPowerModuleData::ScrapSpecialPowerModuleData() :
 		{ "Radius",					INI::parseReal,						nullptr, offsetof( ScrapSpecialPowerModuleData, m_radius ) },
 		{ "Level",					INI::parseInt,						nullptr, offsetof( ScrapSpecialPowerModuleData, m_level ) },
 		{ "ScrapCost",			INI::parseInt,						nullptr, offsetof( ScrapSpecialPowerModuleData, m_cost ) },
+		{ "Money",					INI::parseInt,						nullptr, offsetof( ScrapSpecialPowerModuleData, m_money ) },
 		{ "HealthPercent",	INI::parsePercentToReal,	nullptr, offsetof( ScrapSpecialPowerModuleData, m_health ) },
 		{ "WreckFX",				INI::parseFXList,					nullptr, offsetof( ScrapSpecialPowerModuleData, m_fx ) },
 		{ nullptr, nullptr, nullptr, 0 }
@@ -88,29 +91,64 @@ Bool ScrapSpecialPower::isLevelOn() const
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool ScrapSpecialPower::canTrade() const
+{
+	const ScrapSpecialPowerModuleData *data = getScrapSpecialPowerModuleData();
+	const Player *player = getObject()->getControllingPlayer();
+	if (!player)
+		return FALSE;
+	if (data->m_action == SCRAP_BUY)
+		return player->getMoney()->countMoney() >= (UnsignedInt)data->m_money;
+	return data->m_action != SCRAP_SELL || TheScrapyards->canPay( player, data->m_cost );
+}
+
+//-------------------------------------------------------------------------------------------------
 void ScrapSpecialPower::doSpecialPower( UnsignedInt commandOptions )
 {
 	const ScrapSpecialPowerModuleData *data = getScrapSpecialPowerModuleData();
-	if (data->m_action != SCRAP_LEVEL || !canDoSpecialPower())
+	const Bool trade = data->m_action == SCRAP_BUY || data->m_action == SCRAP_SELL;
+	if ((data->m_action != SCRAP_LEVEL && !trade) || !canDoSpecialPower() || !canTrade())
 		return;
 
 	// call the base class action cause we are *EXTENDING* functionality
 	SpecialPowerModule::doSpecialPower( commandOptions );
-	TheScrapyards->setLevel( getObject()->getControllingPlayer(), data->m_level, data->m_cost );
+	Player *player = getObject()->getControllingPlayer();
+	if (data->m_action == SCRAP_BUY)
+	{
+		player->getMoney()->withdraw( data->m_money );
+		TheScrapyards->refund( player, data->m_cost );
+	}
+	else if (data->m_action == SCRAP_SELL)
+	{
+		TheScrapyards->pay( player, data->m_cost );
+		player->getMoney()->deposit( data->m_money );
+	}
+	else
+	{
+		TheScrapyards->setLevel( player, data->m_level, data->m_cost );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
 void ScrapSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, UnsignedInt commandOptions )
 {
 	const ScrapSpecialPowerModuleData *data = getScrapSpecialPowerModuleData();
-	if (data->m_action == SCRAP_LEVEL || !canDoSpecialPower() || loc == nullptr)
+	if (data->m_action == SCRAP_LEVEL || data->m_action == SCRAP_BUY || data->m_action == SCRAP_SELL || !canDoSpecialPower() || loc == nullptr)
 		return;
+
+	if (data->m_action == SCRAP_DISMANTLE)
+	{
+		ScrapYardUpdate *yard = ScrapYardUpdate::find( getObject() );
+		if (yard && yard->orderToPress( loc, data->m_radius ))
+			SpecialPowerModule::doSpecialPowerAtLocation( loc, angle, commandOptions );
+		return;
+	}
 
 	if (data->m_action == SCRAP_WELD)
 	{
 		// No wreck there: nothing happens, and it is ready at once again.
 		WreckWelderUpdate *welder = WreckWelderUpdate::find( getObject() );
-		Object *wreck = WreckWelderUpdate::findWreckNear( loc, data->m_radius, getObject()->getControllingPlayer() );
+		Object *wreck = welder ? welder->findWreckNear( loc, data->m_radius ) : nullptr;
 		if (!welder || !wreck)
 			return;
 		SpecialPowerModule::doSpecialPowerAtLocation( loc, angle, commandOptions );
@@ -142,7 +180,8 @@ void ScrapSpecialPower::forEachWreck( const Coord3D *loc )
 		MemoryPoolObjectHolder hold( iter );
 		for (Object *other = iter->first(); other; other = iter->next())
 		{
-			if (!other->isDestroyed() && WreckUpdate::find( other ))
+			const WreckUpdate *wreck = other->isDestroyed() ? nullptr : WreckUpdate::find( other );
+			if (wreck && !wreck->isMountain())
 				wrecks.push_back( other );
 		}
 	}

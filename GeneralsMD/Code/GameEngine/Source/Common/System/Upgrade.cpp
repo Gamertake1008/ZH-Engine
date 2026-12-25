@@ -36,6 +36,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Image.h"
+#include "GameLogic/Scrapyard.h"
 
 
 const char *const TheUpgradeTypeNames[] =
@@ -119,6 +120,7 @@ const FieldParse UpgradeTemplate::m_upgradeFieldParseTable[] =
 	{ "Type",								INI::parseIndexList,			TheUpgradeTypeNames, offsetof( UpgradeTemplate, m_type ) },
 	{ "BuildTime",					INI::parseReal,						nullptr, offsetof( UpgradeTemplate, m_buildTime ) },
 	{ "BuildCost",					INI::parseInt,						nullptr, offsetof( UpgradeTemplate, m_cost ) },
+	{ "ScrapCost",					INI::parseInt,						nullptr, offsetof( UpgradeTemplate, m_scrapCost ) },
 	{ "ButtonImage",				INI::parseAsciiString,		nullptr, offsetof( UpgradeTemplate, m_buttonImageName ) },
 	{ "ResearchSound",			INI::parseAudioEventRTS,	nullptr, offsetof( UpgradeTemplate, m_researchSound ) },
 	{ "UnitSpecificSound",	INI::parseAudioEventRTS,	nullptr, offsetof( UpgradeTemplate, m_unitSpecificSound ) },
@@ -132,6 +134,7 @@ const FieldParse UpgradeTemplate::m_upgradeFieldParseTable[] =
 UpgradeTemplate::UpgradeTemplate()
 {
 	m_cost = 0;
+	m_scrapCost = 0;
 	m_type = UPGRADE_TYPE_PLAYER;
 	m_nameKey = NAMEKEY_INVALID;
 	m_buildTime = 0.0f;
@@ -451,6 +454,13 @@ Bool UpgradeCenter::canAffordUpgrade( Player *player, const UpgradeTemplate *upg
 		{
 			TheInGameUI->message( "GUI:NotEnoughMoneyToUpgrade" );
 		}
+		return FALSE;
+	}
+
+	if( !TheScrapyards->canPay( player, upgradeTemplate->getScrapCost() ) )
+	{
+		if( displayReason )
+			TheInGameUI->message( "GUI:JudgementSchrottFehlt" );
 		return FALSE;
 	}
 

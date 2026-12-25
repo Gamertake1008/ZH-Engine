@@ -60,6 +60,7 @@
 #include "GameLogic/Module/SupplyCenterDockUpdate.h"
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "GameLogic/Module/WorkerAIUpdate.h"
+#include "GameLogic/Scrapyard.h"
 
 
 
@@ -403,6 +404,7 @@ Object *WorkerAIUpdate::construct( const ThingTemplate *what,
 		Money *money = owningPlayer->getMoney();
 
 		money->withdraw( what->calcCostToBuild( owningPlayer ) );
+		TheScrapyards->pay( owningPlayer, what->getScrapCost() );
 
 	}
 

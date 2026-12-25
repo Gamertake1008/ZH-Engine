@@ -210,6 +210,30 @@ void ScrapyardManager::deliver( const Player *player, Int scrap, Int origins )
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool ScrapyardManager::pay( const Player *player, Int scrap )
+{
+	if (!canPay( player, scrap ))
+		return FALSE;
+	if (scrap > 0)
+		m_accounts[ player->getPlayerIndex() ].stock -= scrap;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void ScrapyardManager::refund( const Player *player, Int scrap )
+{
+	if (player && scrap > 0)
+		m_accounts[ player->getPlayerIndex() ].stock += scrap;
+}
+
+//-------------------------------------------------------------------------------------------------
+Int ScrapyardManager::getScrapOf( const Object *obj )
+{
+	const ThingTemplate *thing = obj->getTemplate();
+	return clamp( MinScrap, thing->friend_getBuildCost() / MoneyPerScrap, MaxScrap ) + thing->getScrapCost() / 2;
+}
+
+//-------------------------------------------------------------------------------------------------
 void ScrapyardManager::setLevel( const Player *player, Int level, Int cost )
 {
 	ScrapAccount& account = m_accounts[ player->getPlayerIndex() ];

@@ -54,6 +54,7 @@
 #include "GameLogic/Module/CreateModule.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/ParkingPlaceBehavior.h"
+#include "GameLogic/Scrapyard.h"
 #include "GameLogic/Takeover.h"
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
@@ -251,6 +252,7 @@ void BuildAssistant::update()
 																										 TheGlobalData->m_sellPercentage );
 
 				player->getMoney()->deposit( sellValue, TRUE, FALSE );
+				TheScrapyards->refund( player, REAL_TO_INT_FLOOR( obj->getTemplate()->getScrapCost() * TheGlobalData->m_sellPercentage ) );
 				// this money shouldn't be scored since it wasn't really "earned."
 //				player->getScoreKeeper()->addMoneyEarned( sellValue );
 
@@ -1405,6 +1407,8 @@ CanMakeType BuildAssistant::canMakeUnit( Object *builder, const ThingTemplate *w
 	Money *money = player->getMoney();
 	if( whatToBuild->calcCostToBuild( player ) > money->countMoney() )
 		return CANMAKE_NO_MONEY;
+	if( !TheScrapyards->canPay( player, whatToBuild->getScrapCost() ) )
+		return CANMAKE_NO_SCRAP;
 
 #if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
 	// make sure we're not maxed out for this type of unit.

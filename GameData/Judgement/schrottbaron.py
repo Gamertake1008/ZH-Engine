@@ -1,41 +1,59 @@
 """Der Schrottbaron (GLA), ein ganz neuer General. Konzept: Plan/Neue-Generaele im Vault, Baukasten: general_bau.py.
 
 Schrott: Abschlepper bringen Wracks zur Presse, die Werkstatt macht daraus Veteranen (Scrapyard, WreckUpdate).
+Er ist das zweite Geld (ScrapCost): alles Besondere kostet Schrott. Dazu gibt es neben jeder Zentrale einen Schrottberg, die Presse
+zerlegt eigene Fahrzeuge, und der Basar tauscht: 20 $ je Schrott beim Kauf, 10 $ beim Verkauf.
 Anbauteile: Aufrüstungen je Fahrzeug, am Modell zu sehen; eins für den Panzer, eins als zweite Waffe (SideGunUpdate).
 Modelle: scripts/models/schrott, Pakete SchrottInfanterie, SchrottFahrzeuge und SchrottBauten.
 """
+import os
 import re
+import struct
 
-from general_bau import HALB, KETTE, RAD, General, bloecke, dinge, fahrwerk, fahrzeugbild, felder, fx, geschoss, hausbild, modul, original, saetze, tor, waffe, zweitschuss
+from general_bau import HALB, KETTE, RAD, General, bloecke, dinge, fahrwerk, fahrzeugbild, felder, fx, geschoss, hausbild, modul, original, saetze, setze, tor, waffe, zweitschuss
 
 N = 'JudgementBaron'
 G = General(N, 'GLASchrottbaronGeneral', 'GLADemolitionGeneral', 'JSB', {
     'SchrottInfanterie': (('Schweisser', 'Pluenderer', 'Harpunier', 'Rost', 'Wiederbeleben', 'Nietenschuss'), 256, 256),
+    'SchrottInfanterie2': (('Werfer', 'Sprengmeister', 'Falle', 'Roboter', 'Hunde', 'Zerlegen', 'Kaufen', 'Verkaufen'), 256, 256),
     'SchrottFahrzeuge': (('Abschlepper', 'Buggy', 'Flickenpanzer', 'Bus', 'Feuerlaster', 'Flakwagen', 'Orgel', 'Abrissbirne', 'Magnetkran', 'Platten', 'Ramme', 'Kanone', 'Raketen', 'Laser', 'Gattling', 'Gift'), 512, 256),
     'SchrottBauten': (('Zentrale', 'Presse', 'Nachschub', 'Kaserne', 'Werkstatt', 'Basar', 'Flakturm', 'Bunker', 'Wall', 'Schleuder', 'Pluenderfahrt', 'Konvoi', 'Auferstehung', 'Schrottregen',
                        'StufeAus', 'StufeVeteran', 'StufeElite', 'StufeHeld'), 1024, 204)}, 'JGSchrottbaronWappen')
 
+HIER = os.path.dirname(os.path.abspath(__file__))
+ZAHNRAD = 'JudgementSchrottZahnrad'
 MUNITION, FLICKEN, NIETEN = (f'Upgrade_{N}{x}' for x in ('Munition', 'Selbstflicken', 'Schmiedestahl'))
-# Anbauteile: Preis, Unternetz, Waffe an der Seite
-PANZER = {'Platten': (300, 'PLATTEN01'), 'Ramme': (250, 'RAMME01')}
+# Anbauteile: Preis in Schrott, Unternetz, Waffe an der Seite
+PANZER = {'Platten': (15, 'PLATTEN01'), 'Ramme': (12, 'RAMME01')}
 WAFFENTEILE = {
-    'Kanone': (400, 'KANONE01', dict(Targets='VEHICLE STRUCTURE', ReloadTime=2400)),
-    'Raketen': (450, 'RAKETEN01', dict(Targets='VEHICLE STRUCTURE', AtAircraft='Yes', Burst=2, BurstDelay=300, ReloadTime=4000)),
-    'Laser': (500, 'LASER01', dict(Targets='INFANTRY SMALL_MISSILE', AtAircraft='Yes', ReloadTime=900)),
-    'Gattling': (400, 'GATTLING01', dict(Targets='INFANTRY VEHICLE', AtAircraft='Yes', Burst=12, BurstDelay=100, ReloadTime=1200)),
-    'Gift': (350, 'GIFT01', dict(Targets='INFANTRY', Burst=3, BurstDelay=300, ReloadTime=2500))}
+    'Kanone': (20, 'KANONE01', dict(Targets='VEHICLE STRUCTURE', ReloadTime=2400)),
+    'Raketen': (22, 'RAKETEN01', dict(Targets='VEHICLE STRUCTURE', AtAircraft='Yes', Burst=2, BurstDelay=300, ReloadTime=4000)),
+    'Laser': (25, 'LASER01', dict(Targets='INFANTRY SMALL_MISSILE', AtAircraft='Yes', ReloadTime=900)),
+    'Gattling': (22, 'GATTLING01', dict(Targets='INFANTRY VEHICLE', AtAircraft='Yes', Burst=12, BurstDelay=100, ReloadTime=1200)),
+    'Gift': (18, 'GIFT01', dict(Targets='INFANTRY', Burst=3, BurstDelay=300, ReloadTime=2500))}
 TEILE = [*PANZER, *WAFFENTEILE]
 BEUTE = {'Laser': 'BeuteUSA', 'Gattling': 'BeuteChina', 'Gift': 'BeuteGLA'}
 VERSTECKT = ' '.join([p[1] for p in PANZER.values()] + [w[1] for w in WAFFENTEILE.values()])
+# Größe, (Halbmesser, Höhe), Schrittlänge, Zeilen für die Waffe, Rauch
+ROBOTER = (1.5, (10.0, 31.0), 13.1, '      WeaponFireFXBone = PRIMARY MUZZLE\n      WeaponLaunchBone = PRIMARY MUZZLE\n      WeaponMuzzleFlash = PRIMARY MUZZLEFX\n', f'SMOKE01:{N}Qualm SMOKE02:{N}Qualm')
+HUND = (1.35, (7.0, 12.0), 23.1)
+BERG = (38, 38, 33)         # Schrottberg: Halbmesser, Höhe
 STUFEN = {'Aus': (0, 0), 'Veteran': (1, 40), 'Elite': (2, 100), 'Held': (3, 220)}
 
 GEBAEUDE = ('Zentrale', 'Presse', 'Nachschub', 'Kaserne', 'Werkstatt', 'Basar', 'Flakturm', 'Bunker', 'Wall', 'Schleuder')
 FAHRZEUGE = {'Abschlepper': 'JSVABSCH', 'Buggy': 'JSVBUGGY', 'Flickenpanzer': 'JSVFLICK', 'Bus': 'JSVBUS', 'Feuerlaster': 'JSVFEUER', 'Flakwagen': 'JSVFLAK', 'Orgel': 'JSVORGEL', 'Abrissbirne': 'JSVBIRNE', 'Magnetkran': 'JSVMAGN'}
-SOLDATEN = ('Schweisser', 'Pluenderer', 'Harpunier', 'Rost')
+SOLDATEN = ('Schweisser', 'Pluenderer', 'Harpunier', 'Rost', 'Werfer', 'Sprengmeister', 'Roboter', 'Hunde')
 
 
 def teil(name):
     return f'Upgrade_{N}{name}'
+
+
+def kostet(text, name, schrott):
+    """Schrottpreis einer Einheit, zusätzlich zum Geld"""
+    neu, k = re.subn(rf'(?ms)(^Object {N}{name}\n.*?^  BuildCost[^\n]*\n)', rf'\g<1>  ScrapCost = {schrott}\n', text, count=1)
+    assert k, name
+    return neu
 
 
 # ---------------------------------------------------------------- Fahrzeuge
@@ -97,7 +115,7 @@ def fahrzeuge(ini):
     kran = modul('MagnetCraneUpdate', '20', Range=170, ThrowRange=260, MagnetReach=35, MagnetHeight=14, LiftTime=1500, HoldTime=900, ThrowTime=900, ReloadTime=5000, ImpactWeapon=N + 'Wurfeinschlag', FallDamage='70%', LiftFX=f'FX_{N}Magnet')
     aus += G.fahrzeug(ini, 'Magnetkran', fahrzeugbild('JSVMAGN', KETTE, {'PRIMARY': ('MAGNET', None)}, 'TURRET'), 3500, 35, 2200, (25, 17, 30), 'GLATankMarauder', N + 'KranLoco', s(f'Weapon = PRIMARY {N}Magnetzug'), turm(dreh=50),
                       kran + gemeinsam(), voraus=G.braucht(['Basar'], G.science('Magnetkran')), walze=3, ueber=True, sicht=220)
-    return aus.replace('JSVBIRNE_D_A', 'JSVBIRNE_DA')
+    return kostet(aus.replace('JSVBIRNE_D_A', 'JSVBIRNE_DA'), 'Magnetkran', 80)
 
 
 # ---------------------------------------------------------------- Soldaten
@@ -111,7 +129,67 @@ def soldaten(ini):
     aus += G.soldat(ini, 'Rost', 'GLAInfantryJarmenKell', {'UIHERO_SKN': 'JSIROST'}, 1500, 20, 300, G.braucht(['Basar']),
                     s(f'Weapon = PRIMARY {N}Nietenkanone', f'Weapon = SECONDARY {N}Nietenschuss', 'AutoChooseSources = SECONDARY NONE'),
                     modul('WeaponBonusUpgrade', '30', TriggeredBy=MUNITION) + modul('AutoHealBehavior', '31', StartsActive='Yes', HealingAmount=2, HealingDelay=1000, StartHealingDelay=5000), held=True, sicht=225, bild=zweitschuss)
+    # die Neuen: Körper vom Tunnelverteidiger oder Rebellen, Zeichenmodul von der Einheit mit ihrem Skelett oder ein eigenes
+    fremd = lambda von, alt, neu, *paare: lambda _: tausche(bloecke(original(ini, 'Object', von), r'Draw\b')[0], (alt, neu), *paare)
+    bonus = modul('WeaponBonusUpgrade', '30', TriggeredBy=MUNITION)
+    aus += G.soldat(ini, 'Werfer', 'GLAInfantryTunnelDefender', {'UITunF_SKN': 'JSIWERF'}, 350, 7, 130, '',
+                    s(f'Weapon = PRIMARY {N}Saegeblatt', f'Weapon = SECONDARY {N}Batterie', 'PreferredAgainst = PRIMARY INFANTRY', 'PreferredAgainst = SECONDARY VEHICLE STRUCTURE'), bonus, sicht=200,
+                    bild=fremd('GLAInfantryStingerSoldier', 'UISmsd_SKN', 'JSIWERF', ('      WeaponMuzzleFlash = PRIMARY MuzzleFX\n', '      ShowSubObject = SAEGE01\n'),
+                               ('    ConditionState = FIRING_A\n', '    ConditionState = FIRING_A\n      HideSubObject = SAEGE01\n')))
+    aus += G.soldat(ini, 'Sprengmeister', 'GLAInfantryTunnelDefender', {'UITunF_SKN': 'JSIBOMB'}, 450, 8, 160, '', s(f'Weapon = PRIMARY {N}Dynamit'),
+                    bonus + modul('WreckWelderUpdate', '31', MakesTraps='Yes', WeldTime=4000, WeldFX=f'FX_{N}Funken', DoneFX=f'FX_{N}Presse')
+                    + modul('ScrapSpecialPower', '32', SpecialPowerTemplate=N + 'Falle', Action='WELD', Radius=30),
+                    bild=fremd('GLAInfantryAngryMobMolotov02', 'UIMOB02_SKN', 'JSIBOMB', ('_B\n', '_A\n'), ('PREATTACK_B ', 'PREATTACK_A '),
+                               ('      WeaponFireFXBone  = SECONDARY   "UIMOB02 R HAND"\n', '      WeaponFireFXBone = PRIMARY "UIMOB02 R HAND"\n      WeaponLaunchBone = PRIMARY "UIMOB02 R HAND"\n')))
+    tot = modul('SlowDeathBehavior', '40', DeathTypes='ALL', SinkDelay=3000, SinkRate='0.6', DestructionDelay=6000, FX=f'INITIAL FX_{N}Kaputt', OCL=f'INITIAL OCL_{N}Reste')
+    blech = lambda t: re.sub(r'(?m)^(    Armor\s*=\s*)HumanArmor[ \t]*$', rf'\g<1>{N}Blech', t).replace('InfantryDamageFX', 'TankDamageFX')
+    def maschinell(t, loco, masse, schatten, stimmen):
+        t = blech(t)
+        t = re.sub(r'(?m)^(  Locomotor = SET_NORMAL )\S+', rf'\g<1>{loco}', t)
+        t = re.sub(r'(?ms)^  UnitSpecificSounds\n.*?^  End\n', '', t)
+        t = re.sub(r'(?m)^  Voice(\w+)\s*=[^\n]*\n', '', t)
+        t = t.replace('  RadarPriority', ''.join(f'  Voice{k} = {v}\n' for k, v in stimmen.items()) + '  RadarPriority', 1)
+        t = re.sub(r'(?m)^  GeometryMajorRadius =[^\n]*', f'  GeometryMajorRadius = {masse[0]}', t)
+        t = re.sub(r'(?m)^  GeometryMinorRadius =[^\n]*', f'  GeometryMinorRadius = {masse[0]}', t)
+        t = re.sub(r'(?m)^  GeometryHeight =[^\n]*', f'  GeometryHeight = {masse[1]}', t)
+        return re.sub(r'(?m)^  (ShadowSize[XY]) =[^\n]*', rf'  \1 = {schatten}', t)
+    ohne = r'SlowDeathBehavior|PoisonedBehavior|SpecialAbility|SpecialAbilityUpdate|UnpauseSpecialPowerUpgrade'
+    aus += kostet(G.soldat(ini, 'Roboter', 'GLAInfantryRebel', {'UIRGrd_SKN': 'JSIROBO', 'UIRGrd_F_SKN': 'JSIROBO'}, 400, 10, 520, '', s(f'Weapon = PRIMARY {N}Nagelkanone'), bonus + tot + modul('AutoHealBehavior', '41', StartsActive='No', TriggeredBy=FLICKEN, HealingAmount=3, HealingDelay=1000, StartHealingDelay=3000),
+                           ohne=ohne, gross=ROBOTER[0], sicht=200, arten_dazu='NO_GARRISON', bild=lambda _: maschine('JSIROBO', *ROBOTER[2:]),
+                           mehr=lambda t: setze(maschinell(t, N + 'RoboterLoco', ROBOTER[1], 22, dict(Select=N + 'RoboterWahl', Move=N + 'RoboterLos', Attack=N + 'RoboterLos')), 'CrushableLevel', 2)), 'Roboter', 40)
+    aus += kostet(G.soldat(ini, 'Hunde', 'GLAInfantryRebel', {'UIRGrd_SKN': 'JSIHUND', 'UIRGrd_F_SKN': 'JSIHUND'}, 300, 8, 140, '', s(f'Weapon = PRIMARY {N}Biss'), bonus + tot + modul('StealthDetectorUpdate', '41', DetectionRate=500, DetectionRange=180),
+                           ohne=ohne, gross=HUND[0], sicht=220, arten_dazu='NO_GARRISON', bild=lambda _: maschine('JSIHUND', *HUND[2:]),
+                           mehr=lambda t: maschinell(t, N + 'HundLoco', HUND[1], 14, dict(Select=N + 'HundWahl', Move=N + 'HundLos', Attack=N + 'HundWahl'))), 'Hunde', 25)
     return aus
+
+
+def klein(breite, hoehe, zeilen, n):
+    """n-fach verkleinertes Bild als 32-Bit-TGA; das Zeichen ist im Spiel nur etwa 20 Punkte groß"""
+    b, h = breite // n, hoehe // n
+    aus = bytearray(struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, b, h, 32, 8))
+    for y in reversed(range(h)):
+        for x in range(b):
+            feld = [zeilen[y * n + j][x * n + i] for j in range(n) for i in range(n)]
+            alpha = sum(p[3] for p in feld)
+            aus += bytes([sum(p[k] * p[3] for p in feld) // alpha if alpha else 0 for k in (2, 1, 0)] + [alpha // len(feld)])
+    return bytes(aus)
+
+
+def qualm(ini):
+    """dünner Auspuffrauch für den Roboter"""
+    s = re.sub(r'^ParticleSystem[ \t]+\S+', f'ParticleSystem {N}Qualm', original(ini, 'ParticleSystem', 'SmolderingSmoke'))
+    for feld, wert in dict(Lifetime='34.00 44.00', Size='0.80 1.10', SizeRate='0.12 0.22', Alpha1='0.45 0.60 0', Alpha2='0.00 0.00 40', BurstDelay='7.00 12.00').items():
+        s, k = re.subn(rf'(?m)^(  {feld} = )[^\n]*', rf'\g<1>{wert}', s)
+        assert k == 1, feld
+    return s + '\n'
+
+
+def tausche(z, *paare):
+    """jedes Paar muss vorkommen; Großschreibung egal"""
+    for alt, neu in paare:
+        z, k = re.subn(re.escape(alt), lambda m: neu, z, flags=re.I)
+        assert k, alt
+    return z
 
 
 # ---------------------------------------------------------------- Gebäude
@@ -124,25 +202,28 @@ def gebaeude(ini):
                    modul('PreorderCreate', '20') + modul('ProductionUpdate', '06') + raus('21', 20, 68)
                    + modul('GrantUpgradeCreate', '22', UpgradeToGrant='Upgrade_GLARadar') + modul('RadarUpgrade', '23', TriggeredBy='Upgrade_GLARadar')
                    + kraft('24', 'OCLSpecialPower', 'Konvoi', OCL=f'OCL_{N}Konvoi', CreateLocation='CREATE_AT_EDGE_NEAR_TARGET', DriveToTarget='Yes')
-                   + kraft('25', 'ScrapSpecialPower', 'Auferstehung', Action='REVIVE', Radius=120, HealthPercent='50%', WreckFX=f'FX_{N}Fertig'),
+                   + kraft('25', 'ScrapSpecialPower', 'Auferstehung', Action='REVIVE', Radius=120, HealthPercent='50%', WreckFX=f'FX_{N}Fertig')
+                   + modul('ScrapMountainUpdate', '26', Mountain=N + 'Schrottberg', MinDistance=130, MaxDistance=330, Spacing=450),
                    sicht=300, panzer='StructureArmorTough', winkel=-135, breite=25)
     z += G.gebaeude('Presse', hausbild('JSBPRESS', (('', None), ('FIRING_A', 'A', 'LOOP')), rauch=3, mehr='      HideSubObject = HAUFEN01 HAUFEN02 HAUFEN03 HAUFEN04\n'), 800, 12, 1500, (45, 41, 30), fest + ' FS_FACTORY AUTO_RALLYPOINT',
                     modul('ProductionUpdate', '06') + raus('21', 20, 58)
                     + modul('SpawnBehavior', '22', SpawnNumber=1, SpawnReplaceDelay=9999, SpawnTemplateName=N + 'Abschlepper', OneShot='Yes', CanReclaimOrphans='No', SlavesHaveFreeWill='Yes')
-                    + modul('ScrapYardUpdate', '23', AmericanLoot=G.science('BeuteUSA'), ChineseLoot=G.science('BeuteChina'), GLALoot=G.science('BeuteGLA'), ScrapPerHeap=120, PressTime=4000, DeliverFX=f'FX_{N}Presse')
-                    + kraft('24', 'ScrapSpecialPower', 'Pluenderfahrt', Action='COLLECT', Radius=200, WreckFX=f'FX_{N}Funken'), breite=25)
+                    + modul('ScrapYardUpdate', '23', AmericanLoot=G.science('BeuteUSA'), ChineseLoot=G.science('BeuteChina'), GLALoot=G.science('BeuteGLA'), NotPressed=N + 'Hunde', ScrapPerHeap=120, PressTime=4000, DeliverFX=f'FX_{N}Presse')
+                    + kraft('24', 'ScrapSpecialPower', 'Pluenderfahrt', Action='COLLECT', Radius=200, WreckFX=f'FX_{N}Funken')
+                    + kraft('25', 'ScrapSpecialPower', 'Zerlegen', Action='DISMANTLE', Radius=30), breite=25)
     z += G.gebaeude('Nachschub', hausbild('JSBNACH', rauch=3), 1500, 10, 2000, (40, 36, 30), fest + ' CASH_GENERATOR AUTO_RALLYPOINT FS_SUPPLY_CENTER',
                     modul('SupplyCenterCreate', '20') + modul('ProductionUpdate', '06') + modul('SupplyCenterProductionExitUpdate', '21', **aus('X:0 Y:0 Z:0', 'X:52 Y:0 Z:0'))
                     + modul('SpawnBehavior', '22', SpawnNumber=1, SpawnReplaceDelay=9999, SpawnTemplateName=N + 'Schweisser', OneShot='Yes', CanReclaimOrphans='No', SlavesHaveFreeWill='Yes')
                     + modul('SupplyCenterDockUpdate', '23', AllowsPassthrough='No', NumberApproachPositions=-1), tod='Small').replace('  BuildCost = 1500\n', '  BuildCost = 1500\n  RefundValue = 650\n', 1)
     z += G.gebaeude('Kaserne', hausbild('JSBKAS', tor(), rauch=3), 500, 10, 1000, (36, 31, 22), fest + ' HEAL_PAD FS_FACTORY FS_BARRACKS AUTO_RALLYPOINT',
                     modul('HealContain', '20', ContainMax=10, TimeForFullHeal=2000, AllowInsideKindOf='INFANTRY', AllowAlliesInside='Yes', AllowNeutralInside='No', AllowEnemiesInside='No')
-                    + modul('ProductionUpdate', '06', NumDoorAnimations=1, DoorOpeningTime=700, DoorWaitOpenTime=1500, DoorCloseTime=700) + raus('21', 12, 50, -12), tod='Small', winkel=-135, breite=20)
+                    + modul('ProductionUpdate', '06', f'QuantityModifier = {N}Hunde 3', NumDoorAnimations=1, DoorOpeningTime=700, DoorWaitOpenTime=1500, DoorCloseTime=700) + raus('21', 12, 50, -12), tod='Small', winkel=-135, breite=20)
     stufen = ''.join(kraft(f'3{i}', 'ScrapSpecialPower', 'Stufe' + s, Action='LEVEL', Level=stufe, ScrapCost=preis) for i, (s, (stufe, preis)) in enumerate(STUFEN.items()))
     z += G.gebaeude('Werkstatt', hausbild('JSBWERK', tor(), rauch=3, dampf=(('SMOKE01', 'SmolderingSmoke'),)), 2000, 15, 2000, (51, 46, 30), fest + ' REPAIR_PAD FS_FACTORY FS_WARFACTORY AUTO_RALLYPOINT',
                     modul('ProductionUpdate', '06', NumDoorAnimations=1, DoorOpeningTime=1500, DoorWaitOpenTime=3000, DoorCloseTime=1500, ConstructionCompleteDuration=1500) + raus('21', 0, 75)
                     + modul('RepairDockUpdate', '22', TimeForFullHeal=5000, NumberApproachPositions=5) + stufen, voraus=G.braucht(['Nachschub']), winkel=-135, breite=30)
-    z += G.gebaeude('Basar', hausbild('JSBBASAR', rauch=3), 2000, 25, 1500, (41, 41, 32), fest + ' FS_TECHNOLOGY FS_BLACK_MARKET', modul('AutoDepositUpdate', '20', DepositTiming=2000, DepositAmount=20, InitialCaptureBonus=0),
+    z += G.gebaeude('Basar', hausbild('JSBBASAR', rauch=3), 2000, 25, 1500, (41, 41, 32), fest + ' FS_TECHNOLOGY FS_BLACK_MARKET', modul('AutoDepositUpdate', '20', DepositTiming=2000, DepositAmount=20, InitialCaptureBonus=0)
+                    + kraft('21', 'ScrapSpecialPower', 'Kaufen', Action='BUY', Money=1000, ScrapCost=50) + kraft('22', 'ScrapSpecialPower', 'Verkaufen', Action='SELL', Money=500, ScrapCost=50),
                     voraus=G.braucht(['Werkstatt']), tod='Small')
     wehr = 'FS_BASE_DEFENSE IMMUNE_TO_CAPTURE CAN_ATTACK ATTACK_NEEDS_LINE_OF_SIGHT SCORE_CREATE MP_COUNT_FOR_VICTORY'
     munition = modul('WeaponBonusUpgrade', '21', TriggeredBy=MUNITION) + modul('StealthDetectorUpdate', '22', DetectionRate=500, DetectionRange=200)
@@ -171,10 +252,12 @@ def helfer():
                 + modul('DestroyDie', '03') + modul('FXListDie', '04', DeathFX='FX_CarCrush') + module + f'  Geometry = BOX\n  GeometryMajorRadius = {x:.1f}\n  GeometryMinorRadius = {y:.1f}\n  GeometryHeight = {h:.1f}\n'
                 f'  GeometryIsSmall = {"No" if "STRUCTURE" in arten else "Yes"}\n  Shadow = SHADOW_VOLUME\nEnd\n\n')
     bild = lambda m: f'  Draw = W3DModelDraw ModuleTag_01\n    DefaultConditionState\n      Model = {m}\n    End\n    ConditionState = SNOW\n      Model = {m}_S\n    End\n  End\n'
-    wrack = lambda **w: modul('WreckUpdate', '05', FadeTime=3000, **w)
+    wrack = lambda **w: modul('WreckUpdate', '05', FadeTime=3000, TrapWeapon=N + 'Falle', TrapRange=40, TrapTime=300000, **w)
     liegt = 'IMMOBILE FORCEATTACKABLE CLEARED_BY_BUILD'
     aus = liegend('JudgementSchrottWrack', '  Draw = W3DDebrisDraw ModuleTag_01\n  End\n', liegt, 250, (13, 7, 8), wrack(Lifetime=180000))
     aus += liegend('JudgementSchrottHaufen', bild('JSBTEIL1'), liegt, 200, (9, 7, 8), wrack(Lifetime=180000, Scrap=20))
+    berg = liegend(N + 'Schrottberg', bild('JSBBERG'), 'STRUCTURE IMMOBILE UNATTACKABLE', 1000, BERG, modul('WreckUpdate', '05', Supply=2000, Scrap=8, Slowest=4))
+    aus += berg.replace(f'OBJECT:{N}Schrott\n', f'OBJECT:{N}Schrottberg\n').replace('Body = ActiveBody', 'Body = ImmortalBody').replace('Geometry = BOX', 'Geometry = CYLINDER')
     for i, (x, y, h) in enumerate(((9, 7, 11), (15, 9, 13), (14, 9, 15), (12, 7, 12), (12, 7, 11)), 1):
         # was der Schrottregen liegen lässt: versperrt den Weg und ist Schrott
         aus += liegend(f'{N}Brocken{i}', bild(f'JSBTEIL{i}'), 'STRUCTURE IMMOBILE FORCEATTACKABLE CLEARED_BY_BUILD', 2200, (x, y, h), wrack(Lifetime=150000, Scrap=25))
@@ -184,6 +267,7 @@ def helfer():
     aus += geschoss(N + 'RaketeKlein', 'JSVRAK', flug(150, 'Yes', 2500) + '  Locomotor = SET_NORMAL RocketBuggyMissileLocomotor\n', arten='PROJECTILE SMALL_MISSILE', gross=.6)
     bogen = lambda h: modul('DumbProjectileBehavior', '05', DetonateCallsKill='Yes', FirstHeight=h, SecondHeight=h, FirstPercentIndent='30%', SecondPercentIndent='70%', FlightPathAdjustDistPerSecond=0)
     aus += geschoss(N + 'OrgelGeschoss', 'JSVRAK', bogen(90))
+    aus += geschoss(N + 'SaegeGeschoss', 'JSGSAEGE', bogen(5), gross=1.2) + geschoss(N + 'BatterieGeschoss', 'JSGBATT', bogen(28), gross=1.3) + geschoss(N + 'DynamitGeschoss', 'JSGSPRENG', bogen(24), gross=1.3)
     return aus + geschoss(N + 'Panzergranate', 'JSGNIET', modul('DumbProjectileBehavior', '05', DetonateCallsKill='Yes', FirstHeight=6, SecondHeight=6, FirstPercentIndent='50%', SecondPercentIndent='90%', FlightPathAdjustDistPerSecond=100), gross=1.6)
 
 
@@ -201,6 +285,12 @@ def waffen():
     aus += waffe(N + 'Harpune', 45, 180, 'INFANTRY_MISSILE', 'EXPLODED', 5, 2400, SlowFactor='50%', SlowTime=4000, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', FireSound='RPGTrooperWeapon', **rakete('HarpuneGeschoss', 600))
     aus += waffe(N + 'Nietenkanone', 38, 170, 'ARMOR_PIERCING', takt=350, magazin=4, laden=1200, **mg('JarmenKellWeapon'))
     aus += waffe(N + 'Nietenschuss', 60, 190, 'ARMOR_PIERCING', takt=12000, FinishBelowHealth='50%', **mg('JarmenKellWeapon'))
+    wurf = lambda was, tempo, **w: dict(WeaponSpeed=tempo, ProjectileObject=f'{N}{was}Geschoss', ProjectileCollidesWith='STRUCTURES WALLS', RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', **plus, **w)
+    aus += waffe(N + 'Saegeblatt', 60, 165, 'SMALL_ARMS', radius=10, takt=2600, **wurf('Saege', 260, ProjectileDetonationFX=f'FX_{N}Saege', FireSound='JarmenKellWeapon'))
+    aus += waffe(N + 'Batterie', 50, 175, 'EXPLOSION', 'EXPLODED', 10, 2800, SlowFactor='45%', SlowTime=3500, **wurf('Batterie', 180, ProjectileDetonationFX=f'FX_{N}Kurzschluss', FireSound='AngryMobWeaponMolotov'))
+    aus += waffe(N + 'Dynamit', 130, 115, 'EXPLOSION', 'EXPLODED', 16, 2400, PreAttackDelay=2000, PreAttackType='PER_SHOT', SecondaryDamage='55.0', SecondaryDamageRadius='35.0', **wurf('Dynamit', 130, ProjectileDetonationFX='WeaponFX_SuicideDynamitePackDetonation', FireSound='AngryMobWeaponMolotov'))
+    aus += waffe(N + 'Nagelkanone', 13, 145, 'GATTLING', takt=130, **mg('QuadCannonWeapon', 'WeaponFX_TechnicalGunFire'))
+    aus += waffe(N + 'Biss', 38, 14, 'SMALL_ARMS', takt=430, PreAttackDelay=400, PreAttackType='PER_SHOT', FireFX=f'FX_{N}Biss', **plus)
     aus += waffe(N + 'BuggyMG', 9, 130, 'GATTLING', takt=130, **mg('TechnicalWeapon', 'WeaponFX_TechnicalGunFire'))
     aus += waffe(N + 'Flickenkanone', 45, 150, 'ARMOR_PIERCING', radius=5, takt=1700, WeaponRecoil=5, **granate('ScorpionTankWeapon'))
     aus += waffe(N + 'Bunkerkanone', 65, 185, 'ARMOR_PIERCING', radius=5, takt=1900, WeaponRecoil=5, **granate('MarauderTankWeapon'))
@@ -218,16 +308,41 @@ def waffen():
     aus += waffe(N + 'AnbauGattling', 9, 150, 'GATTLING', takt=100, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', **mg('GattlingTankWeapon', 'WeaponFX_GattlingTankMachineGunFire'))
     aus += waffe(N + 'AnbauGift', 24, 95, 'POISON', 'POISONED', 14, 100, WeaponSpeed=600, ProjectileObject='ToxinTruckStreamProjectile', FireFX='WeaponFX_ToxinTruckFlameWeapon', ProjectileDetonationFX='WeaponFX_ToxinTruckMissileDetonation',
                  FireSound='ToxinTractorWeaponLoop', FireSoundLoopTime=300, **plus)
+    aus += waffe(N + 'Falle', 520, 1000, 'EXPLOSION', 'EXPLODED', 30, SecondaryDamage='200.0', SecondaryDamageRadius='65.0', RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', ShockWaveAmount='25.0', ShockWaveRadius='60.0', ShockWaveTaperOff='0.5', FireFX=f'FX_{N}Falle')
     for i in range(1, 6):
         aus += waffe(f'{N}Einschlag{i}', 480, 1000, 'EXPLOSION', 'CRUSHED', 30, SecondaryDamage='170.0', SecondaryDamageRadius='60.0', RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', ShockWaveAmount='30.0', ShockWaveRadius='60.0', ShockWaveTaperOff='0.5',
                      FireFX=f'FX_{N}Brocken', FireOCL=f'OCL_{N}Brocken{i}')
     return aus
 
 
+# Die Bewegungen stehen in scripts/models/schrott/mech_robo.py und mech_hund.py
+def maschine(modell, schritt, waffen='', rauch=''):
+    """Zeichenmodul einer laufenden Maschine mit eigenem Skelett; schritt: Weg je Schleife der Laufbewegung"""
+    a = lambda n: f'{modell}_{n}.{modell}_{n}' + (f' {schritt}' if n == 'WAL' else '')
+    z = lambda bed, anim, art, mehr='': f'    ConditionState = {bed}\n      Animation = {a(anim)}\n      AnimationMode = {art}\n{mehr}    End\n'
+    return (f'  Draw = W3DModelDraw ModuleTag_01\n    OkToChangeModelColor = Yes\n    DefaultConditionState\n      Model = {modell}\n      Animation = {a("STA")}\n      AnimationMode = LOOP\n{waffen}'
+            + ''.join(f'      ParticleSysBone = {k} {t}\n' for k, t in (r.split(':') for r in rauch.split())) + '    End\n'
+            + z('MOVING', 'WAL', 'LOOP', '      Flags = RANDOMSTART\n') + z('MOVING FIRING_A', 'WAL', 'LOOP') + ''.join(z(f'{b}_A', 'ATA', 'LOOP') for b in ('FIRING', 'BETWEEN_FIRING_SHOTS')) + z('DYING', 'DIE', 'ONCE') + '  End\n')
+
+
+def ruestungen():
+    """Roboter und Hunde: aus Blech, nicht aus Fleisch"""
+    werte = dict(CRUSH=100, ARMOR_PIERCING=80, INFANTRY_MISSILE=80, SMALL_ARMS=60, GATTLING=60, COMANCHE_VULCAN=60, FLAME=60, SNIPER=30, LASER=80, POISON=0, RADIATION=0, MICROWAVE=50, HAZARD_CLEANUP=0,
+                 KILL_PILOT=0, SURRENDER=0, SUBDUAL_MISSILE=0, SUBDUAL_VEHICLE=0, SUBDUAL_BUILDING=0, PARTICLE_BEAM=100)
+    return f'Armor {N}Blech\n' + ''.join(f'  Armor = {k} {v}%\n' for k, v in werte.items()) + 'End\n\n'
+
+
+def toene():
+    """kurze Einzeltöne statt Stimmen: Metallquietschen für den Roboter, tief gestimmtes Bellen für die Hunde"""
+    ton1 = lambda name, klang, tief, laut: f'AudioEvent {N}{name}\n  Sounds = {klang}\n  Control = random\n  Limit = 2\n  Priority = normal\n  Volume = {laut}\n  VolumeShift = -10\n  PitchShift = {tief}\n  Type = ui voice player\nEnd\n\n'
+    return (ton1('RoboterWahl', 'auiycr1a auiycr1b auiycr1c', '-30 -15', 80) + ton1('RoboterLos', 'vtecstaa vtecstab vtecstac', '-35 -20', 80)
+            + ton1('HundWahl', 'addmdo1a addmdo1b', '-38 -25', 90) + ton1('HundLos', 'addmdo2a addmdo2b addmdo2c', '-38 -25', 90))
+
+
 def fahrwerke(ini):
     return (fahrwerk(ini, 'RocketBuggyLocomotor', N + 'BuggyLoco', 115, 180) + fahrwerk(ini, 'BattleMasterLocomotor', N + 'PanzerLoco', 30, 160) + fahrwerk(ini, 'BattleBusLocomotor', N + 'BusLoco', 60, 90)
             + fahrwerk(ini, 'SupplyTruckLocomotor', N + 'SchwerLoco', 40, 90) + fahrwerk(ini, 'QuadCannonLocomotor', N + 'FlakLoco', 42, 150) + fahrwerk(ini, 'ScudLauncherLocomotor', N + 'OrgelLoco', 28, 60)
-            + fahrwerk(ini, 'OverlordLocomotor', N + 'KranLoco', 20, 50))
+            + fahrwerk(ini, 'OverlordLocomotor', N + 'KranLoco', 20, 50) + fahrwerk(ini, 'BasicHumanLocomotor', N + 'RoboterLoco', 20, 180) + fahrwerk(ini, 'BasicHumanLocomotor', N + 'HundLoco', 62, 500))
 
 
 def wirkungen():
@@ -235,12 +350,16 @@ def wirkungen():
     ton = lambda name: ('Sound', dict(Name=name))
     return (fx(f'FX_{N}Funken', p('SparksMedium', 5), ton('RepairSparks')) + fx(f'FX_{N}Fertig', p('SparksLarge', 8), p('MortarDust', 1), ton('CraneAmbience')) + fx(f'FX_{N}Presse', p('SparksMedium', 14), ton('DebrisBigMetal'))
             + fx(f'FX_{N}Kugel', p('MortarDust', 1), p('SparksMedium', 6), ton('BuildingFallingMetal')) + fx(f'FX_{N}Magnet', p('BlueSparks', 4), p('EMPSparks', 4))
+            + fx(f'FX_{N}Saege', p('SparksMedium', 2), ton('RepairSparks')) + fx(f'FX_{N}Kurzschluss', p('BlueSparks', 2), p('EMPSparks', 3), p('SparksMedium', 3), ton('RepairSparks')) + fx(f'FX_{N}Biss', p('SparksMedium', 6), ton('RepairSparks'))
+            + fx(f'FX_{N}Kaputt', p('SparksLarge', 8), p('MortarDust', 2), ton('BuildingFallingMetal'))
+            + fx(f'FX_{N}Falle', p('ArtilleryBarrageDebris', 2), p('SparksLarge', 6), ton('DebrisBigMetal'), ('ViewShake', dict(Type='NORMAL')))
             + fx(f'FX_{N}Abwurf', ton('WallMetalDie')) + fx(f'FX_{N}Brocken', p('ArtilleryBarrageDust', 1), p('ArtilleryBarrageDebris', 2), p('SparksLarge', 6), ton('DebrisBigMetal'), ('ViewShake', dict(Type='NORMAL'))))
 
 
 def listen(ini):
     aus = (f'ObjectCreationList OCL_{N}Konvoi\n  CreateObject\n    ObjectNames = {N}Buggy\n    Count = 6\n    SpreadFormation = Yes\n    MinDistanceAFormation = 25.0\n    MinDistanceBFormation = 30.0\n    MaxDistanceFormation = 200.0\n'
            '    DiesOnBadLand = No\n  End\nEnd\n\n')
+    aus += f'ObjectCreationList OCL_{N}Reste\n  CreateObject\n    ObjectNames = JudgementSchrottHaufen\n    Count = 1\n    Disposition = ON_GROUND_ALIGNED\n  End\nEnd\n\n'
     for i in range(1, 6):
         aus += f'ObjectCreationList OCL_{N}Brocken{i}\n  CreateObject\n    ObjectNames = {N}Brocken{i}\n    Count = 1\n    Disposition = ON_GROUND_ALIGNED\n  End\nEnd\n\n'
     pad = original(ini, 'ObjectCreationList', 'OCL_DemoGen_ReinforcementPadGLAVehicle')
@@ -254,6 +373,7 @@ def kraefte():
     w = lambda n: {'RequiredScience': G.science(n)}
     aus = ''.join(G.kraft('Stufe' + s, 'SPECIAL_SCRAP_LEVEL', 0) for s in STUFEN)
     aus += G.kraft('Wiederbeleben', 'SPECIAL_SCRAP_WELD', 1000, RadiusCursorRadius=30)
+    aus += G.kraft('Falle', 'SPECIAL_SCRAP_WELD', 5000, RadiusCursorRadius=30) + G.kraft('Zerlegen', 'SPECIAL_SCRAP_WELD', 500, RadiusCursorRadius=30) + ''.join(G.kraft(n, 'SPECIAL_SCRAP_LEVEL', 0) for n in ('Kaufen', 'Verkaufen'))
     aus += G.kraft('Pluenderfahrt', 'SPECIAL_SCRAP_COLLECT', 120000, RadiusCursorRadius=200, **w('Pluenderfahrt'), **teilt)
     aus += G.kraft('Konvoi', 'SPECIAL_SCRAP_CONVOY', 240000, RadiusCursorRadius=60, **w('Konvoi'), **teilt)
     aus += G.kraft('Auferstehung', 'SPECIAL_SCRAP_REVIVE', 300000, RadiusCursorRadius=120, **w('Auferstehung'), **teilt)
@@ -261,8 +381,8 @@ def kraefte():
 
 
 def aufruestungen():
-    u = lambda name, preis, zeit, art, bild: felder('Upgrade', name, DisplayName=f'UPGRADE:{name[8:]}', Type=art, BuildTime=f'{zeit}.0', BuildCost=preis, ButtonImage=G.symbol(bild))
-    aus = ''.join(u(teil(n), p[0], 8, 'OBJECT', n) for n, p in {**PANZER, **WAFFENTEILE}.items())
+    u = lambda name, preis, zeit, art, bild, **w: felder('Upgrade', name, DisplayName=f'UPGRADE:{name[8:]}', Type=art, BuildTime=f'{zeit}.0', BuildCost=preis, ButtonImage=G.symbol(bild), **w)
+    aus = ''.join(u(teil(n), 0, 8, 'OBJECT', n, ScrapCost=p[0]) for n, p in {**PANZER, **WAFFENTEILE}.items())
     return aus + u(MUNITION, 2000, 45, 'PLAYER', 'Kanone') + u(FLICKEN, 1500, 40, 'PLAYER', 'Schweisser') + u(NIETEN, 1500, 40, 'PLAYER', 'Platten')
 
 
@@ -280,6 +400,8 @@ def knoepfe():
     for s in STUFEN:
         aus += G.kraftknopf('Stufe' + s, f'{N}Stufe{s}', 'Stufe' + s)
     aus += G.kraftknopf('Wiederbeleben', N + 'Wiederbeleben', 'Wiederbeleben', 'FRIENDLY_SPECIALPOWER')
+    aus += G.kraftknopf('Falle', N + 'Falle', 'Falle', 'FRIENDLY_SPECIALPOWER')
+    aus += G.kraftknopf('Zerlegen', N + 'Zerlegen', 'Zerlegen', 'FRIENDLY_SPECIALPOWER') + ''.join(G.kraftknopf(n, N + n, n) for n in ('Kaufen', 'Verkaufen'))
     for n, kreis in (('Pluenderfahrt', 'FRIENDLY_SPECIALPOWER'), ('Konvoi', 'AMBUSH'), ('Auferstehung', 'FRIENDLY_SPECIALPOWER')):
         aus += G.kraftknopf(n, N + n, n, kreis, G.science(n), True)
     aus += G.kraftknopf('Schrottregen', N + 'Schrottregen', 'Schrottregen', 'SCUDSTORM', leiste=True)
@@ -290,14 +412,15 @@ def leisten():
     teile = {i: '@' + n for i, n in enumerate(TEILE, 1)}
     aus = G.leiste('Schweisser', {**{i: '@' + g for i, g in enumerate(GEBAEUDE, 1)}, 12: '@Wiederbeleben', 13: 'Command_DisarmMinesAtPosition', 14: 'Command_Stop'})
     aus += G.leiste('Pluenderer', {1: 'Command_GLAInfantryRebelCaptureBuilding', **KAMPF}) + G.leiste('Harpunier', KAMPF) + G.leiste('Rost', {1: '@Nietenschuss', **KAMPF})
+    aus += G.leiste('Sprengmeister', {1: '@Falle', **KAMPF}) + ''.join(G.leiste(n, KAMPF) for n in ('Werfer', 'Roboter', 'Hunde'))
     aus += ''.join(G.leiste(n, {**teile, **KAMPF}) for n in ('Buggy', 'Flickenpanzer', 'Feuerlaster', 'Flakwagen', 'Orgel')) + ''.join(G.leiste(n, KAMPF) for n in ('Abrissbirne', 'Magnetkran'))
     aus += G.leiste('Abschlepper', {14: 'Command_Stop'})
     aus += G.leiste('Bus', {**{i: 'Command_TransportExit' for i in range(1, 9)}, 10: 'Command_Evacuate', **KAMPF, **{i: '@' + n for i, n in enumerate(TEILE, 15)}}, True)
-    aus += G.leiste('Zentrale', {1: '@Schweisser', 4: '@Konvoi', 5: '@Auferstehung', 13: SAMMEL, 14: WEG}) + G.leiste('Presse', {1: '@Abschlepper', 4: '@Pluenderfahrt', 13: SAMMEL, 14: WEG})
+    aus += G.leiste('Zentrale', {1: '@Schweisser', 4: '@Konvoi', 5: '@Auferstehung', 13: SAMMEL, 14: WEG}) + G.leiste('Presse', {1: '@Abschlepper', 2: '@Zerlegen', 4: '@Pluenderfahrt', 13: SAMMEL, 14: WEG})
     aus += G.leiste('Nachschub', {1: '@Schweisser', 13: SAMMEL, 14: WEG})
-    aus += G.leiste('Kaserne', {1: '@Pluenderer', 2: '@Harpunier', 3: '@Rost', 11: 'Command_UpgradeGLARebelCaptureBuilding', 13: SAMMEL, 14: WEG})
+    aus += G.leiste('Kaserne', {1: '@Pluenderer', 2: '@Harpunier', 3: '@Werfer', 4: '@Sprengmeister', 5: '@Roboter', 6: '@Hunde', 7: '@Rost', 11: 'Command_UpgradeGLARebelCaptureBuilding', 13: SAMMEL, 14: WEG})
     aus += G.leiste('Werkstatt', {**{i: '@' + n for i, n in enumerate([n for n in FAHRZEUGE if n != 'Abschlepper'], 1)}, **{i: '@Stufe' + s for i, s in enumerate(STUFEN, 9)}, 13: SAMMEL, 14: WEG})
-    aus += G.leiste('Basar', {1: '@Munition', 2: '@Selbstflicken', 3: '@Schmiedestahl', 14: WEG}) + G.leiste('Schleuder', {1: '@Schrottregen', 14: WEG})
+    aus += G.leiste('Basar', {1: '@Munition', 2: '@Selbstflicken', 3: '@Schmiedestahl', 5: '@Kaufen', 6: '@Verkaufen', 14: WEG}) + G.leiste('Schleuder', {1: '@Schrottregen', 14: WEG})
     aus += ''.join(G.leiste(n, {14: WEG}) for n in ('Wall',)) + ''.join(G.leiste(n, {13: 'Command_Stop', 14: WEG}) for n in ('Flakturm', 'Bunker'))
     return aus + G.leiste('Kurzwahl', {i: f'@{n}Leiste' for i, n in enumerate(('Schrottregen', 'Pluenderfahrt', 'Konvoi', 'Auferstehung'), 1)})
 
@@ -308,9 +431,15 @@ def build_files(ini, dateien):
     rangknoepfe, rangleisten = G.raenge(RAENGE)
     stahl = lambda s: re.sub(r'(?m)^(  Geometry = )', modul('MaxHealthUpgrade', '24', TriggeredBy=NIETEN, AddMaxHealth='60.0', ChangeType='ADD_CURRENT_HEALTH_TOO').replace('\\', r'\\') + r'\1', s)
     neu = {
-        'Object': gebaeude(ini) + soldaten(ini) + stahl(fahrzeuge(ini)) + helfer() + wrackteile, 'Weapon': waffen(), 'Locomotor': fahrwerke(ini), 'FXList': wirkungen(),
+        'Object': gebaeude(ini) + soldaten(ini) + stahl(fahrzeuge(ini)) + helfer() + wrackteile, 'Weapon': waffen(), 'Armor': ruestungen(), 'SoundEffects': toene(), 'ParticleSystem': qualm(ini), 'Locomotor': fahrwerke(ini), 'FXList': wirkungen(),
         'ObjectCreationList': listen(ini) + wracklisten, 'Upgrade': aufruestungen(), 'Science': ''.join(G.wissenschaft(n, r, 'GLA') for n, r in wissen.items()), 'SpecialPower': kraefte(),
         'CommandButton': knoepfe() + rangknoepfe, 'CommandSet': leisten() + rangleisten,
         'PlayerTemplate': G.spieler(ini, 'R:205 G:110 B:40', 'Zentrale', 'Schweisser', 4, '  CollectsWrecks = Yes\n'),
     }
-    return G.abgeben(neu, dateien, ini, 'Schrottbaron')
+    aus = G.abgeben(neu, dateien, ini, 'Schrottbaron')
+    # Zahnrad vor dem Schrottvorrat neben dem Geld (InGameUI::drawScrap)
+    import pngtga
+    with open(os.path.join(HIER, 'Wappen', ZAHNRAD + '.png'), 'rb') as f:
+        aus[f'Art\\Textures\\{ZAHNRAD}.tga'] = klein(*pngtga.read_png(f.read()), 4)
+    aus['Data\\INI\\MappedImages\\HandCreated\\JudgementSchrottbaron.ini'] += felder('MappedImage', ZAHNRAD, Texture=ZAHNRAD + '.tga', TextureWidth=64, TextureHeight=64, Coords='Left:0 Top:0 Right:64 Bottom:64', Status='NONE')
+    return aus

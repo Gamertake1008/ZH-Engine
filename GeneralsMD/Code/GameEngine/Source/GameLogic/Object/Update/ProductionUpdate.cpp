@@ -300,6 +300,10 @@ Bool ProductionUpdate::queueUpgrade( const UpgradeTemplate *upgrade )
 		return FALSE;
 	}
 
+	// Judgement 25/12/2026: a second click can come before the first one has taken the scrap
+	if( !TheScrapyards->pay( player, upgrade->getScrapCost() ) )
+		return FALSE;
+
 	// take the cost for the build away from the player
 	Money *money = player->getMoney();
 	money->withdraw( upgrade->calcCostToBuild( player ) );
@@ -400,6 +404,7 @@ Bool ProductionUpdate::queueCreateUnit( const ThingTemplate *unitType, Productio
 	Player *player = getObject()->getControllingPlayer();
 	Money *money = player->getMoney();
 	money->withdraw( unitType->calcCostToBuild( player ) );
+	TheScrapyards->pay( player, unitType->getScrapCost() );
 
 	// allocate a new production entry
 	ProductionEntry *production = newInstance(ProductionEntry);
@@ -1068,6 +1073,7 @@ Bool ProductionUpdate::cancelUpgrade( ProductionEntry *production )
 	// refund money back to the player
 	Money *money = player->getMoney();
 	money->deposit( production->m_upgradeToResearch->calcCostToBuild( player ), TRUE, FALSE );
+	TheScrapyards->refund( player, production->m_upgradeToResearch->getScrapCost() );
 
 	// remove this production from the queue
 	removeFromProductionQueue( production );
@@ -1102,6 +1108,7 @@ Bool ProductionUpdate::cancelUnitCreate( ProductionEntry *production )
 	// give the player the cost of the object back
 	Money *money = player->getMoney();
 	money->deposit( production->m_objectToProduce->calcCostToBuild( player ), TRUE, FALSE );
+	TheScrapyards->refund( player, production->m_objectToProduce->getScrapCost() );
 
 	// remove from queue list
 	removeFromProductionQueue( production );

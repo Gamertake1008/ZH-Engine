@@ -244,7 +244,14 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				TheInGameUI->message( "GUI:NotEnoughMoneyToBuild" );
 				break;
 			}
-			else if (cmt == CANMAKE_QUEUE_FULL)
+#if RTS_ZEROHOUR
+			if (cmt == CANMAKE_NO_SCRAP)
+			{
+				TheInGameUI->message( "GUI:JudgementSchrottFehlt" );
+				break;
+			}
+#endif
+			if (cmt == CANMAKE_QUEUE_FULL)
 			{
 				TheInGameUI->message( "GUI:ProductionQueueFull" );
 				break;
@@ -289,7 +296,14 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				TheInGameUI->message( "GUI:NotEnoughMoneyToBuild" );
 				break;
 			}
-			else if (cmt == CANMAKE_QUEUE_FULL)
+#if RTS_ZEROHOUR
+			if (cmt == CANMAKE_NO_SCRAP)
+			{
+				TheInGameUI->message( "GUI:JudgementSchrottFehlt" );
+				break;
+			}
+#endif
+			if (cmt == CANMAKE_QUEUE_FULL)
 			{
 				TheInGameUI->message( "GUI:ProductionQueueFull" );
 				break;
@@ -331,7 +345,14 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				TheInGameUI->message( "GUI:NotEnoughMoneyToBuild" );
 				break;
 			}
-			else if (cmt == CANMAKE_QUEUE_FULL)
+#if RTS_ZEROHOUR
+			if (cmt == CANMAKE_NO_SCRAP)
+			{
+				TheInGameUI->message( "GUI:JudgementSchrottFehlt" );
+				break;
+			}
+#endif
+			if (cmt == CANMAKE_QUEUE_FULL)
 			{
 				TheInGameUI->message( "GUI:ProductionQueueFull" );
 				break;
@@ -402,7 +423,14 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				TheInGameUI->message( "GUI:NotEnoughMoneyToBuild" );
 				break;
 			}
-			else if (cmt == CANMAKE_QUEUE_FULL)
+#if RTS_ZEROHOUR
+			if (cmt == CANMAKE_NO_SCRAP)
+			{
+				TheInGameUI->message( "GUI:JudgementSchrottFehlt" );
+				break;
+			}
+#endif
+			if (cmt == CANMAKE_QUEUE_FULL)
 			{
 				TheInGameUI->message( "GUI:ProductionQueueFull" );
 				break;

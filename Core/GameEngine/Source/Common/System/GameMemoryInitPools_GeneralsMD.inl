@@ -348,6 +348,7 @@ static PoolSizeRec PoolSizes[] =
 	{ "WreckHaulerUpdate", 16, 16 },
 	{ "WreckWelderUpdate", 16, 16 },
 	{ "ScrapYardUpdate", 16, 16 },
+	{ "ScrapMountainUpdate", 16, 16 },
 	{ "SideGunUpdate", 64, 32 },
 	{ "AttachmentUpgrade", 64, 32 },
 	{ "MagnetCraneUpdate", 16, 16 },

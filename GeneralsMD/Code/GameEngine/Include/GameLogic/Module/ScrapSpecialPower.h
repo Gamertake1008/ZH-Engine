@@ -37,6 +37,9 @@ enum ScrapAction CPP_11(: Int)
 	SCRAP_REVIVE,
 	SCRAP_WELD,
 	SCRAP_SLING,
+	SCRAP_DISMANTLE,						///< the own vehicle next to the target drives to the press
+	SCRAP_BUY,									///< scrap for money
+	SCRAP_SELL,									///< money for scrap
 
 	SCRAP_ACTION_COUNT
 };
@@ -53,7 +56,8 @@ public:
 	Int m_action;
 	Real m_radius;
 	Int m_level;								///< SCRAP_LEVEL: the rank, 0 = none
-	Int m_cost;									///< SCRAP_LEVEL: for each vehicle
+	Int m_cost;									///< SCRAP_LEVEL: for each vehicle; SCRAP_BUY, SCRAP_SELL: so much scrap
+	Int m_money;								///< SCRAP_BUY, SCRAP_SELL: for so much money
 	Real m_health;							///< SCRAP_REVIVE: part of the full health
 	const FXList *m_fx;					///< at each wreck
 
@@ -75,6 +79,7 @@ public:
 
 	/// Is this the level that is on right now? For the button.
 	Bool isLevelOn() const;
+	Bool canTrade() const;				///< FALSE if he has too little for SCRAP_BUY or SCRAP_SELL
 
 protected:
 
