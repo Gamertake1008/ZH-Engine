@@ -53,7 +53,50 @@ def zwei(arten):
         K_=dict(B=1200,H=900,winkel=-45,neig=38,karte=5000,zoom=1.); S('schaden',[vorschau(wk('_D'),**K_),vorschau(wk('_E'),**K_)],[np.concatenate([vorschau(zielen(D,n+z,(0,0,0),0,0),**{**K_,'B':600,'H':520}) for z in('_D','_E')],1) for n in('JBBTURM','JBBFLAK')])
     if 'schnee' in arten:
         K_=dict(B=1200,H=900,winkel=-45,neig=38,karte=5000,zoom=1.); S('schnee',[vorschau(wk('_S'),**K_),vorschau(wk('_ES'),**K_)],[np.concatenate([vorschau(zielen(D,n+z,(0,0,0),0,0),**{**K_,'B':600,'H':520}) for z in('_S','_DS')],1) for n in('JBBTURM','JBBFLAK')])
+def flugwege():
+    """Wege des Jaegers wie im Spiel (ParkInHangars): aus dem Bunker gerade bis zur Hoehe von PREP, quer dorthin, Start, Bahnende: [(Nummer, [Punkte])]"""
+    import bau_flug; P={k:A_(p[:2],float) for k,(p,_) in bau_flug.PUNKTE.items()}; O=[]
+    for k,(b_,p) in enumerate(((1,1),(2,1),(1,2),(2,2))):
+        h,q,s,e=P[f'RUNWAY{b_}PARK{p}HAN'],P[f'RUNWAY{b_}PREP{p}'],P[f'RUNWAYSTART{b_}'],P[f'RUNWAYEND{b_}']; m=A_((q[0],h[1])) if k!=1 else A_((h[0],q[1])); O.append((k+1,[h,m,q,s,e]))
+    return O
+def flug(arten):
+    """Bilder des Flugplatzes: alle tore schaden punkte nacht"""
+    D=lade(PAKET2); D['EXTNKMZL01.TGA']=D['JBBTURMG.TGA']; T=lambda z,b:[] if 'E' in z else [q for i in range(1,5) for q in modell(D,f'JBBFLUGT{i}'+z,bild_=b if np.isscalar(b) else b[i-1],lauf='AUF')]; F=lambda z='',b=0,t=60:modell(D,'JBBFLUG'+z,bild_=t)+T(z,b); S=lambda name,*R:write_png(f'{BILD}/BricsFlugplatz{name}.png',np.ascontiguousarray(np.concatenate([np.concatenate(r,1) for r in R])))
+    fl=lade('BricsFlieger'); fl['EXTNKMZL01.TGA']=D['JBBTURMG.TGA']
+    def jg(x,y,dreh,n='JBFJAEG'): R=dm(dreh); q=modell(fl,n); a=np.concatenate([t[0] for t in q]); print(n,a.min(0).round(1),a.max(0).round(1),flush=True); return [(t[0]@R.T+(x,y,Z_),t[1]@R.T,*t[2:]) for t in q]
+    Z_=.3
+    if 'alle' in arten: S('',[vorschau(sand(F(b=(0,44,0,0))),B=2000,H=1400,winkel=-47,neig=43,zoom=3.95,karte=6000,mitte=(-1,2,8.))])
+    if 'tore' in arten:
+        K_=dict(B=900,H=700,winkel=-22,neig=24,karte=5000,zoom=3.4,mitte=(-36.,-34.,8.)); K2=dict(K_,winkel=-66,neig=30,zoom=4.2,mitte=(-13.5,38.,8.)); S('_tore',[vorschau(F(b=b),**K_) for b in(0,22,44)],[vorschau(F(b=b),**K2) for b in(0,22,44)],[vorschau(F(b=44)+j,**k_) for j,k_ in((jg(-55.45,-49.56,0)+jg(-55.45,-19.95,0),K_),(jg(-22.,-49.56,0)+jg(1.95,-30.,-90),K_),(jg(-13.53,34.,-90),K2))])
+    if 'schaden' in arten: K_=dict(B=1500,H=1080,winkel=-47,neig=43,karte=5000,zoom=1.); S('_schaden',[vorschau(F('_D'),**K_),vorschau(F('_E'),**K_)])
+    if 'schnee' in arten: K_=dict(B=1300,H=940,winkel=-47,neig=43,karte=5000,zoom=1.); S('_schnee',[vorschau(F('_S',(0,44,0,0)),**K_),vorschau(F('_DS'),**K_)],[vorschau(F('_ES'),**K_),vorschau(F('_S',(0,44,0,0)),**{**K_,'zoom':2.3,'mitte':(4.,-6.,4.)})])
+    if 'punkte' in arten:
+        # Draufsicht; Linien und Namen zeichnet PowerShell (System.Drawing) nach der Liste <ARB>/punkte.json, weil hier kein PIL da ist
+        import bau_flug,json,subprocess; N=F(b=44); al=np.concatenate([q[0] for q in N]); B,H=1900,1740; a=math.radians(89.9); m=.95*min(B/np.ptp(al[:,0]),H/np.ptp(al[:,1]*math.sin(a)+al[:,2]*math.cos(a))); p=lambda x,y:[round(B/2+m*x,1),round(H/2-m*y,1)]; L_=[]
+        write_png(f'{ARB}/punkte0.png',np.ascontiguousarray(vorschau(N,B=B,H=H,zoom=1.,winkel=-90,neig=89.9,karte=5000,mitte=(0,0,0)))); V=lambda P,f,al_=255,fuell=False,b=2:L_.append(dict(art='flaeche' if fuell else 'linie',p=[p(*q) for q in P],f=[al_,*f],b=b)); FA=((255,70,50),(60,230,90),(255,210,40),(70,200,255))
+        umriss=lambda c_,w_:[A_(c_)+dm(w_)[:2,:2]@A_(q) for q in((14,0),(9,1.6),(-3,9.5),(-8,9.5),(-7,2.4),(-14,5),(-14,-5),(-7,-2.4),(-8,-9.5),(-3,-9.5),(9,-1.6),(14,0))]
+        for (k,W),c_ in zip(flugwege(),FA):
+            w0=-90 if k==2 else 0
+            for u,v in zip(W,W[1:]):
+                if np.linalg.norm(v-u)<1e-6: continue
+                d=(v-u)/np.linalg.norm(v-u); n=A_((-d[1],d[0]))*9.5; V((u+n,v+n,v-n,u-n),c_,34,True); V((u,v),c_,255,b=3)
+            V(umriss(W[0],w0),c_,120,True); V(umriss(W[0],w0),(255,255,255)); V(umriss(W[0]+(W[1]-W[0])*.62,w0),c_)
+            pk=bau_flug.PUNKTE['RUNWAY%dPARKING%d'%(((1,1),(2,1),(1,2),(2,2))[k-1])][0][:2]; V(umriss(pk,w0),(255,255,255),200)
+        hp=A_(bau_flug.PUNKTE['HELIPARK01'][0][:2]); V([hp+22*A_((math.cos(t),math.sin(t))) for t in np.linspace(0,2*math.pi,49)],(255,90,255),b=3); alt={}
+        for n,(q,w_) in bau_flug.PUNKTE.items():
+            r_=math.radians(w_); V((q[:2],(q[0]+5*math.cos(r_),q[1]+5*math.sin(r_))),(255,255,255),b=3); k=(round(q[0]/9),round(q[1]/5)); j=alt.get(k,0); alt[k]=j+1; tx=n
+            for u,v in(('RUNWAY','Runway'),('PARKING','Parking'),('PARK','Park'),('PREP','Prep'),('HAN','Han'),('START','Start'),('END','End'),('HELI','Heli')): tx=tx.replace(u,v)
+            x,y=p(*q[:2]); L_.append(dict(art='punkt',p=[[x,y]],f=[255,255,255,255],b=5,t=tx,o=[8,(8 if 'PARKING' in n or 'START' in n else -28)+j*20]))
+        for k,((x,y),w_) in bau_flug.LAGE.items(): L_.append(dict(art='text',p=[p(x+9,y+13) if w_==0 else p(x-13,y-6)],f=[255,255,235,120],b=0,t=f'Tor {k} = DOOR_{k}',o=[0,0]))
+        json.dump(L_,open(f'{ARB}/punkte.json','w')); open(f'{ARB}/punkte.ps1','w').write("""Add-Type -AssemblyName System.Drawing
+$im=[Drawing.Bitmap]::FromFile('%s/punkte0.png'); $z=New-Object Drawing.Bitmap $im.Width,$im.Height; $g=[Drawing.Graphics]::FromImage($z); $g.DrawImage($im,0,0,$im.Width,$im.Height); $g.SmoothingMode='AntiAlias'; $s=New-Object Drawing.Font 'Arial',13,([Drawing.FontStyle]::Bold)
+foreach($q in (Get-Content '%s/punkte.json' -Raw | ConvertFrom-Json)){ $c=[Drawing.Color]::FromArgb($q.f[0],$q.f[1],$q.f[2],$q.f[3]); $p=[Drawing.PointF[]]@($q.p | ForEach-Object { New-Object Drawing.PointF $_[0],$_[1] })
+ if($q.art -eq 'flaeche'){ $g.FillPolygon((New-Object Drawing.SolidBrush $c),$p) } elseif($q.art -eq 'linie'){ $g.DrawLines((New-Object Drawing.Pen $c,$q.b),$p) }
+ else { if($q.art -eq 'punkt'){ $g.FillEllipse([Drawing.Brushes]::Black,$p[0].X-6,$p[0].Y-6,12,12); $g.DrawEllipse((New-Object Drawing.Pen $c,2),$p[0].X-6,$p[0].Y-6,12,12) }
+  $m=$g.MeasureString($q.t,$s); $x=[Math]::Min($p[0].X+$q.o[0],$im.Width-$m.Width-2); $y=$p[0].Y+$q.o[1]; $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(185,0,0,0))),$x,$y,$m.Width,$m.Height); $g.DrawString($q.t,$s,(New-Object Drawing.SolidBrush $c),$x,$y) } }
+$z.Save('%s/BricsFlugplatz_punkte.png',[Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $z.Dispose(); $im.Dispose()"""%(ARB,ARB,BILD)); subprocess.run(['powershell','-NoProfile','-ExecutionPolicy','Bypass','-File',f'{ARB}/punkte.ps1'],check=True,creationflags=0x08000000)
 if __name__=='__main__':
+    if sys.argv[1]=='flug': flug(sys.argv[2:]); sys.exit()
     if sys.argv[1]=='zwei': zwei(sys.argv[2:]); sys.exit()
     D=lade()
     if sys.argv[1]=='alle':

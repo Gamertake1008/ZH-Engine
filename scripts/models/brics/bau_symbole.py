@@ -1,6 +1,6 @@
 """Knopfbilder: Blatt BricsBautenSYMB.tga (2048x512), Felder 256x204, acht je Reihe. Hintergrund der ganzen Familie: staubige Weite im warmen Abendlicht"""
 from bau_aus import *
-FB,FH,SS=256,204,2; W_,H_=FB*SS,FH*SS; REIHE=['JBBHQ','JBBKRAFT','JBBNACH','JBBKAS']; REIHE2=['JBBWERK','JBBTURM','JBBFLAK','JBBFLAKR']
+FB,FH,SS=256,204,2; W_,H_=FB*SS,FH*SS; REIHE=['JBBHQ','JBBKRAFT','JBBNACH','JBBKAS']; REIHE2=['JBBWERK','JBBTURM','JBBFLAK','JBBFLAKR','JBBFLUG']
 def himmel(seed=1,horizont=.46):
     """Abendhimmel mit tiefer Sonne, Tafelberge im Dunst, davor staubige Ebene"""
     r=np.random.default_rng(seed); y=np.linspace(0,1,H_)[:,None]; yy,xx=np.mgrid[:H_,:W_]; t=np.clip(y/horizont,0,1)[...,None]; I=A_((92,84,96))*(1-t)**1.4+A_((244,186,112))*(1-(1-t)**1.4); I=np.broadcast_to(I,(H_,W_,3)).copy()
@@ -24,4 +24,4 @@ def blatt_(nur_=(),zwei=False):
     for i,n in enumerate(REIHE2 if zwei else REIHE):
         if nur_ and n not in nur_: continue
         I[i//8*FH:(i//8+1)*FH,i%8*FB:(i%8+1)*FB]=feld(n); print('Symbol',n,flush=True)
-    np.save(p,I); pickle.dump({f'Art/Textures/{paket}SYMB.tga':tga(I)},open(ARB+('/SYMBOLE2.p' if zwei else '/SYMBOLE.p'),'wb')); write_png(f'{BILD}/{paket}_symbole.png',np.ascontiguousarray(I[:FH,:FB*4]))
+    np.save(p,I); pickle.dump({f'Art/Textures/{paket}SYMB.tga':tga(I)},open(ARB+('/SYMBOLE2.p' if zwei else '/SYMBOLE.p'),'wb')); write_png(f'{BILD}/{paket}_symbole.png',np.ascontiguousarray(I[:FH,:FB*(5 if zwei else 4)]))

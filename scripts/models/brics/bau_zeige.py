@@ -2,7 +2,7 @@
 Dieselben Blaetter und Formen wie im Spiel, dazu Sonnenschatten wie in der Engine."""
 import re,time,importlib
 from bau_teile import *
-MODUL=dict(JBBHQ='bau_hq',JBBKRAFT='bau_kraft',JBBNACH='bau_nach',JBBKAS='bau_kas'); BAUTEN=list(MODUL); MODUL.update(JBBWERK='bau_werk',JBBTURM='bau_turm',JBBFLAK='bau_flak'); BAUTEN2=list(MODUL)[4:]; TEILE2=['JBBWERKT','JBBFLAKR']; GROSS=dict(JBBTURM=(1024,1024,256),JBBFLAK=(1024,1024,256)); TEAM=('team','fahne'); BLAU=(.22,.46,.92)
+MODUL=dict(JBBHQ='bau_hq',JBBKRAFT='bau_kraft',JBBNACH='bau_nach',JBBKAS='bau_kas'); BAUTEN=list(MODUL); MODUL.update(JBBWERK='bau_werk',JBBTURM='bau_turm',JBBFLAK='bau_flak',JBBFLUG='bau_flug'); BAUTEN2=list(MODUL)[4:]; TEILE2=['JBBWERKT','JBBFLAKR']; GROSS=dict(JBBTURM=(1024,1024,256),JBBFLAK=(1024,1024,256)); TEAM=('team','fahne'); BLAU=(.22,.46,.92)
 def baue(n): return importlib.import_module(MODUL[n]).bau()
 ZERST=dict(JBBKAS='bau_kas_e')          # eigener Bau fuer den Zustand E, mit eigenen Blaettern
 def zerst(n): return importlib.import_module(ZERST[n]).bau()

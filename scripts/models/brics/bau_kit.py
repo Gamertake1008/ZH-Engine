@@ -408,7 +408,8 @@ class Atlas:
             for Z,W_ in((q.I,I),(q.pos,pos),(q.nz,nz),(q.ao,ao),(q.art,art)):
                 W_=np.pad(W_,((r,r),(r,r))+((0,0),)*(W_.ndim-2),mode='edge'); W_=W_.swapaxes(0,1) if h>b else W_; Z[y-r:y-r+W_.shape[0],x-r:x-r+W_.shape[1]]=W_
         return q
-    def blatt(q,schaden=0.,schnee=False,seed=1):
+    def blatt(q,schaden=0.,schnee=False,seed=1,raeum=None):
+        """raeum(x,y,z): (geraeumt 0..1, Raeumrichtung laengs y 0/1) fuer Bodenflaechen; dort bleiben nur duenne Schneereste und Raeumspuren"""
         I=q.I.copy(); nz=q.nz; P=q.pos; a=q.art; fest=a!=2; bo=a==1
         if schaden:
             n=rau3(P,11,3,seed)*.55+rau3(P,2.6,3,seed+5)*.45; t=np.where(bo,.56,.53)-.07*(schaden-.8); m=stufe(n,t,t+.13)*np.where(a==4,.40,np.where(bo,.62,.80))*fest; r=np.exp(-((n-t)/.018)**2)*.30*fest*(~bo); I=misch(I,(122,92,64),r); I=misch(I,(30,28,26),m*min(1,schaden+.1))
@@ -418,7 +419,10 @@ class Atlas:
                 R=max(2,int(D*rng.uniform(.25,.75))); y,x=rng.integers(R,G-R,2)
                 if a[y,x] in(0,3,4): g=np.linspace(0,32,2*R).astype(int); d=np.hypot(yy,xx)[g][:,g]; J=I[y-R:y+R,x-R:x+R]; J*=(1-.85*np.clip(1.4-d*3,0,1))[...,None]; J+=(34*np.exp(-((d-.55)/.12)**2))[...,None]
         if schnee:
-            n=rau3(P,6,4,seed+3); m=stufe(nz,.30,.75)*np.where(bo,stufe(n,.30,.52),stufe(n,.22,.40))*np.where(a==4,.55,.93)*fest; m=np.maximum(m,.5*stufe(n,.6,.75)*(np.abs(nz)<.3)*(a==0)); f=A_((206,213,224),F4)*(.90+.12*rau3(P,1.2,2,seed)[...,None]); m=m*(1-.35*bool(schaden)); I=I*(1-m[...,None])+f*m[...,None]
+            n=rau3(P,6,4,seed+3); m=stufe(nz,.30,.75)*np.where(bo,stufe(n,.30,.52),stufe(n,.22,.40))*np.where(a==4,.55,.93)*fest; m=np.maximum(m,.5*stufe(n,.6,.75)*(np.abs(nz)<.3)*(a==0))
+            if raeum:
+                c,qu=raeum(P[...,0],P[...,1],P[...,2]); c=c*bo; X=np.where(qu[...,None]>.5,P*A_((1.,.07,1.),F4),P*A_((.07,1.,1.),F4)); s=rau3(X,.55,2,seed+11); g=rau3(P,8,3,seed+12); rest=.10*stufe(g,.40,.62)+.27*stufe(s,.60,.74)*stufe(g,.38,.60)+.42*stufe(rau3(P,2.2,3,seed+13),.69,.77); I=I*(1-.05*c*(.5+g))[...,None]; m=m*(1-c)+np.minimum(rest,.62)*c
+            f=A_((206,213,224),F4)*(.90+.12*rau3(P,1.2,2,seed)[...,None]); m=m*(1-.35*bool(schaden)); I=I*(1-m[...,None])+f*m[...,None]
         I=I*np.where(fest,q.ao*(.88+.12*np.clip(nz,-.6,1)),1)[...,None]; return np.clip(I*1.12,0,255).astype(np.uint8)
 # ---------------------------------------------------------------- Netz
 def netz(S):

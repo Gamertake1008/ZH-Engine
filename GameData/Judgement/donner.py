@@ -6,7 +6,7 @@ Modelle: scripts/models/donner, Pakete DonnerInfanterie, DonnerFahrzeuge, Donner
 """
 import re
 
-from general_bau import KETTE, RAD, General, bloecke, dinge, dran, ersetze, fahrwerk, fahrzeugbild, felder, fx, geschoss, hausbild, lauf, modul, ohne_block, original, saetze, setze, tor, waffe, zustaende, zweitschuss
+from general_bau import KETTE, RAD, General, bloecke, dinge, dran, ersetze, fahrwerk, fahrzeugbild, felder, fx, geschoss, hangartore, hausbild, lauf, modul, ohne_block, original, saetze, setze, tor, waffe, zustaende, zweitschuss
 
 N = 'JudgementDonner'
 G = General(N, 'ChinaDonnerGeneral', 'ChinaTankGeneral', 'JDB', {
@@ -118,22 +118,6 @@ def soldaten(ini):
 
 
 # ---------------------------------------------------------------- Gebäude
-def tore():
-    """Die drei Hallentore des Flugplatzes sind eigene Modelle; fast zerstört fehlen sie"""
-    aus = ''
-    for i, (nr, tag) in enumerate(((1, '12'), (3, '13'), (4, '14'))):
-        m = f'JDBWOLK_T{nr}'
-        aus += f'  Draw = W3DModelDraw ModuleTag_{tag}\n    OkToChangeModelColor = Yes\n'
-        for bed, art, flagge in (('', None, None), (f'DOOR_{nr}_OPENING', 'ONCE', 'START_FRAME_FIRST'), (f'DOOR_{nr}_WAITING_OPEN', 'MANUAL', 'START_FRAME_LAST'), (f'DOOR_{nr}_WAITING_TO_CLOSE', 'MANUAL', 'START_FRAME_LAST'),
-                                 (f'DOOR_{nr}_CLOSING', 'ONCE_BACKWARDS', 'START_FRAME_LAST')):
-            aus += zustaende(lambda b, s, sn, _: f'    ConditionState = {(bed + " " + b).strip() or "NONE"}{" RUBBLE" if s == 2 else ""}\n      Model = {"NONE" if s == 2 else m + ("_" + "D" * (s == 1) + "S" * sn if s or sn else "")}\n'
-                             + (lauf(f'{m}_A.{m}_A', art, flagge) if art and s < 2 else '') + '    End\n')
-        for z in ('AWAITING_CONSTRUCTION', 'SOLD', 'AWAITING_CONSTRUCTION PARTIALLY_CONSTRUCTED ACTIVELY_BEING_CONSTRUCTED'):
-            aus += zustaende(lambda b, *_: f'    ConditionState = {z} {b}'.rstrip() + '\n      Model = NONE\n    End\n')
-        aus += '  End\n'
-    return aus
-
-
 def gebaeude(ini):
     fest = 'CAPTURABLE MP_COUNT_FOR_VICTORY SCORE_CREATE'
     raus = lambda n, x0, x1, y=0: modul('DefaultProductionExitUpdate', n, UnitCreatePoint=f'X:{x0} Y:{y} Z:0', NaturalRallyPoint=f'X:{x1} Y:{y} Z:0')
@@ -156,7 +140,7 @@ def gebaeude(ini):
                     modul('ProductionUpdate', '06', NumDoorAnimations=1, DoorOpeningTime=1500, DoorWaitOpenTime=3000, DoorCloseTime=1500, ConstructionCompleteDuration=1500) + raus('21', -6, 72)
                     + modul('RepairDockUpdate', '22', TimeForFullHeal=5000, NumberApproachPositions=5), strom=-1, voraus=G.braucht(['Nachschub']), winkel=-135, breite=30)
     bahn = re.findall(r'^\s*ExtraPublicBone\s*=\s*(\S+)', original(ini, 'Object', 'ChinaAirfield'), re.M)
-    hof = hausbild('JDBWOLK', rauch=3, knochen=bahn) + tore()
+    hof = hausbild('JDBWOLK', rauch=3, knochen=bahn) + hangartore([(1, '12', 'JDBWOLK_T1', 'JDBWOLK_T1_A'), (3, '13', 'JDBWOLK_T3', 'JDBWOLK_T3_A'), (4, '14', 'JDBWOLK_T4', 'JDBWOLK_T4_A')])
     z += G.gebaeude('Wolkenhof', hof, 1000, 30, 1500, (83, 76, 25), fest + ' POWERED FS_AIRFIELD FS_TECHNOLOGY',
                     modul('ParkingPlaceBehavior', '20', HealAmountPerSecond=10, NumRows=2, NumCols=2, HasRunways='Yes', ApproachHeight=50, ParkInHangars='Yes')
                     + modul('ProductionUpdate', '06', NumDoorAnimations=4, DoorOpeningTime=2000, DoorWaitOpenTime=3000, DoorCloseTime=2000, ConstructionCompleteDuration=1000), strom=-1, voraus=G.braucht(['Nachschub']))

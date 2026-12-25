@@ -95,6 +95,21 @@ def tor(auf='AUF', zu='ZU'):
             ('DOOR_1_WAITING_TO_CLOSE', auf, 'ONCE', 'START_FRAME_LAST'), ('DOOR_1_CLOSING', zu, 'ONCE', 'START_FRAME_FIRST'))
 
 
+def hangartore(tore):
+    """Tore der Flugzeughallen als eigene Modelle: (Türnummer, ModuleTag, Modell, Bewegung); fast zerstört fehlen sie"""
+    aus = ''
+    for nr, tag, m, lauf_ in tore:
+        aus += f'  Draw = W3DModelDraw ModuleTag_{tag}\n    OkToChangeModelColor = Yes\n'
+        for bed, art, flagge in (('', None, None), (f'DOOR_{nr}_OPENING', 'ONCE', 'START_FRAME_FIRST'), (f'DOOR_{nr}_WAITING_OPEN', 'MANUAL', 'START_FRAME_LAST'), (f'DOOR_{nr}_WAITING_TO_CLOSE', 'MANUAL', 'START_FRAME_LAST'),
+                                 (f'DOOR_{nr}_CLOSING', 'ONCE_BACKWARDS', 'START_FRAME_LAST')):
+            aus += zustaende(lambda b, s, sn, _: f'    ConditionState = {(bed + " " + b).strip() or "NONE"}{" RUBBLE" if s == 2 else ""}\n      Model = {"NONE" if s == 2 else m + ("_" + "D" * (s == 1) + "S" * sn if s or sn else "")}\n'
+                             + (lauf(f'{lauf_}.{lauf_}', art, flagge) if art and s < 2 else '') + '    End\n')
+        for z in ('AWAITING_CONSTRUCTION', 'SOLD', BAU):
+            aus += zustaende(lambda b, *_: f'    ConditionState = {z} {b}'.rstrip() + '\n      Model = NONE\n    End\n')
+        aus += '  End\n'
+    return aus
+
+
 class General:
     """n Namensanfang, seite Side, vorbild General des Originals (Steuerleiste, Ansagen, Verstärkung), pakete {Paket: (Symbolnamen, Höhe des Blatts, Abstand der Reihen)}"""
 

@@ -1,7 +1,8 @@
 """BRICS, die vierte Seite neben USA, China und GLA. Konzept: Plan/BRICS-Fraktion im Vault, Baukasten: general_bau.py.
 
 Etappe 1: Zentrale, Kraftwerk, Nachschub, Kaserne, Pionierpanzer, Laster und vier Soldaten.
-Etappe 2: Panzerwerk, Geschützturm, Flugabwehr (Radar nur als Aufrüstung) und vier Kampffahrzeuge. Die gemeinsamen Einheiten sind höchstens Durchschnitt,
+Etappe 2: Panzerwerk, Geschützturm, Flugabwehr (Radar nur als Aufrüstung) und vier Kampffahrzeuge.
+Etappe 3: Flugplatz, Mehrzweckjäger, Transporthubschrauber. Die gemeinsamen Einheiten sind höchstens Durchschnitt,
 nie besser als das Gegenstück zum gleichen Preis; das Besondere kommt mit den Partnerländern.
 Modelle: scripts/models/brics, Pakete BricsInfanterie, BricsFahrzeuge und BricsBauten.
 """
@@ -10,7 +11,7 @@ import re
 
 from china_bauten import tor
 from china_superwaffen import S0, teilchen
-from general_bau import KETTE, RAD, General, dran, ersetze, fahrwerk, fahrzeugbild, felder, hausbild, modul, ohne_block, original, saetze, setze, ton, waffe, zustaende
+from general_bau import KETTE, RAD, General, bloecke, dran, ersetze, fahrwerk, fahrzeugbild, felder, hangartore, hausbild, modul, ohne_block, original, saetze, setze, ton, waffe, zustaende
 
 N = 'JudgementBrics'
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -29,11 +30,13 @@ G = Brics(N, 'Brics', 'AmericaSuperWeaponGeneral', 'JBB', {
     'BricsInfanterie': (('Schuetze', 'Panzerjaeger', 'Pionier', 'Sanitaeter', 'Minenfeld'), 256, 256),
     'BricsFahrzeuge': (('Pionierpanzer', 'Laster', 'Kampfpanzer', 'Schuetzenpanzer', 'Flakpanzer', 'Spaehwagen'), 512, 204),
     'BricsBauten': (('Zentrale', 'Kraftwerk', 'Nachschub', 'Kaserne'), 512, 204),
-    'BricsBauten2': (('Panzerwerk', 'Geschuetzturm', 'Flugabwehr', 'Radar'), 512, 204)}, 'JGBricsWappen')
+    'BricsBauten2': (('Panzerwerk', 'Geschuetzturm', 'Flugabwehr', 'Radar', 'Flugplatz'), 512, 204),
+    'BricsFlieger': (('Jaeger', 'Hubschrauber'), 512, 204)}, 'JGBricsWappen')
 
-GEBAEUDE = ('Kraftwerk', 'Nachschub', 'Kaserne', 'Panzerwerk', 'Geschuetzturm', 'Flugabwehr', 'Zentrale')
+GEBAEUDE = ('Kraftwerk', 'Nachschub', 'Kaserne', 'Panzerwerk', 'Geschuetzturm', 'Flugabwehr', 'Flugplatz', 'Zentrale')
 KAMPFWAGEN = {'Kampfpanzer': 'JBVPANZ', 'Schuetzenpanzer': 'JBVSPZ', 'Flakpanzer': 'JBVFLAK', 'Spaehwagen': 'JBVSPAEH'}
 FAHRZEUGE = {'Pionierpanzer': 'JBVBAU', 'Laster': 'JBVLAST', **KAMPFWAGEN}
+FLIEGER = {'Jaeger': 'JBFJAEG', 'Hubschrauber': 'JBFHELI'}
 RADAR = f'Upgrade_{N}Radar'
 SOLDATEN = ('Schuetze', 'Panzerjaeger', 'Pionier', 'Sanitaeter')
 EROBERN = 'Upgrade_InfantryCaptureBuilding'
@@ -75,6 +78,51 @@ def fahrzeuge(ini):
     aus += G.fahrzeug(ini, 'Laster', fahrzeugbild('JBVLAST', RAD, achsen=4, versteckt='LADUNG01', bewegung=(('', None), ('CARRYING', None))), 600, 7, 320, (18, 7, 13), 'AmericaVehicleHumvee', 'SupplyTruckLocomotor', '',
                       modul('SupplyTruckAIUpdate', '03', MaxBoxes=4, SupplyCenterActionDelay=400, SupplyWarehouseActionDelay=1000, SupplyWarehouseScanDistance=700), arten='HARVESTER', panzer='TruckArmor', walze=2, schwer=True)
     return re.sub(r'(ConditionState = CARRYING[^\n]*\n(?:(?!    End).*\n)*?)      HideSubObject = LADUNG01', r'\1      ShowSubObject = LADUNG01', aus) + kampfwagen(ini)
+
+
+# ---------------------------------------------------------------- Flieger
+def bilder(zustaende_):
+    return '  Draw = W3DModelDraw ModuleTag_01\n    OkToChangeModelColor = Yes\n    ExtraPublicBone = RopeStart\n    ExtraPublicBone = RopeEnd\n' + ''.join(
+        f'    {f"ConditionState = {b}" if b else "DefaultConditionState"}\n{z}    End\n' for b, z in zustaende_) + '  End\n'
+
+
+def flieger(ini, name, von, bild, preis, zeit, leben, masse, loco, waffen, weg):
+    """Verhalten, Absturz und Landung vom Original; Modell, Waffen und Werte sind eigen"""
+    s = ersetze(original(ini, 'Object', von), r'^Object[ \t]+[^\n]*', f'Object {N}{name}')
+    s = re.sub(r'^  (?:UpgradeCameo\d|MaxSimultaneousOfType)\s*=[^\n]*\n', '', s, flags=re.M)
+    for b in ('Prerequisites\\b', *weg):
+        s = ohne_block(s, b)
+    alt = bloecke(s, r'Draw\b')
+    for d in alt[1:]:
+        s = s.replace(d, '', 1)
+    s = ersetze(s.replace(alt[0], bild, 1), r'^  DisplayName\b', lambda m: waffen + G.braucht(['Flugplatz']) + m[0])
+    x, y, h = masse
+    for f, w in (('SelectPortrait', G.symbol(name)), ('ButtonImage', G.symbol(name)), ('DisplayName', f'OBJECT:{N}{name}'), ('Side', G.seite), ('BuildCost', preis), ('BuildTime', zeit), ('CommandSet', f'{N}{name}Set'),
+                 ('MaxHealth', f'{leben}.0'), ('InitialHealth', f'{leben}.0'), ('GeometryMajorRadius', f'{x:.1f}'), ('GeometryMinorRadius', f'{y:.1f}'), ('GeometryHeight', f'{h:.1f}')):
+        s = setze(s, f, w)
+    return ersetze(s, r'^(  Locomotor\s*=\s*SET_NORMAL)[^\n]*', rf'\1 {loco}').rstrip() + '\n\n'
+
+
+def luftwaffe(ini):
+    spur = '      ParticleSysBone = WINGTIP01 JetContrail\n      ParticleSysBone = WINGTIP02 JetContrail\n'
+    feuer = '      ShowSubObject = BurnerFX01 BurnerFX02\n      ParticleSysBone = EXHAUST01 JetExhaust\n      ParticleSysBone = EXHAUST02 JetExhaust\n'
+    zu = '      HideSubObject = BurnerFX01 BurnerFX02\n'
+    m = lambda e: f'      Model = JBFJAEG{e}\n      WeaponLaunchBone = PRIMARY WeaponA\n      WeaponFireFXBone = PRIMARY WeaponA\n'
+    z = [(' '.join(x for x in (s, f) if x), m('_D' if s else '') + w) for s in ('', 'REALLYDAMAGED', 'RUBBLE') for f, w in (('', zu), ('JETEXHAUST', zu + spur), ('JETEXHAUST JETAFTERBURNER', feuer + spur))]
+    jaeger = flieger(ini, 'Jaeger', 'ChinaJetMIG', bilder(z), 1300, 15, 160, (14, 7, 5), N + 'JaegerLoco', saetze(('None', [f'Weapon = PRIMARY {N}Jaegerrakete'])),
+                     (r'WeaponSet\b', r'WeaponSet\b', r'Behavior\s*=\s*WeaponSetUpgrade\b', r'Behavior\s*=\s*MaxHealthUpgrade\b'))
+    jaeger = setze(re.sub(r'^ +OCL(?:OnGroundDeath|InitialDeath|Secondary|HitGround)\s*=[^\n]*\n', '', jaeger, flags=re.M), 'OCLFinalBlowUp', f'OCL_{N}JaegerWrack')
+    dreht = lambda e: f'      Model = JBFHELI{e}\n      Animation = JBFHELI{e}.JBFHELI{e}_A\n      AnimationMode = LOOP\n'
+    ab = '      Model = JBFHELI_D\n      HideSubObject = Props01 Props02 Propeller01 Propeller02\n'
+    heli = flieger(ini, 'Hubschrauber', 'AmericaVehicleChinook', bilder([('', dreht('')), ('REALLYDAMAGED', dreht('_D')), ('RUBBLE', dreht('_D')), ('RUBBLE SPECIAL_DAMAGED', ab)]), 1000, 12, 260, (16, 6, 13), N + 'HeliLoco', '', ())
+    heli = heli.replace(' HARVESTER ', ' ')  # holt keinen Nachschub, das machen die Laster
+    heli = ersetze(heli, r'^    (?:MaxBoxes|SupplyCenterActionDelay|SupplyWarehouseActionDelay|SupplyWarehouseScanDistance|SuppliesDepletedVoice|UpgradedSupplyBoost)\s*=[^\n]*\n', '', 6)
+    for f, w in (('AllowInsideKindOf', 'INFANTRY'), ('FinalRubbleObject', N + 'HeliRumpf')):
+        heli = setze(heli, f, w)
+    rumpf = ersetze(original(ini, 'Object', 'ChinookRubbleHull'), r'^Object[ \t]+\S+', f'Object {N}HeliRumpf')
+    for f, w in (('Model', 'JBFHELI_W'), ('Side', G.seite), ('DisplayName', f'OBJECT:{N}Hubschrauber')):
+        rumpf = setze(rumpf, f, w)
+    return jaeger + heli + rumpf + '\n\n'
 
 
 # ---------------------------------------------------------------- Soldaten: {Name: (Einheit mit demselben Skelett, {Modell des Originals: unseres})}
@@ -208,6 +256,11 @@ def gebaeude(ini):
                     modul('ProductionUpdate', '06', NumDoorAnimations=1, DoorOpeningTime=1500, DoorWaitOpenTime=3000, DoorCloseTime=1500, ConstructionCompleteDuration=1500) + raus('21', *WERKWEG)
                     + modul('RepairDockUpdate', '22', TimeForFullHeal=5000, NumberApproachPositions=5), strom=-1, voraus=G.braucht(['Nachschub']), winkel=-135, breite=30)
     z += verteidigung()
+    bahn = re.findall(r'^\s*ExtraPublicBone\s*=\s*(\S+)', original(ini, 'Object', 'ChinaAirfield'), re.M)
+    halle = hangartore([(i, f'1{i}', f'JBBFLUGT{i}', f'JBBFLUGT{i}_AUF') for i in range(1, 5)])
+    z += G.gebaeude('Flugplatz', hausbild('JBBFLUG', laeuft, rauch=3, knochen=bahn) + halle, 1000, 30, 1500, (83, 76, 25), fest + ' POWERED FS_AIRFIELD FS_TECHNOLOGY',
+                    modul('ParkingPlaceBehavior', '20', HealAmountPerSecond=10, NumRows=2, NumCols=2, HasRunways='Yes', ApproachHeight=50, ParkInHangars='Yes')
+                    + modul('ProductionUpdate', '06', NumDoorAnimations=4, DoorOpeningTime=1500, DoorWaitOpenTime=3000, DoorCloseTime=1500, ConstructionCompleteDuration=1000), strom=-1, voraus=G.braucht(['Nachschub']))
     return z + G.gebaeude('Kaserne', hausbild('JBBKAS', laeuft, rauch=3), 500, 10, 1100, (36, 32, 22), fest + ' HEAL_PAD FS_FACTORY FS_BARRACKS AUTO_RALLYPOINT',
                           modul('HealContain', '20', ContainMax=10, TimeForFullHeal=2000, AllowInsideKindOf='INFANTRY', AllowAlliesInside='Yes', AllowNeutralInside='No', AllowEnemiesInside='No')
                           + modul('ProductionUpdate', '06') + raus('21', 0, 50), tod='Small', winkel=-135, breite=20)
@@ -238,6 +291,9 @@ def waffen():
         aus += waffe(N + name, 25, weite, 'EXPLOSION', 'EXPLODED', radius=5.0, takt=250, magazin=6, laden=3000, WeaponSpeed=600, ProjectileObject='PatriotMissile', ProjectileExhaust='MissileExhaust', FireFX='FX_BuggyMissileIgnition',
                      FireSound='PatriotBatteryWeapon', RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', AutoReloadsClip='Yes', AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiGround='No', AntiBallisticMissile='Yes',
                      ProjectileDetonationFX='WeaponFX_RocketBuggyMissileDetonation', ProjectileCollidesWith='STRUCTURES')
+    aus += waffe(N + 'Jaegerrakete', 75, 300, 'JET_MISSILES', 'EXPLODED', radius=5.0, takt=200, magazin=4, laden=8000, MinimumAttackRange='100.0', AcceptableAimDelta=30, WeaponSpeed=1000, ScatterRadiusVsInfantry='10.0',
+                 ProjectileObject='RaptorJetMissile', ProjectileExhaust='MissileExhaust', VeterancyProjectileExhaust='HEROIC HeroicMissileExhaust', FireSound='RaptorJetMissileWeapon', ProjectileDetonationFX='WeaponFX_JetMissileDetonation',
+                 RadiusDamageAffects='ALLIES ENEMIES NEUTRALS NOT_SIMILAR', AutoReloadsClip='RETURN_TO_BASE', ProjectileCollidesWith='STRUCTURES', AntiAirborneVehicle='Yes', AntiAirborneInfantry='No', ShowsAmmoPips='Yes')
     return aus + waffe(N + 'Startrohr', 66, 175, 'INFANTRY_MISSILE', radius=5.0, takt=2000, WeaponSpeed=500, RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', ScatterRadiusVsInfantry='10.0', ProjectileObject='MissileDefenderMissile',
                        ProjectileExhaust='MissileDefenderMissileExhaust', VeterancyProjectileExhaust='HEROIC HeroicMissileDefenderMissileExhaust', ProjectileDetonationFX='WeaponFX_RocketBuggyMissileDetonation',
                        FireFX='FX_BuggyMissileIgnition', FireSound='MissileDefenderWeapon', AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', ProjectileCollidesWith='STRUCTURES')
@@ -261,7 +317,7 @@ SAMMEL, WEG = 'Command_SetRallyPoint', 'Command_Sell'
 
 
 def knoepfe():
-    return G.bauknoepfe([*SOLDATEN, *FAHRZEUGE], GEBAEUDE) + G.knopf('Radar', 'OBJECT_UPGRADE', 'Radar', 'UPGRADE', Upgrade=RADAR, Options='OK_FOR_MULTI_SELECT') + G.kraftknopf('Minenfeld', N + 'Minenfeld', 'Minenfeld', optionen='OK_FOR_MULTI_SELECT')
+    return G.bauknoepfe([*SOLDATEN, *FAHRZEUGE, *FLIEGER], GEBAEUDE) + G.knopf('Radar', 'OBJECT_UPGRADE', 'Radar', 'UPGRADE', Upgrade=RADAR, Options='OK_FOR_MULTI_SELECT') + G.kraftknopf('Minenfeld', N + 'Minenfeld', 'Minenfeld', optionen='OK_FOR_MULTI_SELECT')
 
 
 def leisten():
@@ -270,6 +326,8 @@ def leisten():
     aus += G.leiste('Pionier', {1: EROBERKNOPF, 2: '@Minenfeld', 3: 'Command_DisarmMinesAtPosition', **KAMPF})
     aus += G.leiste('Zentrale', {1: '@Pionierpanzer', 3: 'Command_UpgradeChinaRadar', 13: SAMMEL, 14: WEG}) + G.leiste('Nachschub', {1: '@Laster', 13: SAMMEL, 14: WEG}) + G.leiste('Kraftwerk', {14: WEG})
     aus += G.leiste('Panzerwerk', {**{i: '@' + n for i, n in enumerate(KAMPFWAGEN, 1)}, 13: SAMMEL, 14: WEG}) + G.leiste('Geschuetzturm', {13: 'Command_Stop', 14: WEG}) + G.leiste('Flugabwehr', {1: '@Radar', 13: 'Command_Stop', 14: WEG})
+    aus += G.leiste('Flugplatz', {**{i: '@' + n for i, n in enumerate(FLIEGER, 1)}, 13: SAMMEL, 14: WEG}) + G.leiste('Jaeger', {11: 'Command_AttackMove', 12: 'Command_GuardFlyingUnitsOnly', 13: 'Command_Guard', 14: 'Command_Stop'})
+    aus += G.leiste('Hubschrauber', {**{i: 'Command_TransportExit' for i in range(1, 9)}, 9: 'Command_ChinookUnload', 10: 'Command_CombatDrop', 14: 'Command_Stop'})
     aus += G.leiste('Schuetzenpanzer', {**{i: 'Command_TransportExit' for i in range(1, 7)}, 10: 'Command_Evacuate', **KAMPF}) + ''.join(G.leiste(n, KAMPF) for n in ('Kampfpanzer', 'Flakpanzer', 'Spaehwagen'))
     return aus + G.leiste('Kaserne', {**{i: '@' + n for i, n in enumerate(SOLDATEN, 1)}, 11: EROBERFORSCHUNG, 13: SAMMEL, 14: WEG}) + ''.join(G.leiste(n, {}) for n in ('Rank1', 'Rank3', 'Rank8', 'Kurzwahl'))
 
@@ -285,10 +343,10 @@ def spieler(ini):
 
 
 def build_files(ini, dateien):
-    wrackteile, wracklisten = G.wracks(FAHRZEUGE)
+    wrackteile, wracklisten = G.wracks({**FAHRZEUGE, 'Jaeger': FLIEGER['Jaeger']})
     neu = {
         'ParticleSystem': heilung(),
-        'Object': gebaeude(ini) + soldaten(ini) + fahrzeuge(ini) + mine(ini) + wrackteile, 'Weapon': waffen(), 'Locomotor': fahrwerk(ini, 'BattleMasterLocomotor', N + 'BauLoco', 30, 120) + fahrwerk(ini, 'GattlingTankLocomotor', N + 'KettenLoco', 38, 150), 'ObjectCreationList': listen(ini) + wracklisten,
+        'Object': gebaeude(ini) + soldaten(ini) + fahrzeuge(ini) + luftwaffe(ini) + mine(ini) + wrackteile, 'Weapon': waffen(), 'Locomotor': fahrwerk(ini, 'BattleMasterLocomotor', N + 'BauLoco', 30, 120) + fahrwerk(ini, 'GattlingTankLocomotor', N + 'KettenLoco', 38, 150) + fahrwerk(ini, 'MIGLocomotor', N + 'JaegerLoco', 160, 120) + fahrwerk(ini, 'ChinookLocomotor', N + 'HeliLoco', 130, 160), 'ObjectCreationList': listen(ini) + wracklisten,
         'Upgrade': felder('Upgrade', RADAR, DisplayName=f'UPGRADE:{N}Radar', Type='OBJECT', BuildTime='15.0', BuildCost=500, ButtonImage=G.symbol('Radar')),
         'Science': felder('Science', 'SCIENCE_BRICS', PrerequisiteSciences='None', SciencePurchasePointCost=0, IsGrantable='No'),
         'SpecialPower': G.kraft('Minenfeld', 'SPECIAL_SCRAP_LEVEL', 60000), 'CommandButton': knoepfe(), 'CommandSet': leisten(), 'PlayerTemplate': spieler(ini),

@@ -43,7 +43,7 @@ def staub(f,I,n=1.):
 def abrieb(f,I,n=1.,grund=(74,62,48)):
     """abgewetzte Kanten: erst Grundierung, darin blanker Stahl"""
     if not f.kante: return I
-    t=.07+.42*auf(f.n2*.6+f.n3*.4,.50,.80)*n; m=f.rand<t; I=wo(m,I*.45+c(grund)*.55*(.8+.5*f.n3[...,None]),I); return wo(f.rand<t*.55,c((158,156,146))*(.75+.45*f.n3[...,None]),I)
+    t=(.07 if not f.k.get('fein') else .035)+.42*auf(f.n2*.6+f.n3*.4,.50,.80)*n; m=f.rand<t; I=wo(m,I*.45+c(grund)*.55*(.8+.5*f.n3[...,None]),I); return wo(f.rand<t*.55,c((158,156,146))*(.75+.45*f.n3[...,None]),I)
 def lack(f,F=None):
     """geschweisster, sandgruen gestrichener Stahl"""
     k=f.k; F=k.get('farbe',F or SAND); H,B,D=f.H,f.B,f.D; I=f.e(F)*(.90+.20*f.n1)[...,None]*(.96+.08*f.n3)[...,None]; g=k.get('platten',5.5)
@@ -51,9 +51,10 @@ def lack(f,F=None):
     if min(H,B)/D>1.6 and not f.st.zu and g:
         n,m=max(1,round(H/D/g)),max(1,round(B/D/g/1.3)); a,b=(f.x*m)%1*B/m/D,(f.y*n)%1*H/n/D; i,j=(f.x*m).astype(int),(f.y*n).astype(int); I*=(.95+.10*((i*5+j*3+int(H))%4)/3)[...,None]
         for q,l,N,s in((np.minimum(a,B/m/D-a),f.yy/D,m,f.xx/B),(np.minimum(b,H/n/D-b),f.xx/D,n,f.yy/H)):     # Schweissraupen auf den Stoessen
-            if N>1: r=(q<.16)&(s*N>.5)&(s*N<N-.5); I=wo(r,I*(.72+.62*np.abs(np.sin(l*pi/.17)))[...,None],I); I=wo((q>=.16)&(q<.30)&(s*N>.5)&(s*N<N-.5),I*.80,I)
+            if N>1 and k.get('fein'): I=wo(q<max(.045,.7/D),I*.50,wo(q<max(.10,1.6/D),I*1.12,I))      # Flugzeughaut: feine Blechstoesse
+            elif N>1: r=(q<.16)&(s*N>.5)&(s*N<N-.5); I=wo(r,I*(.72+.62*np.abs(np.sin(l*pi/.17)))[...,None],I); I=wo((q>=.16)&(q<.30)&(s*N>.5)&(s*N<N-.5),I*.80,I)
     if k.get('bolzen') and min(H,B)/D>.8:
-        s=k.get('teilung',2.1); d=k.get('saum',.40); r=max(.105,.8/D)
+        s=k.get('teilung',2.1); d=k.get('saum',.40); r=max(.105 if not k.get('fein') else .045,(.8 if not k.get('fein') else .62)/D)
         for u,v,L in((f.xx/D,f.rand_y,B/D),(f.yy/D,f.rand_x,H/D)):
             q=L/max(1,round(L/s)); a=((u+q/2)%q)-q/2; R=np.hypot(a,v-d); ok=(u>d*.6)&(u<L-d*.6); I=wo((R<r*1.6)&ok,I*.74,I); I=wo((R<r)&ok,I*1.42+8,I)
     v=1-np.abs(f.nor[...,2]); s=f.strom(); I*=(1-.34*auf(s,.55,.80)*v)[...,None]; I=misch(I,STAUB,.28*auf(1-s,.58,.80)*v)
@@ -505,6 +506,7 @@ def zeige(netze,B=900,H=640,winkel=40,neig=38,zoom=1.,mitte=None,grund=(150,134,
         X,Y=np.arange(x0,x1)[None]+.5,np.arange(y0,y1)[:,None]+.5; e=((X-q[0,0])*(q[2,1]-q[0,1])-(q[2,0]-q[0,0])*(Y-q[0,1]))/d; f=((q[1,0]-q[0,0])*(Y-q[0,1])-(X-q[0,0])*(q[1,1]-q[0,1]))/d; return d,(slice(y0,y1),slice(x0,x1)),1-e-f,e,f
     if boden is not None:
         for V,N,T,F,*_ in netze:
+            if _ and _[0].shape[2]==4: continue      # durchscheinend: kein Schatten
             q=pr(V-np.outer((V[:,2]-boden)/L[2],L))
             for t in F:
                 o_=mal(q[list(t)])
@@ -517,7 +519,9 @@ def zeige(netze,B=900,H=640,winkel=40,neig=38,zoom=1.,mitte=None,grund=(150,134,
             if not o_ or o_[0]>=0: continue
             _,sl,a_,b_,c_=o_; z=a_*p[t[0],2]+b_*p[t[1],2]+c_*p[t[2],2]; k=(a_>=0)&(b_>=0)&(c_>=0)&(z<Z[sl])
             if not k.any(): continue
-            uv=a_[...,None]*T[t[0]]+b_[...,None]*T[t[1]]+c_[...,None]*T[t[2]]; xi=np.floor(uv*Gx).astype(int)%Gx; col=tex[xi[...,1],xi[...,0]]*fa; li=a_*l[t[0]]+b_*l[t[1]]+c_*l[t[2]]; w_=a_*sp[t[0]]+b_*sp[t[1]]+c_*sp[t[2]]; I[sl][k]=(col*li[...,None]+w_[...,None])[k]; Z[sl][k]=z[k]
+            uv=a_[...,None]*T[t[0]]+b_[...,None]*T[t[1]]+c_[...,None]*T[t[2]]; xi=np.floor(uv*Gx).astype(int)%Gx; col=tex[xi[...,1],xi[...,0]]
+            if tex.shape[2]==4: al_=col[...,3:]/255.; alt=I[sl][k]; I[sl][k]=(alt+(col[...,:3]*al_*fa)[k]) if g else (alt*(1-al_[k])+(col[...,:3]*fa*al_)[k]); continue      # Rotorscheibe oder (g=1) leuchtend
+            col=col*fa; li=a_*l[t[0]]+b_*l[t[1]]+c_*l[t[2]]; w_=a_*sp[t[0]]+b_*sp[t[1]]+c_*sp[t[2]]; I[sl][k]=(col*li[...,None]+w_[...,None])[k]; Z[sl][k]=z[k]
     return np.clip(I,0,255).reshape(H//s,s,B//s,s,3).mean((1,3)).astype(np.uint8)
 # ================================================================ Aufbauten auf schraegen Flaechen
 def punkt(Q,u,v,h=0.):
