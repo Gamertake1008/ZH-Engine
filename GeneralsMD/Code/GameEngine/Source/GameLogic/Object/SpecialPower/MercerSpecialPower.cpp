@@ -176,6 +176,7 @@ void MercerSpecialPower::doSpecialPower( UnsignedInt commandOptions )
 	if (data->m_action != MERCER_FORTRESS || !canDoSpecialPower())
 		return;
 
+	const FXPlayerColour playerColour( getObject() );
 	SpecialPowerModule::doSpecialPower( commandOptions );
 	Player *player = getObject()->getControllingPlayer();
 	player->startFortress( getLevel().value, data->m_frames );
@@ -194,6 +195,7 @@ void MercerSpecialPower::doSpecialPowerAtObject( Object *obj, UnsignedInt comman
 	if (victim == nullptr || getObject()->getControllingPlayer()->getRelationship( obj->getTeam() ) != ENEMIES)
 		return;
 
+	const FXPlayerColour playerColour( getObject() );
 	SpecialPowerModule::doSpecialPowerAtObject( obj, commandOptions );
 	const Int seconds = REAL_TO_INT( getLevel().value );
 	victim->silenceRadar( seconds * LOGICFRAMES_PER_SECOND );
@@ -240,6 +242,7 @@ void MercerSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angl
 			return;
 	}
 
+	const FXPlayerColour playerColour( getObject() );
 	const Coord3D place = *loc;
 	SpecialPowerModule::doSpecialPowerAtLocation( loc, angle, commandOptions );
 	FXList::doFXPos( data->m_fx, &place );

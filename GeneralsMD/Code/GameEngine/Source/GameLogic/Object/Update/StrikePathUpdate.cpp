@@ -35,6 +35,7 @@
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/FXList.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
@@ -69,6 +70,7 @@ StrikePathUpdateModuleData::StrikePathUpdateModuleData()
 	m_trailOCL = nullptr;
 	m_trailSpacing = 0.0f;
 	m_endWeapon = nullptr;
+	m_weaponFX = nullptr;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -100,6 +102,7 @@ StrikePathUpdateModuleData::StrikePathUpdateModuleData()
 		{ "TrailOCL",				INI::parseObjectCreationList,		nullptr, offsetof( StrikePathUpdateModuleData, m_trailOCL ) },
 		{ "TrailSpacing",		INI::parseReal,									nullptr, offsetof( StrikePathUpdateModuleData, m_trailSpacing ) },
 		{ "EndWeapon",			INI::parseWeaponTemplate,				nullptr, offsetof( StrikePathUpdateModuleData, m_endWeapon ) },
+		{ "WeaponFX",				INI::parseFXList,								nullptr, offsetof( StrikePathUpdateModuleData, m_weaponFX ) },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	p.add(dataFieldParse);
@@ -403,7 +406,11 @@ UpdateSleepTime StrikePathUpdate::update()
 	Coord3D ground = *obj->getPosition();
 	ground.z = TheTerrainLogic->getGroundHeight( ground.x, ground.y );
 	if (d->m_weapon && d->m_weaponDelay > 0 && age % d->m_weaponDelay == 0)
+	{
 		TheWeaponStore->createAndFireTempWeapon( d->m_weapon, obj, &ground );
+		const FXPlayerColour playerColour( obj );
+		FXList::doFXPos( d->m_weaponFX, &ground );
+	}
 	if (d->m_boltDelay > 0 && age % d->m_boltDelay == d->m_boltDelay - 1)
 		strikeBolt();
 

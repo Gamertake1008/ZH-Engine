@@ -81,7 +81,6 @@ enum ResearchEffectType CPP_11(: Int)
 	RESEARCH_TAKEOVER_TIME,			///< what is taken over stays longer (seconds)
 	RESEARCH_TAKEOVER_TARGETS,		///< the virus takes so many vehicles more
 	RESEARCH_POWER_INCOME,			///< more money from spare power (percent)
-	RESEARCH_SCAN_TIME,				///< a system scan lasts longer (seconds)
 	RESEARCH_BOUNTY,				///< money for every enemy destroyed (percent of its price)
 	RESEARCH_REBUILD_COST,			///< structures the enemy destroyed are cheaper to build again (percent)
 	RESEARCH_STOMP,					///< StompUpdate shakes the ground (1)

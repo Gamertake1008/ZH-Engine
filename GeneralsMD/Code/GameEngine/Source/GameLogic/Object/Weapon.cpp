@@ -1891,9 +1891,10 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 	// The hull of a dome ends it, before or behind the target.
 	Real length = toAim + behind;
 	Bool stoppedByDome = FALSE;
+	Coord3D hit = aim;
 	if (TheDomes && !TheDomes->getDomes().empty())
 	{
-		Coord3D last, hit;
+		Coord3D last;
 		last.set(aim.x + direction.x * behind, aim.y + direction.y * behind, aim.z + slope * behind);
 		stoppedByDome = TheDomes->blocksShot(source, &start, victim, &aim, ignoresShield(), getPrimaryDamage(bonus), &hit)
 			|| (behind > 0.0f && TheDomes->blocksShot(source, &aim, nullptr, &last, ignoresShield(), getPrimaryDamage(bonus), &hit));
@@ -2036,6 +2037,8 @@ void WeaponTemplate::fireRailShot(const Object *source, WeaponSlotType wslot, In
 		shot.end.x = start.x + direction.x * end;
 		shot.end.y = start.y + direction.y * end;
 		shot.end.z = end <= toAim ? start.z + (aim.z - start.z) * (toAim > 0.0f ? end / toAim : 1.0f) : aim.z + slope * (end - toAim);
+		if (stoppedByDome && !hasLine)
+			shot.end = hit;		// straight from above
 		if (end <= toAim)
 			shot.aim = shot.end;
 		TheRailEffects->reportShot(shot);

@@ -34,6 +34,7 @@
 
 #include "GameLogic/Module/UpdateModule.h"
 
+class FXList;
 class ObjectCreationList;
 class WeaponTemplate;
 
@@ -57,6 +58,7 @@ public:
 	Coord3D m_launchOffset;				///< where it leaves the source (seen from the building)
 	const WeaponTemplate* m_weapon;	///< fired at the ground below, all the way
 	UnsignedInt m_weaponDelay;
+	const FXList* m_weaponFX;			///< on the ground at each of these shots
 	const ObjectCreationList* m_boltOCL;	///< lightning: created at a random enemy nearby
 	UnsignedInt m_boltDelay;
 	Real m_boltRadius;

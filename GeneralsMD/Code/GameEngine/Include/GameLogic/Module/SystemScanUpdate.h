@@ -67,7 +67,6 @@ public:
 	const Coord3D *getMiddle() const { return getObject()->getPosition(); }
 	UnsignedInt getStartFrame() const { return m_startFrame; }
 	UnsignedInt getEndFrame() const { return m_endFrame; }
-	Bool m_extended;							///< RESEARCH_SCAN_TIME is used up
 	Real getRadius() const { return getObject()->getVisionRange(); }
 	Color getColour() const { return getObject()->getIndicatorColor(); }	///< of its player
 

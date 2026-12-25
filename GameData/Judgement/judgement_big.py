@@ -456,6 +456,8 @@ def main(spielordner, ausgabe):
     import china_ki
     import mercer_general
     dateien.update(mercer_general.build_files(ini, dateien))
+    import mercer_forschung
+    dateien.update(mercer_forschung.build_files(ini, dateien))
     # Schrottbaron (GLA) sowie Donner und Blitz (China): ganz neue Generäle
     for general in NEUE_GENERAELE:
         dateien.update(importlib.import_module(general).build_files(ini, dateien))
@@ -464,7 +466,7 @@ def main(spielordner, ausgabe):
     karten(dateien, lies_aus_big, spielordner)
     ai = 'Data\\INI\\Default\\AIData.ini'
     ai = next(n for n in ini if n.lower() == ai.lower())
-    dateien[ai] = mercer_ki.aidata(china_ki.aidata(china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai]))))))
+    dateien[ai] = mercer_forschung.ki(mercer_ki.aidata(china_ki.aidata(china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))))))
     with open(os.path.join(spielordner, 'Data', 'Scripts', 'SkirmishScripts.scb'), 'rb') as f:
         dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = mercer_ki.skripte(china_ki.skripte(gla_luft_ki.skripte(f.read())))
     import bauleiste
