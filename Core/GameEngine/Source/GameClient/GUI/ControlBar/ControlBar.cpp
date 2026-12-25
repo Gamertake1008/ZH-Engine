@@ -964,6 +964,7 @@ ControlBar::ControlBar()
 	for( i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
 		m_rightHUDUpgradeCameos[i];
 	m_rightHUDUnitSelectParent = nullptr;
+	m_selectedKindsShown = FALSE;
 	m_communicatorButton = nullptr;
 	m_currentSelectedDrawable = nullptr;
 	m_currContext = CB_CONTEXT_NONE;
@@ -1213,6 +1214,11 @@ void ControlBar::init()
 		// keep a pointer to the window making up the right HUD display
 		id = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:RightHUD" );
 		m_rightHUDWindow = TheWindowManager->winGetWindowFromId( nullptr, id );
+		if (m_rightHUDWindow)
+		{
+			m_rightHUDWindow->winSetInputFunc( selectedKindsInput );
+			m_rightHUDWindow->winSetTooltipFunc( selectedKindsTooltip );
+		}
 
 		id = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:WinUnitSelected" );
 		m_rightHUDUnitSelectParent = TheWindowManager->winGetWindowFromId( nullptr, id );
@@ -2643,6 +2649,8 @@ void ControlBar::setControlCommand( const AsciiString& buttonWindowName, GameWin
 //-------------------------------------------------------------------------------------------------
 void ControlBar::setPortraitByImage( const Image *image )
 {
+	m_selectedKindsShown = FALSE;
+	GadgetButtonSetKey( m_rightHUDCameoWindow, AsciiString::TheEmptyString );
 
 	if( image )
 	{
@@ -2676,6 +2684,8 @@ void ControlBar::setPortraitByImage( const Image *image )
 //-------------------------------------------------------------------------------------------------
 void ControlBar::setPortraitByObject( Object *obj )
 {
+	m_selectedKindsShown = FALSE;
+	GadgetButtonSetKey( m_rightHUDCameoWindow, AsciiString::TheEmptyString );
 
 	if( obj )
 	{

@@ -35,6 +35,8 @@
 #include "Common/Overridable.h"
 #include "Common/Science.h"
 #include "GameClient/Color.h"
+#include "GameClient/GameWindow.h"
+#include <vector>
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class Drawable;
@@ -655,10 +657,26 @@ enum ControlBarStages CPP_11(: Int)
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+/// Judgement: one kind of unit in a selection of several units
+struct SelectedKind
+{
+	explicit SelectedKind( const ThingTemplate *t ) : thing(t), count(0), health(0.0f), maxHealth(0.0f) {}
+	const ThingTemplate *thing;
+	Int count;
+	Real health;				///< of all of them together
+	Real maxHealth;
+};
+enum { MAX_SELECTED_KINDS = 9 };
+
 class ControlBar : public SubsystemInterface
 {
 
 public:
+
+	void getSelectedKinds( std::vector<SelectedKind>& kinds ) const;	///< empty unless the portrait panel shows them
+	static Int getSelectedKindTiles( GameWindow *window, Int kinds, IRegion2D tiles[MAX_SELECTED_KINDS] );	///< screen places, returns how many
+	static WindowMsgHandledType selectedKindsInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+	static void selectedKindsTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse );
 
 	ControlBar();
 	virtual ~ControlBar() override;
@@ -849,6 +867,7 @@ protected:
 	void populatePurchaseScience(Player* player);
 	void populateCommand( Object *obj );
 	void populateMultiSelect();
+	void showSelectedKinds();						///< Judgement: portrait panel after a multi selection
 	void layoutCommandWindows( Bool extraSlots );	///< place the command buttons: two rows of seven or three rows of nine
 	void populateBuildQueue( Object *producer );
 	void populateStructureInventory( Object *building );
@@ -915,6 +934,7 @@ protected:
 	GameWindow *m_rightHUDWindow;									///< window of the right HUD display
 	GameWindow *m_rightHUDCameoWindow;									///< window of the right HUD display
 	GameWindow *m_rightHUDUpgradeCameos[MAX_RIGHT_HUD_UPGRADE_CAMEOS];
+	Bool m_selectedKindsShown;					///< the portrait panel shows the kinds of the selected units
 	GameWindow *m_rightHUDUnitSelectParent;
 
 	GameWindow *m_communicatorButton;             ///< button for the communicator

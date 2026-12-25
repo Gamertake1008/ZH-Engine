@@ -184,7 +184,7 @@ def build_files(lies_aus_big, spielordner):
         baustein(opt, 'OptionsMenu.wnd:GammaLabel', 'Hinweis', (398, 60, 634, 146), 'GUI:JudgementUIHinweisTasten'),
         # darunter die kleinen Anzeigen auf der Leiste (UIStyle.h UI_EXTRA_*)
         baustein(opt, 'OptionsMenu.wnd:DetailLabel', 'LabelZusatz', (398, 160, 634, 184), 'GUI:JudgementUIZusatz'),
-        *(baustein(opt, 'OptionsMenu.wnd:CheckAlternateMouse', f'CheckZusatz{i}', (402, 160 + 28 * i, 634, 184 + 28 * i), f'GUI:JudgementUIZusatz{i}') for i in (1, 2, 3, 4)),
+        *(baustein(opt, 'OptionsMenu.wnd:CheckAlternateMouse', f'CheckZusatz{i}', (402, 160 + 28 * i, 634, 184 + 28 * i), f'GUI:JudgementUIZusatz{i}') for i in (1, 2, 3, 4, 5)),
         # unten wie im Optionsmenü
         baustein(opt, 'OptionsMenu.wnd:ButtonDefaults', 'ButtonStandard', (152, 528, 308, 560), 'GUI:JudgementUIStandard'),
         baustein(opt, 'OptionsMenu.wnd:ButtonAccept', 'ButtonAccept', (312, 528, 471, 560)),

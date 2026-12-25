@@ -57,7 +57,8 @@ enum
 	UI_EXTRA_KEYS = 2,				///< the hotkey in the corner of the command buttons
 	UI_EXTRA_INCOME = 4,			///< money earned in the last minute
 	UI_EXTRA_POWER = 8,				///< power used / made
-	UI_EXTRA_ALL = 15
+	UI_EXTRA_SELECTION = 16,		///< which units are selected, how many of each and how damaged they are
+	UI_EXTRA_ALL = 31
 };
 
 class UIStyle
@@ -66,7 +67,7 @@ public:
 	static Int getExtras();
 	static void setExtras( Int extras );				///< changes the setting and writes Options.ini
 	static void drawText( const AsciiString& text, Int x, Int y, Int points, Color color, Int align );	///< align: 0 left, 1 middle, 2 right of x; y is the middle
-	static void drawButtonTexts( Int x, Int y, Int width, Int height, const AsciiString& key, Int seconds );	///< seconds 0: none
+	static void drawButtonTexts( Int x, Int y, Int width, Int height, const AsciiString& key, Int seconds );	///< key: one letter = hotkey, longer = number of units; seconds 0: none
 	static void freeTexts();
 	static Int getStyle();											///< 0 = original EA bar
 	static Bool hasOwnColor();									///< UIFarbe set by the player

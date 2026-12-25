@@ -32,6 +32,7 @@
 #include "Common/Radar.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/ThingTemplate.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
@@ -92,6 +93,38 @@ void W3DLeftHUDDraw( GameWindow *window, WinInstanceData *instData )
 //-------------------------------------------------------------------------------------------------
 void W3DRightHUDDraw( GameWindow *window, WinInstanceData *instData )
 {
+	// Judgement: the kinds of the selected units (ControlBarMultiSelect.cpp)
+	std::vector<SelectedKind> kinds;
+	TheControlBar->getSelectedKinds( kinds );
+	if (kinds.size() > 1)
+	{
+		IRegion2D tiles[MAX_SELECTED_KINDS];
+		const Int count = ControlBar::getSelectedKindTiles( window, (Int)kinds.size(), tiles );
+		const Color border = TheControlBar->getBorderColor();
+		for (Int i = 0; i < count; ++i)
+		{
+			const IRegion2D &t = tiles[i];
+			const Int width = t.hi.x - t.lo.x, height = t.hi.y - t.lo.y;
+			TheDisplay->drawFillRect( t.lo.x, t.lo.y, width, height, GameMakeColor( 0, 0, 0, 255 ) );
+			const Image *picture = kinds[i].thing->getSelectedPortraitImage();
+			if (picture == nullptr)
+				picture = kinds[i].thing->getButtonImage();
+			if (picture)
+				TheDisplay->drawImage( picture, t.lo.x, t.lo.y, t.hi.x, t.hi.y );
+			TheDisplay->drawOpenRect( t.lo.x, t.lo.y, width, height, 1.0f, border );
+
+			AsciiString number;
+			number.format( "%d", kinds[i].count );
+			UIStyle::drawText( number, t.hi.x - max( 3, width / 20 ), t.lo.y + height * 74 / 100, height * 26 / 100, GameMakeColor( 255, 255, 255, 255 ), 2 );
+
+			const Real health = kinds[i].maxHealth > 0.0f ? min( 1.0f, kinds[i].health / kinds[i].maxHealth ) : 1.0f;
+			const Int bar = max( 3, height / 12 ), inner = width - 4;
+			const Color color = health > 0.6f ? GameMakeColor( 60, 220, 60, 255 ) : health > 0.3f ? GameMakeColor( 240, 210, 40, 255 ) : GameMakeColor( 240, 60, 40, 255 );
+			TheDisplay->drawFillRect( t.lo.x + 2, t.hi.y - bar - 2, inner, bar, GameMakeColor( 0, 0, 0, 200 ) );
+			TheDisplay->drawFillRect( t.lo.x + 2, t.hi.y - bar - 2, max( 1, REAL_TO_INT( inner * health ) ), bar, color );
+		}
+		return;
+	}
 
 	// draw the default stuff
 	if( BitIsSet(window->winGetStatus(), WIN_STATUS_IMAGE ))
