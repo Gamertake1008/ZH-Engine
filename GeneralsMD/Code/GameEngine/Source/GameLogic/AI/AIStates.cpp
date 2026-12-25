@@ -129,7 +129,11 @@ void AICommandParmsStorage::reconstitute(AICommandParms& parms) const
 void AICommandParmsStorage::doXfer(Xfer *xfer)
 {
 	xfer->xferUser(&m_cmd, sizeof(m_cmd));
-	xfer->xferUser(&m_cmd, sizeof(m_cmdSource));
+	// Judgement 25/12/2026: This wrote the command a second time, so after loading every waiting order came from
+	// the player. A game saved before that has the command here.
+	xfer->xferUser(&m_cmdSource, sizeof(m_cmdSource));
+	if (xfer->getXferMode() == XFER_LOAD && (m_cmdSource < CMD_FROM_PLAYER || m_cmdSource >= COMMAND_SOURCE_TYPE_COUNT))
+		m_cmdSource = CMD_FROM_PLAYER;
 	xfer->xferCoord3D(&m_pos);
 	xfer->xferObjectID(&m_obj);
 	xfer->xferObjectID(&m_otherObj);
