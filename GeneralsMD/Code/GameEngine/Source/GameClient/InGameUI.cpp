@@ -6505,9 +6505,9 @@ void InGameUI::drawGameTime()
 //-------------------------------------------------------------------------------------------------
 void InGameUI::drawAodWaves()
 {
-	const Int unit = TheDisplay->getHeight() / 100;
+	const Int unit = MAX( 6, TheDisplay->getHeight() * 12 / 1000 );
 	const Int middle = TheDisplay->getWidth() / 2, width = unit * 44, left = middle - width / 2;
-	Int y = unit * 11 / 2;
+	const Int y = TheDisplay->getHeight() * 55 / 1000;
 	const Color white = GameMakeColor( 255, 255, 255, 255 ), grey = GameMakeColor( 190, 195, 200, 255 );
 	const Color accent = UIStyle::getTextColor(), red = GameMakeColor( 255, 70, 50, 255 );
 	const Object *boss = TheAodWaves->getBoss();

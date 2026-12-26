@@ -320,13 +320,13 @@ def bestuecke(rng, s, h, d, halb, rampe, dichte, frei, steil, linie, X, Y):
     # Dorf am See
     for name, x, y, w in (('RiverHouse01', 234, 64, .3), ('RiverHouse02', 246, 52, -.4), ('FarmHouse', 258, 64, 1.2), ('GermanTownHouse1', 270, 53, .1), ('PicketFence01', 239, 56, 0), ('PicketFence01', 242, 58, .4), ('Crate01', 252, 58, .4)):
         s(name, x, y, w)
-    # überrannter Torposten
+    # überrannter Torposten; 7 Zellen links und rechts der Wegmitte bleiben frei, dort fahren die Wellen
     for a in (-1, 1):
         s('GuardTower', 85 + a * 13, 454, 0.0)
-        for i in range(3):
+        for i in range(2):
             s('SandBagWall01', 85 + a * (12 - i * 3.1), 450 + i * .3, 0.0)
-    s('BurningTrashPile', 78, 446, 0.0)
-    s('BurntTruckHulk', 90, 447, 1.1)
+    s('BurningTrashPile', 73, 446, 0.0)
+    s('BurntTruckHulk', 97, 445, 1.1)
 
     # Wald
     baeume, belegt = 0, np.zeros(h.shape, bool)
@@ -352,7 +352,7 @@ def bestuecke(rng, s, h, d, halb, rampe, dichte, frei, steil, linie, X, Y):
     for t in rng.choice(np.arange(90, len(linie) - 80), 26, replace=False):
         x, y = linie[t]
         dx, dy = linie[t + 1] - linie[t - 1]
-        q = rng.choice((-1, 1)) * rng.uniform(8, 12) / math.hypot(dx, dy)
+        q = rng.choice((-1, 1)) * rng.uniform(10.5, 13) / math.hypot(dx, dy)
         s(('BurntTruckHulk', 'BurntCarHulk', 'BurntRubble01', 'BurntRubble02')[rng.integers(4)], x - dy * q, y + dx * q, rng.uniform(0, 6.28))
     return baeume
 

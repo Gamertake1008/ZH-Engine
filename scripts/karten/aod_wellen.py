@@ -3,7 +3,7 @@
   python aod_wellen.py <Kartenordner>          z. B. "GameData/Judgement/Karten/AOD Eisental"
 
 Jede Stufe hat ein Budget an Trefferpunkten je Welle. Ein Teil davon ist der Boss, der Rest verteilt sich auf
-Fahrzeuge, die mit der Zeit schwerer werden. Erst wenn die Welle voll ist (VOLL), wachsen die Trefferpunkte.
+Fahrzeuge, die mit der Zeit schwerer werden. Erst wenn die Welle voll ist, wachsen die Trefferpunkte.
 """
 import os
 import sys
@@ -23,13 +23,11 @@ BOSSE = [
     ('Demo_JudgementGlaPzWeltende', 2600), ('Nuke_JudgementChinaPzSupernova', 2600), ('JudgementGlaPzKoloss', 2800), ('JudgementChinaPzKaiser', 2900),
     ('Infa_JudgementChinaPzMarsch', 3200), ('Tank_JudgementChinaPzTitan', 3600), ('JudgementMercerSuperMech', 3600)]
 LUFTBOSS = ('JudgementChinaLuftschiff', 800)
-VOLL = 36                   # so viele Fahrzeuge höchstens in einer Welle, dazu der Boss
-
-# Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, Sekunden bis zur ersten, zwischen den Wellen, Geld je Welle, Kopfgeld in %
+# Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, höchstens so viele Fahrzeuge (dazu der Boss), Sekunden bis zur ersten, zwischen den Wellen, Geld je Welle, Kopfgeld in %
 STUFEN = {
-    'EASY':   (25, 2500, 70000, 1.5, 150, 60, 1500, 15),
-    'MEDIUM': (45, 3500, 170000, 1.5, 120, 55, 1500, 12),
-    'HARD':   (100, 5000, 420000, 1.4, 90, 50, 1500, 10)}
+    'EASY':   (25, 2500, 70000, 1.5, 36, 150, 60, 1500, 15),
+    'MEDIUM': (45, 4500, 420000, 1.5, 54, 120, 55, 1500, 12),
+    'HARD':   (100, 6000, 1600000, 1.5, 75, 90, 50, 1500, 10)}
 
 
 def boss(nr, anzahl):
@@ -43,25 +41,27 @@ def boss(nr, anzahl):
     return schwere[(nr - erste) * 3 % len(schwere)]
 
 
-def welle(nr, anzahl, budget):
+def welle(nr, anzahl, budget, voll):
     """Zeilen einer Welle"""
     t = (nr - 1) / (anzahl - 1)
+    t_art = t ** {25: 1, 45: .75, 100: .6}[anzahl]          # in langen Partien kommen die schweren Fahrzeuge früher
     fern = anzahl >= 45 and nr == anzahl or nr % 25 == 0
     boss_teil = .55 if fern else .35
     zeilen = []
     if nr % 10 == 7:                                        # Luftwelle mit Luftschiff
         name, tp = LUFTBOSS
-        arten = [a for a in LUFT if a[2] <= t][-2:]
+        arten = [a for a in LUFT if a[2] <= t_art][-2:]
         budget *= .45                                       # die Flieger sind viermal so schnell am Ziel
     else:
         name, tp = boss(nr, anzahl)
-        arten = [a for a in BODEN if a[2] <= t]
+        arten = [a for a in BODEN if a[2] <= t_art]
         arten = [arten[(nr * 2 - k * 3) % len(arten[-5:]) - len(arten[-5:])] for k in range(2)]
     faktor = max(.6, budget * boss_teil / tp)
     groesse = min(1.7, 1.1 + .6 * t + (.1 if fern else 0))
     rest = budget * (1 - boss_teil)
     arten = list(dict.fromkeys(arten))
-    voll = 12 if nr % 10 == 7 else VOLL
+    if nr % 10 == 7:
+        voll //= 3
     for n, p, _ in arten:
         teil = rest / len(arten)
         platz = voll / len(arten)
@@ -74,11 +74,11 @@ def welle(nr, anzahl, budget):
 
 def main(ordner):
     aus = ['; geschrieben von scripts/karten/aod_wellen.py, nicht von Hand ändern', '']
-    for stufe, (anzahl, erste, letzte, krumm, start, pause, geld, kopf) in STUFEN.items():
-        aus += [f'AodWaves {stufe}', f'  FirstDelay = {start * 1000}', f'  WaveDelay = {pause * 1000}', '  ClearDelay = 12000', '  RowDelay = 2200', f'  Reward = {geld}', f'  Bounty = {kopf}%']
+    for stufe, (anzahl, erste, letzte, krumm, voll, start, pause, geld, kopf) in STUFEN.items():
+        aus += [f'AodWaves {stufe}', f'  FirstDelay = {start * 1000}', f'  WaveDelay = {pause * 1000}', '  ClearDelay = 12000', '  RowDelay = 1900', f'  Reward = {geld}', f'  Bounty = {kopf}%']
         for nr in range(1, anzahl + 1):
             budget = erste + (letzte - erste) * ((nr - 1) / (anzahl - 1)) ** krumm
-            aus += [f'  Wave ; {nr}'] + welle(nr, anzahl, budget) + ['  End']
+            aus += [f'  Wave ; {nr}'] + welle(nr, anzahl, budget, voll) + ['  End']
         aus += ['End', '']
     with open(os.path.join(ordner, 'map.ini'), 'w', encoding='ascii', errors='replace', newline='\n') as f:
         f.write('\n'.join(aus))
