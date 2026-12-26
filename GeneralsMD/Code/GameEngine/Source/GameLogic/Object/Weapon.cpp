@@ -2865,6 +2865,14 @@ Int Weapon::getClipReloadTime(const Object *source) const
 }
 
 //-------------------------------------------------------------------------------------------------
+Int Weapon::getDelayBetweenShots(const Object *source) const
+{
+	WeaponBonus bonus;
+	computeBonus(source, 0, bonus);
+	return m_template->getDelayBetweenShots(bonus);
+}
+
+//-------------------------------------------------------------------------------------------------
 void Weapon::setClipPercentFull(Real percent, Bool allowReduction)
 {
 	if (m_template->getClipSize() == 0)

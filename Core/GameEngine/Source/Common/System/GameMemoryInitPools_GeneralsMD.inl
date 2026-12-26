@@ -363,6 +363,8 @@ static PoolSizeRec PoolSizes[] =
 	{ "TakeoverSpecialPower", 8, 8 },
 	{ "SystemScanUpdate", 8, 8 },
 	{ "SkyBeamUpdate", 8, 8 },
+	{ "SwarmLauncherUpdate", 16, 16 },
+	{ "SwarmRocketUpdate", 96, 48 },
 	{ "DevourUpdate", 16, 16 },
 	{ "PowerPlantUpgrade", 48, 16 },
 	{ "DefectorSpecialPower", 16, 16 },

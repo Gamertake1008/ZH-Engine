@@ -376,6 +376,8 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/DomeSpecialPower.h
     Include/GameLogic/Module/DevourUpdate.h
     Include/GameLogic/Module/SkyBeamUpdate.h
+    Include/GameLogic/Module/SwarmLauncherUpdate.h
+    Include/GameLogic/Module/SwarmRocketUpdate.h
     Include/GameLogic/Module/GridSpecialPower.h
     Include/GameLogic/Module/MercerSpecialPower.h
     Include/GameLogic/Module/StompUpdate.h
@@ -1080,6 +1082,8 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/StructureToppleUpdate.cpp
     Source/GameLogic/Object/Update/DevourUpdate.cpp
     Source/GameLogic/Object/Update/SkyBeamUpdate.cpp
+    Source/GameLogic/Object/Update/SwarmLauncherUpdate.cpp
+    Source/GameLogic/Object/Update/SwarmRocketUpdate.cpp
     Source/GameLogic/Object/Update/SystemScanUpdate.cpp
     Source/GameLogic/Object/Update/TensileFormationUpdate.cpp
     Source/GameLogic/Object/Update/ToppleUpdate.cpp

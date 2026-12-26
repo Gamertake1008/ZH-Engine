@@ -761,6 +761,7 @@ public:
 	Bool isContactWeapon() const { return m_template->isContactWeapon(); }
 
 	Int getClipReloadTime(const Object *source) const;
+	Int getDelayBetweenShots(const Object *source) const;
 
 	Real getPrimaryDamageRadius(const Object *source) const;
 

@@ -274,6 +274,8 @@
 #include "GameLogic/Module/MercerSpecialPower.h"
 #include "GameLogic/Module/StompUpdate.h"
 #include "GameLogic/Module/SkyBeamUpdate.h"
+#include "GameLogic/Module/SwarmLauncherUpdate.h"
+#include "GameLogic/Module/SwarmRocketUpdate.h"
 #include "GameLogic/Module/DevourUpdate.h"
 #include "GameLogic/Module/GridSpecialPower.h"
 #include "GameLogic/Module/ScrapSpecialPower.h"
@@ -585,6 +587,8 @@ void ModuleFactory::init()
 		addModule( SystemScanUpdate );
 		addModule( ShieldDomeUpdate );
 		addModule( SkyBeamUpdate );
+		addModule( SwarmLauncherUpdate );
+		addModule( SwarmRocketUpdate );
 		addModule( DevourUpdate );
 		addModule( BarrageCannonUpdate );
 		addModule( StrikePathUpdate );
@@ -606,7 +610,7 @@ void ModuleFactory::init()
 
 		// Object::findModule asks for the plain names, too. Not only then, in the middle of a game.
 		for (const char *name : { "ShieldUpgrade", "PowerIncomeUpdate", "DomeSpecialPower", "TakeoverSpecialPower", "SystemScanUpdate", "ShieldDomeUpdate", "SkyBeamUpdate", "DevourUpdate", "BarrageCannonUpdate", "StrikePathUpdate",
-			"WreckUpdate", "WreckHaulerUpdate", "WreckWelderUpdate", "ScrapYardUpdate", "SideGunUpdate", "AttachmentUpgrade", "MagnetCraneUpdate", "ScrapSlingUpdate", "ScrapSpecialPower", "GridNodeUpdate", "GridUserUpdate", "GroundingUpdate", "GridSpecialPower", "MercerSpecialPower", "StompUpdate" })
+			"WreckUpdate", "WreckHaulerUpdate", "WreckWelderUpdate", "ScrapYardUpdate", "SideGunUpdate", "AttachmentUpgrade", "MagnetCraneUpdate", "ScrapSlingUpdate", "ScrapSpecialPower", "GridNodeUpdate", "GridUserUpdate", "GroundingUpdate", "GridSpecialPower", "MercerSpecialPower", "StompUpdate", "SwarmLauncherUpdate", "SwarmRocketUpdate" })
 			TheNameKeyGenerator->nameToKey( name );
 	}
 
