@@ -1340,7 +1340,7 @@ def waffen(ini):
                   WeaponSpeed=99999, ProjectileObject=N + 'SonneStrahl', RadiusDamageAffects='SELF ' + ALLE, PreAttackDelay=1500, PreAttackType='PER_SHOT', PreAttackFX=N + 'SonneLaden',
                   DelayBetweenShots=0, ClipSize=1, ClipReloadTime=24000, AutoReloadsClip='Yes')
     # Hagel: 24 Raketen in drei Sekunden; wohin jede fällt, steht in SwarmLauncherUpdate. Vom Zielen bis zum Einschlag vergehen sieben Sekunden.
-    aus += felder('Weapon', N + 'HagelSalve', PrimaryDamage='80.0', PrimaryDamageRadius='12.0', SecondaryDamage='35.0', SecondaryDamageRadius='22.0', AttackRange='320.0', MinimumAttackRange='110.0',
+    aus += felder('Weapon', N + 'HagelSalve', PrimaryDamage='35.0', PrimaryDamageRadius='12.0', SecondaryDamage='15.0', SecondaryDamageRadius='22.0', AttackRange='320.0', MinimumAttackRange='110.0',
                   DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=99999, ProjectileObject=N + 'HagelRakete', ProjectileExhaust=N + 'HagelSpur', RadiusDamageAffects='SELF ' + ALLE,
                   PreAttackDelay=1500, PreAttackType='PER_CLIP', PreAttackFX=N + 'HagelLaden', FireFX=N + 'HagelStart', FireSound='JGHagelStart', ProjectileDetonationFX=N + 'HagelEinschlag',
                   DelayBetweenShots=133, ShotsPerBarrel=1, ClipSize=24, ClipReloadTime=14000, AutoReloadsClip='Yes', AutoReloadWhenIdle=14100)
