@@ -46,7 +46,7 @@ Durchschlag | Durchschlag | Railguns gehen durch ein Ziel mehr. | Penetration | 
 Weitschuss | Weitschuss | Die Railgun-Artillerie schießt 10 % weiter. | Long Shot | The railgun artillery fires 10% farther. | JGMArtillerie | RANGE 10% #Artillerie
 Gebaeudeknacker | Gebäudeknacker | Railguns machen 25 % mehr Schaden an Gebäuden. | Building Breaker | Railguns do 25% more damage to structures. | JGMFGebaeude | DAMAGE_STRUCTURE 25% #Titan #Artillerie #Goliath #RailgunTurm
 Schnelllader | Schnelllader | Der Vanguard feuert 10 % schneller. | Quick Loader | The Vanguard fires 10% faster. | JGMVanguard | RATE_OF_FIRE 10% #Vanguard
-Sonne | Projekt Sonne | Schaltet die Sonne in der Titanwerft frei. | Project Sun | Unlocks the Sun at the Titan Works. | JGMSonne | gibt Sonne
+Sonne | Projekt Sonne | Die Sonne kostet 20 % weniger. | Project Sun | The Sun costs 20% less. | JGMSonne | COST 20% #Sonne
 Nachladeautomat | Nachladeautomat | Fahrzeuge feuern 15 % schneller. | Autoloader | Vehicles fire 15% faster. | JGMZenit | RATE_OF_FIRE 15% VEHICLE -AIRCRAFT
 Totalangriff | Totalangriff | Fahrzeuge machen 15 % mehr Schaden. | All-Out Attack | Vehicles do 15% more damage. | JGMFAngriff | DAMAGE 15% VEHICLE -AIRCRAFT
 Zielcomputer | Zielcomputer | Fahrzeuge schießen 5 % weiter. | Targeting Computer | Vehicles fire 5% farther. | JGMLaserfahrzeug | RANGE 5% VEHICLE -AIRCRAFT

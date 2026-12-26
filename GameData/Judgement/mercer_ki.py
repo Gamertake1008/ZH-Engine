@@ -77,8 +77,8 @@ OHNE_AKTION = re.compile(r'Upgrade_America(?!AdvancedControlRods)|Command_Constr
 # Listen, an denen alle Computergegner Mercers Einheiten erkennen. Was ein Vorbild hat, kommt von selbst dazu.
 DAZU = {'Tanks': ('Atlas', 'Goliath', 'Zenit', 'SuperMech', 'Phantom', 'Fressdrohne', 'Traeger'), 'Artillery': ('Sonne', 'Hagel'), 'Aircraft': ('Abfangjaeger',), 'Infantry': ('Ghost', 'Zecke'),
         'Base Factories': ('Schwerfabrik',), 'Base Defenses': ('PhalanxTurm',), 'Base Buildings': ('Schwerfabrik', 'Schildkuppel')}
-PUNKTE = ('SchildKondensatoren', 'SystemScan', 'Sonne', 'ExosuitAbwurf', 'OverlordVirus', 'Schildverstaerkung', 'SuperMech'), \
-         ('SchildKondensatoren', 'ExosuitAbwurf', 'Sonne', 'SystemScan', 'SuperMech', 'OverlordVirus', 'Schildverstaerkung')
+PUNKTE = ('SchildKondensatoren', 'SystemScan', 'ExosuitAbwurf', 'OverlordVirus', 'Schildverstaerkung', 'SuperMech'), \
+         ('SchildKondensatoren', 'ExosuitAbwurf', 'SystemScan', 'SuperMech', 'OverlordVirus', 'Schildverstaerkung')
 SCHILD = 'Command_JudgementMercerSchild'
 
 

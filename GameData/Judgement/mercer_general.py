@@ -104,10 +104,10 @@ FAEHIGKEITEN = {
 #  Rangfenster: Rang -> Platz -> (Wissenschaft, Bild)
 RAENGE = {
     'Rank1': {1: ('SchildKondensatoren', 'JGMKondensator'), 2: ('SystemScan', 'JGMScan')},
-    'Rank3': {1: ('ExosuitAbwurf', 'JGMAbwurf'), 2: ('Sonne', 'JGMSonne')},
+    'Rank3': {1: ('ExosuitAbwurf', 'JGMAbwurf')},
     'Rank8': {1: ('Schildverstaerkung', 'JGMVerstaerkung'), 2: ('OverlordVirus', 'JGMVirus'), 3: ('SuperMech', 'JGMSuperMech')},
 }
-FREISCHALTUNG = {'SuperMech': 'SCIENCE_JudgementSuperMech', 'Sonne': 'SCIENCE_JudgementSonne'}      # erst mit einem Generalspunkt zu bauen
+FREISCHALTUNG = {'SuperMech': 'SCIENCE_JudgementSuperMech'}      # erst mit einem Generalspunkt zu bauen
 SCHILD = '''    ShieldPercent = 50%
     ShieldRechargeDelay = 5000
     ShieldRechargeTime = 4000
@@ -1371,7 +1371,7 @@ def waffen(ini):
     aus += kopie('ListeningOutpostUpgradedDummyWeapon', 'TraegerInsassen', AttackRange='110.0', AntiAirborneInfantry='No')
     # ---- Flugzeuge
     jet = lambda geschoss, spur, treffer: dict(ProjectileObject=N + geschoss, ProjectileExhaust=N + 'Jet' + spur, VeterancyProjectileExhaust=None, ProjectileDetonationFX=N + 'Jet' + treffer)
-    aus += kopie('RaptorJetMissileWeapon', 'RaptorRakete', **jet('RaptorGeschoss', 'IonSpur', 'RaptorTreffer'), PrimaryDamage='35.0', AntiAirborneVehicle='No', WeaponBonus=None, JamTime=8000, JamMinRange=290)
+    aus += kopie('RaptorJetMissileWeapon', 'RaptorRakete', **jet('RaptorGeschoss', 'IonSpur', 'RaptorTreffer'), PrimaryDamage='110.0', AntiAirborneVehicle='No', WeaponBonus=None, JamTime=8000, JamMinRange=290)
     aus += kopie('RaptorJetMissileWeapon', 'JaegerRakete', **jet('JaegerGeschoss', 'LuftSpur', 'JaegerTreffer'), PrimaryDamage='110.0', AntiGround='No', WeaponBonus=None)
     aus += kopie('AuroraBombWeapon', 'PlasmaBombe', PrimaryDamage='500.0', PrimaryDamageRadius='25.0', ProjectileObject=N + 'BomberGeschoss', ProjectileDetonationFX=N + 'JetBomberEinschlag')
     # Hornisse: Pulskanone (60 Schaden je Sekunde wie der Comanche), dazu sechs Plasmaraketen in anderthalb Sekunden, danach 14 s Pause
