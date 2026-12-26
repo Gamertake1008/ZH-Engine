@@ -1329,8 +1329,8 @@ def waffen(ini):
     aus += rail('ArtillerieRail', PrimaryDamage='170.0', AttackRange='360.0', MinimumAttackRange='80.0', WeaponRecoil=10, DelayBetweenShots=6000, PierceDistance='150.0', RailBeamWidth='1.4', FireFX=N + 'SchieneArtillerieFeuer', PierceFX=N + 'SchieneArtillerieTreffer')
     # Gegen Infanterie schießt das Laserfahrzeug selbst, gegen Flugzeuge der Aufbau (wie beim Avenger; LaserZielLuft führt ihn nur ans Ziel)
     aus += kopie('AvengerAirLaserDummy', 'LaserZielLuft', AntiAirborneInfantry='Yes', AttackRange='280.0')
-    aus += kopie('AvengerAirLaserOne', 'LaserLuft', **laser, AntiAirborneInfantry='Yes')
-    aus += kopie('AvengerAirLaserTwo', 'LaserLuft2', **laser, AntiAirborneInfantry='Yes')
+    aus += kopie('AvengerAirLaserOne', 'LaserLuft', **laser, PrimaryDamage='13.0', AntiAirborneInfantry='Yes')
+    aus += kopie('AvengerAirLaserTwo', 'LaserLuft2', **laser, PrimaryDamage='13.0', AntiAirborneInfantry='Yes')
     aus += kopie('AvengerAirLaserTwo', 'LaserBoden', **laser, LaserBoneName='TurretFX03', PrimaryDamage='14.0', AttackRange='180.0', AntiAirborneVehicle='No', AntiGround='Yes')
     aus += kopie('CrusaderTankGun', 'AtlasPlasma', PrimaryDamage='110.0', PrimaryDamageRadius='10.0', AttackRange='175.0', DelayBetweenShots=300, ClipSize=2, ClipReloadTime=2300,
                  AutoReloadsClip='Yes', **schuss('Atlas', 'Atlas'))
@@ -1339,7 +1339,7 @@ def waffen(ini):
     aus += kopie('PatriotMissileWeaponAir', 'SuperMechRakete', PrimaryDamage='45.0', AttackRange='300.0', RequestAssistRange=None, ProjectileExhaust=N + 'HornisseSpur', VeterancyProjectileExhaust=None,
                  ProjectileDetonationFX=N + 'JetJaegerTreffer', VeterancyProjectileDetonationFX=None)
     # Zenit: vier Kanonen im Wechsel. Dauerfeuer wird schneller (300, 150, 100 ms); das Nachladen teilt sich genauso (7,5 s / 3 = 2,5 s). Wer aufhört, ist nach 2,5 s wieder voll.
-    aus += felder('Weapon', N + 'ZenitFlak', PrimaryDamage='30.0', PrimaryDamageRadius='10.0', SecondaryDamage='18.0', SecondaryDamageRadius='40.0', AttackRange='320.0',
+    aus += felder('Weapon', N + 'ZenitFlak', PrimaryDamage='55.0', PrimaryDamageRadius='10.0', SecondaryDamage='32.0', SecondaryDamageRadius='40.0', AttackRange='320.0',
                   MinTargetPitch=-10, MaxTargetPitch=88, DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=750, WeaponRecoil=3, ProjectileObject=N + 'ZenitGranate',
                   ProjectileExhaust=N + 'ZenitSpur', FireFX=N + 'ZenitFeuer', ProjectileDetonationFX=N + 'ZenitLuft', AirKillFX=N + 'ZenitAbschuss', FireSound='JGZenitShot',
                   RadiusDamageAffects='ENEMIES', AlwaysHitsVictim='Yes', ProjectileCollidesWith='STRUCTURES', DelayBetweenShots=300, ShotsPerBarrel=1, ClipSize=20, ClipReloadTime=7500, AutoReloadsClip='Yes',
@@ -1372,7 +1372,7 @@ def waffen(ini):
     # ---- Flugzeuge
     jet = lambda geschoss, spur, treffer: dict(ProjectileObject=N + geschoss, ProjectileExhaust=N + 'Jet' + spur, VeterancyProjectileExhaust=None, ProjectileDetonationFX=N + 'Jet' + treffer)
     aus += kopie('RaptorJetMissileWeapon', 'RaptorRakete', **jet('RaptorGeschoss', 'IonSpur', 'RaptorTreffer'), PrimaryDamage='110.0', AntiAirborneVehicle='No', WeaponBonus=None, JamTime=8000, JamMinRange=290)
-    aus += kopie('RaptorJetMissileWeapon', 'JaegerRakete', **jet('JaegerGeschoss', 'LuftSpur', 'JaegerTreffer'), PrimaryDamage='110.0', AntiGround='No', WeaponBonus=None)
+    aus += kopie('RaptorJetMissileWeapon', 'JaegerRakete', **jet('JaegerGeschoss', 'LuftSpur', 'JaegerTreffer'), PrimaryDamage='140.0', AntiGround='No', WeaponBonus=None)
     aus += kopie('AuroraBombWeapon', 'PlasmaBombe', PrimaryDamage='500.0', PrimaryDamageRadius='25.0', ProjectileObject=N + 'BomberGeschoss', ProjectileDetonationFX=N + 'JetBomberEinschlag')
     # Hornisse: Pulskanone (60 Schaden je Sekunde wie der Comanche), dazu sechs Plasmaraketen in anderthalb Sekunden, danach 14 s Pause
     aus += kopie('Comanche20mmCannonWeapon', 'HornissePuls', PrimaryDamage='12.0', PrimaryDamageRadius='4.0', DelayBetweenShots=200, FireSound='JGHornissePuls', FireFX=N + 'HornisseFeuer', VeterancyFireFX=None,
@@ -1384,7 +1384,7 @@ def waffen(ini):
     aus += rail('TurmRail', PrimaryDamage='120.0', AttackRange='260.0', DelayBetweenShots=3200, PierceDistance='120.0', RailBeamWidth='1.1', FireFX=N + 'SchieneTurmFeuer', PierceFX=N + 'SchieneTurmTreffer')
     aus += kopie('Lazr_PatriotMissileWeapon', 'PhalanxBoden', PrimaryDamage='30.0', AttackRange='210.0', DamageType='SMALL_ARMS', DeathType='LASERED', LaserName=N + 'Strahl', RequestAssistRange=None,
                  FireFX=N + 'LaserFeuer', PierceFX=N + 'LaserTreffer')
-    aus += kopie('Lazr_PatriotMissileWeaponAir', 'PhalanxLuft', LaserName=N + 'Strahl', RequestAssistRange=None, FireFX=N + 'LaserLuftfeuer', PierceFX=N + 'LaserTreffer')
+    aus += kopie('Lazr_PatriotMissileWeaponAir', 'PhalanxLuft', PrimaryDamage='55.0', LaserName=N + 'Strahl', RequestAssistRange=None, FireFX=N + 'LaserLuftfeuer', PierceFX=N + 'LaserTreffer')
     return aus
 
 
