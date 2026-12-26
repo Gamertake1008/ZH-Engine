@@ -31,19 +31,18 @@ BOEDEN = (('GrassMediumType12', 4, (96, 100, 62)), ('GrassMediumType30', 4, (84,
           ('RocksMediumType1Snow2', 4, (120, 118, 118)), ('CliffMediumType10', 4, (92, 92, 100)), ('CliffMediumType15snow', 4, (170, 174, 172)), ('SnowType4', 2, (236, 238, 242)), ('ConcreteType1', 2, (134, 134, 126)))
 GRAS, KRAUT, WALD, STEINGRAS, ERDE, MATSCH, GEROELL, FELS, FELSSCHNEE, SCHNEE, BETON = range(11)
 
-KERN = (250, 66)
-WEGE = {'West': [(78, 540), (78, 470), (58, 400), (86, 325), (68, 255), (96, 188), (160, 138), (214, 124), (250, 104)],
-        'Mitte': [(250, 540), (250, 455), (220, 400), (278, 340), (248, 285), (226, 235), (252, 175), (250, 104)],
-        'Ost': [(422, 540), (422, 470), (442, 400), (414, 325), (432, 255), (404, 188), (340, 138), (286, 124), (250, 104)]}
-STARTS = [(158, 212), (342, 212), (152, 372), (348, 372)]
+KERN = (408, 98)
+# Ein einziger Weg in Schlangenlinie: vom Tor oben links über drei Bahnen zum Kern unten rechts
+WEG = [(85, 540), (85, 470), (100, 430), (150, 415), (250, 420), (350, 413), (402, 395), (417, 340), (402, 282), (350, 263), (250, 257), (150, 264), (98, 246), (83, 190), (98, 131), (150, 113), (250, 107), (330, 112), (408, 100)]
+STARTS = [(170, 186), (330, 186), (170, 338), (330, 338)]      # 1 und 2 hinten, 3 und 4 vorn; jede Basis erreicht zwei Bahnen
 TOR = 474                          # hier erscheinen die Wellen
-ANGREIFER = (250, 464)
+ANGREIFER = (85, 464)
 # Rampen: oben auf der Hochebene -> unten im Tal
-RAMPEN = [((122, 232), (88, 234)), ((190, 196), (232, 196)), ((118, 372), (76, 372)), ((186, 372), (228, 376)),
-          ((378, 232), (412, 234)), ((310, 196), (268, 196)), ((382, 372), (424, 372)), ((314, 352), (272, 352)),
-          ((172, 74), (212, 70)), ((328, 74), (288, 70))]
-LICHTUNGEN = [(136, 432), (164, 432), (150, 418), (138, 80), (138, 58), (142, 94), (142, 48), (126, 98), (174, 92)]   # westlich; östlich gespiegelt
-SEEN = [((86, 74), 34, 22), ((414, 74), 34, 22)]            # Mitte, Halbmesser
+RAMPEN = [((214, 362), (214, 406)), ((286, 362), (286, 406)), ((125, 316), (125, 274)), ((375, 316), (375, 284)),
+          ((214, 206), (214, 246)), ((286, 206), (286, 246)), ((125, 162), (125, 130)), ((375, 162), (375, 118)),
+          ((200, 66), (200, 98)), ((318, 60), (372, 84))]
+LICHTUNGEN = [(234, 62), (246, 50), (258, 62), (270, 52), (288, 48), (214, 48), (186, 50), (306, 40), (120, 344), (380, 344), (120, 192), (380, 192), (114, 364), (386, 364), (114, 212), (386, 212)]
+SEEN = [((124, 54), 25, 12)]            # Mitte, Halbmesser
 
 
 def kurve(punkte, schritt=1.0):
@@ -89,8 +88,8 @@ def abstand(linie, X, Y):
 def gelaende(rng):
     Y, X = np.mgrid[0:G, 0:G].astype(float) - RAND
     form = (G, G)
-    linien = {n: kurve(p) for n, p in WEGE.items()}
-    d = np.minimum.reduce([abstand(l, X, Y) for l in linien.values()])
+    linie = kurve(WEG)
+    d = abstand(linie, X, Y)
     # Talkessel um den Kern
     d = np.minimum(d, np.maximum(np.hypot((X - KERN[0]) / 1.25, Y - KERN[1]) - 24, 0))
     halb = 17.5 + 6 * fbm(rng, form, 34, 3) + 2.5 * fbm(rng, form, 11, 2)
@@ -99,16 +98,15 @@ def gelaende(rng):
     for sx, sy in STARTS:                                  # Baufläche eben
         w = 1 - sanft((np.hypot(X - sx, Y - sy) - 30) / 18)
         oben = oben * (1 - w) + HOCH * w
-    # Bergrand: außen hoch, an den drei Toren vom Tal durchschnitten
+    # Bergrand: außen hoch, am Tor vom Tal durchschnitten
     seite = np.stack([X, N - 1 - X, Y, N - 1 - Y])
     innen = seite.min(0) - 9 * sanft((60 - np.sort(seite, 0)[1]) / 60)      # Ecken runder
     grat = 1 - np.abs(fbm(rng, form, 34, 4)) * 1.6
     berg = sanft((25 + 19 * fbm(rng, form, 58, 2) + 7 * fbm(rng, form, 17, 2) - innen) / 30)
     h = oben + berg * (BERG - HOCH) * np.clip(.45 + .55 * grat, .25, 1)
-    # Felsrippe zwischen vorderer und hinterer Hochebene, mit Durchlass
-    for x0, x1 in ((118, 194), (306, 382)):
-        mitte = (x0 + x1) / 2
-        rippe = sanft(1 - np.abs(Y - 292 - 7 * np.sin(X / 13)) / 13) * sanft((np.abs(X - mitte) - 9) / 9) * sanft((44 - np.abs(X - mitte)) / 8)
+    # Felsrippen zwischen den Nachbarn auf derselben Hochebene, mit Durchlass
+    for y0 in (186, 338):
+        rippe = sanft(1 - np.abs(X - 250 - 5 * np.sin(Y / 9)) / 12) * sanft((np.abs(Y - y0) - 9) / 9) * sanft((46 - np.abs(Y - y0)) / 8)
         h += rippe * (46 + 26 * fein)
     # Seen
     nass = np.zeros(form, bool)
@@ -133,7 +131,7 @@ def gelaende(rng):
         w = sanft((10.5 - q) / 2.5) * sanft((t + 5) / 5) * sanft((l + 3 - t) / 4)
         h = h * (1 - w) + soll * w
         rampe = np.maximum(rampe, w)
-    return np.clip(np.rint(h), 0, 255).astype(np.uint8), d, halb, rampe, nass, berg, linien, X, Y
+    return np.clip(np.rint(h), 0, 255).astype(np.uint8), d, halb, rampe, nass, berg, linie, X, Y
 
 
 def glaette(k, klassen):
@@ -149,7 +147,7 @@ def walddichte(rng, h, d, halb, rampe, nass, steil, X, Y):
     frei = (steil < 7) & (rampe < .05) & (d > halb + 5) & (h > HOCH - 8) & (h < 176) & ~nass
     for x, y in STARTS:
         frei &= np.hypot(X - x, (Y - y) * .92) > 43
-    for x, y in LICHTUNGEN + [(500 - x, y) for x, y in LICHTUNGEN]:
+    for x, y in LICHTUNGEN:
         frei &= np.hypot(X - x, Y - y) > 14
     for (ax, ay), _ in RAMPEN:
         frei &= np.hypot(X - ax, Y - ay) > 13
@@ -275,69 +273,60 @@ class Setzer:
             self(art, *b, 0.0, 'team', 4)
 
 
-def bestuecke(rng, s, h, d, halb, rampe, dichte, frei, steil, linien, X, Y):
+def bestuecke(rng, s, h, d, halb, rampe, dichte, frei, steil, linie, X, Y):
     for i, (x, y) in enumerate(STARTS + [ANGREIFER]):
         s.wegpunkt(f'Player_{i + 1}_Start', x, y)
     s.wegpunkt('InitialCameraPosition', *STARTS[0])
-    for name, l in linien.items():
-        pfad, letzter = f'AOD_{name}', 0
-        strecke = l[l[:, 1] < TOR][::26]
-        for i, (x, y) in enumerate(strecke if np.hypot(*(strecke[-1] - (250, 104))) > 12 else strecke[:-1]):
-            nr = s.wegpunkt(f'{pfad}_{i + 1:02d}', x, y, pfad)
-            if letzter:
-                s.wege.append((letzter, nr))
-            letzter = nr
-        s.wege.append((letzter, s.stellen['AOD_Kern'][0] if 'AOD_Kern' in s.stellen else s.wegpunkt('AOD_Kern', KERN[0], KERN[1] + 24)))
-    for name, x in (('West', 78), ('Mitte', 250), ('Ost', 422)):
-        s.wegpunkt(f'AOD_Luft_{name}', x, N - 6)
+    letzter = 0
+    strecke = linie[linie[:, 1] < TOR][:-30:20]
+    for i, (x, y) in enumerate(strecke):
+        nr = s.wegpunkt(f'AOD_Weg_{i + 1:02d}', x, y, 'AOD_Weg')
+        if letzter:
+            s.wege.append((letzter, nr))
+        letzter = nr
+    s.wege.append((letzter, s.wegpunkt('AOD_Kern', *KERN)))
+    s.wegpunkt('AOD_Luft_1', 85, N - 6)
+    s.wegpunkt('AOD_Luft_2', 416, N - 6)
 
-    # Nachschub: je Startplatz zwei Lager, gut zu verteidigen
+    # Nachschub: je Startplatz zwei Lager und zwei Öltürme
     for x, y in STARTS:
         a = -1 if x < 250 else 1
-        s('SupplyDock', x + a * 6, y + 34, math.pi / 2, 'teamPlyrCivilian')
-        s('SupplyDock', x - a * 4, y - 36 if y < 300 else y - 40, -math.pi / 2, 'teamPlyrCivilian')
-        s('TechOilDerrick', x + a * 30, y + 20, 0.0, 'teamPlyrCivilian')
-    for a in (-1, 1):                                     # Vorposten im Norden und Rückzugsraum im Süden
-        m = lambda x: 250 + a * x
-        s('TechOilDerrick', m(112), 432, 0.0, 'teamPlyrCivilian')
-        s('TechOilDerrick', m(84), 436, 0.0, 'teamPlyrCivilian')
-        s('TechArtilleryPlatform', m(100), 418, 0.0, 'teamPlyrCivilian')
-        s('SupplyDock', m(76), 92, math.pi / 2, 'teamPlyrCivilian')
-        s('TechOilDerrick', m(108), 52, 0.0, 'teamPlyrCivilian')
-    s('TechHospital', 142, 66, 0.0, 'teamPlyrCivilian')
-    s('TechRepairPad', 358, 66, 0.0, 'teamPlyrCivilian')
+        s('SupplyDock', x + a * 50, y + 6, math.pi / 2, 'teamPlyrCivilian')
+        s('SupplyDock', 250 + a * 24, y - 8, math.pi / 2, 'teamPlyrCivilian')
+        s('TechOilDerrick', 250 + a * 26, y + 14, 0.0, 'teamPlyrCivilian')
+        s('TechOilDerrick', x + a * 56, y + 26, 0.0, 'teamPlyrCivilian')
+    # Hinterland im Süden, hinter der letzten Bahn
+    s('TechHospital', 288, 48, 0.0, 'teamPlyrCivilian')
+    s('TechRepairPad', 214, 48, 0.0, 'teamPlyrCivilian')
+    s('TechArtilleryPlatform', 186, 50, 0.0, 'teamPlyrCivilian')
+    s('TechOilDerrick', 306, 40, 0.0, 'teamPlyrCivilian')
 
-    # Straßen: Asphalt in der Mitte, Schotter außen
-    for name, art in (('West', 'GravelRoad'), ('Mitte', 'TwoLaneOld2'), ('Ost', 'GravelRoad')):
-        l = linien[name]
-        l = l[l[:, 1] < N - 14]
-        s.strasse(art, [tuple(p) for p in l[:-6 if name == 'Mitte' else -38][::16]])
+    # Straße: alter Asphalt bis zum Kern
+    s.strasse('TwoLaneOld2', [tuple(p) for p in linie[linie[:, 1] < N - 14][:-26:14]])
     for (ax, ay), (bx, by) in RAMPEN:
         s.strasse('GravelRoad', [(ax, ay), ((ax + bx) / 2, (ay + by) / 2), (bx, by)])
 
     # Kern: Anlage im Süden (Platzhalter, bis er ein eigenes Modell bekommt)
     s('ChemicalFactory', *KERN, 0.0, 'teamPlyrCivilian')
     for a in (-1, 1):
-        for y in (50, 82):
+        for y in (KERN[1] - 16, KERN[1] + 16):
             s('SoccerStadiumLight', KERN[0] + a * 23, y, 0.0)
-        for i in range(5):
-            s('SandBagWall01', KERN[0] + a * (9 + i * 3.2), 87, 0.0)
-        s('ShippingContainer01', KERN[0] + a * 20, 60, .1 * a)
-        s('ShippingContainer02', KERN[0] + a * 20, 64, 0.0)
-        s('WaterTower02', KERN[0] + a * 17, 52, 0.0)
+        for i in range(4):
+            s('SandBagWall01', KERN[0] - 32, KERN[1] + a * (9 + i * 3.2), math.pi / 2)
+        s('ShippingContainer01', KERN[0] + a * 20, KERN[1] - 6, .1 * a)
+        s('ShippingContainer02', KERN[0] + a * 20, KERN[1] - 2, 0.0)
+        s('WaterTower02', KERN[0] + a * 17, KERN[1] - 14, 0.0)
 
-    # Dorf am Westsee, Verladeplatz am Ostsee
-    for name, x, y, w in (('RiverHouse01', 120, 104, .3), ('RiverHouse02', 129, 98, -.4), ('FarmHouse', 138, 106, 1.2), ('GermanTownHouse1', 148, 98, .1), ('PicketFence01', 126, 92, 0), ('PicketFence01', 129, 92, 0), ('Crate01', 142, 100, .4),
-                          ('ShippingContainer01', 372, 98, .2), ('ShippingContainer02', 372, 103, .15), ('ShippingContainer03', 366, 96, 1.5), ('ShippingContainer01', 360, 102, 1.2), ('CargoCrane', 380, 90, 0), ('SupplyWarehouse', 350, 104, 0)):
+    # Dorf am See
+    for name, x, y, w in (('RiverHouse01', 234, 64, .3), ('RiverHouse02', 246, 52, -.4), ('FarmHouse', 258, 64, 1.2), ('GermanTownHouse1', 270, 53, .1), ('PicketFence01', 239, 56, 0), ('PicketFence01', 242, 58, .4), ('Crate01', 252, 58, .4)):
         s(name, x, y, w)
-    # überrannte Torposten im Norden
-    for x in (78, 250, 422):
-        for a in (-1, 1):
-            s('GuardTower', x + a * 13, 448, 0.0)
-            for i in range(3):
-                s('SandBagWall01', x + a * (12 - i * 3.1), 444 + i * .3, 0.0)
-        s('BurningTrashPile', x - 7, 440, 0.0)
-        s('BurntTruckHulk', x + 5, 441, 1.1)
+    # überrannter Torposten
+    for a in (-1, 1):
+        s('GuardTower', 85 + a * 13, 454, 0.0)
+        for i in range(3):
+            s('SandBagWall01', 85 + a * (12 - i * 3.1), 450 + i * .3, 0.0)
+    s('BurningTrashPile', 78, 446, 0.0)
+    s('BurntTruckHulk', 90, 447, 1.1)
 
     # Wald
     baeume, belegt = 0, np.zeros(h.shape, bool)
@@ -360,11 +349,11 @@ def bestuecke(rng, s, h, d, halb, rampe, dichte, frei, steil, linien, X, Y):
     for j, i in stellen[rng.choice(len(stellen), 500, replace=False)]:
         s(f'Bush0{rng.integers(1, 10)}', X[j, i], Y[j, i], rng.uniform(0, 6.28))
     # Spuren früherer Angriffe in den Tälern
-    for name, l in linien.items():
-        for t in rng.choice(np.arange(60, len(l) - 70), 9, replace=False):
-            x, y = l[t]
-            seite = rng.choice((-1, 1)) * rng.uniform(8, 12)
-            s(('BurntTruckHulk', 'BurntCarHulk', 'BurntRubble01', 'BurntRubble02')[rng.integers(4)], x + seite, y + rng.uniform(-4, 4), rng.uniform(0, 6.28))
+    for t in rng.choice(np.arange(90, len(linie) - 80), 26, replace=False):
+        x, y = linie[t]
+        dx, dy = linie[t + 1] - linie[t - 1]
+        q = rng.choice((-1, 1)) * rng.uniform(8, 12) / math.hypot(dx, dy)
+        s(('BurntTruckHulk', 'BurntCarHulk', 'BurntRubble01', 'BurntRubble02')[rng.integers(4)], x - dy * q, y + dx * q, rng.uniform(0, 6.28))
     return baeume
 
 
@@ -412,14 +401,14 @@ def pruefe(steil, h, X, Y):
     frei &= ~np.roll(~frei, 1, 0) & ~np.roll(~frei, 1, 1) & ~np.roll(~frei, -1, 0) & ~np.roll(~frei, -1, 1)      # Platz für Panzer
     z = lambda p: (int(p[1]) + RAND, int(p[0]) + RAND)
     da = np.zeros(frei.shape, bool)
-    da[z((KERN[0], KERN[1] + 24))] = True
+    da[z(KERN)] = True
     while True:
         neu = (da | np.roll(da, 1, 0) | np.roll(da, -1, 0) | np.roll(da, 1, 1) | np.roll(da, -1, 1)) & frei
         neu[[0, -1]] = neu[:, [0, -1]] = False
         if (neu == da).all():
             break
         da = neu
-    for name, p in [(f'Tor {x}', (x, TOR)) for x in (78, 250, 422)] + [(f'Start {i + 1}', p) for i, p in enumerate(STARTS)] + [('Lichtung', (138, 80)), ('Lichtung', (362, 80)), ('Vorposten', (150, 425)), ('Vorposten', (350, 425))]:
+    for name, p in [('Tor', (85, TOR)), ('Hinterland', (236, 48))] + [(f'Start {i + 1}', p) for i, p in enumerate(STARTS)]:
         if not da[z(p)]:
             raise SystemExit(f'{name} {p} ist vom Kern aus nicht erreichbar')
     for x, y in STARTS:
@@ -431,12 +420,12 @@ def pruefe(steil, h, X, Y):
 def main(vorlage, ziel):
     rng = np.random.default_rng(SAAT)
     datei = Datei(vorlage)
-    h, d, halb, rampe, nass, berg, linien, X, Y = gelaende(rng)
+    h, d, halb, rampe, nass, berg, linie, X, Y = gelaende(rng)
     k, steil, dichte, frei = bemale(rng, h, d, halb, nass, rampe, berg, X, Y)
     k, kacheln, erste, grund, ueber, extra, tabelle = uebergaenge(k)
     pruefe(steil, h, X, Y)
     s = Setzer(datei, h)
-    baeume = bestuecke(rng, s, h, d, halb, rampe, dichte, frei, steil, linien, X, Y)
+    baeume = bestuecke(rng, s, h, d, halb, rampe, dichte, frei, steil, linie, X, Y)
 
     klippe = np.packbits(steil > KLIPPE, axis=1, bitorder='little')
     klassen = b''.join(struct.pack('<4i', e, b * b, b, 0) + datei.text(n) for e, (n, b, _) in zip(erste, BOEDEN))
@@ -476,7 +465,7 @@ def main(vorlage, ziel):
     klein = np.array([[voll[g[j]:g[j + 1], g[i]:g[i + 1]].mean((0, 1)) for i in range(128)] for j in range(128)]).astype(np.uint8)
     with open(pfad + '.tga', 'wb') as f:
         f.write(struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, 128, 128, 32, 8) + np.dstack([klein[..., ::-1], np.full((128, 128), 255, np.uint8)]).tobytes())
-    print(f'{N}x{N} Zellen, {len(s.liste)} Objekte davon {baeume} Bäume, {len(tabelle)} Übergänge, Datei {len(inhalt) // 1024} KB')
+    print(f'Weg {len(linie) * 10} Einheiten, {len(s.liste)} Objekte davon {baeume} Bäume, {len(tabelle)} Übergänge, Datei {len(inhalt) // 1024} KB')
 
 
 if __name__ == '__main__':
