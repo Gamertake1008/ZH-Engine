@@ -50,7 +50,7 @@ TRUPPS = {
     'USA H 3RD Wave Tanks C': (('Vanguard', 3), ('Laserfahrzeug', 1)),
     'USA H 4TH Wave Tanks F': (('Atlas', 2), ('Zenit', 1)),
     'USA H 4TH Wave Tanks B': (('Goliath', 1), ('Vanguard', 2), ('Naniten', 1)),
-    'USA H 4TH Wave Artillery F': (('Artillerie', 1), ('Vanguard', 2), ('Laserfahrzeug', 1)),
+    'USA H 4TH Wave Artillery F': (('Artillerie', 1), ('Hagel', 1), ('Vanguard', 1), ('Laserfahrzeug', 1)),
     'USA H 4TH Wave Burton': (('Ghost', 1), ('Cyborg', 3)),
     'USA H 5TH Wave Tanks F': (('Goliath', 2), ('Zenit', 1), ('Naniten', 1)),
     'USA H 5TH Wave Tanks B': (('Atlas', 1), ('Vanguard', 3), ('Laserfahrzeug', 1), ('Zenit', 1)),
