@@ -49,6 +49,7 @@
 #include "GameClient/View.h"
 #include "GameClient/CampaignManager.h"
 
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/ObjectTypes.h"
@@ -5577,6 +5578,8 @@ void ScriptEngine::update()
 		m_currentPlayer = ThePlayerList->getNthPlayer(i);
 		ScriptList *pSL = TheSidesList->getSideInfo(i)->getScriptList();
 		if (!pSL) continue;
+		// the scripts of a computer player would only look for his base
+		if (TheAodWaves->isAttacker(m_currentPlayer)) continue;
 		executeScripts(pSL->getScript());
 		ScriptGroup *pGroup;
 		for (pGroup = pSL->getScriptGroup(); pGroup; pGroup=pGroup->getNext()) {

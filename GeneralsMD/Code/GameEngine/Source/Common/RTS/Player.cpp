@@ -80,6 +80,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/InGameUI.h"
 
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/AISkirmishPlayer.h"
@@ -689,7 +690,7 @@ void Player::addToPriorityBuildList(AsciiString templateName, Coord3D *pos, Real
 //=============================================================================
 void Player::update()
 {
-	if (m_ai)
+	if (m_ai && !TheAodWaves->isAttacker( this ))
 		m_ai->update();
 
 	// Allow the teams this player owns to update themselves.
@@ -2757,7 +2758,8 @@ void Player::doBountyForKill(const Object* killer, const Object* victim)
 		return;
 
 	Int costToBuild = victim->getTemplate()->calcCostToBuild(victim->getControllingPlayer());
-	const Real bountyPercent = m_cashBountyPercent + getResearchBonus(RESEARCH_BOUNTY, victim->getTemplate());
+	const Real bountyPercent = m_cashBountyPercent + getResearchBonus(RESEARCH_BOUNTY, victim->getTemplate())
+		+ TheAodWaves->getBounty( this );
 #if RETAIL_COMPATIBLE_CRC
 	Int bounty = REAL_TO_INT_CEIL(costToBuild * bountyPercent);
 #else

@@ -12,6 +12,7 @@
 #include "Common/ThingTemplate.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/SidePreload.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/Module/CommandSetUpgrade.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -28,6 +29,8 @@ SidePreload::SidePreload()
 		if (player != local)
 			addPlayer( player );
 	}
+	for (const AsciiString& name : TheAodWaves->getThingNames())
+		addThing( name );
 }
 
 //-------------------------------------------------------------------------------------------------

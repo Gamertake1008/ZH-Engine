@@ -85,7 +85,7 @@ namespace
 	const Color WHITE = 0xFFFFFFFF;
 	const Color BLACK = 0xFF000000;
 
-	std::map<AsciiString, DisplayString *> s_texts;
+	std::map<UnicodeString, DisplayString *> s_texts;
 }
 
 //-----------------------------------------------------------------------------
@@ -106,7 +106,7 @@ void UIStyle::setExtras( Int extras )
 //-----------------------------------------------------------------------------
 void UIStyle::freeTexts()
 {
-	for (std::map<AsciiString, DisplayString *>::iterator it = s_texts.begin(); it != s_texts.end(); ++it)
+	for (std::map<UnicodeString, DisplayString *>::iterator it = s_texts.begin(); it != s_texts.end(); ++it)
 		if (TheDisplayStringManager)
 			TheDisplayStringManager->freeDisplayString(it->second);
 	s_texts.clear();
@@ -115,21 +115,28 @@ void UIStyle::freeTexts()
 //-----------------------------------------------------------------------------
 void UIStyle::drawText( const AsciiString& text, Int x, Int y, Int points, Color color, Int align )
 {
+	UnicodeString wide;
+	wide.translate(text);
+	drawText(wide, x, y, points, color, align);
+}
+
+//-----------------------------------------------------------------------------
+void UIStyle::drawText( const UnicodeString& text, Int x, Int y, Int points, Color color, Int align )
+{
 	if (text.isEmpty() || !TheDisplayStringManager || !TheFontLibrary)
 		return;
 	// every text keeps its picture, so nothing is laid out anew per frame; a long game does not collect them forever
 	if (s_texts.size() > 400)
 		freeTexts();
-	AsciiString key;
-	key.format("%d|%s", points, text.str());
+	UnicodeString key;
+	key.format(L"%d|", points);
+	key.concat(text);
 	DisplayString *&string = s_texts[key];
 	if (!string)
 	{
 		string = TheDisplayStringManager->newDisplayString();
 		string->setFont(TheFontLibrary->getFont("Arial", max(6, points), TRUE));
-		UnicodeString wide;
-		wide.translate(text);
-		string->setText(wide);
+		string->setText(text);
 	}
 	Int w = 0, h = 0;
 	string->getSize(&w, &h);

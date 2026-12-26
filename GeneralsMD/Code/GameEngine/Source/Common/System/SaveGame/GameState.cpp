@@ -60,6 +60,7 @@
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Dome.h"
 #include "GameLogic/Takeover.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/PowerGrid.h"
 #include "GameLogic/Scrapyard.h"
 
@@ -331,6 +332,7 @@ void GameState::init()
 	addSnapshotBlock( "CHUNK_Domes",									TheDomes,									SNAPSHOT_SAVELOAD );
 	addSnapshotBlock( "CHUNK_Scrapyards",							TheScrapyards,						SNAPSHOT_SAVELOAD );
 	addSnapshotBlock( "CHUNK_Grids",									TheGrids,									SNAPSHOT_SAVELOAD );
+	addSnapshotBlock( "CHUNK_AodWaves",								TheAodWaves,							SNAPSHOT_SAVELOAD );
 
 	// add all the snapshot objects to our list of data blocks for deep CRCs of logic
 	addSnapshotBlock( "CHUNK_TeamFactory",						TheTeamFactory,						SNAPSHOT_DEEPCRC_LOGICONLY );

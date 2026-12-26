@@ -511,6 +511,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/TurretAI.h
     Include/GameLogic/Dome.h
     Include/GameLogic/Takeover.h
+    Include/GameLogic/AodWaves.h
     Include/GameLogic/PowerGrid.h
     Include/GameLogic/Scrapyard.h
     Include/GameLogic/VictoryConditions.h
@@ -1125,6 +1126,7 @@ set(GAMEENGINE_SRC
     Source/GameLogic/System/GameLogic.cpp
     Source/GameLogic/System/Dome.cpp
     Source/GameLogic/System/Takeover.cpp
+    Source/GameLogic/System/AodWaves.cpp
     Source/GameLogic/System/PowerGrid.cpp
     Source/GameLogic/System/Scrapyard.cpp
 #    Source/GameLogic/System/GameLogicDispatch.cpp

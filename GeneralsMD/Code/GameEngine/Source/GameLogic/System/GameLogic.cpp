@@ -104,6 +104,7 @@
 #include "GameLogic/SidesList.h"
 #include "GameLogic/Dome.h"
 #include "GameLogic/Takeover.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/PowerGrid.h"
 #include "GameLogic/Scrapyard.h"
 #include "GameLogic/VictoryConditions.h"
@@ -1387,6 +1388,10 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	DEBUG_LOG(("After terrainlogic->loadmap=%f", ((double)(endTime64-startTime64)/(double)(freq64)*1000.0)));
 	#endif
 
+	// "Art of Defense": the attacker sits at the gate, all others are one team
+	if (!loadingSaveGame)
+		TheAodWaves->arrangeSlots( TheGameInfo );
+
 	Int localSlot = 0;
 	Int progressCount = LOAD_PROGRESS_SIDE_POPULATION;
 	if (TheGameInfo)
@@ -2007,6 +2012,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	// place initial network buildings/units
 	if (TheGameInfo && !loadingSaveGame)
 	{
+		TheAodWaves->begin();
 		Int progressCount = LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS;
 		for (int i=0; i<MAX_SLOTS; ++i)
 		{
@@ -2066,7 +2072,9 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 
 
-				placeNetworkBuildingsForPlayer(i, slot, player, pt);
+				// the attacker of an "Art of Defense" game has no base
+				if (!TheAodWaves->isAttackerSlot(i))
+					placeNetworkBuildingsForPlayer(i, slot, player, pt);
 			}
 
 			updateLoadProgress(progressCount++);
@@ -3874,6 +3882,9 @@ void GameLogic::update()
 	// wrecks of what is gone now, and which masts have power
 	TheScrapyards->update();
 	TheGrids->update();
+
+	// the next vehicles of an "Art of Defense" game
+	TheAodWaves->update();
 
 #ifdef ALLOW_NONSLEEPY_UPDATES
 	{

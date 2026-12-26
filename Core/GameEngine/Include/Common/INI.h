@@ -202,6 +202,7 @@ public:
 	static void parseScienceDefinition( INI *ini );
 #if RTS_ZEROHOUR
 	static void parseResearchTreeDefinition( INI *ini );
+	static void parseAodWavesDefinition( INI *ini );
 #endif
 	static void parseRankDefinition( INI *ini );
 	static void parseCrateTemplateDefinition( INI *ini );

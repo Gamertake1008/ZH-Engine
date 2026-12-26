@@ -602,6 +602,7 @@ private:
 	void drawRenderFps(Int &x, Int &y);
 	void drawSystemTime(Int &x, Int &y);
 	void drawGameTime();
+	void drawAodWaves();
 	void drawPlayerInfoList();
 
 public:

@@ -50,6 +50,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptActions.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkDefs.h"
@@ -344,6 +345,15 @@ Bool VictoryConditions::hasSinglePlayerBeenDefeated(Player *player)
 {
 	if (!player)
 		return false;
+
+	// Judgement 27/12/2026: "Art of Defense": all lose when somebody gets through, the attacker never has a base.
+	if (TheAodWaves->isActive())
+	{
+		if (TheAodWaves->isDefeated(player))
+			return true;
+		if (TheAodWaves->isAttacker(player))
+			return false;
+	}
 
 	KindOfMaskType mask;
 	mask.set(KINDOF_MP_COUNT_FOR_VICTORY);

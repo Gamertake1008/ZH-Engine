@@ -83,6 +83,9 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/Module/BodyModule.h"
+#include "GameClient/UIStyle.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/PowerGrid.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -3908,6 +3911,11 @@ void InGameUI::postWindowDraw()
 		drawGameTime();
 	}
 
+	if (TheAodWaves->isActive() && TheGameLogic->isInGame())
+	{
+		drawAodWaves();
+	}
+
 	if (m_playerInfoListPointSize > 0 && TheGameLogic->isInGame() && TheControlBar->isObserverControlBarOn())
 	{
 		drawPlayerInfoList();
@@ -6489,6 +6497,56 @@ void InGameUI::drawGameTime()
 
 	m_gameTimeString->draw(horizontalTimerOffset, m_gameTimePosition.y, m_gameTimeColor, m_gameTimeDropColor);
 	m_gameTimeFrameString->draw(horizontalFrameOffset, m_gameTimePosition.y, GameMakeColor(180,180,180,255), m_gameTimeDropColor);
+}
+
+//-------------------------------------------------------------------------------------------------
+/** "Art of Defense": the wave, the time until the next one and the boss, at the top of the screen below the
+	* things that are being built. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawAodWaves()
+{
+	const Int unit = TheDisplay->getHeight() / 100;
+	const Int middle = TheDisplay->getWidth() / 2, width = unit * 44, left = middle - width / 2;
+	Int y = unit * 11 / 2;
+	const Color white = GameMakeColor( 255, 255, 255, 255 ), grey = GameMakeColor( 190, 195, 200, 255 );
+	const Color accent = UIStyle::getTextColor(), red = GameMakeColor( 255, 70, 50, 255 );
+	const Object *boss = TheAodWaves->getBoss();
+
+	TheDisplay->drawFillRect( left, y, width, boss ? unit * 17 / 2 : unit * 9 / 2, GameMakeColor( 6, 9, 12, 190 ) );
+	TheDisplay->drawFillRect( left, y, width, MAX( 1, unit / 5 ), accent );
+
+	UnicodeString text;
+	text.format( TheGameText->fetch( "GUI:AodWave" ), TheAodWaves->getWave(), TheAodWaves->getWaveCount() );
+	UIStyle::drawText( text, left + unit, y + unit * 5 / 2, unit * 19 / 10, accent, 0 );
+	text.format( TheGameText->fetch( "GUI:AodEnemies" ), TheAodWaves->getEnemyCount() );
+	UIStyle::drawText( text, left + width * 58 / 100, y + unit * 5 / 2, unit * 13 / 10, grey, 1 );
+	if (const Int seconds = TheAodWaves->getSecondsLeft())
+	{
+		text.format( TheGameText->fetch( "GUI:AodNext" ), seconds / 60, seconds % 60 );
+		UIStyle::drawText( text, left + width - unit, y + unit * 5 / 2, unit * 15 / 10, seconds <= 10 ? red : white, 2 );
+	}
+
+	if (boss)
+	{
+		const BodyModuleInterface *body = boss->getBodyModule();
+		const Real part = body && body->getMaxHealth() > 0.0f ? min( 1.0f, body->getHealth() / body->getMaxHealth() ) : 0.0f;
+		const Int barX = left + unit, barWidth = width - 2 * unit, barY = y + unit * 5, barHeight = unit * 5 / 2;
+		TheDisplay->drawFillRect( barX, barY, barWidth, barHeight, GameMakeColor( 45, 14, 12, 255 ) );
+		TheDisplay->drawFillRect( barX, barY, (Int)(barWidth * part), barHeight, GameMakeColor( 200, 36, 24, 255 ) );
+		TheDisplay->drawOpenRect( barX, barY, barWidth, barHeight, 1.0f, GameMakeColor( 255, 130, 110, 255 ) );
+		text.format( TheGameText->fetch( "GUI:AodBoss" ), boss->getTemplate()->getDisplayName().str(), body ? (Int)body->getHealth() : 0 );
+		UIStyle::drawText( text, middle, barY + barHeight / 2, unit * 13 / 10, white, 1 );
+	}
+
+	// the first seconds of a wave
+	const UnsignedInt age = TheGameLogic->getFrame() - TheAodWaves->getWaveFrame();
+	const UnsignedInt shown = 4 * LOGICFRAMES_PER_SECOND;
+	if (TheAodWaves->getWave() > 0 && age < shown)
+	{
+		const Int alpha = (Int)min( 255u, (shown - age) * 255 / LOGICFRAMES_PER_SECOND );
+		text.format( TheGameText->fetch( "GUI:AodWaveBegins" ), TheAodWaves->getWave() );
+		UIStyle::drawText( text, middle, TheDisplay->getHeight() * 27 / 100, unit * 5, GameMakeColor( 255, 215, 140, alpha ), 1 );
+	}
 }
 
 void InGameUI::drawPlayerInfoList()

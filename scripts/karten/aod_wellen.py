@@ -1,0 +1,88 @@
+"""Wellen für den Spielmodus AOD: schreibt die Blöcke AodWaves in die map.ini einer Karte.
+
+  python aod_wellen.py <Kartenordner>          z. B. "GameData/Judgement/Karten/AOD Eisental"
+
+Jede Stufe hat ein Budget an Trefferpunkten je Welle. Ein Teil davon ist der Boss, der Rest verteilt sich auf
+Fahrzeuge, die mit der Zeit schwerer werden. Erst wenn die Welle voll ist (VOLL), wachsen die Trefferpunkte.
+"""
+import os
+import sys
+
+# Name, Trefferpunkte, ab welchem Teil des Spiels (0..1)
+BODEN = [
+    ('GLAVehicleTechnicalChassisOne', 180, .00), ('GLATankScorpion', 370, .00), ('AmericaVehicleHumvee', 240, .04),
+    ('ChinaTankBattleMaster', 400, .06), ('AmericaTankCrusader', 480, .12), ('GLAVehicleBattleBus', 400, .16), ('GLATankMarauder', 500, .20),
+    ('AmericaTankPaladin', 500, .28), ('JudgementBaronAbrissbirne', 600, .34), ('JudgementChinaPzMammut', 620, .40),
+    ('JudgementMercerVanguard', 620, .48), ('JudgementGlaPzAmboss', 800, .56), ('Tank_JudgementChinaPzNashorn', 980, .66),
+    ('ChinaTankOverlord', 1100, .78), ('JudgementMercerAtlas', 1500, .88)]
+LUFT = [('AmericaVehicleComanche', 220, .0), ('JudgementChinaHeli', 230, .3), ('ChinaVehicleHelix', 300, .5), ('Infa_JudgementChinaSturmheli', 420, .7)]
+# Bosse in der Reihenfolge ihres ersten Auftritts; danach kommen sie stärker und größer wieder
+BOSSE = [
+    ('Tank_JudgementChinaPzNashorn', 980), ('ChinaTankOverlord', 1100), ('JudgementMercerAtlas', 1500), ('Tank_ChinaTankEmperor', 1100),
+    ('JudgementBaronMagnetkran', 2200), ('JudgementDonnerTrommel', 2400), ('JudgementMercerGoliath', 2500), ('Chem_JudgementGlaPzSeuche', 2400),
+    ('Demo_JudgementGlaPzWeltende', 2600), ('Nuke_JudgementChinaPzSupernova', 2600), ('JudgementGlaPzKoloss', 2800), ('JudgementChinaPzKaiser', 2900),
+    ('Infa_JudgementChinaPzMarsch', 3200), ('Tank_JudgementChinaPzTitan', 3600), ('JudgementMercerSuperMech', 3600)]
+LUFTBOSS = ('JudgementChinaLuftschiff', 800)
+VOLL = 36                   # so viele Fahrzeuge höchstens in einer Welle, dazu der Boss
+
+# Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, Sekunden bis zur ersten, zwischen den Wellen, Geld je Welle, Kopfgeld in %
+STUFEN = {
+    'EASY':   (25, 2500, 70000, 1.5, 150, 60, 1500, 15),
+    'MEDIUM': (45, 3500, 170000, 1.5, 120, 55, 1500, 12),
+    'HARD':   (100, 5000, 420000, 1.4, 90, 50, 1500, 10)}
+
+
+def boss(nr, anzahl):
+    """Erst der Reihe nach alle, dann nur noch die schweren im Wechsel; der Super-Mech beendet das Spiel"""
+    if nr == anzahl:
+        return BOSSE[-1]
+    erste = min(anzahl - 4, 24)
+    if nr <= erste:
+        return BOSSE[(nr - 1) * (len(BOSSE) - 1) // erste]
+    schwere = BOSSE[4:]
+    return schwere[(nr - erste) * 3 % len(schwere)]
+
+
+def welle(nr, anzahl, budget):
+    """Zeilen einer Welle"""
+    t = (nr - 1) / (anzahl - 1)
+    fern = anzahl >= 45 and nr == anzahl or nr % 25 == 0
+    boss_teil = .55 if fern else .35
+    zeilen = []
+    if nr % 10 == 7:                                        # Luftwelle mit Luftschiff
+        name, tp = LUFTBOSS
+        arten = [a for a in LUFT if a[2] <= t][-2:]
+        budget *= .45                                       # die Flieger sind viermal so schnell am Ziel
+    else:
+        name, tp = boss(nr, anzahl)
+        arten = [a for a in BODEN if a[2] <= t]
+        arten = [arten[(nr * 2 - k * 3) % len(arten[-5:]) - len(arten[-5:])] for k in range(2)]
+    faktor = max(.6, budget * boss_teil / tp)
+    groesse = min(1.7, 1.1 + .6 * t + (.1 if fern else 0))
+    rest = budget * (1 - boss_teil)
+    arten = list(dict.fromkeys(arten))
+    voll = 12 if nr % 10 == 7 else VOLL
+    for n, p, _ in arten:
+        teil = rest / len(arten)
+        platz = voll / len(arten)
+        zahl = max(3, min(platz, teil / p))
+        zahl = int(round(zahl / 3)) * 3                     # Dreierreihen
+        zeilen.append(f'    Unit = {n} {zahl} {round(100 * max(.6, teil / (zahl * p)))}%')
+    zeilen.append(f'    Boss = {name} {round(100 * faktor)}% {round(100 * groesse)}%')
+    return zeilen
+
+
+def main(ordner):
+    aus = ['; geschrieben von scripts/karten/aod_wellen.py, nicht von Hand ändern', '']
+    for stufe, (anzahl, erste, letzte, krumm, start, pause, geld, kopf) in STUFEN.items():
+        aus += [f'AodWaves {stufe}', f'  FirstDelay = {start * 1000}', f'  WaveDelay = {pause * 1000}', '  ClearDelay = 12000', '  RowDelay = 2200', f'  Reward = {geld}', f'  Bounty = {kopf}%']
+        for nr in range(1, anzahl + 1):
+            budget = erste + (letzte - erste) * ((nr - 1) / (anzahl - 1)) ** krumm
+            aus += [f'  Wave ; {nr}'] + welle(nr, anzahl, budget) + ['  End']
+        aus += ['End', '']
+    with open(os.path.join(ordner, 'map.ini'), 'w', encoding='ascii', errors='replace', newline='\n') as f:
+        f.write('\n'.join(aus))
+
+
+if __name__ == '__main__':
+    main(sys.argv[1])

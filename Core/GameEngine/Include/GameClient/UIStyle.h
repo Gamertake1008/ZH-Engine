@@ -33,6 +33,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
+#include "Common/UnicodeString.h"
 #include "Common/GameType.h"
 
 class Image;
@@ -70,6 +71,7 @@ public:
 	static Int getExtras();
 	static void setExtras( Int extras );				///< changes the setting and writes Options.ini
 	static void drawText( const AsciiString& text, Int x, Int y, Int points, Color color, Int align );	///< align: 0 left, 1 middle, 2 right of x; y is the middle
+	static void drawText( const UnicodeString& text, Int x, Int y, Int points, Color color, Int align );
 	static void drawButtonTexts( Int x, Int y, Int width, Int height, const AsciiString& key, Int seconds );	///< seconds 0: none
 	static void freeTexts();
 	static Int getStyle();											///< 0 = original EA bar

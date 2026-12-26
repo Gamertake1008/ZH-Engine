@@ -347,13 +347,16 @@ def verstecke(dateien):
 
 
 def karten(dateien, lies, spielordner):
-    """Karten/<Name>/<Name>.map, .tga und .ini (Eintrag für die Kartenliste, vom Kartenskript geschrieben)"""
+    """Karten/<Name>/<Name>.map, .tga und .ini (Eintrag für die Kartenliste, vom Kartenskript geschrieben); map.ini nach Bedarf"""
     ordner = os.path.join(HIER, 'Karten')
     liste = lies(os.path.join(spielordner, 'MapsZH.big'), 'Maps\\MapCache.ini').replace('\r\n', '\n')
     for name in sorted(os.listdir(ordner)):
         for art in ('map', 'tga'):
             with open(os.path.join(ordner, name, f'{name}.{art}'), 'rb') as f:
                 dateien[f'Maps\\{name}\\{name}.{art}'] = f.read()
+        if os.path.isfile(os.path.join(ordner, name, 'map.ini')):
+            with open(os.path.join(ordner, name, 'map.ini'), 'rb') as f:
+                dateien[f'Maps\\{name}\\map.ini'] = f.read()
         with open(os.path.join(ordner, name, name + '.ini'), encoding='latin-1') as f:
             liste += '\n' + f.read()
     dateien['Maps\\MapCache.ini'] = liste

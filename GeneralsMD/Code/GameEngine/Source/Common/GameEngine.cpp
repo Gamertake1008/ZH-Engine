@@ -79,6 +79,7 @@
 #include "GameLogic/Damage.h"
 #include "GameLogic/Dome.h"
 #include "GameLogic/Takeover.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/PowerGrid.h"
 #include "GameLogic/Scrapyard.h"
 #include "GameLogic/VictoryConditions.h"
@@ -603,6 +604,7 @@ void GameEngine::init()
 		initSubsystem(TheDomes,"TheDomes", MSGNEW("GameEngineSubsystem") DomeManager, nullptr);
 		initSubsystem(TheScrapyards,"TheScrapyards", MSGNEW("GameEngineSubsystem") ScrapyardManager, nullptr);
 		initSubsystem(TheGrids,"TheGrids", MSGNEW("GameEngineSubsystem") PowerGridManager, nullptr);
+		initSubsystem(TheAodWaves,"TheAodWaves", MSGNEW("GameEngineSubsystem") AodWaveManager, nullptr);
 
 
 

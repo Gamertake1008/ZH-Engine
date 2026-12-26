@@ -44,6 +44,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/TerrainVisual.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
@@ -932,6 +933,11 @@ LegalBuildCode BuildAssistant::isLocationLegalToBuild( const Coord3D *worldPos,
 	Region3D mapExtent;
 	TheTerrainLogic->getMaximumPathfindExtent(&mapExtent);
 	if (!mapExtent.containsWithin(worldPos->asCoord2D())) {
+		return LBC_RESTRICTED_TERRAIN;
+	}
+
+	// Judgement 27/12/2026: "Art of Defense": the road stays free, only traps may lie on it.
+	if (!build->isKindOf(KINDOF_DEMOTRAP) && TheAodWaves->isOnRoad(worldPos, build->getTemplateGeometryInfo().getBoundingCircleRadius())) {
 		return LBC_RESTRICTED_TERRAIN;
 	}
 
