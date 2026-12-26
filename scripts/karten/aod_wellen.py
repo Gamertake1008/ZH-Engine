@@ -25,9 +25,9 @@ BOSSE = [
 LUFTBOSS = ('JudgementChinaLuftschiff', 800)
 # Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, Fahrzeuge der ersten und letzten Welle (dazu der Boss), Sekunden bis zur ersten, zwischen den Wellen, Geld je Welle, Kopfgeld in %
 STUFEN = {
-    'EASY':   (25, 2500, 70000, 1.5, (42, 154), 150, 60, 1500, 15),
-    'MEDIUM': (45, 4500, 420000, 1.5, (63, 245), 120, 55, 1500, 12),
-    'HARD':   (100, 6000, 1600000, 1.5, (84, 343), 90, 60, 1500, 10)}
+    'EASY':   (25, 2500, 70000, 1.5, (56, 189), 150, 60, 1500, 15),
+    'MEDIUM': (45, 4500, 420000, 1.5, (84, 294), 120, 55, 1500, 12),
+    'HARD':   (100, 6000, 1600000, 1.5, (112, 392), 90, 60, 1500, 10)}
 
 
 def boss(nr, anzahl):
@@ -60,7 +60,7 @@ def welle(nr, anzahl, budget, voll):
     groesse = min(1.7, 1.1 + .6 * t + (.1 if fern else 0))
     rest = budget * (1 - boss_teil)
     arten = list(dict.fromkeys(arten))
-    menge = voll[0] + (voll[1] - voll[0]) * t ** .7
+    menge = voll[0] + (voll[1] - voll[0]) * t ** .5
     if nr % 10 == 7:
         menge /= 3
     for n, p, _ in arten:
