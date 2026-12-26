@@ -219,6 +219,7 @@ public:
 	~WeaponSet();
 
 	void updateWeaponSet(const Object* obj);
+	void friend_useTemplateSetOfOwner(const Object* obj);		///< after a load, see Object::xfer
 	void reloadAllAmmo(const Object *obj, Bool now);
 	Bool isOutOfAmmo() const;
 	Bool hasAnyWeapon() const { return m_filledWeaponSlotMask != 0; }

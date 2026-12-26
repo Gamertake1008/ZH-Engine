@@ -325,6 +325,20 @@ void WeaponSet::loadPostProcess()
 }
 
 //-------------------------------------------------------------------------------------------------
+// Judgement 26/12/2026: A thing that is a copy of another one (ChildObject, ObjectReskin) has a copy of its weapon sets,
+// but the thing named in them is still the first one. A load found the set of that one, and the next change of any weapon
+// set flag took it for a new set: the weapons were made anew and fully loaded.
+void WeaponSet::friend_useTemplateSetOfOwner(const Object* obj)
+{
+	if (m_curWeaponTemplateSet == nullptr)
+		return;
+
+	const WeaponTemplateSet* set = obj->getTemplate()->findWeaponTemplateSet(m_curWeaponTemplateSet->friend_getWeaponSetFlags());
+	if (set && set->friend_getWeaponSetFlags() == m_curWeaponTemplateSet->friend_getWeaponSetFlags())
+		m_curWeaponTemplateSet = set;
+}
+
+//-------------------------------------------------------------------------------------------------
 void WeaponSet::updateWeaponSet(const Object* obj)
 {
 	const WeaponTemplateSet* set = obj->getTemplate()->findWeaponTemplateSet(obj->getWeaponSetFlags());

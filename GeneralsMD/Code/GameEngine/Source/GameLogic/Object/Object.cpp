@@ -4615,6 +4615,8 @@ void Object::xfer( Xfer *xfer )
 
 		// do the weaponSet itself after all the weapon-related stuff, just in case
 		xfer->xferSnapshot(&m_weaponSet);
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_weaponSet.friend_useTemplateSetOfOwner(this);
 
 		m_specialPowerBits.xfer( xfer );
 
