@@ -3256,7 +3256,7 @@ void AIFollowPathState::crc( Xfer *xfer )
 void AIFollowPathState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -3270,6 +3270,11 @@ void AIFollowPathState::xfer( Xfer *xfer )
 	if( version >= 2 )
 	{
 		xfer->xferInt( &m_retryCount );
+	}
+
+	if( version >= 3 )
+	{
+		xferDerivedState( xfer );
 	}
 
 }

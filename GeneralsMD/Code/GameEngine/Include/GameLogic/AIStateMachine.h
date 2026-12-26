@@ -834,6 +834,9 @@ protected:
 	void setAdjustFinalDestination(Bool b) { m_adjustFinal = b; }
 	void setAdjustFinalDestinationEvenIfNotDoingGroundMovement(Bool b) { m_adjustFinalOverride = b; }
 
+	/// Judgement 26/12/2026: What a derived state without its own xfer has to save, since version 3 of this class.
+	virtual void xferDerivedState( Xfer *xfer ) { }
+
 protected:
 	// snapshot interface
 	virtual void crc( Xfer *xfer ) override;

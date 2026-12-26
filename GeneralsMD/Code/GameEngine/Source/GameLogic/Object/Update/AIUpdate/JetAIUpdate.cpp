@@ -713,7 +713,28 @@ private:
 	Bool			m_landingSoundPlayed;
 
 public:
-	JetTakeoffOrLandingState( StateMachine *machine, Bool landing ) : m_landing(landing), AIFollowPathState( machine, "JetTakeoffOrLandingState" ) { }
+	JetTakeoffOrLandingState( StateMachine *machine, Bool landing ) :
+		m_maxLift(BIGNUM),
+		m_maxSpeed(BIGNUM),
+		m_landing(landing),
+		m_landingSoundPlayed(FALSE),
+		AIFollowPathState( machine, "JetTakeoffOrLandingState" )
+	{
+#ifdef CIRCLE_FOR_LANDING
+		m_circleForLandingPos.zero();
+#endif
+	}
+
+	// Judgement 26/12/2026: Not saved, a jet that was taking off had a random lift after a load.
+	virtual void xferDerivedState( Xfer *xfer ) override
+	{
+		xfer->xferReal( &m_maxLift );
+		xfer->xferReal( &m_maxSpeed );
+#ifdef CIRCLE_FOR_LANDING
+		xfer->xferCoord3D( &m_circleForLandingPos );
+#endif
+		xfer->xferBool( &m_landingSoundPlayed );
+	}
 
 	virtual StateReturnType onEnter() override
 	{
