@@ -847,6 +847,10 @@ void setWakeupIfInRange( Object *obj, void *userData)
 		return;
 	}
 
+	// Busy units ignore the wake-up anyway, so spare them the distance (a wave of enemies is a lot of them).
+	if (!ai->isIdle())
+		return;
+
 	Real vision = obj->getVisionRange();
 
 	Coord3D srcpos = *obj->getPosition();
