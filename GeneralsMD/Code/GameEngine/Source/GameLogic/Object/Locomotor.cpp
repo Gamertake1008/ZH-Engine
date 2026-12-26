@@ -1991,7 +1991,13 @@ void Locomotor::moveTowardsPositionHover(Object* obj, PhysicsBehavior *physics, 
 
 	// Only hover locomotors care about their OverWater special effects.  (OverWater also affects speed, so this is not a client thing)
 	Coord3D newPosition = *obj->getPosition();
-	if( TheTerrainLogic->isUnderwater( newPosition.x, newPosition.y ) )
+	updateOverWater( obj, TheTerrainLogic->isUnderwater( newPosition.x, newPosition.y ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+void Locomotor::updateOverWater(Object* obj, Bool isOverWater)
+{
+	if( isOverWater )
 	{
 		if( ! getFlag( OVER_WATER ) )
 		{
@@ -2335,7 +2341,19 @@ Bool Locomotor::handleBehaviorZ(Object* obj, PhysicsBehavior *physics, const Coo
 			{
 				Coord3D pos = *obj->getPosition();
 				Real waterZ;
-				if (TheTerrainLogic->isUnderwater(pos.x, pos.y, &waterZ)) {
+				// TheSuperHackers @feature Judgement 26/12/2026 What also walks on land (the devourer drone) swims with its legs in the water
+				// (PreferredHeight), crosses bridges on the bridge, and is left to physics on land.
+				const Bool isAmphibious = (m_template->m_surfaces & LOCOMOTORSURFACE_GROUND) != 0;
+				if (isAmphibious)
+				{
+					Real groundZ;
+					const Bool swims = obj->getLayer() == LAYER_GROUND && TheTerrainLogic->isUnderwater(pos.x, pos.y, &waterZ, &groundZ);
+					updateOverWater(obj, swims);
+					if (!swims)
+						break;
+					physics->scrubVelocityZ(0.0f);
+					pos.z = max(waterZ + m_preferredHeight, groundZ);
+				} else if (TheTerrainLogic->isUnderwater(pos.x, pos.y, &waterZ)) {
 					pos.z = waterZ;
 				} else {
 					pos.z = TheTerrainLogic->getLayerHeight(pos.x, pos.y, obj->getLayer());

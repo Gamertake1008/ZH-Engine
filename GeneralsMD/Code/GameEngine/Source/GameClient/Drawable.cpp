@@ -1775,6 +1775,8 @@ void Drawable::calcPhysicsXformTreads( const Locomotor *locomotor, PhysicsXformI
 	// find pitch and roll of terrain under chassis
 	Coord3D normal;
 /*	Real hheight = */ TheTerrainLogic->getLayerHeight( pos->x, pos->y, obj->getLayer(), &normal );
+	if (m_conditionState.test( MODELCONDITION_OVER_WATER ) && obj->getLayer() == LAYER_GROUND)
+		normal.set( 0.0f, 0.0f, 1.0f );		// swimming, whatever the riverbed looks like
 
 	// override surface normal if we are overlapping another object - crushing it
 	Real overlapZ = 0.0f;

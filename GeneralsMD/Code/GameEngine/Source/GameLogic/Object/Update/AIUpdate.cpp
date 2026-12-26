@@ -1879,13 +1879,13 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	}
 
 	// Contact weapon
-	if (weapon->isContactWeapon())
+	if (weapon->runsIntoVictim())
 	{
 		// Weapon is basically a contact weapon, like a car bomb.  The approach target logic
 		// has been modified to let it approach the object, so just approach the target position.	jba.
 		Coord3D tmp = *victimPos;
 		destroyPath();
-		if (this->getCurLocomotor())
+		if (this->getCurLocomotor() && weapon->isContactWeapon())
 		{
 			getCurLocomotor()->setNoSlowDownAsApproachingDest(TRUE);
 		}

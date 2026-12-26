@@ -50,15 +50,18 @@ constexpr const Real HullHeight = 0.6f;		///< where in the height of a vehicle i
 //-------------------------------------------------------------------------------------------------
 DevourUpdateModuleData::DevourUpdateModuleData() :
 	m_leapFrames( LOGICFRAMES_PER_SECOND / 2 ),
+	m_boreFrames( 0 ),
 	m_dropFrames( LOGICFRAMES_PER_SECOND / 3 ),
 	m_leapHeight( 15.0f ),
 	m_damagePerSecond( 0.0f ),
 	m_pulseFrames( LOGICFRAMES_PER_SECOND / 5 ),
 	m_biteWeapon( nullptr ),
 	m_leapFX( nullptr ),
+	m_boreFX( nullptr ),
 	m_enterFX( nullptr ),
 	m_eatFX( nullptr ),
 	m_leaveFX( nullptr ),
+	m_boreFXFrames( LOGICFRAMES_PER_SECOND / 10 ),
 	m_effectFrames( LOGICFRAMES_PER_SECOND / 3 )
 {
 }
@@ -71,12 +74,15 @@ DevourUpdateModuleData::DevourUpdateModuleData() :
 	static const FieldParse dataFieldParse[] =
 	{
 		{ "LeapTime",					INI::parseDurationUnsignedInt,	nullptr, offsetof( DevourUpdateModuleData, m_leapFrames ) },
+		{ "BoreTime",					INI::parseDurationUnsignedInt,	nullptr, offsetof( DevourUpdateModuleData, m_boreFrames ) },
 		{ "DropTime",					INI::parseDurationUnsignedInt,	nullptr, offsetof( DevourUpdateModuleData, m_dropFrames ) },
 		{ "LeapHeight",				INI::parseReal,									nullptr, offsetof( DevourUpdateModuleData, m_leapHeight ) },
 		{ "DamagePerSecond",	INI::parseReal,									nullptr, offsetof( DevourUpdateModuleData, m_damagePerSecond ) },
 		{ "PulseTime",				INI::parseDurationUnsignedInt,	nullptr, offsetof( DevourUpdateModuleData, m_pulseFrames ) },
 		{ "BiteWeapon",				INI::parseWeaponTemplate,				nullptr, offsetof( DevourUpdateModuleData, m_biteWeapon ) },
 		{ "LeapFX",						INI::parseFXList,								nullptr, offsetof( DevourUpdateModuleData, m_leapFX ) },
+		{ "BoreFX",						INI::parseFXList,								nullptr, offsetof( DevourUpdateModuleData, m_boreFX ) },
+		{ "BoreEffectTime",		INI::parseDurationUnsignedInt,	nullptr, offsetof( DevourUpdateModuleData, m_boreFXFrames ) },
 		{ "EnterFX",					INI::parseFXList,								nullptr, offsetof( DevourUpdateModuleData, m_enterFX ) },
 		{ "EatFX",						INI::parseFXList,								nullptr, offsetof( DevourUpdateModuleData, m_eatFX ) },
 		{ "LeaveFX",					INI::parseFXList,								nullptr, offsetof( DevourUpdateModuleData, m_leaveFX ) },
@@ -92,6 +98,8 @@ DevourUpdate::DevourUpdate( Thing *thing, const ModuleData *moduleData ) : Updat
 	m_state( STATE_NONE ),
 	m_stateFrame( 0 ),
 	m_victimID( INVALID_ID ),
+	m_rideAngle( 0.0f ),
+	m_wasEnemy( FALSE ),
 	m_soundHandle( 0 )
 {
 	m_startPos.zero();
@@ -126,12 +134,12 @@ void DevourUpdate::onDelete()
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Energy shields keep it out as long as they stand. */
+/** Energy shields keep it out as long as they stand. By itself it only goes for enemies, but on order into any vehicle. */
 //-------------------------------------------------------------------------------------------------
 /*static*/ Bool DevourUpdate::canEnter( const Object *source, const Object *victim )
 {
 	return canLeapAt( source, victim ) && victim->isKindOf( KINDOF_VEHICLE ) && !victim->isKindOf( KINDOF_DRONE )
-		&& victim->getRelationship( source ) == ENEMIES && victim->getBodyModule()->getShield() <= 0.0f;
+		&& victim->getBodyModule()->getShield() <= 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -140,7 +148,7 @@ void DevourUpdate::onDelete()
 	static NameKeyType key_DevourUpdate = NAMEKEY( "DevourUpdate" );
 	Object *parasite = TheGameLogic->findObjectByID( victim->getParasiteID() );
 	DevourUpdate *devour = parasite ? (DevourUpdate *)parasite->findUpdateModule( key_DevourUpdate ) : nullptr;
-	return devour && devour->m_state == STATE_INSIDE && devour->m_victimID == victim->getID() ? devour : nullptr;
+	return devour && (devour->m_state == STATE_INSIDE || devour->m_state == STATE_BORE) && devour->m_victimID == victim->getID() ? devour : nullptr;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -170,14 +178,14 @@ void DevourUpdate::setState( State state )
 		obj->clearDisabled( DISABLED_HELD );
 	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_NO_COLLISIONS ), isBusy );
 	obj->setStatus( MAKE_OBJECT_STATUS_MASK3( OBJECT_STATUS_MASKED, OBJECT_STATUS_UNSELECTABLE, OBJECT_STATUS_NO_ATTACK ), state == STATE_INSIDE );
-	if (isInAir())
+	if (isLeaping())
 		obj->setModelConditionState( MODELCONDITION_CLIMBING );
 	else
 		obj->clearModelConditionState( MODELCONDITION_CLIMBING );
 	// In the air it would drop an order that is out of reach for the moment.
 	AIUpdateInterface *ai = obj->getAIUpdateInterface();
-	ai->setWaiting( isInAir() ? &m_order : nullptr );
-	if (!isInAir())
+	ai->setWaiting( isLeaping() ? &m_order : nullptr );
+	if (!isLeaping())
 	{
 		AICommandParms order( AICMD_NO_COMMAND, CMD_FROM_AI );
 		if (!isBusy)
@@ -251,9 +259,38 @@ UpdateSleepTime DevourUpdate::update()
 				setState( STATE_NONE );
 			break;
 
+		case STATE_BORE:
+		{
+			if (victim == nullptr || victim->isEffectivelyDead())
+			{
+				if (victim)
+					victim->setParasiteID( INVALID_ID );
+				stopSound();
+				dropFrom( victim );
+				break;
+			}
+			// It stands on the hull, rides along and sinks in, slowly at first.
+			const UnsignedInt frames = TheGameLogic->getFrame() - m_stateFrame;
+			const Real way = min( 1.0f, (Real)frames / (Real)max( data->m_boreFrames, 1u ) );
+			const Real height = victim->getGeometryInfo().getMaxHeightAbovePosition();
+			Coord3D pos = *victim->getPosition();
+			pos.z += height * HullHeight * (1.0f - way * way);
+			obj->setPosition( &pos );
+			obj->setOrientation( victim->getOrientation() + m_rideAngle );
+			startSound( victim );
+			if (frames % max( data->m_boreFXFrames, 1u ) == 0)
+			{
+				const FXPlayerColour colour( obj );
+				FXList::doFXObj( data->m_boreFX, obj, victim );
+			}
+			if (way >= 1.0f)
+				enter( victim );
+			break;
+		}
+
 		case STATE_INSIDE:
 		{
-			if (victim == nullptr || victim->isEffectivelyDead() || victim->getRelationship( obj ) != ENEMIES)
+			if (victim == nullptr || victim->isEffectivelyDead() || (m_wasEnemy && victim->getRelationship( obj ) != ENEMIES))
 			{
 				leave( victim );
 				break;
@@ -270,12 +307,7 @@ UpdateSleepTime DevourUpdate::update()
 				const FXPlayerColour colour( obj );
 				FXList::doFXObj( data->m_eatFX, victim, obj );
 			}
-			if (!m_soundHandle && data->m_eatSound.getEventName().isNotEmpty())
-			{
-				AudioEventRTS sound = data->m_eatSound;
-				sound.setObjectID( victim->getID() );
-				m_soundHandle = TheAudio->addAudioEvent( &sound );
-			}
+			startSound( victim );
 
 			const UnsignedInt pulse = max( data->m_pulseFrames, 1u );
 			if (frames % pulse == 0)
@@ -300,7 +332,7 @@ void DevourUpdate::land( Object *victim )
 {
 	if (victim && canEnter( getObject(), victim ))
 	{
-		enter( victim );
+		bore( victim );
 		return;
 	}
 	const WeaponTemplate *bite = getDevourUpdateModuleData()->m_biteWeapon;
@@ -310,14 +342,23 @@ void DevourUpdate::land( Object *victim )
 }
 
 //-------------------------------------------------------------------------------------------------
+void DevourUpdate::bore( Object *victim )
+{
+	victim->setParasiteID( getObject()->getID() );
+	m_wasEnemy = victim->getRelationship( getObject() ) == ENEMIES;
+	m_rideAngle = getObject()->getOrientation() - victim->getOrientation();
+	setState( STATE_BORE );
+}
+
+//-------------------------------------------------------------------------------------------------
 void DevourUpdate::enter( Object *victim )
 {
 	Object *obj = getObject();
 	const FXPlayerColour colour( obj );
 	FXList::doFXObj( getDevourUpdateModuleData()->m_enterFX, victim, obj );
-	TheRadar->tryInfiltrationEvent( victim );
+	if (m_wasEnemy)
+		TheRadar->tryInfiltrationEvent( victim );
 
-	victim->setParasiteID( obj->getID() );
 	setState( STATE_INSIDE );
 	TheGameLogic->deselectObject( obj, PLAYERMASK_ALL, TRUE );
 	obj->leaveGroup();
@@ -340,6 +381,16 @@ void DevourUpdate::leave( Object *victim )
 }
 
 //-------------------------------------------------------------------------------------------------
+Real DevourUpdate::heightAt( const Coord3D& pos ) const
+{
+	Real waterZ;
+	const PathfindLayerEnum layer = getObject()->getLayer();
+	if (layer == LAYER_GROUND && TheTerrainLogic->isUnderwater( pos.x, pos.y, &waterZ ))
+		return waterZ;
+	return TheTerrainLogic->getLayerHeight( pos.x, pos.y, layer );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** To the ground beside the target, on the side it came from. */
 //-------------------------------------------------------------------------------------------------
 void DevourUpdate::dropFrom( const Object *victim )
@@ -353,17 +404,19 @@ void DevourUpdate::dropFrom( const Object *victim )
 		pos.y -= Sin( obj->getOrientation() ) * distance;
 		obj->setLayer( victim->getLayer() );
 	}
-	pos.z = TheTerrainLogic->getLayerHeight( pos.x, pos.y, obj->getLayer() );
+	pos.z = heightAt( pos );
 
 	FindPositionOptions options;
 	options.minRadius = 0.0f;
 	options.maxRadius = 60.0f;
 	options.sourceToPathToDest = obj;
+	if (TheTerrainLogic->isUnderwater( pos.x, pos.y ) && obj->getAIUpdateInterface()->hasLocomotorForSurface( LOCOMOTORSURFACE_WATER ))
+		options.flags = FPF_IGNORE_WATER;
 	Coord3D free;
 	if (obj->getLayer() == LAYER_GROUND && ThePartitionManager->findPositionAround( &pos, &options, &free ))
 	{
 		pos = free;
-		pos.z = TheTerrainLogic->getLayerHeight( pos.x, pos.y, obj->getLayer() );
+		pos.z = heightAt( pos );
 	}
 	setState( STATE_DROP );
 	m_endPos = pos;
@@ -381,6 +434,17 @@ void DevourUpdate::hide( Bool hidden )
 		ThePartitionManager->registerObject( obj );
 	if (Drawable *draw = obj->getDrawable())
 		draw->setDrawableHidden( hidden );
+}
+
+//-------------------------------------------------------------------------------------------------
+void DevourUpdate::startSound( const Object *victim )
+{
+	const AudioEventRTS& eat = getDevourUpdateModuleData()->m_eatSound;
+	if (m_soundHandle || eat.getEventName().isEmpty())
+		return;
+	AudioEventRTS sound = eat;
+	sound.setObjectID( victim->getID() );
+	m_soundHandle = TheAudio->addAudioEvent( &sound );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -402,11 +466,12 @@ void DevourUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: m_rideAngle, m_wasEnemy */
 // ------------------------------------------------------------------------------------------------
 void DevourUpdate::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 	UpdateModule::xfer( xfer );
@@ -416,6 +481,13 @@ void DevourUpdate::xfer( Xfer *xfer )
 	xfer->xferCoord3D( &m_startPos );
 	xfer->xferCoord3D( &m_endPos );
 	m_order.doXfer( xfer );
+	if (version >= 2)
+	{
+		xfer->xferReal( &m_rideAngle );
+		xfer->xferBool( &m_wasEnemy );
+	}
+	else
+		m_wasEnemy = TRUE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -426,10 +498,10 @@ void DevourUpdate::loadPostProcess()
 	UpdateModule::loadPostProcess();
 
 	if (AIUpdateInterface *ai = getObject()->getAIUpdateInterface())
-		ai->setWaiting( isInAir() ? &m_order : nullptr );
+		ai->setWaiting( isLeaping() ? &m_order : nullptr );
 
 	// The vehicle does not save who is in it, the one inside knows.
-	if (m_state == STATE_INSIDE)
+	if (m_state == STATE_INSIDE || m_state == STATE_BORE)
 		if (Object *victim = TheGameLogic->findObjectByID( m_victimID ))
 			victim->setParasiteID( getObject()->getID() );
 }

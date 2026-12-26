@@ -48,15 +48,18 @@ public:
 	static void buildFieldParse( MultiIniFieldParse& p );
 
 	UnsignedInt m_leapFrames;			///< from the ground onto the target
+	UnsignedInt m_boreFrames;			///< on top of the vehicle until it is inside
 	UnsignedInt m_dropFrames;			///< and back to the ground
 	Real m_leapHeight;						///< of the arc
 	Real m_damagePerSecond;				///< inside, no armor and no shield helps
 	UnsignedInt m_pulseFrames;		///< between two times it does damage
 	const WeaponTemplate *m_biteWeapon;
 	const FXList *m_leapFX;				///< where it leaps off
+	const FXList *m_boreFX;				///< at the drone, again and again while it bores
 	const FXList *m_enterFX;			///< at the vehicle
 	const FXList *m_eatFX;				///< at the vehicle, again and again
 	const FXList *m_leaveFX;			///< where it comes out
+	UnsignedInt m_boreFXFrames;		///< between two BoreFX
 	UnsignedInt m_effectFrames;		///< between two EatFX
 	AudioEventRTS m_eatSound;			///< a loop
 
@@ -89,25 +92,31 @@ private:
 		STATE_NONE,
 		STATE_LEAP,
 		STATE_DROP,
-		STATE_INSIDE
+		STATE_INSIDE,
+		STATE_BORE									// on top of the vehicle, everybody can still shoot it
 	};
-	Bool isInAir() const { return m_state == STATE_LEAP || m_state == STATE_DROP; }
+	Bool isLeaping() const { return m_state == STATE_LEAP || m_state == STATE_DROP || m_state == STATE_BORE; }
 
 	static Bool canEnter( const Object *source, const Object *victim );
-	static DevourUpdate *findInside( const Object *victim );
+	static DevourUpdate *findInside( const Object *victim );		///< boring counts
 
 	void setState( State state );
 	Bool fly( const Coord3D& end, UnsignedInt frames );		///< TRUE when it is there
 	void land( Object *victim );
+	void bore( Object *victim );
 	void enter( Object *victim );
 	void leave( Object *victim );
 	void dropFrom( const Object *victim );
 	void hide( Bool hidden );
+	void startSound( const Object *victim );
 	void stopSound();
+	Real heightAt( const Coord3D& pos ) const;		///< of the ground or the water
 
 	State m_state;
 	UnsignedInt m_stateFrame;			///< when it began
 	ObjectID m_victimID;
+	Real m_rideAngle;							///< boring: how it stands on the vehicle
+	Bool m_wasEnemy;							///< of the vehicle it is in: when that changes sides, it comes out
 	AICommandParmsStorage m_order;		///< came in while it was in the air, carried out after the landing
 	Coord3D m_startPos;
 	Coord3D m_endPos;							///< of a drop; of a leap: where the target was last

@@ -201,6 +201,7 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "JamMinRange",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_jamMinRange) },
 	{ "SlowFactor",								INI::parsePercentToReal,								nullptr,							offsetof(WeaponTemplate, m_slowFactor) },
 	{ "SlowTime",									INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_slowFrames) },
+	{ "HoldsVehicle",							INI::parseBool,													nullptr,							offsetof(WeaponTemplate, m_holdsVehicle) },
 	{ "FinishBelowHealth",				INI::parsePercentToReal,								nullptr,							offsetof(WeaponTemplate, m_finishBelowHealth) },
 	{ "ShockCharge",							INI::parseReal,													nullptr,							offsetof(WeaponTemplate, m_shockCharge) },
 	{ "ShockTime",								INI::parseDurationUnsignedInt,					nullptr,							offsetof(WeaponTemplate, m_shockFrames) },
@@ -363,6 +364,7 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(nullptr)
 	m_jamMinRange										= 0.0f;
 	m_slowFactor										= 1.0f;
 	m_slowFrames										= 0;
+	m_holdsVehicle									= FALSE;
 	m_finishBelowHealth							= 0.0f;
 	m_shockCharge										= 0.0f;
 	m_shockFrames										= 0;
@@ -640,6 +642,9 @@ Real WeaponTemplate::estimateWeaponTemplateDamage(
 
 	if (m_leapsAtTarget)
 		return DevourUpdate::canLeapAt(sourceObj, victimObj) ? damageAmount : 0.0f;
+
+	if (m_holdsVehicle)
+		return victimObj->isKindOf(KINDOF_VEHICLE) && !victimObj->isKindOf(KINDOF_AIRCRAFT) && !victimObj->isKindOf(KINDOF_STRUCTURE) ? 1.0f : 0.0f;
 
 	if (m_latchName.isNotEmpty())
 		return canLatchOnto(sourceObj, victimObj) ? 1.0f : 0.0f;		// nonzero: a target
@@ -2071,7 +2076,7 @@ void WeaponTemplate::jamWeapons(const Object *source, Object *victim) const
 //-------------------------------------------------------------------------------------------------
 void WeaponTemplate::affectVehicle(const Object *source, Object *victim) const
 {
-	if (source == nullptr || victim->isEffectivelyDead() || victim->getRelationship(source) == ALLIES
+	if (source == nullptr || victim->isEffectivelyDead() || (victim->getRelationship(source) == ALLIES && !m_holdsVehicle)
 		|| !victim->isKindOf(KINDOF_VEHICLE) || victim->isKindOf(KINDOF_AIRCRAFT) || victim->isKindOf(KINDOF_STRUCTURE))
 		return;
 

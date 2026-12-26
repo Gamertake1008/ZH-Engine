@@ -2419,6 +2419,23 @@ static Bool canPursue(Object *source, Weapon *weapon, Object *victim)
 
 //----------------------------------------------------------------------------------------------------------
 /**
+ * Whoever leaps at its target stops for it. The target must then still be in range, even if it drives away.
+ */
+static Bool isStillWithinAttackRange(const Object *source, const Weapon *weapon, const Object *victim)
+{
+	if (weapon->isContactWeapon() || !victim->getPhysics())
+		return weapon->isWithinAttackRange(source, victim);
+
+	constexpr const Real FramesAhead = 5.0f;
+	const Coord3D *velocity = victim->getPhysics()->getVelocity();
+	Coord3D behind = *source->getPosition();		// the range is measured from the target itself, so the source moves back instead
+	behind.x -= velocity->x * FramesAhead;
+	behind.y -= velocity->y * FramesAhead;
+	return weapon->isWithinAttackRange(source, victim) && weapon->isGoalPosWithinAttackRange(source, &behind, victim, victim->getPosition());
+}
+
+//----------------------------------------------------------------------------------------------------------
+/**
  * Compute a valid spot to fire our weapon from.
  * Result in m_goalPosition.
  * Return false if can't find a good spot.
@@ -2485,7 +2502,9 @@ Bool AIAttackApproachTargetState::computePath()
 			return false;  // break out, and do the pursuit state.
 		}
 		setAdjustsDestination(true);
-		if (weapon->isContactWeapon())
+		// TheSuperHackers @bugfix Judgement 26/12/2026 The devourer drone took a spot to shoot from, and a target that drove off had left it behind
+		// before it got there. It never came close enough to leap.
+		if (weapon->runsIntoVictim())
 		{
 			// Weapon is basically a contact weapon, so let the attacker pathfind into the target.
 			ai->ignoreObstacle(victim);
@@ -2720,7 +2739,7 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 		}
 		ai->setCurrentVictim(victim);
 		// Attacking an object.
-		if (weapon && weapon->isContactWeapon() && weapon->isWithinAttackRange(source, victim))
+		if (weapon && weapon->runsIntoVictim() && isStillWithinAttackRange(source, weapon, victim))
 		{
 			return STATE_SUCCESS;
 		}
@@ -5061,7 +5080,7 @@ StateReturnType AIAttackAimAtTargetState::onEnter()
 			Bool preventing = victimAI && victimAI->isTemporarilyPreventingAimSuccess();
 
 			// Contact weapons don't aim.  They just go boom.  jba.
-			if( weapon && weapon->isContactWeapon() && inFiringRange && !preventing )
+			if( weapon && weapon->runsIntoVictim() && inFiringRange && !preventing )
 				return STATE_SUCCESS;
 		}
 	}

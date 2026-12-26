@@ -292,6 +292,9 @@ def fressdrohne_partikel():
             tempo=((-1.6, 1.6), (-1.6, 1.6), (0.1, 0.5)), bremse=0.90, dreh=0.05)
         + p('Blitz', 'JGMStern', True, leben=(4, 6), groesse=(26, 36), alpha=((1, 0), (0, 6)))
         + p('Spritzer', 'EXFuzzyDot', leben=(10, 22), groesse=(0.9, 1.9), alpha=((1, 0), (0.9, 12), (0, 22)), **span, anzahl=(14, 18), tempo=((-2.2, 2.2), (-2.2, 2.2), (0.6, 3.2)), bremse=0.96, schwer=0.16)
+        + p('Splitter', 'JGMKugel', shader='ALPHA', leben=(14, 26), groesse=(0.7, 1.5), alpha=((1, 0), (1, 14), (0, 26)), farben=(((92, 90, 88), 0), ((52, 50, 50), 24)), anzahl=(2, 4), tempo=((-1.6, 1.6), (-1.6, 1.6), (0.8, 2.6)), schwer=0.16)
+        # ---- Der Strahl haelt ein Fahrzeug fest: ein Ring zieht sich darum zusammen
+        + p('Fessel', 'JGMRing', True, leben=(9, 10), groesse=(46, 52), wuchs=-3.4, alpha=((0, 0), (0.55, 4), (0, 10)))
         # ---- Es bohrt sich hinein: Funkenkranz, aufgerissenes Blech, Ring
         + p('Kern', 'JGMBlende', leben=(6, 8), groesse=(34, 44), alpha=((1, 0), (0, 8)))
         + p('Hof', 'JGMBlende', True, leben=(12, 16), groesse=(60, 76), wuchs=1, alpha=((0.6, 0), (0, 16)))
@@ -591,6 +594,8 @@ def fressdrohne_listen():
     def oben(name):
         return 'ParticleSystem', dict(Name=N + 'Fressdrohne' + name, Offset='X:0.0 Y:0.0 Z:9.0')
     return (liste('Sprung', _ton('JGFressSprung'), _licht(40, 160), 'Staub')
+            + liste('Bohrt', _licht(55, 130), 'Spritzer', 'Splitter')
+            + liste('Gelaehmt', _licht(50, 210), oben('Bogen'), oben('Fessel'))
             + liste('Eintritt', _ton('JGFressEintritt'), _licht(120, 380), ('ViewShake', dict(Type='SUBTLE')), oben('Kern'), oben('Hof'), oben('Ring'), oben('Fetzen'), oben('Spritzer'))
             + liste('Frisst', _licht(60, 260), oben('Fontaene'), oben('Glimmen'), oben('Bogen'), oben('Qualm'), oben('Oel'))
             + liste('Heraus', _ton('JGFressHeraus'), _licht(130, 460), oben('Kern'), oben('Hof'), oben('Ring'), oben('Fetzen'), oben('Spritzer'), 'Staub')

@@ -1005,6 +1005,26 @@ def fressdrohne_szene():
     lampe(tuple(m + Vector((0, 0, 0.3))), (0.40, 0.14, 1.0), 90, 0.2)
 
 
+def laehm_szene():
+    """Die Fressdrohne steht vor einem Kampfpanzer und haelt ihn mit ihrem Strahl fest; Entladungen kriechen ueber den Stahl."""
+    buehne((4.6, -13.6, 5.6), (3.3, 0.9, 1.5), 44)
+    P = fahrzeug(fressdrohne.baue, gang(lambda: (0, fressdrohne.bewegung()[3][2]), 5), 0.066, 20, None)
+    M = Matrix.Translation((8.0, 2.6, 0)) @ dreh('Z', 252)
+    kettenpanzer(M @ Matrix.Scale(0.32, 4), 'sand', 'blech', True, 0)
+    ziel = M @ Vector((1.2, 0, 1.25))
+    a = P('BOHRER', k.KNOCHEN['BOHRER'][1] + Vector((9, 0, 0)))
+    strahl(a, ziel, 0.050, 3, 260, 2.6)
+    for _ in range(4):
+        blitz(a, ziel, 0.018, 0.045, 1)
+    for _ in range(20):                                                       # Boegen auf dem Panzer
+        p, q = (M @ Vector((R.uniform(-2.2, 2.2), R.uniform(-1.4, 1.4), R.uniform(0.7, 2.0))) for _ in range(2))
+        blitz(p, q, 0.014, 0.24, 2)
+    schein(ziel, 1.9, (0.36, 0.12, 1.0), 1.6)
+    schein(a, 0.8, (0.36, 0.12, 1.0), 1.6)
+    lampe(tuple(ziel + Vector((-0.5, -0.8, 0.9))), (0.40, 0.14, 1.0), 420, 0.3)
+    lampe(tuple(a + Vector((0.2, -0.2, 0.2))), (0.40, 0.14, 1.0), 120, 0.2)
+
+
 def zecke_szene():
     """Die Zecke springt den Betrachter fast an; aus der Spule schlagen Boegen in den Boden."""
     buehne((9.6, -8.6, 2.6), (0.3, -0.1, 1.75), 50)
@@ -1306,7 +1326,7 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(abwurf=abwurf_szene, raptor=raptor_szene, abfangjaeger=abfangjaeger_szene, bomber=bomber_szene, transporter=transporter_szene, cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, hagel=hagel_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, zecke=zecke_szene, hornisse=hornisse_szene,
+SZENEN = dict(laehmstrahl=laehm_szene, abwurf=abwurf_szene, raptor=raptor_szene, abfangjaeger=abfangjaeger_szene, bomber=bomber_szene, transporter=transporter_szene, cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, hagel=hagel_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, zecke=zecke_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baukasten as k  # noqa: E402
 import fahrwerk as f  # noqa: E402
-import fressdrohne as d  # noqa: E402
+import importlib.util  # noqa: E402
 from baukasten import Matrix, Vector, drehteil, knochen, kugel, reifen  # noqa: E402
 from detail import Satz, auf, hin  # noqa: E402
 from feinheit import schrift  # noqa: E402
@@ -20,6 +20,10 @@ from teile import an  # noqa: E402
 
 MASS = 0.25
 HOCH = 13.0
+# Eigene Kopie der Bewegungslehre: Beine und Masse der Zecke duerfen die Fressdrohne nicht aendern (knopfbilder.py braucht beide).
+_plan = importlib.util.spec_from_file_location('zeckenlaeufer', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fressdrohne.py'))
+d = importlib.util.module_from_spec(_plan)
+_plan.loader.exec_module(d)
 d.L1, d.L2, d.WEITE = 12.5, 21.0, 7.5
 d.MITTE = Vector((0, 0, HOCH))
 d.ZANGE, d.SAEGE = {}, {}

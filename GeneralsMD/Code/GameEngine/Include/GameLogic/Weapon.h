@@ -418,6 +418,7 @@ public:
 	Real getSecondaryDamageRadius(const WeaponBonus& bonus) const;
 	Int getPreAttackDelay(const WeaponBonus& bonus) const;
 	Bool isContactWeapon() const;
+	Bool runsIntoVictim() const { return m_leapsAtTarget || isContactWeapon(); }		///< no spot to shoot from: straight at it, until it is in range
 
 	Real getShockWaveAmount() const { return m_shockWaveAmount; }
 	Real getShockWaveRadius() const { return m_shockWaveRadius; }
@@ -594,6 +595,7 @@ private:
 	Real m_jamMinRange;											///< artillery: vehicles that shoot at the ground at least this far
 	Real m_slowFactor;											///< enemy vehicles that it hits only have this part of their speed
 	UnsignedInt m_slowFrames;								///< for so long
+	Bool m_holdsVehicle;										///< only against vehicles on the ground, no damage needed; slows whatever it is shot at, even on its own side
 	Real m_finishBelowHealth;								///< enemy vehicles with less than this part of their health are destroyed at once
 	Real m_shockCharge;											///< charge for enemy vehicles, with enough of it they are paralysed (PowerGridManager::shock)
 	UnsignedInt m_shockFrames;							///< for so long
@@ -759,6 +761,7 @@ public:
 	Int getClipSize() const { return m_template->getClipSize(); }
 	// Contact weapons (like car bombs) need to basically collide with their target.
 	Bool isContactWeapon() const { return m_template->isContactWeapon(); }
+	Bool runsIntoVictim() const { return m_template->runsIntoVictim(); }
 
 	Int getClipReloadTime(const Object *source) const;
 	Int getDelayBetweenShots(const Object *source) const;

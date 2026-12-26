@@ -520,6 +520,22 @@ def drone_eats(seed):
     return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + head + b"data" + struct.pack("<I", len(data)) + data
 
 
+def stasis_ray(seed):
+    """The ray that holds a vehicle: a deep electric hum that beats against itself, glassy overtones, crackling arcs. A loop."""
+    def make(t, rnd):
+        slow = _unit(_band(rnd.standard_normal(len(t)), 0.6, 5))
+        p = 2 * np.pi * 96 * t
+        hum = np.tanh(1.8 * np.sin(p + 0.7 * np.sin(2 * np.pi * 7 * t))) + 0.7 * np.tanh(1.6 * np.sin(1.5 * p + 0.5 * slow)) + 0.5 * np.sin(2.02 * p)
+        glass = sum(a * np.sin(2 * np.pi * f * t + 1.6 * np.sin(2 * np.pi * m * t)) for f, a, m in ((1180, 0.5, 11), (1770, 0.35, 17), (2650, 0.2, 23)))
+        glass = glass * (0.55 + 0.45 * np.sin(2 * np.pi * 14 * t)) * np.clip(0.8 + 0.3 * slow, 0, 1.4)
+        crackle = _sparks(t, rnd, 130, 0.006, 2200, 11000, np.ones(len(t)))
+        return 0.42 * _band(hum, 60, 2400) + 0.20 * glass + 0.38 * crackle / np.max(np.abs(crackle))
+    x = np.tanh(_loop(make, seed, 2.0))
+    data = np.round(x / np.max(np.abs(x)) * 0.72 * 32767).astype("<i2").tobytes()
+    head = struct.pack("<HHIIHH", 1, 1, RATE, RATE * 2, 2, 16)
+    return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + head + b"data" + struct.pack("<I", len(data)) + data
+
+
 def drone_leaves(seed):
     """It bursts out of the wreck: steel gives way, a servo howl of triumph, bits of metal fall."""
     rnd = np.random.default_rng(seed)
@@ -740,6 +756,7 @@ def build_files():
         **{f"jgrsturz{i + 1}": hail_dives(p, 421 + i) for i, p in enumerate((1.0, 0.92))},
         **{f"jgrplasma{i + 1}": plasma_burst(p, 431 + i) for i, p in enumerate((0.92, 0.82, 1.03, 0.75))},
         **{f"jgfsprung{i + 1}": drone_leaps(p, 261 + i) for i, p in enumerate((1.0, 0.92, 1.1))},
+        "jglaehm": stasis_ray(311),
         "jgfeintritt": drone_enters(271), "jgffrisst": drone_eats(281), "jgfheraus": drone_leaves(291),
         **{f"jgfbiss{i + 1}": drone_bites(p, 301 + i) for i, p in enumerate((1.0, 0.9, 1.12))},
         "jggladen1": coils_charge(1.0, 201), "jggladen2": coils_charge(0.94, 202),

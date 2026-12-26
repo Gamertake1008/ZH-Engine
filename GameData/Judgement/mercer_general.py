@@ -89,6 +89,7 @@ EINHEITSLEISTEN = {
     'Ghost': {**KAMPF, 3: '@TurmUebernehmen'},
     'Raptor': JET, 'Abfangjaeger': JET,
     'Traeger': {**{i: 'Command_TransportExit' for i in range(1, 9)}, 9: 'Command_Evacuate', 10: SCHILDKNOPF, 11: 'Command_AttackMove', 13: 'Command_Guard', 14: 'Command_Stop'},
+    'Fressdrohne': {**KAMPF, 3: '@Zerlegen', 5: '@Laehmstrahl'},
     'Naniten': {1: SCHILDKNOPF, 13: 'Command_Guard', 14: 'Command_Stop'},
     'Transporter': {**{i: 'Command_TransportExit' for i in range(1, 9)}, 9: 'Command_ChinookUnload', 10: 'Command_CombatDrop', 11: SCHILDKNOPF, 14: 'Command_Stop'},
 }
@@ -542,6 +543,8 @@ def fahrzeugbild(name):
             zustand(bed.strip() or 'NONE', d, schein, '_H', 'LOOP')
             zustand('MOVING' + bed, d, schein, '', 'LOOP', '', ' 18.48')
             zustand('CLIMBING' + bed, d, schein + funken, '_S', 'ONCE')
+            zustand('OVER_WATER' + bed, d, schein + f'      ParticleSysBone = KOERPER {N}FressdrohneRuhewelle\n', '_H', 'LOOP')
+            zustand('MOVING OVER_WATER' + bed, d, schein + f'      ParticleSysBone = KOERPER {N}FressdrohneBugwelle\n', '', 'LOOP', '', ' 18.48')
         fuss = '    ParticlesAttachedToAnimatedBones = Yes\n'
     elif name == 'Zecke':                        # H steht sie, ohne Endung läuft sie (7,5 Einheiten je Zyklus, zecke.py)
         kopf = 'W3DModelDraw'
@@ -847,8 +850,9 @@ def einheit(ini, name):
         s = setze(setze(s, 'VisionRange', 170), 'ShroudClearingRange', 300)
         s = setze(s, 'TransportSlotCount', 10)
     elif name == 'Fressdrohne':
-        # Von der Wachdrohne bleibt der Körper. Sie springt ihr Ziel an und frisst Fahrzeuge von innen auf (DevourUpdate).
-        s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}FressdrohneSprung']))
+        # Von der Wachdrohne bleibt der Körper. Sie springt ihr Ziel an, bohrt sich ein und frisst Fahrzeuge von innen auf (DevourUpdate).
+        # Umgeschaltet hält ihr Strahl Fahrzeuge fest. Von selbst nimmt sie immer den Sprung.
+        s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}FressdrohneSprung', f'Weapon = SECONDARY {N}FressdrohneLaehmstrahl', 'AutoChooseSources = SECONDARY NONE']))
         s = ohne_block(s, r'Behavior\s*=\s*(?:StealthUpdate|StealthDetectorUpdate)\b', 2)
         s = re.sub(r'^  UpgradeCameo\d[ \t]*=[^\n]*\n', '', s, flags=re.M)
         s = tausche_block(s, r'Behavior\s*=\s*DeployStyleAIUpdate\b', '''  Behavior = AIUpdateInterface ModuleTag_04
@@ -857,12 +861,15 @@ def einheit(ini, name):
   End''')
         s = dran(s, f'''  Behavior = DevourUpdate ModuleTag_JGFrisst
     LeapTime = 500
+    BoreTime = 700
     DropTime = 300
     LeapHeight = 14
     DamagePerSecond = 45
     PulseTime = 200
     BiteWeapon = {N}FressdrohneBiss
     LeapFX = {N}FressdrohneSprung
+    BoreFX = {N}FressdrohneBohrt
+    BoreEffectTime = 100
     EnterFX = {N}FressdrohneEintritt
     EatFX = {N}FressdrohneFrisst
     LeaveFX = {N}FressdrohneHeraus
@@ -1197,7 +1204,7 @@ def hilfsobjekte(ini):
   End''')
     s = ersetze(s, r'\bWeaponFX_TNTStickyBombDetonation\b', N + 'ZeckeKnallFeuer')
     aus += ersetze(s, r'\bTNTDetonationWeapon\b', N + 'ZeckeKnall') + '\n\n'
-    for name, von, innen, aussen in (('Strahl', 'Lazr_CrusaderLaserBeam', 1.6, 13), ('StrahlDuenn', 'AvengerLaserBeam', 0.8, 8)):
+    for name, von, innen, aussen in (('Strahl', 'Lazr_CrusaderLaserBeam', 1.6, 13), ('StrahlDuenn', 'AvengerLaserBeam', 0.8, 8), ('StrahlLaehm', 'AvengerLaserBeam', 1.1, 15)):
         s = original(ini, 'Object', von)
         s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}{name}')
         s = setze(setze(s, 'InnerColor', 'R:255 G:255 B:255 A:120'), 'OuterColor', 'R:255 G:255 B:255 A:0')
@@ -1258,9 +1265,17 @@ End
 
 def partikel(ini):
     """Der Schein an beiden Enden der Laserstrahlen, weiß: LaserUpdate gibt ihm die Farbe des Spielers."""
+    # Wellen der schwimmenden Fressdrohne: die des Schwimmtransporters, kleiner und kürzer
+    wellen = ''
+    for name, von, w in (('Bugwelle', 'AmphibWave', dict(Lifetime='45.00 45.00', Size='1.20 1.80', SizeRate='0.55 0.85', Alpha1='0.70 0.70 0', Alpha2='0.00 0.00 45')),
+                         ('Ruhewelle', 'AmphibWaveRest', dict(Lifetime='90.00 90.00', Size='2.50 5.00', SizeRate='0.22 0.36', Color2='R:170 G:170 B:170 2', Color3='R:0 G:0 B:0 90', BurstDelay='14.00 14.00'))):
+        s = ersetze(original(ini, 'ParticleSystem', von), r'^ParticleSystem[ \t]+\S+', f'ParticleSystem {N}Fressdrohne{name}')
+        for feld, wert in w.items():
+            s = setze(s, feld, wert)
+        wellen += s + '\n\n'
     s = original(ini, 'ParticleSystem', 'GenericBlueLaserFlare')
     s = ersetze(s, r'^ParticleSystem[ \t]+\S+', f'ParticleSystem {N}Funke')
-    return ersetze(s, r'^([ \t]*Color1[ \t]*=)[^\n]*', r'\g<1> R:255 G:255 B:255 0')
+    return wellen + ersetze(s, r'^([ \t]*Color1[ \t]*=)[^\n]*', r'\g<1> R:255 G:255 B:255 0')
 
 
 def ruestungen(ini):
@@ -1349,6 +1364,10 @@ def waffen(ini):
                   LeapsAtTarget='Yes', RadiusDamageAffects='ENEMIES', DelayBetweenShots=1500, ClipSize=0)
     aus += felder('Weapon', N + 'FressdrohneBiss', PrimaryDamage='110.0', PrimaryDamageRadius='0.0', AttackRange='60.0', DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=99999,
                   RadiusDamageAffects='ENEMIES NEUTRALS ALLIES', PierceFX=N + 'FressdrohneBiss', DelayBetweenShots=0, ClipSize=0)
+    # Umgeschaltet: Der Strahl hält Fahrzeuge fest, solange er steht. Sie schießen weiter und behalten ihren Befehl.
+    aus += felder('Weapon', N + 'FressdrohneLaehmstrahl', PrimaryDamage='0.0', PrimaryDamageRadius='0.0', AttackRange='130.0', DamageType='SMALL_ARMS', DeathType='NORMAL', WeaponSpeed=999999,
+                  HoldsVehicle='Yes', SlowFactor='0%', SlowTime=400, LaserName=N + 'StrahlLaehm', LaserBoneName='BOHRER', FireSound='JGLaehmstrahl', FireSoundLoopTime=400,
+                  RadiusDamageAffects='ENEMIES NEUTRALS ALLIES', PierceFX=N + 'FressdrohneGelaehmt', DelayBetweenShots=200, ClipSize=0)
     aus += kopie('ListeningOutpostUpgradedDummyWeapon', 'TraegerInsassen', AttackRange='110.0', AntiAirborneInfantry='No')
     # ---- Flugzeuge
     jet = lambda geschoss, spur, treffer: dict(ProjectileObject=N + geschoss, ProjectileExhaust=N + 'Jet' + spur, VeterancyProjectileExhaust=None, ProjectileDetonationFX=N + 'Jet' + treffer)
@@ -1374,7 +1393,7 @@ def fahrwerke(ini):
         s = original(ini, 'Locomotor', von)
         s = ersetze(s, r'^Locomotor[ \t]+\S+', f'Locomotor {N}{name}Locomotor')
         for feld, wert in (('Speed', tempo), ('SpeedDamaged', int(tempo * .8)), ('TurnRate', dreh), ('TurnRateDamaged', dreh), *w.items()):
-            s = setze(s, feld, wert)
+            s = setze(s, feld, wert) if re.search(rf'^\s*{feld}[ \t]*=', s, re.M) else dran(s, f'  {feld} = {wert}')
         return s + '\n\n'
     return (f('BasicAmphibiousLocomotor', 'Phantom', 45, 180) + f('CrusaderLocomotor', 'Atlas', 22, 80, Acceleration=40, AccelerationDamaged=40, Braking=60)
             + f('CrusaderLocomotor', 'SuperMech', 18, 55, Acceleration=25, AccelerationDamaged=25, Braking=40)
@@ -1382,7 +1401,7 @@ def fahrwerke(ini):
             + f('ScudLauncherLocomotor', 'Sonne', 24, 45, Acceleration=20, AccelerationDamaged=20, Braking=30, MinTurnSpeed=8)
             + f('BasicAmphibiousLocomotor', 'Hagel', 28, 60, Surfaces='GROUND', Acceleration=18, AccelerationDamaged=14, Braking=28)
             + f('HumveeLocomotor', 'Traeger', 42, 100, Acceleration=60, AccelerationDamaged=60)
-            + f('SentryLocomotor', 'Fressdrohne', 50, 300)
+            + f('SentryLocomotor', 'Fressdrohne', 50, 300, Surfaces='GROUND WATER', ZAxisBehavior='SEA_LEVEL', PreferredHeight=-4, AllowAirborneMotiveForce='Yes', Apply2DFrictionWhenAirborne='Yes')
             + f('ParachuteLocomotor', 'Kapsel', 110, 60, Acceleration=220, AccelerationDamaged=220, LiftDamaged=100, SpeedLimitZ=48, PitchStiffness=0.06, RollStiffness=0.06, PitchDamping=0.05, RollDamping=0.05)
             + f('OverlordLocomotor', 'Zenit', 26, 70, Acceleration=20, AccelerationDamaged=20)
             + felder('Locomotor', N + 'ZenitGranateLocomotor', Surfaces='AIR', Speed=750, MinSpeed=400, Acceleration=3000, Braking=0, TurnRate=900, MaxThrustAngle=60,
@@ -1408,6 +1427,9 @@ def knoepfe(ini):
     aus += felder('CommandButton', f'Command_{N}TurmUebernehmen', Command='SPECIAL_POWER', SpecialPower='SpecialAbilityJudgementGhost', Options='OK_FOR_MULTI_SELECT NEED_TARGET_ENEMY_OBJECT',
                   TextLabel=f'CONTROLBAR:{N}TurmUebernehmen', ButtonImage='JGMTurm', ButtonBorderType='ACTION', DescriptLabel=f'CONTROLBAR:ToolTip{N}TurmUebernehmen',
                   CursorName='Hack', InvalidCursorName='GenericInvalid')
+    for name, platz, bild in (('Zerlegen', 'PRIMARY', 'JGMFressdrohne'), ('Laehmstrahl', 'SECONDARY', 'JGMLaehmstrahl')):
+        aus += felder('CommandButton', f'Command_{N}{name}', Command='SWITCH_WEAPON', WeaponSlot=platz, Options='CHECK_LIKE OK_FOR_MULTI_SELECT', TextLabel=f'CONTROLBAR:{N}{name}',
+                      ButtonImage=bild, ButtonBorderType='ACTION', DescriptLabel=f'CONTROLBAR:ToolTip{N}{name}')
     for plaetze in RAENGE.values():
         for science, bild in plaetze.values():
             aus += felder('CommandButton', f'Command_{N}Kauf{science}', Command='PURCHASE_SCIENCE', Science=f'SCIENCE_Judgement{science}', ButtonImage=bild, ButtonBorderType='UPGRADE')
