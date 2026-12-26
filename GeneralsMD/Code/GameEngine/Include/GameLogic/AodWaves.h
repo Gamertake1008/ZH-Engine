@@ -65,7 +65,6 @@ public:
 		UnsignedInt firstDelay;		///< frames until the first wave comes
 		UnsignedInt waveDelay;		///< frames between two waves
 		UnsignedInt clearDelay;		///< if nobody is left, the next wave comes after this time
-		UnsignedInt rowDelay;			///< frames between two rows of vehicles
 		Int reward;								///< money for every defender per wave
 		Real bounty;							///< part of the price of a destroyed vehicle that is paid out
 		std::vector<Wave> waves;
@@ -108,7 +107,7 @@ private:
 	struct Pending
 	{
 		AsciiString name;
-		UnsignedInt frame;
+		Bool newRow;
 		Real health;
 		Real scale;
 		Real offset;						///< to the side of the middle of the road
@@ -124,6 +123,7 @@ private:
 	const Definition& getDefinition() const { return m_definitions[m_difficulty]; }
 	Player *getAttacker() const;
 	void startWave();
+	Bool isGateFree() const;
 	void spawn( const Pending& pending );
 	void drive( Object *obj, Real offset, const Waypoint *from ) const;
 	const Waypoint *findNextWaypoint( const Coord3D *pos ) const;
@@ -137,6 +137,7 @@ private:
 	Int m_wave;
 	UnsignedInt m_waveFrame;	///< the last wave began
 	UnsignedInt m_nextFrame;	///< the next wave begins
+	UnsignedInt m_rowFrame;		///< the last row came out of the gate
 	Bool m_lost;
 	Bool m_won;
 };

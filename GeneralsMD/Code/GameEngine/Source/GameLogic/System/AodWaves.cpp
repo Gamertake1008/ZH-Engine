@@ -51,8 +51,10 @@ static const char *const RoadEnd = "AOD_Kern";
 static const Int AttackerStart = 4;								///< Player_5_Start
 static const Real RoadHalfWidth = 100.0f;					///< nobody builds here
 static const Real GoalRadius = 110.0f;						///< so close to the end of the road is through
-static const Int Columns = 5;											///< vehicles side by side
-static const Real LaneOffset = 27.0f;							///< between two of them, in x and in y
+static const Int Columns = 7;											///< vehicles side by side
+static const Real LaneOffset = 20.0f;							///< between two of them, in x and in y
+static const Real RowGap = 14.0f;									///< free space between two rows
+static const UnsignedInt LongestRowDelay = 6 * LOGICFRAMES_PER_SECOND;	///< a vehicle that cannot move does not close the gate
 static const UnsignedInt CheckDelay = 10;					///< frames between two looks at the vehicles
 
 //-------------------------------------------------------------------------------------------------
@@ -91,7 +93,6 @@ void AodWaveManager::parseDefinition( INI *ini )
 		{ "FirstDelay", INI::parseDurationUnsignedInt, nullptr, offsetof( Definition, firstDelay ) },
 		{ "WaveDelay", INI::parseDurationUnsignedInt, nullptr, offsetof( Definition, waveDelay ) },
 		{ "ClearDelay", INI::parseDurationUnsignedInt, nullptr, offsetof( Definition, clearDelay ) },
-		{ "RowDelay", INI::parseDurationUnsignedInt, nullptr, offsetof( Definition, rowDelay ) },
 		{ "Reward", INI::parseInt, nullptr, offsetof( Definition, reward ) },
 		{ "Bounty", INI::parsePercentToReal, nullptr, offsetof( Definition, bounty ) },
 		{ "Wave", parseWave, nullptr, 0 },
@@ -129,6 +130,7 @@ void AodWaveManager::reset()
 	m_wave = 0;
 	m_waveFrame = 0;
 	m_nextFrame = 0;
+	m_rowFrame = 0;
 	m_lost = FALSE;
 	m_won = FALSE;
 }
@@ -361,36 +363,51 @@ void AodWaveManager::spawn( const Pending& pending )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The row before is far enough away for the next one, however long and slow its vehicles are. */
+//-------------------------------------------------------------------------------------------------
+Bool AodWaveManager::isGateFree() const
+{
+	const ThingTemplate *next = TheThingFactory->findTemplate( m_queue.front().name );
+	if (!next || m_units.empty() || TheGameLogic->getFrame() >= m_rowFrame + LongestRowDelay)
+		return TRUE;
+
+	const Real nextLength = next->getTemplateGeometryInfo().getMajorRadius() * m_queue.front().scale;
+	const Coord3D *start = TheTerrainLogic->getWaypointByName( RoadStart )->getLocation();
+	for (size_t i = m_units.size() > (size_t)Columns ? m_units.size() - Columns : 0; i < m_units.size(); ++i)
+	{
+		const Object *obj = TheGameLogic->findObjectByID( m_units[i].object );
+		if (!obj || obj->isEffectivelyDead())
+			continue;
+		const Coord3D *pos = obj->getPosition();
+		const Real free = obj->getGeometryInfo().getMajorRadius() + nextLength + RowGap;
+		if (sqr( pos->x - m_units[i].offset - start->x ) + sqr( pos->y - m_units[i].offset - start->y ) < sqr( free ))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 void AodWaveManager::startWave()
 {
 	const Definition& definition = getDefinition();
 	const UnsignedInt now = TheGameLogic->getFrame();
-	UnsignedInt frame = now;
-	if (!m_queue.empty() && m_queue.back().frame >= frame)
-		frame = m_queue.back().frame + definition.rowDelay;		// the last one is still coming out of the gate
 	Int column = 0;
 	for (const Group& group : definition.waves[m_wave].groups)
 	{
-		if (group.boss && column > 0)
-		{
+		if (group.boss)
 			column = 0;
-			frame += definition.rowDelay;
-		}
 		for (Int i = 0; i < group.count; ++i)
 		{
 			Pending pending;
 			pending.name = group.name;
-			pending.frame = frame;
+			pending.newRow = column == 0;
 			pending.health = group.health;
 			pending.scale = group.scale;
 			pending.offset = group.boss ? 0.0f : (column - Columns / 2) * LaneOffset;
 			pending.boss = group.boss;
 			m_queue.push_back( pending );
 			if (group.boss || ++column == Columns)
-			{
 				column = 0;
-				frame += group.boss ? 2 * definition.rowDelay : definition.rowDelay;
-			}
 		}
 	}
 
@@ -423,11 +440,20 @@ void AodWaveManager::update()
 	if (m_wave < getWaveCount() && now >= m_nextFrame)
 		startWave();
 
-	while (!m_queue.empty() && now >= m_queue.front().frame)
+	if (!m_queue.empty())
 	{
-		const Pending pending = m_queue.front();
-		m_queue.erase( m_queue.begin() );
-		spawn( pending );
+		if (isGateFree())
+		{
+			size_t row = 1;
+			while (row < m_queue.size() && !m_queue[row].newRow)
+				++row;
+			for (size_t i = 0; i < row; ++i)
+				spawn( m_queue[i] );
+			m_queue.erase( m_queue.begin(), m_queue.begin() + row );
+			m_rowFrame = now;
+		}
+		// one wave after the other
+		m_nextFrame = max( m_nextFrame, now + getDefinition().clearDelay );
 	}
 
 	if (now % CheckDelay != 0)
@@ -499,6 +525,7 @@ void AodWaveManager::xfer( Xfer *xfer )
 	xfer->xferInt( &m_wave );
 	xfer->xferUnsignedInt( &m_waveFrame );
 	xfer->xferUnsignedInt( &m_nextFrame );
+	xfer->xferUnsignedInt( &m_rowFrame );
 	xfer->xferBool( &m_lost );
 	xfer->xferBool( &m_won );
 
@@ -509,7 +536,7 @@ void AodWaveManager::xfer( Xfer *xfer )
 	for (Pending& pending : m_queue)
 	{
 		xfer->xferAsciiString( &pending.name );
-		xfer->xferUnsignedInt( &pending.frame );
+		xfer->xferBool( &pending.newRow );
 		xfer->xferReal( &pending.health );
 		xfer->xferReal( &pending.scale );
 		xfer->xferReal( &pending.offset );

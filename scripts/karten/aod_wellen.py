@@ -2,8 +2,8 @@
 
   python aod_wellen.py <Kartenordner>          z. B. "GameData/Judgement/Karten/AOD Eisental"
 
-Jede Stufe hat ein Budget an Trefferpunkten je Welle. Ein Teil davon ist der Boss, der Rest verteilt sich auf
-Fahrzeuge, die mit der Zeit schwerer werden. Erst wenn die Welle voll ist, wachsen die Trefferpunkte.
+Jede Stufe legt fest, wie viele Fahrzeuge eine Welle hat und wie viele Trefferpunkte sie zusammen haben. Ein Teil der
+Trefferpunkte ist der Boss, der Rest verteilt sich gleichmäßig auf die Fahrzeuge, die mit der Zeit schwerer werden.
 """
 import os
 import sys
@@ -23,11 +23,11 @@ BOSSE = [
     ('Demo_JudgementGlaPzWeltende', 2600), ('Nuke_JudgementChinaPzSupernova', 2600), ('JudgementGlaPzKoloss', 2800), ('JudgementChinaPzKaiser', 2900),
     ('Infa_JudgementChinaPzMarsch', 3200), ('Tank_JudgementChinaPzTitan', 3600), ('JudgementMercerSuperMech', 3600)]
 LUFTBOSS = ('JudgementChinaLuftschiff', 800)
-# Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, höchstens so viele Fahrzeuge (dazu der Boss), Sekunden bis zur ersten, zwischen den Wellen, Geld je Welle, Kopfgeld in %
+# Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, Fahrzeuge der ersten und letzten Welle (dazu der Boss), Sekunden bis zur ersten, zwischen den Wellen, Geld je Welle, Kopfgeld in %
 STUFEN = {
-    'EASY':   (25, 2500, 70000, 1.5, 45, 150, 60, 1500, 15),
-    'MEDIUM': (45, 4500, 420000, 1.5, 75, 120, 55, 1500, 12),
-    'HARD':   (100, 6000, 1600000, 1.5, 120, 90, 50, 1500, 10)}
+    'EASY':   (25, 2500, 70000, 1.5, (42, 154), 150, 60, 1500, 15),
+    'MEDIUM': (45, 4500, 420000, 1.5, (63, 245), 120, 55, 1500, 12),
+    'HARD':   (100, 6000, 1600000, 1.5, (84, 343), 90, 60, 1500, 10)}
 
 
 def boss(nr, anzahl):
@@ -55,19 +55,18 @@ def welle(nr, anzahl, budget, voll):
     else:
         name, tp = boss(nr, anzahl)
         arten = [a for a in BODEN if a[2] <= t_art]
-        arten = [arten[(nr * 2 - k * 3) % len(arten[-5:]) - len(arten[-5:])] for k in range(2)]
+        arten = [arten[(nr * 2 - k * 3) % len(arten[-5:]) - len(arten[-5:])] for k in range(3)]
     faktor = max(.6, budget * boss_teil / tp)
     groesse = min(1.7, 1.1 + .6 * t + (.1 if fern else 0))
     rest = budget * (1 - boss_teil)
     arten = list(dict.fromkeys(arten))
+    menge = voll[0] + (voll[1] - voll[0]) * t ** .7
     if nr % 10 == 7:
-        voll //= 3
+        menge /= 3
     for n, p, _ in arten:
         teil = rest / len(arten)
-        platz = voll / len(arten)
-        zahl = max(3, min(platz, teil / p))
-        zahl = max(1, int(round(zahl / 5))) * 5             # Fünferreihen, wie Columns in AodWaves.cpp
-        zeilen.append(f'    Unit = {n} {zahl} {round(100 * max(.6, teil / (zahl * p)))}%')
+        zahl = max(1, round(menge / len(arten) / 7)) * 7    # volle Reihen, wie Columns in AodWaves.cpp
+        zeilen.append(f'    Unit = {n} {zahl} {round(100 * max(.3, teil / (zahl * p)))}%')
     zeilen.append(f'    Boss = {name} {round(100 * faktor)}% {round(100 * groesse)}%')
     return zeilen
 
@@ -75,7 +74,7 @@ def welle(nr, anzahl, budget, voll):
 def main(ordner):
     aus = ['; geschrieben von scripts/karten/aod_wellen.py, nicht von Hand ändern', '']
     for stufe, (anzahl, erste, letzte, krumm, voll, start, pause, geld, kopf) in STUFEN.items():
-        aus += [f'AodWaves {stufe}', f'  FirstDelay = {start * 1000}', f'  WaveDelay = {pause * 1000}', '  ClearDelay = 12000', '  RowDelay = 1900', f'  Reward = {geld}', f'  Bounty = {kopf}%']
+        aus += [f'AodWaves {stufe}', f'  FirstDelay = {start * 1000}', f'  WaveDelay = {pause * 1000}', '  ClearDelay = 12000', f'  Reward = {geld}', f'  Bounty = {kopf}%']
         for nr in range(1, anzahl + 1):
             budget = erste + (letzte - erste) * ((nr - 1) / (anzahl - 1)) ** krumm
             aus += [f'  Wave ; {nr}'] + welle(nr, anzahl, budget, voll) + ['  End']
