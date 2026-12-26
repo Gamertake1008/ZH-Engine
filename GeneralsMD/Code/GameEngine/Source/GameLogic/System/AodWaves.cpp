@@ -51,7 +51,8 @@ static const char *const RoadEnd = "AOD_Kern";
 static const Int AttackerStart = 4;								///< Player_5_Start
 static const Real RoadHalfWidth = 100.0f;					///< nobody builds here
 static const Real GoalRadius = 110.0f;						///< so close to the end of the road is through
-static const Real LaneOffset = 38.0f;							///< three vehicles side by side
+static const Int Columns = 5;											///< vehicles side by side
+static const Real LaneOffset = 27.0f;							///< between two of them, in x and in y
 static const UnsignedInt CheckDelay = 10;					///< frames between two looks at the vehicles
 
 //-------------------------------------------------------------------------------------------------
@@ -382,10 +383,10 @@ void AodWaveManager::startWave()
 			pending.frame = frame;
 			pending.health = group.health;
 			pending.scale = group.scale;
-			pending.offset = group.boss ? 0.0f : (column - 1) * LaneOffset;
+			pending.offset = group.boss ? 0.0f : (column - Columns / 2) * LaneOffset;
 			pending.boss = group.boss;
 			m_queue.push_back( pending );
-			if (group.boss || ++column == 3)
+			if (group.boss || ++column == Columns)
 			{
 				column = 0;
 				frame += group.boss ? 2 * definition.rowDelay : definition.rowDelay;

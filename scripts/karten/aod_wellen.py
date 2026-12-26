@@ -25,9 +25,9 @@ BOSSE = [
 LUFTBOSS = ('JudgementChinaLuftschiff', 800)
 # Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, höchstens so viele Fahrzeuge (dazu der Boss), Sekunden bis zur ersten, zwischen den Wellen, Geld je Welle, Kopfgeld in %
 STUFEN = {
-    'EASY':   (25, 2500, 70000, 1.5, 36, 150, 60, 1500, 15),
-    'MEDIUM': (45, 4500, 420000, 1.5, 54, 120, 55, 1500, 12),
-    'HARD':   (100, 6000, 1600000, 1.5, 75, 90, 50, 1500, 10)}
+    'EASY':   (25, 2500, 70000, 1.5, 45, 150, 60, 1500, 15),
+    'MEDIUM': (45, 4500, 420000, 1.5, 75, 120, 55, 1500, 12),
+    'HARD':   (100, 6000, 1600000, 1.5, 120, 90, 50, 1500, 10)}
 
 
 def boss(nr, anzahl):
@@ -66,7 +66,7 @@ def welle(nr, anzahl, budget, voll):
         teil = rest / len(arten)
         platz = voll / len(arten)
         zahl = max(3, min(platz, teil / p))
-        zahl = int(round(zahl / 3)) * 3                     # Dreierreihen
+        zahl = max(1, int(round(zahl / 5))) * 5             # Fünferreihen, wie Columns in AodWaves.cpp
         zeilen.append(f'    Unit = {n} {zahl} {round(100 * max(.6, teil / (zahl * p)))}%')
     zeilen.append(f'    Boss = {name} {round(100 * faktor)}% {round(100 * groesse)}%')
     return zeilen
