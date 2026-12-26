@@ -1,6 +1,7 @@
 """Sounds of General Mercer: energy shields (three hits, break, going out without power), railgun (two shots),
 heavy flak (shot, burst, an aircraft comes apart), the Goliath's railgun (charging, shot, hit),
 the Sonne (its core swells, the beam strikes, it burns: a loop),
+the Hagel (its cells charge, a rocket is thrown, ignites, all of them dive, one hits),
 the Fressdrohne (it leaps, bites, breaks into a vehicle, eats: a loop, and breaks out again),
 dome (it closes, two hits, it holds a superweapon, it breaks, its time is over), Overlord virus (the field
 before it strikes, it strikes, a vehicle goes back) and system scan.
@@ -399,6 +400,59 @@ def sun_burns(seed):
     return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + head + b"data" + struct.pack("<I", len(data)) + data
 
 
+def hail_charge(seed):
+    """The Hagel aims for a second and a half: a hum that climbs, a wave that runs through the cells faster and faster."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.60)
+    u = np.clip(t / 1.5, 0, 1)
+    phase = 2 * np.pi * np.cumsum(62 * 2 ** (2.3 * u ** 1.2)) / RATE
+    hum = np.sin(phase) + 0.7 * np.sin(2 * phase + 0.3) + 0.4 * np.sin(3 * phase) + 0.25 * np.sin(6 * phase)
+    beat = 0.5 + 0.5 * np.cos(2 * np.pi * np.cumsum(4 + 14 * u ** 2) / RATE)
+    glass = sum(np.sin(2 * np.pi * np.cumsum(f * 2 ** (1.1 * u)) / RATE) for f in (523, 787, 1174)) * beat ** 3
+    crackle = _sparks(t, rnd, 260, 0.006, 2200, 11000, u ** 2)
+    grow = np.clip(t / 0.08, 0, 1) * (0.2 + 0.8 * u ** 1.4) * np.clip((1.60 - t) / 0.08, 0, 1)
+    x = grow * (0.7 * hum * (0.6 + 0.4 * beat) + 0.16 * glass) + 0.36 * crackle / np.max(np.abs(crackle))
+    return _wav(_room(np.tanh(1.1 * x), rnd, 0.4, 0.30), 0.85)
+
+
+def hail_throw(pitch, seed):
+    """Magnets throw one rocket: a dry, deep knock with a short electric twang (seven a second)."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.42)
+    knock = np.sin(_sweep(t, 240 * pitch, 52 * pitch, 34)) * np.exp(-t / 0.055)
+    twang = np.sin(_sweep(t, 380 * pitch, 980 * pitch, 26) + 2.2 * np.sin(2 * np.pi * 141 * pitch * t)) * np.exp(-t / 0.060)
+    snap = _band(rnd.standard_normal(len(t)), 700, 6500) * np.exp(-t / 0.007)
+    x = 1.0 * knock + 0.34 * twang + 0.6 * snap / np.max(np.abs(snap))
+    return _wav(_room(np.tanh(1.4 * x), rnd, 0.30, 0.30), 0.88)
+
+
+def hail_ignites(pitch, seed):
+    """High above the engine lights: a soft crack, then a hiss that draws away."""
+    rnd = np.random.default_rng(seed)
+    t = _time(1.0)
+    crack = _band(rnd.standard_normal(len(t)), 250, 4200) * np.exp(-t / 0.030)
+    jet = _band(rnd.standard_normal(len(t)), 600, 7000) * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.26)
+    whine = np.sin(_sweep(t, 1300 * pitch, 520 * pitch, 4) + 1.4 * np.sin(2 * np.pi * 73 * t)) * np.clip(t / 0.03, 0, 1) * np.exp(-t / 0.22)
+    x = 0.9 * crack / np.max(np.abs(crack)) + 0.7 * jet / np.max(np.abs(jet)) + 0.25 * whine
+    return _wav(_room(np.tanh(1.2 * x), rnd, 0.6, 0.45), 0.80)
+
+
+def hail_dives(pitch, seed):
+    """All of them come down at once: a howl of many voices that falls and swells until they hit."""
+    rnd = np.random.default_rng(seed)
+    t = _time(0.80)
+    u = np.clip(t / 0.62, 0, 1)
+    howl = np.zeros(len(t))
+    for _ in range(9):
+        f = 1750 * pitch * (0.8 + 0.4 * rnd.random()) * 2 ** (-1.5 * u ** 1.3) * (1 + 0.03 * np.sin(2 * np.pi * (9 + 9 * rnd.random()) * t + 6 * rnd.random()))
+        phase = 2 * np.pi * np.cumsum(f) / RATE
+        howl += np.sin(phase + 1.1 * np.sin(phase * 0.5)) + 0.3 * np.sin(2 * phase)
+    air = _band(rnd.standard_normal(len(t)), 500, 5000)
+    swell = np.clip(t / 0.04, 0, 1) * (0.25 + 0.75 * u ** 1.5) * np.exp(-np.clip(t - 0.62, 0, 1) / 0.05)
+    x = swell * (0.75 * howl / np.max(np.abs(howl)) + 0.55 * air / np.max(np.abs(air)))
+    return _wav(_room(np.tanh(1.5 * x), rnd, 0.5, 0.35), 0.88)
+
+
 def _loop(make, seed, seconds, over=0.4):
     """A sound that ends as it begins: its last piece runs into the first."""
     rnd = np.random.default_rng(seed)
@@ -680,6 +734,11 @@ def build_files():
         **{f"jgztreffer{i + 1}": gauss_hit(p, 371 + i) for i, p in enumerate((0.72, 0.66, 0.78))},
         **{f"jgeknall{i + 1}": tick_burst(p, 381 + i) for i, p in enumerate((1.0, 0.92))},
         "jgsladen": sun_swells(231), "jgseinschlag": sun_strikes(241), "jgsstrahl": sun_burns(251),
+        "jgrladen": hail_charge(391),
+        **{f"jgrwurf{i + 1}": hail_throw(p, 401 + i) for i, p in enumerate((1.0, 0.94, 1.06, 0.89, 1.12))},
+        **{f"jgrzuend{i + 1}": hail_ignites(p, 411 + i) for i, p in enumerate((1.0, 0.9, 1.1))},
+        **{f"jgrsturz{i + 1}": hail_dives(p, 421 + i) for i, p in enumerate((1.0, 0.92))},
+        **{f"jgrplasma{i + 1}": plasma_burst(p, 431 + i) for i, p in enumerate((0.92, 0.82, 1.03, 0.75))},
         **{f"jgfsprung{i + 1}": drone_leaps(p, 261 + i) for i, p in enumerate((1.0, 0.92, 1.1))},
         "jgfeintritt": drone_enters(271), "jgffrisst": drone_eats(281), "jgfheraus": drone_leaves(291),
         **{f"jgfbiss{i + 1}": drone_bites(p, 301 + i) for i, p in enumerate((1.0, 0.9, 1.12))},

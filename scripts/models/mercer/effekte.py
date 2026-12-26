@@ -1,6 +1,6 @@
 """Bilder fuer Mercers Effekte: weiss auf Schwarz, die Farbe des Spielers gibt erst das Partikelsystem (PlayerColored).
 
-  py -3.14 effekte.py <Ordner>      JGMStern, JGMRing, JGMFunken, JGMBlitze, JGMKugel, JGMBlende, JGMWarnung
+  py -3.14 effekte.py <Ordner>      JGMStern, JGMRing, JGMFunken, JGMBlitze, JGMKugel, JGMBlende, JGMWarnung, JGMWabe
 """
 import os
 import sys
@@ -120,7 +120,20 @@ def warnung(z):
     return np.maximum.reduce([ring_, innen * 0.9, zacke * 0.85, kreuz * 0.9, flaeche]) * np.clip((1 - aussen) * 25, 0, 1)
 
 
+def wabe(z):
+    """Eine Wabe am Boden (Hagel): heller Rand, zweiter Rand mit Luecken, Ecken betont, kleiner Punkt in der Mitte. Ecken oben und unten."""
+    y, x = np.mgrid[:N, :N] / (N - 1) * 2 - 1
+    r = np.max([np.abs(x * np.cos(w) + y * np.sin(w)) for w in (0, np.pi / 3, -np.pi / 3)], 0) / (np.sqrt(3) / 2)      # 1 = Rand der Sechsecke mit Eckradius 1
+    a = np.arctan2(y, x)
+    ecke = np.abs(((a - np.pi / 6) / (np.pi / 3) + 0.5) % 1 - 0.5)                                                     # 0 = genau an einer Ecke
+    rand = np.exp(-((r - 0.93) / 0.022) ** 2) + 0.42 * np.exp(-((r - 0.93) / 0.08) ** 2)
+    innen = np.exp(-((r - 0.70) / 0.018) ** 2) * np.clip((0.22 - ecke) * 30, 0, 1)
+    punkt = np.exp(-((r - 0.16) / 0.022) ** 2)
+    flaeche = 0.20 * (r < 0.93) * (0.25 + 0.75 * r ** 2)
+    return np.maximum.reduce([rand * (0.75 + 0.25 * (ecke < 0.2)), innen * 0.9, punkt * 0.8, flaeche]) * np.clip((1 - r) * 30, 0, 1)
+
+
 if __name__ == '__main__':
-    for i, (name, f) in enumerate(dict(JGMStern=stern, JGMRing=ring, JGMFunken=funken, JGMBlitze=blitze, JGMKugel=kugel, JGMBlende=blende, JGMWarnung=warnung).items()):
+    for i, (name, f) in enumerate(dict(JGMStern=stern, JGMRing=ring, JGMFunken=funken, JGMBlitze=blitze, JGMKugel=kugel, JGMBlende=blende, JGMWarnung=warnung, JGMWabe=wabe).items()):
         a = np.clip(f(np.random.default_rng(40 + i)), 0, 1)
         Image.fromarray((np.stack([a] * 3, 2) * 255).astype(np.uint8)).save(os.path.join(sys.argv[1], name + '.png'))

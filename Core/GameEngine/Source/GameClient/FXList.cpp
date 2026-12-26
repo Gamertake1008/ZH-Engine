@@ -1023,8 +1023,10 @@ void FXList::prepareExplosionLight() const
 
 	// Sparks and embers (Grafik B7): fire explosions only (no orange sparks from toxin or EMP), as below,
 	// and also those with an own light pulse when they scorch or are named so (a light pulse with only a
-	// shake is a muzzle flash: no sparks from the barrel).
-	if (fire && info.additiveSystems > 0
+	// shake is a muzzle flash: no sparks from the barrel). A small plasma hit in the player's colour leaves
+	// no orange embers either (the Hagel throws 24 of them next to each other).
+	const Bool smallPlasma = info.playerColored && info.hasScorch && info.scorchRadius < 12.0f;
+	if (fire && !smallPlasma && info.additiveSystems > 0
 		&& (info.hasScorch || m_explosionName || (info.shake >= 0 && !info.hasLightPulse)))
 	{
 		static const Real sparkScale[] = { 0.6f, 0.8f, 1.0f, 1.3f, 1.7f, 2.2f, 2.8f };

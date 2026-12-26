@@ -16,7 +16,7 @@ import sys
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import w3dlib as w  # noqa: E402
@@ -33,7 +33,7 @@ sc = None
 LEUCHTET = ('licht', 'zusatzlicht', 'ladung')
 TEILE = []          # (Objekt, Knochen, Schicht)
 KNOCHEN = {}        # Name -> (Eltern, Ort)
-DREHUNG = {}        # Name -> Quaternion, nur fuer Marken
+DREHUNG = {}        # Name -> Quaternion, nur fuer Marken und Knochen ohne eigene Bewegung
 ZUSTAND = dict(schaden=0, schnee=0, bild=False)     # bild: ohne Backen direkt fuer ein Knopfbild, Materialien nehmen Licht an
 
 
@@ -608,18 +608,20 @@ def backe(gruppen, groesse, datei, proben=24, rand=6, feines=()):
     bild.save()
 
 
-def eckdaten(o, ort):
-    """Ecken nach (Ort, Normale, UV) zusammengefasst -> Listen fuer w3dlib.mesh. v zaehlt wie in Blender von unten; das Spiel dreht selbst um."""
+def eckdaten(o, ort, dreh=None):
+    """Ecken nach (Ort, Normale, UV) zusammengefasst -> Listen fuer w3dlib.mesh. v zaehlt wie in Blender von unten; das Spiel dreht selbst um.
+    dreh: Quaternion (x, y, z, w) des Knochens; die Ecken werden zurueckgedreht, damit das Teil im Spiel so steht wie hier."""
     me = o.data
     me.calc_loop_triangles()
     uv = me.uv_layers[0].data if me.uv_layers else None
-    M, N = o.matrix_world, o.matrix_world.to_3x3()
+    Z = Quaternion((dreh[3], *dreh[:3])).to_matrix().transposed() if dreh else Matrix.Identity(3)
+    M, N = o.matrix_world, Z @ o.matrix_world.to_3x3()
     norm = me.corner_normals
     idx, P, No, U, T = {}, [], [], [], []
     for t in me.loop_triangles:
         d = []
         for l in t.loops:
-            p = M @ me.vertices[me.loops[l].vertex_index].co - ort
+            p = Z @ (M @ me.vertices[me.loops[l].vertex_index].co - ort)
             n = (N @ norm[l].vector).normalized()
             q = (uv[l].uv[0], uv[l].uv[1]) if uv else (0.0, 0.0)
             s = (tuple(round(c, 3) for c in p), tuple(round(c, 2) for c in n), tuple(round(c, 5) for c in q))
@@ -652,12 +654,13 @@ def aufgeteilt(P, No, U, T, grenze=8000):
     yield stueck
 
 
-def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA, plasmatex='JGMPlasma', mass=1.0, teamgroesse=512, haut=None):
+def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None, licht=LILA, plasmatex='JGMPlasma', mass=1.0, teamgroesse=512, haut=None, backhaltung=None):
     """Alles zusammen: verbinden, backen, W3D nach ordner. Rueckgabe: Zahl der Dreiecke.
 
     Die Schichten zusatz/zusatzlicht werden eigene Netze (ZUSATZ01A, ZUSATZLICHT01A), die das Spiel erst nach
     einem Ausbau zeigt. Sie brauchen einen eigenen Knochen: Das Spiel blendet alles mit aus, was am selben Knochen haengt.
     mass verkleinert beim Schreiben: Fahrzeuge sind dreimal so gross gebaut, damit Kanten, Rost und Fugen dieselbe Feinheit haben.
+    backhaltung: so steht das Modell, waehrend die Textur gebacken wird. Zusammengeklapptes waere sonst nach dem Aufklappen schwarz.
     haut (Infanterie, soldat.py): dict(geruest=Name, nr={Knochen: Nummer}, ruhe={Knochen: Matrix in Spieleinheiten}, dazu=[(Knochen, Netzname)]).
     Dann wird jede Schicht ein einziges biegsames Netz auf einem fremden Skelett; nur 'blitz' bleibt starr an seinem Knochen."""
     ort = {'ROOTTRANSFORM': Vector((0, 0, 0))}
@@ -679,6 +682,11 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
             l = [o for o, kn, s in TEILE if kn == k and s == schicht]
             if l:
                 netze.append((_verbinde(l, f'{schicht}{nr[k]}'), k, schicht))
+    if backhaltung:                              # Schatten fuer eine andere Haltung malen: {Knochen: Matrix}
+        ruhe = [(o, o.matrix_world.copy(), kn) for o, kn, _ in (*netze, *((o, kn, s) for o, kn, s in TEILE if s in ('fein', 'feinteam'))) if kn in backhaltung]
+        for o, m, kn in ruhe:
+            o.matrix_world = backhaltung[kn] @ m
+        bpy.context.view_layer.update()
     haupt = [o for o, _, s in netze if s in ('rumpf', 'klein', 'detail', 'zusatz')]
     if haupt:
         backe(haupt, groesse, os.path.join(ordner, tex + '.png'), proben, feines=fein)
@@ -688,11 +696,15 @@ def schreibe(name, ordner, tex, texteam, groesse=2048, proben=24, animation=None
     plasma = [o for o, _, s in netze if s == 'plasma']
     if plasma:
         backe(plasma, 512, os.path.join(ordner, plasmatex + '.png'), 4)
+    if backhaltung:
+        for o, m, _ in ruhe:
+            o.matrix_world = m
+        bpy.context.view_layer.update()
     if haut:
         return _schreibe_haut(name, ordner, tex, texteam, netze, licht, mass, haut)
     M, H, summe, zahl = [], [], 0, dict(team=0)
     for o, k, schicht in netze:
-        for nummer, (P, No, U, T) in enumerate(aufgeteilt(*eckdaten(o, ort[k]), 60000 if schicht == 'detail' else 8000)):
+        for nummer, (P, No, U, T) in enumerate(aufgeteilt(*eckdaten(o, ort[k], DREHUNG.get(k)), 60000 if schicht == 'detail' else 8000)):
             summe += len(T)
             P = [tuple(c * mass for c in p) for p in P] if mass != 1 else P
             if schicht in (*EIGENE_UV, 'ladung'):   # heissen wie ihr Knochen: TREADSL01, TURRETFX01, LADUNG01 (Licht, das das Spiel ein- und ausblendet)
@@ -939,6 +951,8 @@ def haupt(kurz, baue, animation=None, sicht=None, **mehr):
     ordner, schaden, schnee = arg[0], int(arg[1]), int(arg[2])
     os.makedirs(ordner, exist_ok=True)
     baue(schaden, schnee)
+    if 'backhaltung' in mehr:
+        mehr['backhaltung'] = mehr['backhaltung']()
     n = kurz + ('', 'D', 'E')[schaden] + 'S' * schnee
     schreibe(n, ordner, n, n + 'g', int(arg[3]) if len(arg) > 3 else 2048, int(arg[4]) if len(arg) > 4 else 24, animation() if animation and schaden < 2 else None, plasmatex=kurz + 'p', **mehr)
     if len(arg) > 5:

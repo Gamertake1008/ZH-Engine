@@ -7,6 +7,7 @@ die eigenen gibt. Hier geändert wird nur, was Mercer anders macht. Alle Zahlen 
 Der Computergegner steht in mercer_ki.py.
 """
 import os
+import math
 import re
 
 import mercer_effekte
@@ -33,6 +34,7 @@ EINHEITEN = {
     'Zenit': ('AmericaTankPaladin', 2200, 20, 900, 'Schwerfabrik', ()),
     'Goliath': ('AmericaTankPaladin', 3500, 30, 2500, 'Schwerfabrik', ('Strategiezentrum',)),
     'Sonne': ('AmericaVehicleTomahawk', 3500, 35, 600, 'Schwerfabrik', ('Strategiezentrum',)),
+    'Hagel': ('AmericaVehicleTomahawk', 1700, 20, 300, 'Schwerfabrik', ('Strategiezentrum',)),
     'Fressdrohne': ('AmericaVehicleSentryDrone', 700, 8, 160, 'Schwerfabrik', ()),
     'Traeger': ('AmericaVehicleHumvee', 1200, 12, 600, 'Schwerfabrik', ()),
     'SuperMech': ('AmericaTankPaladin', 7500, 60, 3600, 'Waffenfabrik', ('Strategiezentrum',)),
@@ -66,7 +68,7 @@ LEISTEN = {
     'Kaserne': {1: 'Cyborg', 3: 'Titan', 5: 'Ghost', 7: 'Zecke', 2: 'Command_UpgradeAmericaRangerCaptureBuilding', **UNTEN},
     'Nachschub': {1: 'Transporter', **UNTEN},
     'Waffenfabrik': {1: 'Vanguard', 3: 'Phantom', 5: 'Laserfahrzeug', 7: 'Naniten', 2: 'Artillerie', 4: 'Atlas', 6: 'SuperMech', **UNTEN},
-    'Schwerfabrik': {1: 'Zenit', 3: 'Goliath', 5: 'Sonne', 7: 'Fressdrohne', 2: 'Traeger', **UNTEN},
+    'Schwerfabrik': {1: 'Zenit', 3: 'Goliath', 5: 'Sonne', 7: 'Fressdrohne', 2: 'Traeger', 4: 'Hagel', **UNTEN},
     'Flugplatz': {1: 'Raptor', 3: 'Abfangjaeger', 5: 'Bomber', 7: 'Hornisse', **UNTEN},
     'Strategiezentrum': {1: 'Command_InitiateBattlePlanBombardment', 3: 'Command_InitiateBattlePlanHoldTheLine',
                          5: 'Command_InitiateBattlePlanSearchAndDestroy', 11: 'Command_StrategyCenter_Stop', 14: 'Command_Sell'},
@@ -206,7 +208,7 @@ EIGENE_BILDER = {'Zentrale': 'JGMZentrale', 'Reaktor': 'JGMReaktor', 'Kaserne': 
                  'Nachschub': 'JGMNachschub', 'Flugplatz': 'JGMFlugplatz', 'Schildkuppel': 'JGMKuppel',
                  'Strategiezentrum': 'JGMStrategie', 'RailgunTurm': 'JGMRailgunTurm', 'PhalanxTurm': 'JGMPhalanxTurm',
                  'Serverfarm': 'JGMServerfarm', 'Kuppelgenerator': 'JGMGenerator',      # gilt für das Objekt und seinen Bauknopf
-                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Goliath', 'Sonne', 'Fressdrohne', 'Traeger', 'Zecke', 'Hornisse', 'Raptor', 'Abfangjaeger', 'Bomber', 'Transporter')}}
+                 **{n: 'JGM' + n for n in ('Vanguard', 'Phantom', 'Laserfahrzeug', 'Naniten', 'Artillerie', 'Atlas', 'SuperMech', 'Bulldozer', 'Cyborg', 'Titan', 'Ghost', 'Zenit', 'Goliath', 'Sonne', 'Hagel', 'Fressdrohne', 'Traeger', 'Zecke', 'Hornisse', 'Raptor', 'Abfangjaeger', 'Bomber', 'Transporter')}}
 
 
 def eigenes_bild(s, name):
@@ -307,15 +309,15 @@ def knospe():
 
 # Eigene Fahrzeugmodelle (scripts/models/mercer): <Modell> heil, D fast zerstört, E Wrack
 FAHRZEUGE = {'Vanguard': 'JGMVAN', 'Phantom': 'JGMPHT', 'Laserfahrzeug': 'JGMLAS', 'Naniten': 'JGMNAN', 'Artillerie': 'JGMART',
-             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI', 'Goliath': 'JGMGOL', 'Sonne': 'JGMSON', 'Fressdrohne': 'JGMFRE', 'Traeger': 'JGMTRA', 'Hornisse': 'JGMHOR',
+             'Atlas': 'JGMATL', 'SuperMech': 'JGMSUP', 'Bulldozer': 'JGMDOZ', 'Zenit': 'JGMZNI', 'Goliath': 'JGMGOL', 'Sonne': 'JGMSON', 'Hagel': 'JGMHAG', 'Fressdrohne': 'JGMFRE', 'Traeger': 'JGMTRA', 'Hornisse': 'JGMHOR',
              'Raptor': 'JGMRAP', 'Abfangjaeger': 'JGMJAE', 'Bomber': 'JGMBOM', 'Transporter': 'JGMTPT'}
 JETS = ('Raptor', 'Abfangjaeger', 'Bomber')
 FAHRWERK_NETZE = {'Raptor': 'DETAIL09A', 'Abfangjaeger': 'DETAIL09A', 'Bomber': 'DETAIL07A'}      # Netz am Knochen FAHRWERK (jets.py), in der Luft ausgeblendet
 SCHRITT = {'Atlas': 25.2, 'SuperMech': 25.1}      # so weit trägt ein ganzer Schrittzyklus, siehe laeufer.py
 # Halbe Länge, halbe Breite, Höhe im Spiel: Klicken, Treffer, Überrollen. Die Läufer sind keine "kleinen" Objekte.
 KOERPER = {'Vanguard': (18.5, 11.5, 12.0), 'Phantom': (19.0, 12.0, 12.0), 'Laserfahrzeug': (19.0, 10.5, 13.0), 'Naniten': (19.0, 10.5, 13.0),
-           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0), 'Goliath': (26.5, 15.8, 23.0), 'Sonne': (26.0, 13.5, 21.0), 'Fressdrohne': (10.5, 9.0, 12.0), 'Traeger': (26.0, 10.8, 19.0), 'Hornisse': (24.0, 6.0, 21.0)}
-GROSS = {*SCHRITT, 'Zenit', 'Goliath', 'Sonne', 'Traeger', 'Hornisse'}
+           'Artillerie': (19.5, 11.5, 14.0), 'Bulldozer': (20.5, 12.0, 16.0), 'Atlas': (13.0, 13.0, 24.0), 'SuperMech': (24.0, 18.0, 25.0), 'Zenit': (23.5, 13.0, 18.0), 'Goliath': (26.5, 15.8, 23.0), 'Sonne': (26.0, 13.5, 21.0), 'Hagel': (24.5, 13.5, 19.0), 'Fressdrohne': (10.5, 9.0, 12.0), 'Traeger': (26.0, 10.8, 19.0), 'Hornisse': (24.0, 6.0, 21.0)}
+GROSS = {*SCHRITT, 'Zenit', 'Goliath', 'Sonne', 'Hagel', 'Traeger', 'Hornisse'}
 RAEDER = '''    Dust = RocketBuggyDust
     DirtSpray = RocketBuggyDirtSpray
     PowerslideSpray = RocketBuggyDirtPowerSlide
@@ -336,6 +338,25 @@ KETTEN = '''    TrackMarks = EXTnkTrack.tga
 def rohr(waffe='PRIMARY', knochen='TurretMS', rueckstoss='Barrel', feuer=''):
     return (f'      WeaponFireFXBone = {waffe} {knochen}\n      WeaponLaunchBone = {waffe} {knochen}\n' + (f'      WeaponRecoilBone = {waffe} {rueckstoss}\n' if rueckstoss else '')
             + (f'      WeaponMuzzleFlash = {waffe} {feuer}\n' if feuer else ''))
+
+
+# Hagel: 24 Waben in fünf Reihen, je Schuss eine. Dieselbe Rechnung und Reihenfolge wie waben() in scripts/models/mercer/hagel.py.
+WABEN_TEILUNG = 13.0
+
+
+def waben(s=WABEN_TEILUNG):
+    """Die 24 Einschläge (x, y) um die Mitte des Ziels in der Reihenfolge der Schüsse."""
+    p = [((j - (n - 1) / 2) * s * math.sqrt(3), (2 - r) * s * 1.5) for r, n in enumerate((4, 5, 6, 5, 4)) for j in range(n)]
+    mitte = sorted(p, key=lambda q: (round(math.hypot(*q) / (s * 2.2)), math.atan2(q[1], q[0])))
+    return [mitte[(i * 7) % 24] for i in range(24)]
+
+
+WABEN = waben()
+
+
+def wabenbild(einzug, matt, hell):
+    return ''.join(f'{einzug}{z}\n' for z in ('CellDecal', '  Texture = JGMWabe', '  Style = SHADOW_ADDITIVE_DECAL', f'  OpacityMin = {matt}%', f'  OpacityMax = {hell}%', '  OpacityThrobTime = 600',
+                                              '  OnlyVisibleToOwningPlayer = No', 'End'))
 
 
 def fahrzeugbild(name):
@@ -448,6 +469,32 @@ def fahrzeugbild(name):
         fuss = ('    TrackMarks = EXTireTrack2.tga\n' + RAEDER.format(0.25).replace('TIRE03', 'TIRE07').replace('TIRE04', 'TIRE08')
                 + ''.join(f'    {k} = TIRE{i:02d}\n' for k, i in (('MidLeftFrontTireBone', 3), ('MidRightFrontTireBone', 4), ('MidLeftRearTireBone', 5), ('MidRightRearTireBone', 6)))
                 + '    ParticlesAttachedToAnimatedBones = Yes\n')
+    elif name == 'Hagel':
+        # Zusammengeklappt schwebt er. Zum Schießen klappen die Platten auf, und die 24 Zellen schweben auseinander; LADUNG01 sind die Lichtsäulen, auf denen sie stehen.
+        # Die leuchtenden Raketenspitzen heißen wie ihre Abschussknochen (WEAPONA01 bis 24): Das Spiel blendet jede mit ihrem Schuss aus und nach dem Nachladen wieder ein.
+        kopf = 'W3DModelDraw'
+        aus = '    ProjectileBoneFeedbackEnabledSlots = PRIMARY\n'
+        turm = '      Turret = TURRET\n      WeaponFireFXBone = PRIMARY WeaponA\n      WeaponLaunchBone = PRIMARY WeaponA\n'
+        # Welle: von vorn nach hinten, fünf Schritte
+        schritt = [min(4, int((max(x for x, _ in WABEN) - x) / (WABEN_TEILUNG * 3 ** 0.5 * 1.05))) for x, _ in WABEN]
+
+        def hagel(saeulen, *effekte, welle=''):
+            z = turm + f"      {'Show' if saeulen else 'Hide'}SubObject = LADUNG01\n"
+            z += ''.join(f'      ParticleSysBone = {k} {N}Hagel{p}\n' for k, p in effekte)
+            if welle:
+                z += ''.join(f'      ParticleSysBone = ZELLE{i + 1:02d} {N}Hagel{welle}{schritt[i] if welle == "Welle" else ""}\n' for i in range(24))
+            return z
+        kissen = [(f'KISSEN{i:02d}', 'Kissen') for i in range(1, 5)]
+        for bed, d in beide:
+            zustand(bed.strip() or 'NONE', d, hagel(0, *kissen), '', 'MANUAL', 'START_FRAME_FIRST')
+            zustand('UNPACKING' + bed, d, hagel(1, *kissen), '', 'ONCE', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('DEPLOYED' + bed, d, hagel(1, ('LADUNG01', 'Ruhe')), '_L', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('DEPLOYED PREATTACK_A' + bed, d, hagel(1, ('LADUNG01', 'Bogen'), ('AUGE', 'Auge'), welle='Welle') + '      AnimationSpeedFactorRange = 2.5 2.5\n', '_L', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('DEPLOYED FIRING_A' + bed, d, hagel(1, ('LADUNG01', 'Bogen')) + '      AnimationSpeedFactorRange = 2.5 2.5\n', '_L', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
+            aus += f'    AliasConditionState = DEPLOYED BETWEEN_FIRING_SHOTS_A{bed}\n'
+            zustand('DEPLOYED RELOADING_A' + bed, d, hagel(1, ('LADUNG01', 'Ruhe'), welle='Dampf'), '_L', 'LOOP', 'MAINTAIN_FRAME_ACROSS_STATES')
+            zustand('PACKING' + bed, d, hagel(1, *kissen), '', 'ONCE_BACKWARDS', 'MAINTAIN_FRAME_ACROSS_STATES')
+        fuss = '    ParticlesAttachedToAnimatedBones = Yes\n'
     elif name == 'Transporter':
         kopf = 'W3DModelDraw'
         aus = '    ExtraPublicBone = RopeStart\n    ExtraPublicBone = RopeEnd\n'
@@ -755,6 +802,28 @@ def einheit(ini, name):
         s = setze(setze(s, 'VisionRange', 200), 'ShroudClearingRange', 230)
         s = setze(s, 'TransportSlotCount', 0)
         s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
+    elif name == 'Hagel':
+        # Nagelt beim Zielen ein Muster aus 24 Waben auf den Boden (SwarmLauncherUpdate). Wer rechtzeitig wegfährt, wird nicht getroffen.
+        s = waffen_neu(s, ('None', [f'Weapon = PRIMARY {N}HagelSalve']))
+        s = tausche_block(s, r'Behavior\s*=\s*AIUpdateInterface\b', '''  Behavior = DeployStyleAIUpdate ModuleTag_03
+    Turret
+      TurretTurnRate = 70
+      ControlledWeaponSlots = PRIMARY
+      InitiallyDisabled = Yes
+    End
+    AutoAcquireEnemiesWhenIdle = Yes
+    MoodAttackCheckRate = 250
+    PackTime = 3000
+    UnpackTime = 3000
+    TurretsFunctionOnlyWhenDeployed = Yes
+    TurretsMustCenterBeforePacking = Yes
+  End''')
+        s = setze(s, 'Locomotor', f'SET_NORMAL {N}HagelLocomotor')
+        s = setze(setze(s, 'VisionRange', 200), 'ShroudClearingRange', 230)
+        s = setze(s, 'TransportSlotCount', 0)
+        s = s.replace(' SCORE', ' SCORE HUGE_VEHICLE', 1)
+        s = dran(s, '  Behavior = SwarmLauncherUpdate ModuleTag_JGWaben\n' + ''.join(f'    Cell = X:{x:.2f} Y:{y:.2f}\n' for x, y in WABEN)
+                 + f'    LeadTime = 1900\n    ScanBeam = {N}StrahlDuenn\n    ScanBone = ZIELER\n    CellRadius = {WABEN_TEILUNG}\n' + wabenbild('    ', 35, 70) + '  End')
     elif name == 'Traeger':
         # Er selbst hat keine Waffe: Die Insassen schießen aus den acht Ständen (FIREPOINT01 bis 08). Mit ihnen an Bord nimmt er Angriffsbefehle an.
         s = waffen_neu(s, ('None', []), ('PLAYER_UPGRADE', [f'Weapon = PRIMARY {N}TraegerInsassen']))
@@ -1084,6 +1153,26 @@ def hilfsobjekte(ini):
     DistanceToTargetForLock = 40
   End''')
     aus += setze(s, 'Locomotor', f'SET_NORMAL {N}HornisseGeschossLocomotor') + '\n\n'
+    # Plasmarakete des Hagels: Magnete werfen sie hoch, oben zündet sie, wartet über ihrer Wabe und stürzt mit allen anderen zugleich
+    s = original(ini, 'Object', 'ComancheAntiTankMissile')
+    s = ersetze(s, r'^Object[ \t]+\S+', f'Object {N}HagelRakete')
+    s = ersetze(s, r'^      Model = UVRockBug_m[^\n]*\n', f'      Model = JGMHRM\n      ParticleSysBone = SCHWEIF {N}HagelGlut\n')
+    s = ohne_block(s, r'Behavior\s*=\s*PhysicsBehavior\b', 1)
+    s = ersetze(s, r'^  Locomotor[ \t]*=[^\n]*\n', '')
+    aus += tausche_block(s, r'Behavior\s*=\s*MissileAIUpdate\b', f'''  Behavior = SwarmRocketUpdate ModuleTag_07
+    RiseTime = 500
+    FlyTime = 1200
+    TurnTime = 350
+    DiveTime = 400
+    RiseHeight = 42
+    Curve = 150
+    HoverHeight = 105
+    HoverBack = 45
+    WaveSpeed = 600
+    IgniteFX = {N}HagelZuendung
+    DiveFX = {N}HagelSturz
+    CellRadius = {WABEN_TEILUNG}
+{wabenbild('    ', 60, 100)}  End''') + '\n\n'
     for name, modell, teile in (('Raptor', 'JGMHRM', ('IonGlut',)), ('Jaeger', 'AVRaptor_M', ('LuftRauch',))):
         s = ersetze(original(ini, 'Object', 'RaptorJetMissile'), r'^Object[ \t]+\S+', f'Object {N}{name}Geschoss')
         aus += setze(s, 'Model', modell + ''.join(f'\n      ParticleSysBone = None {N}Jet{t}' for t in teile)) + '\n\n'
@@ -1250,6 +1339,11 @@ def waffen(ini):
     aus += felder('Weapon', N + 'SonneStrahl', PrimaryDamage='260.0', PrimaryDamageRadius='22.0', AttackRange='500.0', MinimumAttackRange='150.0', DamageType='PARTICLE_BEAM', DeathType='LASERED',
                   WeaponSpeed=99999, ProjectileObject=N + 'SonneStrahl', RadiusDamageAffects='SELF ' + ALLE, PreAttackDelay=1500, PreAttackType='PER_SHOT', PreAttackFX=N + 'SonneLaden',
                   DelayBetweenShots=0, ClipSize=1, ClipReloadTime=24000, AutoReloadsClip='Yes')
+    # Hagel: 24 Raketen in drei Sekunden; wohin jede fällt, steht in SwarmLauncherUpdate. Vom Zielen bis zum Einschlag vergehen sieben Sekunden.
+    aus += felder('Weapon', N + 'HagelSalve', PrimaryDamage='80.0', PrimaryDamageRadius='12.0', SecondaryDamage='35.0', SecondaryDamageRadius='22.0', AttackRange='320.0', MinimumAttackRange='110.0',
+                  DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=99999, ProjectileObject=N + 'HagelRakete', ProjectileExhaust=N + 'HagelSpur', RadiusDamageAffects='SELF ' + ALLE,
+                  PreAttackDelay=1500, PreAttackType='PER_CLIP', PreAttackFX=N + 'HagelLaden', FireFX=N + 'HagelStart', FireSound='JGHagelStart', ProjectileDetonationFX=N + 'HagelEinschlag',
+                  DelayBetweenShots=133, ShotsPerBarrel=1, ClipSize=24, ClipReloadTime=14000, AutoReloadsClip='Yes', AutoReloadWhenIdle=14100)
     # Fressdrohne: Der Sprung ist ihre Waffe. Der Biss trifft, was sie nicht von innen fressen kann: Infanterie und Fahrzeuge, deren Schild steht.
     aus += felder('Weapon', N + 'FressdrohneSprung', PrimaryDamage='110.0', PrimaryDamageRadius='0.0', AttackRange='45.0', DamageType='EXPLOSION', DeathType='EXPLODED', WeaponSpeed=99999,
                   LeapsAtTarget='Yes', RadiusDamageAffects='ENEMIES', DelayBetweenShots=1500, ClipSize=0)
@@ -1286,6 +1380,7 @@ def fahrwerke(ini):
             + f('CrusaderLocomotor', 'SuperMech', 18, 55, Acceleration=25, AccelerationDamaged=25, Braking=40)
             + f('OverlordLocomotor', 'Goliath', 20, 45, Acceleration=12, AccelerationDamaged=12)
             + f('ScudLauncherLocomotor', 'Sonne', 24, 45, Acceleration=20, AccelerationDamaged=20, Braking=30, MinTurnSpeed=8)
+            + f('BasicAmphibiousLocomotor', 'Hagel', 28, 60, Surfaces='GROUND', Acceleration=18, AccelerationDamaged=14, Braking=28)
             + f('HumveeLocomotor', 'Traeger', 42, 100, Acceleration=60, AccelerationDamaged=60)
             + f('SentryLocomotor', 'Fressdrohne', 50, 300)
             + f('ParachuteLocomotor', 'Kapsel', 110, 60, Acceleration=220, AccelerationDamaged=220, LiftDamaged=100, SpeedLimitZ=48, PitchStiffness=0.06, RollStiffness=0.06, PitchDamping=0.05, RollDamping=0.05)
@@ -1411,7 +1506,7 @@ def texte_pruefen(neu):
 # Cyborg-Stimmen: Welche Art jede Einheit spricht (scripts/models/mercer/stimmen.py rechnet die Originale dafür um).
 # Die Käfer-Drohnen (Zecke, Fressdrohne) piepen schon elektronisch, Gebäude sprechen nicht.
 STIMMEN = {'Cyborg': 'c', 'Titan': 't', 'Ghost': 'g', 'Goliath': 's', 'SuperMech': 's', 'Raptor': 'f', 'Abfangjaeger': 'f', 'Bomber': 'f', 'Transporter': 'f', 'Hornisse': 'f',
-           'Bulldozer': 'p', 'Vanguard': 'p', 'Phantom': 'p', 'Atlas': 'p', 'Artillerie': 'p', 'Laserfahrzeug': 'p', 'Naniten': 'p', 'Zenit': 'p', 'Sonne': 'p', 'Traeger': 'p'}
+           'Bulldozer': 'p', 'Vanguard': 'p', 'Phantom': 'p', 'Atlas': 'p', 'Artillerie': 'p', 'Laserfahrzeug': 'p', 'Naniten': 'p', 'Zenit': 'p', 'Sonne': 'p', 'Hagel': 'p', 'Traeger': 'p'}
 
 
 STUMM = 'irancl', 'vhumhunc'                          # nennt das Original, es gibt sie dort aber gar nicht
@@ -1460,8 +1555,8 @@ def build_files(ini, dateien):
     wrackteile, wracklisten = wracks(ini)
     neu = {
         'Object': ''.join(gebaeude(ini, n) for n in GEBAEUDE) + ''.join(einheit(ini, n) for n in EINHEITEN) + hilfsobjekte(ini) + wrackteile,
-        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel() + mercer_effekte.fressdrohne_partikel() + mercer_effekte.zecke_partikel() + mercer_effekte.jet_partikel() + mercer_effekte.kapsel_partikel() + mercer_effekte.gauss_partikel() + mercer_effekte.laser_partikel() + ''.join(mercer_effekte.schienen_partikel(*w) for w in mercer_effekte.SCHIENEN) + mercer_effekte.plasma_partikel('Atlas', 1.0) + mercer_effekte.plasma_partikel('SuperMech', 1.6),
-        'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen() + mercer_effekte.sonne_listen() + mercer_effekte.fressdrohne_listen() + mercer_effekte.jet_listen() + mercer_effekte.kapsel_listen() + mercer_effekte.gauss_listen() + mercer_effekte.laser_listen() + ''.join(mercer_effekte.schienen_listen(*w) for w in mercer_effekte.SCHIENEN) + mercer_effekte.plasma_listen('Atlas', 1.0) + mercer_effekte.plasma_listen('SuperMech', 1.6), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
+        'ParticleSystem': partikel(ini) + '\n' + mercer_effekte.partikelsysteme() + mercer_effekte.hornisse_partikel() + mercer_effekte.goliath_partikel() + mercer_effekte.sonne_partikel() + mercer_effekte.hagel_partikel() + mercer_effekte.fressdrohne_partikel() + mercer_effekte.zecke_partikel() + mercer_effekte.jet_partikel() + mercer_effekte.kapsel_partikel() + mercer_effekte.gauss_partikel() + mercer_effekte.laser_partikel() + ''.join(mercer_effekte.schienen_partikel(*w) for w in mercer_effekte.SCHIENEN) + mercer_effekte.plasma_partikel('Atlas', 1.0) + mercer_effekte.plasma_partikel('SuperMech', 1.6),
+        'FXList': mercer_effekte.effektlisten() + mercer_effekte.hornisse_listen() + mercer_effekte.goliath_listen() + mercer_effekte.sonne_listen() + mercer_effekte.hagel_listen() + mercer_effekte.fressdrohne_listen() + mercer_effekte.jet_listen() + mercer_effekte.kapsel_listen() + mercer_effekte.gauss_listen() + mercer_effekte.laser_listen() + ''.join(mercer_effekte.schienen_listen(*w) for w in mercer_effekte.SCHIENEN) + mercer_effekte.plasma_listen('Atlas', 1.0) + mercer_effekte.plasma_listen('SuperMech', 1.6), 'Weapon': waffen(ini), 'Armor': ruestungen(ini), 'Locomotor': fahrwerke(ini), 'CommandButton': knoepfe(ini), 'CommandSet': knopfleisten(),
         'ObjectCreationList': abwurf + '\n' + pad + '\n' + wracklisten, 'PlayerTemplate': spieler(ini), 'ControlBarScheme': steuerleiste(ini),
     }
     GERADE[0] = 'Stimmen'

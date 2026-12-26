@@ -1,5 +1,6 @@
 """Effekte von Mercers Einheiten: Zenit (Mündungsfeuer, Leuchtspur, Luftexplosion, abgeschossenes Flugzeug, Dampf) , Hornisse (Pulskanone, Plasmaraketen, Triebwerke)
-Goliath (Aufladen, Doppelschuss der Schienenkanone, Einschlag, Dampf) und Sonne (der Kern, der Strahl vom Himmel, der Brand am Boden).
+Goliath (Aufladen, Doppelschuss der Schienenkanone, Einschlag, Dampf), Sonne (der Kern, der Strahl vom Himmel, der Brand am Boden)
+und Hagel (Lichtwelle durch die Zellen, Magnetwurf, Zündung in der Luft, Leuchtspur, Sturz, Einschlag).
 Alles mit farbe=True glüht in der Farbe des Spielers (PlayerColored, FXList.h und ParticleSys.cpp), der Rest ist echtes Feuer und Rauch.
 Bilder JGM…: scripts/models/mercer/effekte.py. Zeiten in Bildern (30 je Sekunde), Wege in Spieleinheiten je Bild.
 """
@@ -224,6 +225,60 @@ def sonne_partikel():
         + p('Entladung', 'JGMBlitze', True, leben=(3, 5), system=6, groesse=(34, 60), wuchs=1.4, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(1, 3), kugel=11)
         + p('Schmelze', 'JGMKugel', leben=(24, 44), groesse=(1.8, 3.4), wuchs=-0.03, alpha=((1, 0), (0.9, 26), (0, 44)), farben=(((255, 236, 190), 0), ((255, 150, 50), 16), ((170, 50, 10), 40)), anzahl=(3, 5),
             tempo=((-2.0, 2.0), (-2.0, 2.0), (1.6, 4.4)), kugel=6, bremse=0.98, schwer=0.15, dreh=0.3))
+
+
+def hagel_partikel():
+    """24 Raketen auf einmal: Jeder Effekt ist klein und kurz, erst alle zusammen machen das Bild."""
+    p = functools.partial(partikel, wer='Hagel')
+    steht = dict(system=0, stufe='CONSTANT')
+    return (
+        # ---- Schwebekissen; aufgeklappt springen Funken zwischen den Zellen über; beim Zielen läuft die Lichtwelle durch den Block
+        p('Kissen', 'JGMBlende', True, leben=(8, 11), groesse=(15, 19), alpha=((0, 0), (0.30, 4), (0, 11)), pause=(3, 4), trift=(0, 0, -0.10), **steht)
+        + p('Ruhe', 'JGMBlitze', True, leben=(2, 4), groesse=(5, 10), alpha=((0.8, 0), (0, 4)), pause=(14, 40), kugel=9, **steht)
+        + p('Bogen', 'JGMBlitze', True, leben=(2, 4), groesse=(9, 19), wuchs=0.6, alpha=((1, 0), (0.3, 2), (0, 4)), anzahl=2, pause=(1, 2), kugel=13, **steht)
+        + p('Auge', 'JGMStern', True, leben=(3, 5), groesse=(13, 19), alpha=((0.9, 0), (0, 5)), pause=(1, 3), **steht)
+        + ''.join(p(f'Welle{i}', 'JGMBlende', True, leben=(9, 11), groesse=(13, 16), wuchs=0.3, alpha=((0, 0), (0.95, 3), (0, 11)), pause=14, spaeter=1 + i * 3, **steht) for i in range(5))
+        # ---- Danach glühen die leeren Zellen nach und dampfen
+        + p('Dampf', 'EXSmokePuff', shader='ALPHA', leben=(26, 44), system=100, groesse=(1.6, 2.8), wuchs=0.30, alpha=((0, 0), (0.30, 4), (0.14, 22), (0, 44)), farben=(((236, 236, 240), 0),), pause=(4, 8), spaeter=(0, 12),
+            tempo=((-0.2, 0.2), (-0.2, 0.2), (0.3, 0.8)), dreh=0.05, trift=(0, 0, 0.18), stufe='CONSTANT')
+        # ---- Magnetwurf: Ring und Funken nach oben, kein Feuer
+        + p('Stern', 'JGMStern', True, leben=(3, 5), groesse=(22, 30), wuchs=2, alpha=((1, 0), (0, 5)))
+        + p('Wurfring', 'JGMRing', True, leben=(7, 9), groesse=(4, 6), wuchs=2.4, wuchsdaempfung=0.92, alpha=((0.9, 0), (0.4, 4), (0, 9)))
+        + p('Wurffunken', 'EXFuzzyDot', True, leben=(8, 15), groesse=(0.9, 1.7), alpha=((1, 0), (0.8, 8), (0, 15)), anzahl=(4, 6), tempo=((-0.5, 0.5), (-0.5, 0.5), (1.5, 4.2)), bremse=0.94)
+        # ---- Zündung in der Luft: Blitz, Druckring, Abgasstoß
+        + p('Zuendstern', 'JGMStern', True, leben=(4, 6), groesse=(34, 46), wuchs=2, alpha=((1, 0), (0.7, 2), (0, 6)))
+        + p('Zuendkern', 'JGMBlende', leben=(3, 4), groesse=(15, 20), alpha=((1, 0), (0, 4)))
+        + p('Druckring', 'JGMRing', True, leben=(11, 13), groesse=(5, 7), wuchs=3.4, wuchsdaempfung=0.93, alpha=((0.9, 0), (0.45, 6), (0, 13)))
+        + p('Stoss', 'EXSmokePuff', shader='ALPHA', leben=(20, 34), groesse=(4, 6), wuchs=0.5, wuchsdaempfung=0.95, alpha=((0, 0), (0.30, 3), (0.14, 14), (0, 34)), farben=(((190, 188, 194), 0), ((130, 129, 133), 18)), anzahl=2,
+            tempo=(0.2, 0.7), bremse=0.92, dreh=0.05)
+        # ---- Flug: lange Leuchtspur, helle Flamme am Heck
+        + p('Spur', 'EXFuzzyDot', True, leben=(22, 32), system=0, groesse=(2.0, 2.7), wuchs=-0.05, alpha=((0.85, 0), (0.42, 12), (0, 32)), anzahl=5, stufe='WEAPON_TRAIL')
+        + p('Glut', 'JGMBlende', True, leben=(2, 3), system=0, groesse=(9, 12), alpha=((0.8, 0), (0, 3)), stufe='WEAPON_TRAIL')
+        # ---- Sturz: alle zugleich, ein greller Punkt je Rakete
+        + p('Sturzstern', 'JGMStern', True, leben=(6, 8), groesse=(40, 54), wuchs=1.5, alpha=((1, 0), (0.7, 3), (0, 8)))
+        + p('Sturzring', 'JGMRing', True, leben=(8, 10), groesse=(4, 6), wuchs=2.8, wuchsdaempfung=0.93, alpha=((0.8, 0), (0, 10)))
+        # ---- Einschlag: Blitz, Plasmakuppel, Druckwelle, Entladung, Funken, Rauch
+        + p('Blitz', 'JGMStern', True, leben=(4, 6), groesse=(52, 68), wuchs=5, alpha=((1, 0), (0.8, 2), (0, 6)))
+        + p('Weiss', 'JGMBlende', leben=(4, 5), groesse=(28, 36), wuchs=-1, alpha=((1, 0), (0, 5)))
+        + p('Schein', 'JGMBlende', True, leben=(12, 16), groesse=(50, 62), wuchs=1.5, alpha=((0.40, 0), (0.22, 6), (0, 16)))
+        + p('Plasma', 'JGMKugel', True, leben=(10, 18), groesse=(8, 13), wuchs=1.3, wuchsdaempfung=0.88, alpha=((0.9, 0), (0.6, 7), (0, 18)), anzahl=(3, 4), tempo=((-0.8, 0.8), (-0.8, 0.8), (0.3, 1.5)), kugel=3, bremse=0.92, dreh=0.1)
+        + p('Feuer', 'JGMKugel', leben=(12, 20), groesse=(5, 9), wuchs=1.0, wuchsdaempfung=0.88, alpha=((0.9, 0), (0.6, 8), (0, 20)), farben=FEUER, anzahl=(1, 2), tempo=((-0.5, 0.5), (-0.5, 0.5), (0.5, 1.4)), kugel=3, dreh=0.06)
+        + p('Welle', 'JGMRing', True, leben=(12, 14), groesse=(6, 9), wuchs=4.6, wuchsdaempfung=0.92, alpha=((0.9, 0), (0.5, 6), (0, 14)))
+        + p('Nachglut', 'JGMBlende', True, leben=(50, 80), groesse=(20, 26), alpha=((0.55, 0), (0.34, 24), (0, 80)))
+        + p('Entladung', 'JGMBlitze', True, leben=(3, 5), system=16, groesse=(16, 32), wuchs=1.2, alpha=((1, 0), (0.2, 2), (0.8, 3), (0, 5)), pause=(3, 6), kugel=8)
+        + p('Funken', 'EXFuzzyDot', True, leben=(16, 32), groesse=(1.2, 2.2), alpha=((1, 0), (1, 16), (0, 32)), anzahl=(7, 11), tempo=((-2.2, 2.2), (-2.2, 2.2), (1.2, 4.6)), bremse=0.96, schwer=0.14)
+        + p('Rauch', 'EXSmokePuf07', shader='ALPHA', leben=(45, 80), groesse=(7, 11), wuchs=0.7, wuchsdaempfung=0.96, alpha=((0, 0), (0.42, 6), (0.22, 36), (0, 80)), farben=(((104, 92, 88), 0), ((44, 42, 44), 14), ((72, 71, 74), 56)),
+            anzahl=(1, 2), tempo=((-0.3, 0.3), (-0.3, 0.3), (0.3, 0.9)), kugel=3, bremse=0.95, dreh=0.02, trift=(0, 0, 0.08), wind='PingPong'))
+
+
+def hagel_listen():
+    liste = functools.partial(_liste, wer='Hagel')
+    return (liste('Laden', _ton('JGHagelLaden'), _licht(90, 300, an=1300))
+            + liste('Start', _licht(48, 130), 'Stern', 'Wurfring', 'Wurffunken')
+            + liste('Zuendung', _ton('JGHagelZuendung'), 'Zuendstern', 'Zuendkern', 'Druckring', 'Stoss')
+            + liste('Sturz', _ton('JGHagelSturz'), 'Sturzstern', 'Sturzring')
+            + liste('Einschlag', _ton('JGHagelEinschlag'), _licht(80, 380), ('ViewShake', dict(Type='SUBTLE')), ('TerrainScorch', dict(Type='RANDOM', Radius=7)),
+                    'Blitz', 'Weiss', 'Schein', 'Plasma', 'Feuer', 'Welle', 'Nachglut', 'Entladung', 'Funken', 'Rauch'))
 
 
 def fressdrohne_partikel():

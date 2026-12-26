@@ -75,7 +75,7 @@ OHNE_SKRIPT = ('USA Spectre ', 'USA A10 ', 'USA Spy Drone ', 'USA Build - Fill F
                'USA Upgrade Laser Guided Missiles', 'USA Upgrade Bunker Busters', 'USA Upgrade MOAB', 'USA Upgrade Composite Armor', 'USA Upgrade Sentry Drone Gun', 'USA Upgrade Advanced Training')
 OHNE_AKTION = re.compile(r'Upgrade_America(?!AdvancedControlRods)|Command_ConstructAmerica|FlagBang|SwitchToMachineGun|LaserGuidedMissiles|TimedDemoCharge')
 # Listen, an denen alle Computergegner Mercers Einheiten erkennen. Was ein Vorbild hat, kommt von selbst dazu.
-DAZU = {'Tanks': ('Atlas', 'Goliath', 'Zenit', 'SuperMech', 'Phantom', 'Fressdrohne', 'Traeger'), 'Artillery': ('Sonne',), 'Aircraft': ('Abfangjaeger',), 'Infantry': ('Ghost', 'Zecke'),
+DAZU = {'Tanks': ('Atlas', 'Goliath', 'Zenit', 'SuperMech', 'Phantom', 'Fressdrohne', 'Traeger'), 'Artillery': ('Sonne', 'Hagel'), 'Aircraft': ('Abfangjaeger',), 'Infantry': ('Ghost', 'Zecke'),
         'Base Factories': ('Schwerfabrik',), 'Base Defenses': ('PhalanxTurm',), 'Base Buildings': ('Schwerfabrik', 'Schildkuppel')}
 PUNKTE = ('SchildKondensatoren', 'SystemScan', 'Sonne', 'ExosuitAbwurf', 'OverlordVirus', 'Schildverstaerkung', 'SuperMech'), \
          ('SchildKondensatoren', 'ExosuitAbwurf', 'Sonne', 'SystemScan', 'SuperMech', 'OverlordVirus', 'Schildverstaerkung')

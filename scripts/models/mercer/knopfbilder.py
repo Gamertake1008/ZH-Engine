@@ -1,6 +1,6 @@
 """Knopfbilder fuer Mercers Faehigkeiten: Szenen auf der Buehne des Schild-Icons (schlachtfeld.py).
 
-  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|goliath|sonne|hornisse|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopfbilder.py -- <cyborg|titan|ghost|vanguard|phantom|laserfahrzeug|naniten|artillerie|atlas|supermech|zenit|goliath|sonne|hagel|hornisse|bulldozer|nachschub|flugplatz|kaserne|waffenfabrik|schwerfabrik|zentrale|reaktor|kuppel|aegis|kondensator|verstaerkung|virus|scan|turm> <ausgabe.png> [breite] [proben]
 """
 import math
 import os
@@ -18,6 +18,7 @@ import flugplatz  # noqa: E402
 import fressdrohne  # noqa: E402
 import ghost  # noqa: E402
 import goliath  # noqa: E402
+import hagel  # noqa: E402
 import hornisse  # noqa: E402
 import jets  # noqa: E402
 import kapsel  # noqa: E402
@@ -942,6 +943,36 @@ def sonne_szene():
     lampe(tuple(ziel + Vector((0, 0, 1.5))), (0.45, 0.16, 1.0), 2500, 1.0)
 
 
+def hagel_szene():
+    """Der Hagel feuert: Die Zellen schweben im Faecher, Raketen steigen auf, hinten stuerzt eine Salve auf das Wabenmuster."""
+    buehne((12.6, -9.6, 2.5), (-0.4, 0.3, 3.3), 40)
+    h = {}
+    for (n, art), w in hagel.stellung(hagel.BILDER - 1).items():               # erst alle Verschiebungen, die Drehung steht je Knochen zuletzt
+        h[n] = h.get(n, Matrix()) @ (Quaternion((w[3], w[0], w[1], w[2])).to_matrix().to_4x4() if art == k.w.ANIM_CHANNEL_Q
+                                     else Matrix.Translation([w if i == art else 0 for i in range(3)]))
+    P = fahrzeug(hagel.baue, h, 0.066, -8)
+    ort = lambda n, d=(0, 0, 0): P(n, k.KNOCHEN[n][1] + Vector(d))          # noqa: E731
+    hoch = lambda n: (ort(n, (0, 0, 20)) - ort(n)).normalized()             # noqa: E731
+    weg = {3: 1.5, 8: 3.2, 14: 5.4, 20: 2.3, 11: 7.5}                        # Schuss -> so weit ist seine Rakete schon
+    for i in range(1, 25):
+        n = f'WEAPONA{i:02d}'
+        schein(ort(f'ZELLE{i:02d}', (0, 0, -11)), 0.62, (0.42, 0.16, 1.0), 1.5)
+        if i in weg:
+            for t in [t for t in k.TEILE if t[1] == n]:
+                k.TEILE.remove(t)
+                bpy.data.objects.remove(t[0])
+            a, z = ort(n), hoch(n)
+            schein(a, 0.75, (0.62, 0.40, 1.0), 2.6)
+            b = a + z * weg[i]
+            plasmarakete(b, z, [a + z * weg[i] * (1 - j / 7) for j in range(1, 8)])
+        else:
+            schein(ort(n, (0, 0, 2)), 0.42, (0.50, 0.24, 1.0), 1.3)
+    for a, b in ((1, 5), (9, 13), (17, 21), (6, 23), (2, 19)):               # Boegen springen zwischen den Zellen
+        blitz(ort(f'ZELLE{a:02d}'), ort(f'ZELLE{b:02d}'), 0.012, 0.18, 1)
+    schein(ort('AUGE', (0, 0, 5.4)), 0.8, (0.45, 0.20, 1.0), 2.4)
+    lampe(tuple(ort('TURRET', (0, 0, 14))), (0.42, 0.16, 1.0), 260, 0.6)
+
+
 def fressdrohne_szene():
     """Die Fressdrohne hockt auf dem Turm eines Kampfpanzers und saegt sich hinein."""
     buehne((11.8, -9.6, 3.9), (0.35, 0.0, 2.6), 71)
@@ -1275,7 +1306,7 @@ def ghost_szene():
     soldaten(soldat.Figur('AIPFDR_SKL', 1), ghost.ghost, 'AIPFDR', 'STA', 5, 0.118, 2)
 
 
-SZENEN = dict(abwurf=abwurf_szene, raptor=raptor_szene, abfangjaeger=abfangjaeger_szene, bomber=bomber_szene, transporter=transporter_szene, cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, zecke=zecke_szene, hornisse=hornisse_szene,
+SZENEN = dict(abwurf=abwurf_szene, raptor=raptor_szene, abfangjaeger=abfangjaeger_szene, bomber=bomber_szene, transporter=transporter_szene, cyborg=cyborg_szene, titan=titan_szene, ghost=ghost_szene, vanguard=vanguard_szene, phantom=phantom_szene, laserfahrzeug=laser_szene, naniten=naniten_szene, artillerie=artillerie_szene, atlas=atlas_szene, supermech=supermech_szene, bulldozer=bulldozer_szene, zenit=zenit_szene, goliath=goliath_szene, sonne=sonne_szene, hagel=hagel_szene, fressdrohne=fressdrohne_szene, traeger=traeger_szene, zecke=zecke_szene, hornisse=hornisse_szene,
               serverfarm=farm, generator=generator, strategie=strategie, railgunturm=railgunturm, phalanxturm=phalanxturm, nachschub=lager, flugplatz=flughafen, kaserne=kasernen, waffenfabrik=fabrik, schwerfabrik=werft, zentrale=zentralen, reaktor=reaktor, kuppel=kuppel, aegis=aegis, kondensator=kondensatoren, verstaerkung=verstaerkung, virus=virus, scan=scan, turm=turm)
 
 if __name__ == '__main__':
