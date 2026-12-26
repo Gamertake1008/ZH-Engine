@@ -272,6 +272,9 @@ void SwarmRocketUpdate::detonate()
 	Object *obj = getObject();
 	m_phase = PHASE_OVER;
 	m_decal.clear();
+	// A small hot spot is left in the middle of the cell. Once only: twenty-four of them, laid again and again, drown everything in orange.
+	if (TheGlobalData->m_useGroundGlow)
+		TheGameClient->addGroundGlow( obj->getPosition(), getSwarmRocketUpdateModuleData()->m_cellRadius * 0.5f, getEnergyColour( obj->getIndicatorColor() ) );
 	if (m_weapon)
 		TheWeaponStore->handleProjectileDetonation( m_weapon, obj, obj->getPosition(), m_extraBonusFlags, TRUE );
 	TheGameLogic->destroyObject( obj );
@@ -305,8 +308,6 @@ void SwarmRocketUpdate::showEffects()
 		m_decal.setColor( getEnergyLight( colour, 1.0f, 0.35f ).getAsInt() );
 	}
 	m_decal.update();
-	if (m_phase == PHASE_DIVE && TheGlobalData->m_useGroundGlow)
-		TheGameClient->addGroundGlow( &cell, data->m_cellRadius, getEnergyColour( colour ) );
 }
 
 // ------------------------------------------------------------------------------------------------
