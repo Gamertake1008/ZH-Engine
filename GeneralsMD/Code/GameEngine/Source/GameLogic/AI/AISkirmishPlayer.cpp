@@ -1268,7 +1268,7 @@ void AISkirmishPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1298,6 +1298,16 @@ void AISkirmishPlayer::xfer( Xfer *xfer )
 
 	// right flank right defense angle
 	xfer->xferReal( &m_curRightFlankRightDefenseAngle );
+
+	// Judgement 25/12/2026: The computer chose its enemy anew after loading.
+	if( version >= 2 )
+	{
+		xfer->xferUnsignedInt( &m_frameToCheckEnemy );
+		Int enemy = m_currentEnemy ? m_currentEnemy->getPlayerIndex() : -1;
+		xfer->xferInt( &enemy );
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_currentEnemy = enemy >= 0 ? ThePlayerList->getNthPlayer( enemy ) : nullptr;
+	}
 
 }
 

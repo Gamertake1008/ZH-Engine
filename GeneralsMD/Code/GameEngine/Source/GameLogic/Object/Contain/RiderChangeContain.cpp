@@ -475,7 +475,7 @@ void RiderChangeContain::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -490,6 +490,12 @@ void RiderChangeContain::xfer( Xfer *xfer )
 
 	// frame exit not busy
 	xfer->xferUnsignedInt( &m_frameExitNotBusy );
+
+	// Judgement 25/12/2026: A bike without rider that was being scrapped stayed there forever after loading.
+	if( version >= 2 )
+	{
+		xfer->xferUnsignedInt( &m_scuttledOnFrame );
+	}
 
 }
 

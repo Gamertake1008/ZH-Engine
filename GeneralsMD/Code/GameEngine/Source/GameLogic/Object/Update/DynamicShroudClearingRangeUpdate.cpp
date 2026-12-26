@@ -350,7 +350,7 @@ void DynamicShroudClearingRangeUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -379,6 +379,12 @@ void DynamicShroudClearingRangeUpdate::xfer( Xfer *xfer )
 
 	xfer->xferReal( &m_nativeClearingRange );
 	xfer->xferReal( &m_currentClearingRange );
+
+	// Judgement 25/12/2026: The phase was worked out again after loading and could be another one.
+	if( version >= 2 )
+	{
+		xfer->xferUser( &m_state, sizeof( m_state ) );
+	}
 
 }
 

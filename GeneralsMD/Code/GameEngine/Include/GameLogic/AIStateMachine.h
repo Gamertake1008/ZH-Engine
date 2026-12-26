@@ -205,6 +205,10 @@ protected:
 	virtual void crc( Xfer *xfer ) override;
 	virtual void xfer( Xfer *xfer ) override;
 	virtual void loadPostProcess() override;
+
+	// Judgement 25/12/2026: Approach and pursuit go on from what was left of their last visit (whether they wait for a
+	// path, whether it is the first approach). A tank loaded while aiming had forgotten that and behaved differently.
+	virtual Bool savesAllStates() const override { return TRUE; }
 };
 
 //-----------------------------------------------------------------------------------------------------------
@@ -256,11 +260,20 @@ public:
 		m_blockedRepathTimestamp = 0;
 		m_adjustDestinations = true;
 		m_goalLayer = LAYER_INVALID;
+		m_waitingForPath = false;
+		m_tryOneMoreRepath = false;
 	}
 
 	virtual StateReturnType onEnter() override;
 	virtual void onExit( StateExitType status ) override;
 	virtual StateReturnType update() override;
+
+	/// onEnter goes by m_adjustDestinations and the time of the last path before anything sets them anew
+	virtual Bool remembersLastVisit() const override
+	{
+		return !m_adjustDestinations || m_pathTimestamp != 0 || m_blockedRepathTimestamp != 0 || m_goalLayer != LAYER_INVALID
+			|| m_goalPosition.lengthSqr() > 0.0f || m_pathGoalPosition.lengthSqr() > 0.0f;
+	}
 
 protected:
 
@@ -626,12 +639,12 @@ protected:
 	virtual void loadPostProcess() override;
 
 protected:
-	Coord2D m_groupOffset;
+	Coord2D m_groupOffset = { 0.0f, 0.0f };
 	Real		m_angle;
-	Int  m_framesSleeping;
-	const Waypoint *m_currentWaypoint;
-	const Waypoint *m_priorWaypoint;
-	Bool m_appendGoalPosition;
+	Int  m_framesSleeping = 0;
+	const Waypoint *m_currentWaypoint = nullptr;
+	const Waypoint *m_priorWaypoint = nullptr;
+	Bool m_appendGoalPosition = FALSE;
 
 	const Bool m_moveAsGroup;
 	// this is necessary because we derive from FollowWaypointPathState, but we do not want to incur the

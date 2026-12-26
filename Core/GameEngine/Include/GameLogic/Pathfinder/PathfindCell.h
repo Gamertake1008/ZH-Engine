@@ -19,6 +19,8 @@
 #pragma once
 
 #include "PathfindCellInfo.h"
+#include <map>
+#include <vector>
 
 class Object;
 class PathfindCellList;
@@ -142,6 +144,13 @@ public:
 	__forceinline UnsignedShort getXIndex() const {if (!hasShiftedInfos()) return m_xIndex; PathfindCellInfo* info = inf(); return info ? (UnsignedShort)info->m_pos.x : m_xIndex;}
 	__forceinline UnsignedShort getYIndex() const {if (!hasShiftedInfos()) return m_yIndex; PathfindCellInfo* info = inf(); return info ? (UnsignedShort)info->m_pos.y : m_yIndex;}
 	void setIndex(Int x, Int y) { m_xIndex = (UnsignedShort)x; m_yIndex = (UnsignedShort)y; }
+
+	/// save games: the cell exactly as it is, with its info. Links between infos are written as numbers
+	/// of cells (cellNumbers, in the order Pathfinder::xferRequestQueue writes the cells).
+	void saveGridState(std::vector<UnsignedInt> &out, const std::map<const PathfindCell *, UnsignedInt> &cellNumbers) const;
+	void releaseInfoForLoad();	///< save games: give the info back, whatever the cell is
+	Bool loadGridState(const std::vector<UnsignedInt> &in, size_t &pos);	///< save games: fields and info, without links
+	Bool loadGridLinks(const std::vector<UnsignedInt> &in, size_t &pos, const std::vector<PathfindCell *> &cells);	///< save games: the links
 
 	Bool isBlockedByAlly() const;
 	void setBlockedByAlly(Bool blocked);

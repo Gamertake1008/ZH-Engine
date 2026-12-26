@@ -403,9 +403,20 @@ void EMPUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The timers were set anew by the constructor: a loaded EMP cloud struck again.
+	if( version >= 2 )
+	{
+		UpdateModule::xfer( xfer );
+		xfer->xferUnsignedInt( &m_dieFrame );
+		xfer->xferUnsignedInt( &m_tintEnvFadeFrames );
+		xfer->xferUnsignedInt( &m_tintEnvPlayFrame );
+		xfer->xferReal( &m_targetScale );
+		xfer->xferReal( &m_currentScale );
+	}
 
 }
 
@@ -571,11 +582,18 @@ void LeafletDropBehavior::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
   xfer->xferUnsignedInt( &m_startFrame );
+
+	// Judgement 25/12/2026: The leaflets were thrown again after loading.
+	if( version >= 2 )
+	{
+		UpdateModule::xfer( xfer );
+		xfer->xferBool( &m_fxFired );
+	}
 
 }
 

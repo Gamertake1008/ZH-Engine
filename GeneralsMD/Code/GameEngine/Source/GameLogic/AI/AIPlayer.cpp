@@ -3352,7 +3352,7 @@ void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -3512,6 +3512,14 @@ void AIPlayer::xfer( Xfer *xfer )
 	xfer->xferBool( &m_dozerQueuedForRepair );
 	xfer->xferBool( &m_dozerIsRepairing );
 	xfer->xferInt( &m_bridgeTimer );
+
+	// Judgement 25/12/2026: The repair dozer drove to the corner of the map after loading.
+	if( version >= 2 )
+	{
+		xfer->xferCoord3D( &m_repairDozerOrigin );
+		xfer->xferUnsignedInt( &m_supplySourceAttackCheckFrame );
+		xfer->xferObjectID( &m_attackedSupplyCenter );
+	}
 
 }
 

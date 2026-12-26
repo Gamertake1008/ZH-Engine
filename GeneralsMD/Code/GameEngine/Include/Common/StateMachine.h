@@ -147,6 +147,9 @@ public:
 	virtual void onExit( StateExitType status ) { }											///< executed once when leaving state
 	virtual StateReturnType update() = 0;	///< implements this state's behavior, decides when to change state
 
+	/// Something left of the last visit that the next one uses? Then the state is saved although it is not the current one.
+	virtual Bool remembersLastVisit() const { return FALSE; }
+
 	virtual Bool isIdle() const { return false; }
 	virtual Bool isAttack() const { return false; }
 	virtual Bool isGuardIdle() const { return FALSE; }
@@ -330,6 +333,9 @@ protected:
 	virtual void crc( Xfer *xfer ) override;
 	virtual void xfer( Xfer *xfer ) override;
 	virtual void loadPostProcess() override;
+
+	/// Save all states and not only the current one? For machines whose states remember something from their last visit.
+	virtual Bool savesAllStates() const { return FALSE; }
 
 protected:
 

@@ -313,9 +313,8 @@ class JetOrHeliCirclingDeadAirfieldState : public State
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(JetOrHeliCirclingDeadAirfieldState, "JetOrHeliCirclingDeadAirfieldState")
 protected:
 	// snapshot interface	 STUBBED.
-	// The state will check immediately after a load game, but I think that's ok.  jba.
 	virtual void crc( Xfer *xfer ) override {};
-	virtual void xfer( Xfer *xfer ) override {XferVersion cv = 1;	XferVersion v = cv; xfer->xferVersion( &v, cv );}
+	virtual void xfer( Xfer *xfer ) override {XferVersion cv = 2;	XferVersion v = cv; xfer->xferVersion( &v, cv ); if (v >= 2) xfer->xferInt( &m_checkAirfield );}
 	virtual void loadPostProcess() override {};
 
 private:
@@ -1260,7 +1259,7 @@ protected:
 #if RETAIL_COMPATIBLE_CRC || RETAIL_COMPATIBLE_XFER_SAVE
 		XferVersion currentVersion = 1;
 #else
-		XferVersion currentVersion = 2;
+		XferVersion currentVersion = 3;
 #endif
 		XferVersion version = currentVersion;
 		xfer->xferVersion( &version, currentVersion );
@@ -1286,6 +1285,10 @@ protected:
 #endif
 
 		xfer->xferObjectID(&m_waitedForTaxiID);
+
+		// Judgement 25/12/2026: Whether the jet can turn on the spot was not saved.
+		if( version >= 3 )
+			AIFaceState::xfer( xfer );
 	}
 
 	virtual void loadPostProcess() override

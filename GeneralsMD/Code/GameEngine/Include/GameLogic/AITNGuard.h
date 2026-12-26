@@ -136,6 +136,7 @@ private:
 	TunnelNetworkExitConditions m_exitConditions;
 	Bool			m_scanForEnemy;
 	AIAttackState *m_attackState;
+	Bool m_enterAfterLoad = FALSE;	///< saved by an old version, see xfer
 };
 
 //--------------------------------------------------------------------------------------
@@ -182,6 +183,7 @@ private:
 
 	TunnelNetworkExitConditions m_exitConditions;
 	AIAttackState *m_attackState;
+	Bool m_enterAfterLoad = FALSE;	///< saved by an old version, see xfer
 };
 
 //--------------------------------------------------------------------------------------
@@ -241,6 +243,7 @@ private:
 	AITNGuardMachine* getGuardMachine() { return (AITNGuardMachine*)getMachine(); }
 	TunnelNetworkExitConditions m_exitConditions;
 	AIAttackState *m_attackState;
+	Bool m_enterAfterLoad = FALSE;	///< saved by an old version, see xfer
 };
 
 //--------------------------------------------------------------------------------------

@@ -351,9 +351,35 @@ void AIGuardRetaliateInnerState::crc( Xfer *xfer )
 void AIGuardRetaliateInnerState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), false, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		Bool hasEnter = m_enterState != nullptr;
+		xfer->xferBool( &hasEnter );
+		if( hasEnter )
+		{
+			if( m_enterState == nullptr )
+				m_enterState = newInstance(AIEnterState)( getMachine() );
+			xfer->xferSnapshot( m_enterState );
+		}
+		xfer->xferInt( &m_exitConditions.m_conditionsToConsider );
+		xfer->xferCoord3D( &m_exitConditions.m_center );
+		xfer->xferReal( &m_exitConditions.m_radiusSqr );
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
@@ -362,7 +388,9 @@ void AIGuardRetaliateInnerState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardRetaliateInnerState::loadPostProcess()
 {
-	onEnter();
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -474,9 +502,27 @@ void AIGuardRetaliateOuterState::crc( Xfer *xfer )
 void AIGuardRetaliateOuterState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), false, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		xfer->xferInt( &m_exitConditions.m_conditionsToConsider );
+		xfer->xferCoord3D( &m_exitConditions.m_center );
+		xfer->xferReal( &m_exitConditions.m_radiusSqr );
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
@@ -484,8 +530,10 @@ void AIGuardRetaliateOuterState::xfer( Xfer *xfer )
 /** Load post process */
 // ------------------------------------------------------------------------------------------------
 void AIGuardRetaliateOuterState::loadPostProcess()
-{						 AIGuardRetaliateOuterState
-	onEnter();
+{
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -582,10 +630,14 @@ void AIGuardRetaliateReturnState::crc( Xfer *xfer )
 void AIGuardRetaliateReturnState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
+	// Judgement 25/12/2026: The base class was not saved: a loaded unit on its way back to the place it guards
+	// did not know that place any more and drove to the corner of the map as soon as it needed a new path.
+	if( version >= 2 )
+		AIInternalMoveToState::xfer( xfer );
 	xfer->xferUnsignedInt(&m_nextReturnScanTime);
 }
 
@@ -594,6 +646,10 @@ void AIGuardRetaliateReturnState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardRetaliateReturnState::loadPostProcess()
 {
+	// a save of an old version, see xfer
+	if( m_goalPosition.x == 0.0f && m_goalPosition.y == 0.0f )
+		m_goalPosition = *getGuardMachine()->getPositionToGuard();
+	AIInternalMoveToState::loadPostProcess();
 }
 
 //--------------------------------------------------------------------------------------
@@ -866,15 +922,35 @@ void AIGuardRetaliateAttackAggressorState::crc( Xfer *xfer )
 void AIGuardRetaliateAttackAggressorState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), true, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		xfer->xferInt( &m_exitConditions.m_conditionsToConsider );
+		xfer->xferCoord3D( &m_exitConditions.m_center );
+		xfer->xferReal( &m_exitConditions.m_radiusSqr );
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
 //-------------------------------------------------------------------------------------------------
 void AIGuardRetaliateAttackAggressorState::loadPostProcess()
 {
-	onEnter();
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 

@@ -346,7 +346,7 @@ void TurretAI::crc( Xfer *xfer )
 void TurretAI::xfer( Xfer *xfer )
 {
   // version
-  const XferVersion currentVersion = 2;
+  const XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -377,6 +377,14 @@ void TurretAI::xfer( Xfer *xfer )
 
 	if (version >= 2)
 		xfer->xferUnsignedInt(&m_sleepUntil);
+
+	// Judgement 25/12/2026: A turret firing at an own or neutral target on order stopped after loading.
+	if( version >= 3 )
+	{
+		Bool isForceAttacking = m_isForceAttacking;
+		xfer->xferBool( &isForceAttacking );
+		m_isForceAttacking = isForceAttacking;
+	}
 
 }
 

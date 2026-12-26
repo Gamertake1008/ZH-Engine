@@ -325,7 +325,7 @@ void AIGuardMachine::crc( Xfer *xfer )
 void AIGuardMachine::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -345,6 +345,12 @@ void AIGuardMachine::xfer( Xfer *xfer )
 		if (triggerName.isNotEmpty()) {
 			m_areaToGuard = TheTerrainLogic->getTriggerAreaByName(triggerName);
 		}
+	}
+
+	// Judgement 25/12/2026: Units guarding without pursuit pursued after loading.
+	if( version >= 3 )
+	{
+		xfer->xferUser( &m_guardMode, sizeof( m_guardMode ) );
 	}
 
 }
@@ -370,9 +376,35 @@ void AIGuardInnerState::crc( Xfer *xfer )
 void AIGuardInnerState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), false, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		Bool hasEnter = m_enterState != nullptr;
+		xfer->xferBool( &hasEnter );
+		if( hasEnter )
+		{
+			if( m_enterState == nullptr )
+				m_enterState = newInstance(AIEnterState)( getMachine() );
+			xfer->xferSnapshot( m_enterState );
+		}
+		xfer->xferInt( &m_exitConditions.m_conditionsToConsider );
+		xfer->xferCoord3D( &m_exitConditions.m_center );
+		xfer->xferReal( &m_exitConditions.m_radiusSqr );
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
@@ -381,7 +413,9 @@ void AIGuardInnerState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardInnerState::loadPostProcess()
 {
-	onEnter();
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -501,9 +535,27 @@ void AIGuardOuterState::crc( Xfer *xfer )
 void AIGuardOuterState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), false, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		xfer->xferInt( &m_exitConditions.m_conditionsToConsider );
+		xfer->xferCoord3D( &m_exitConditions.m_center );
+		xfer->xferReal( &m_exitConditions.m_radiusSqr );
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
@@ -511,8 +563,10 @@ void AIGuardOuterState::xfer( Xfer *xfer )
 /** Load post process */
 // ------------------------------------------------------------------------------------------------
 void AIGuardOuterState::loadPostProcess()
-{						 AIGuardOuterState
-	onEnter();
+{
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -624,10 +678,14 @@ void AIGuardReturnState::crc( Xfer *xfer )
 void AIGuardReturnState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
+	// Judgement 25/12/2026: The base class was not saved: a loaded unit on its way back to the place it guards
+	// did not know that place any more and drove to the corner of the map as soon as it needed a new path.
+	if( version >= 2 )
+		AIInternalMoveToState::xfer( xfer );
 	xfer->xferUnsignedInt(&m_nextReturnScanTime);
 }
 
@@ -636,6 +694,13 @@ void AIGuardReturnState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardReturnState::loadPostProcess()
 {
+	// a save of an old version, see xfer
+	if( m_goalPosition.x == 0.0f && m_goalPosition.y == 0.0f )
+	{
+		Object* targetToGuard = getGuardMachine()->findTargetToGuardByID();
+		m_goalPosition = targetToGuard ? *targetToGuard->getPosition() : *getGuardMachine()->getPositionToGuard();
+	}
+	AIInternalMoveToState::loadPostProcess();
 }
 
 //--------------------------------------------------------------------------------------
@@ -911,15 +976,35 @@ void AIGuardAttackAggressorState::crc( Xfer *xfer )
 void AIGuardAttackAggressorState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), true, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		xfer->xferInt( &m_exitConditions.m_conditionsToConsider );
+		xfer->xferCoord3D( &m_exitConditions.m_center );
+		xfer->xferReal( &m_exitConditions.m_radiusSqr );
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
 //-------------------------------------------------------------------------------------------------
 void AIGuardAttackAggressorState::loadPostProcess()
 {
-	onEnter();
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 

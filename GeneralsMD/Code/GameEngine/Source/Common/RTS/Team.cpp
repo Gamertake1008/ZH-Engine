@@ -51,6 +51,19 @@
 #include "GameLogic/ScriptActions.h"
 #include "GameLogic/ScriptEngine.h"
 
+/** A script that is gone since the save is still read, but its data is thrown away. */
+static void xferOwnScript( Xfer *xfer, Script *script )
+{
+	if( script )
+	{
+		xfer->xferSnapshot( script );
+		return;
+	}
+	Script *unused = newInstance( Script );
+	xfer->xferSnapshot( unused );
+	deleteInstance( unused );
+}
+
 
 ///@todo - do delayed script evaluations for team scripts. jba.
 
@@ -1199,7 +1212,7 @@ void TeamPrototype::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1301,6 +1314,38 @@ void TeamPrototype::xfer( Xfer *xfer )
 			prependTo_TeamInstanceList( loadedTeams[ i ] );
 		}
 
+	}
+
+	// Judgement 25/12/2026: The scripts of a team are copies of their own, so nobody else saves when they are to be
+	// evaluated next. After loading, the computer players started their teams at other times.
+	if( version >= 3 )
+	{
+		Bool hasProductionScript = m_productionConditionScript != nullptr;
+		xfer->xferBool( &hasProductionScript );
+		if( hasProductionScript )
+		{
+			if( xfer->getXferMode() == XFER_LOAD && m_productionConditionScript == nullptr )
+			{
+				const Script *script = TheScriptEngine->findScriptByName( m_teamTemplate.m_productionCondition );
+				if( script )
+					m_productionConditionScript = script->duplicate();
+			}
+			xferOwnScript( xfer, m_productionConditionScript );
+		}
+
+		Bool retrievedGenericScripts = m_retrievedGenericScripts;
+		xfer->xferBool( &retrievedGenericScripts );
+		if( retrievedGenericScripts )
+		{
+			getGenericScript( 0 );	// loading: copies all of them
+			for( Int i = 0; i < MAX_GENERIC_SCRIPTS; ++i )
+			{
+				Bool hasScript = m_genericScriptsToRun[ i ] != nullptr;
+				xfer->xferBool( &hasScript );
+				if( hasScript )
+					xferOwnScript( xfer, m_genericScriptsToRun[ i ] );
+			}
+		}
 	}
 
 }

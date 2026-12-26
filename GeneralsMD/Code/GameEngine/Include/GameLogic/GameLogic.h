@@ -197,6 +197,7 @@ public:
 
 	void updateObjectsChangedTriggerAreas() {m_frameObjectsChangedTriggerAreas = m_frame;}
 	UnsignedInt getFrameObjectsChangedTriggerAreas() {return m_frameObjectsChangedTriggerAreas;}
+	void restoreLoadedLogicState();	///< after a load: put back the state that loading itself changes (random generator, trigger area frame)
 
 	void exitGame();
 	void quit(Bool toDesktop);
@@ -261,6 +262,7 @@ protected:
 	// snapshot methods
 	virtual void crc( Xfer *xfer ) override;
 	virtual void xfer( Xfer *xfer ) override;
+	void xferLoadedLogicState( Xfer *xfer, XferVersion version );
 	virtual void loadPostProcess() override;
 
 private:
@@ -463,6 +465,16 @@ private:
 #endif
 
 	UnsignedInt m_frameObjectsChangedTriggerAreas;					///< Last frame objects moved into/outof trigger areas, or were created/destroyed. jba.
+
+	// read from a save, applied by restoreLoadedLogicState once the whole load is done
+	Bool m_hasLoadedLogicState;
+	UnsignedInt m_loadedLogicRandomState[6];
+	UnsignedInt m_loadedLogicRandomBaseSeed;
+	UnsignedInt m_loadedFrameObjectsChangedTriggerAreas;
+	ObjectID m_loadedNextObjID = INVALID_ID;			///< see restoreLoadedLogicState
+	// order of the sleepy update heap as saved: owner and index of the module among its behavior modules
+	std::vector< std::pair<ObjectID, Int> > m_loadedSleepyOrder;
+	void restoreLoadedSleepyOrder();
 
 	// ----------------------------------------------------------------------------------------------
 	struct ObjectTOCEntry

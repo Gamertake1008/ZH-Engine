@@ -1145,7 +1145,7 @@ void StealthUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1208,6 +1208,12 @@ void StealthUpdate::xfer( Xfer *xfer )
 	if( version >= 2 )
 	{
 		xfer->xferUnsignedInt( &m_framesGranted );
+	}
+
+	// Judgement 25/12/2026: Every check draws a random number, so its time must be the same after loading.
+	if( version >= 3 )
+	{
+		xfer->xferUnsignedInt( &m_nextBlackMarketCheckFrame );
 	}
 
 }

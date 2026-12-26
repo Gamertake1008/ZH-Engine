@@ -822,7 +822,7 @@ void StateMachine::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -836,7 +836,7 @@ void StateMachine::xfer( Xfer *xfer )
 		m_currentState = internalGetState( curStateID );
 	}
 
-	Bool snapshotAllStates = false;
+	Bool snapshotAllStates = savesAllStates();
 #ifdef RTS_DEBUG
 	//snapshotAllStates = true;
 #endif
@@ -884,6 +884,44 @@ void StateMachine::xfer( Xfer *xfer )
 			m_currentState = internalGetState(m_defaultStateID);
 		}
 		xfer->xferSnapshot(m_currentState);
+
+		// Judgement 26/12/2026: The other states that still know something of their last visit. A loaded soldier began his
+		// next march to another point than without the save.
+		if (version >= 2)
+		{
+			UnsignedShort count = 0;
+			std::map<StateID, State *>::iterator i;
+			for( i = m_stateMap.begin(); i != m_stateMap.end(); ++i )
+				if( i->second && i->second != m_currentState && i->second->remembersLastVisit() )
+					count++;
+			xfer->xferUnsignedShort(&count);
+			if (xfer->getXferMode() == XFER_LOAD)
+			{
+				while (count--)
+				{
+					StateID id = INVALID_STATE_ID;
+					xfer->xferUnsignedInt(&id);
+					i = m_stateMap.find(id);
+					if (i == m_stateMap.end() || i->second == nullptr)
+					{
+						DEBUG_CRASH(("StateMachine::xfer - unknown state %d", id));
+						throw SC_INVALID_DATA;
+					}
+					xfer->xferSnapshot(i->second);
+				}
+			}
+			else
+			{
+				for( i = m_stateMap.begin(); i != m_stateMap.end(); ++i )
+				{
+					if( i->second == nullptr || i->second == m_currentState || !i->second->remembersLastVisit() )
+						continue;
+					StateID id = i->first;
+					xfer->xferUnsignedInt(&id);
+					xfer->xferSnapshot(i->second);
+				}
+			}
+		}
 	}
 
 

@@ -901,6 +901,8 @@ public:
 
 	static void parseWeaponTemplateDefinition(INI* ini);
 
+	void xferDelayedDamage( Xfer *xfer );		///< the shots that are on their way (save games)
+
 protected:
 
 	WeaponTemplate *findWeaponTemplatePrivate( NameKeyType key ) const;

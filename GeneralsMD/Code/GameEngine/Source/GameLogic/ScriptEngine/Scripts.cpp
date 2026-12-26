@@ -971,7 +971,7 @@ void Script::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	XferVersion currentVersion = 1;
 #else
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 #endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
@@ -984,6 +984,50 @@ void Script::xfer( Xfer *xfer )
 	if( version >= 2 )
 	{
 		xfer->xferUnsignedInt( &m_frameToEvaluateAt );
+	}
+
+	// Judgement 25/12/2026: What the conditions remember of their last evaluation. Without it they are evaluated anew
+	// right after loading and the computer players decide at another time than without the save.
+	if( version >= 3 )
+	{
+		UnsignedShort conditionCount = 0;
+		OrCondition *orCondition;
+		Condition *condition;
+		for( orCondition = m_condition; orCondition; orCondition = orCondition->getNextOrCondition() )
+			for( condition = orCondition->getFirstAndCondition(); condition; condition = condition->getNext() )
+				conditionCount++;
+		const UnsignedShort ownCount = conditionCount;
+		xfer->xferUnsignedShort( &conditionCount );
+
+		// If the script has changed since the save, the values belong to other conditions: read and forget them.
+		const Bool fits = conditionCount == ownCount;
+		orCondition = m_condition;
+		condition = orCondition ? orCondition->getFirstAndCondition() : nullptr;
+		for( UnsignedShort i = 0; i < conditionCount; ++i )
+		{
+			while( fits && condition == nullptr )
+			{
+				orCondition = orCondition->getNextOrCondition();
+				condition = orCondition->getFirstAndCondition();
+			}
+			Int customData = fits ? condition->getCustomData() : 0;
+			Int customFrame = fits ? condition->getCustomFrame() : 0;
+			xfer->xferInt( &customData );
+			xfer->xferInt( &customFrame );
+
+			// This one remembers in its parameter when the power is ready.
+			Parameter *power = fits && condition->getConditionType() == Condition::SKIRMISH_SPECIAL_POWER_READY ? condition->getParameter( 1 ) : nullptr;
+			Int readyFrame = power ? power->getInt() : 0;
+			xfer->xferInt( &readyFrame );
+			if( power )
+				power->friend_setInt( readyFrame );
+			if( fits )
+			{
+				condition->setCustomData( customData );
+				condition->setCustomFrame( customFrame );
+				condition = condition->getNext();
+			}
+		}
 	}
 
 }

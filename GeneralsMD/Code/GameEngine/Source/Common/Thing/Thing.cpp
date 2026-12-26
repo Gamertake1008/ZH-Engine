@@ -44,6 +44,7 @@
 #include "Common/PlayerList.h"
 #include "Common/Team.h"
 #include "Lib/trig.h"
+#include "Common/Xfer.h"
 #include "GameLogic/TerrainLogic.h"
 
 
@@ -100,6 +101,21 @@ const ThingTemplate *Thing::getTemplate() const
 Bool Thing::isPositioned() const
 {
 	return m_cachedPos.x != InitialThingPosX || m_cachedPos.y != InitialThingPosY;
+}
+
+//=============================================================================
+// TheSuperHackers @fix Judgement 18/12/2026 The cached values are logic: the angle is the one that was set,
+// not the one the matrix gives back (atan2 can differ in the last bit), and the altitudes are kept up to
+// date by adding the height change. Loading set them from the matrix, so a loaded game had other angles
+// (a factory let its units out at a slightly other angle) and went on differently. Saved after the matrix.
+void Thing::xferCachedState( Xfer *xfer )
+{
+	xfer->xferCoord3D( &m_cachedPos );
+	xfer->xferReal( &m_cachedAngle );
+	xfer->xferCoord3D( &m_cachedDirVector );
+	xfer->xferReal( &m_cachedAltitudeAboveTerrain );
+	xfer->xferReal( &m_cachedAltitudeAboveTerrainOrWater );
+	xfer->xferInt( &m_cacheFlags );
 }
 
 //=============================================================================

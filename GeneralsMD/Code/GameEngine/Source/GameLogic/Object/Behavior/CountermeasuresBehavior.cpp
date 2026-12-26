@@ -380,7 +380,7 @@ void CountermeasuresBehavior::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -399,6 +399,12 @@ void CountermeasuresBehavior::xfer( Xfer *xfer )
 		xfer->xferUnsignedInt( &m_incomingMissiles );
 		xfer->xferUnsignedInt( &m_reactionFrame );
 		xfer->xferUnsignedInt( &m_nextVolleyFrame );
+	}
+
+	// Judgement 25/12/2026: Spent countermeasures began to reload from the start after loading.
+	if( version >= 3 )
+	{
+		xfer->xferUnsignedInt( &m_reloadFrame );
 	}
 
 }

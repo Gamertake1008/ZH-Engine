@@ -237,6 +237,10 @@ GameLogic::GameLogic()
 	m_frame = 0;
 	m_hasUpdated = FALSE;
 	m_frameObjectsChangedTriggerAreas = 0;
+	m_hasLoadedLogicState = FALSE;
+	memset( m_loadedLogicRandomState, 0, sizeof( m_loadedLogicRandomState ) );
+	m_loadedLogicRandomBaseSeed = 0;
+	m_loadedFrameObjectsChangedTriggerAreas = 0;
 	m_width = 0;
 	m_height = 0;
 	m_objList = nullptr;
@@ -429,6 +433,7 @@ void GameLogic::reset()
 	m_nextObjID = (ObjectID)1;
 
 	m_frameObjectsChangedTriggerAreas = 0;
+	m_hasLoadedLogicState = FALSE;
 
 	TheGhostObjectManager->reset();
 	ThePartitionManager->reset();
@@ -4475,7 +4480,7 @@ void GameLogic::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	const XferVersion currentVersion = 9;
 #else
-	const XferVersion currentVersion = 10;
+	const XferVersion currentVersion = 11;
 #endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
@@ -4817,6 +4822,52 @@ void GameLogic::xfer( Xfer *xfer )
 		xfer->xferInt(&m_rankPointsToAddAtGameStart);
 	}
 
+	xferLoadedLogicState( xfer, version );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The logic random generator and the trigger area frame are not part of any object, and loading
+	* changes both (making the objects draws random numbers, every object constructor touches the
+	* frame). Version 11 saves them; they are put back once the whole load is done, so a loaded game
+	* goes on exactly like the game that was saved. */
+// ------------------------------------------------------------------------------------------------
+void GameLogic::xferLoadedLogicState( Xfer *xfer, XferVersion version )
+{
+	if( version < 11 )
+	{
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_hasLoadedLogicState = FALSE;
+		return;
+	}
+
+	UnsignedInt state[6];
+	UnsignedInt baseSeed;
+	UnsignedInt triggerAreaFrame = m_frameObjectsChangedTriggerAreas;
+	if( xfer->getXferMode() == XFER_SAVE )
+		GetGameLogicRandomState( state, baseSeed );
+	for( Int i = 0; i < 6; ++i )
+		xfer->xferUnsignedInt( &state[ i ] );
+	xfer->xferUnsignedInt( &baseSeed );
+	xfer->xferUnsignedInt( &triggerAreaFrame );
+
+	if( xfer->getXferMode() == XFER_LOAD )
+	{
+		memcpy( m_loadedLogicRandomState, state, sizeof( m_loadedLogicRandomState ) );
+		m_loadedLogicRandomBaseSeed = baseSeed;
+		m_loadedFrameObjectsChangedTriggerAreas = triggerAreaFrame;
+		m_hasLoadedLogicState = TRUE;
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void GameLogic::restoreLoadedLogicState()
+{
+	if( !m_hasLoadedLogicState )
+		return;
+	SetGameLogicRandomState( m_loadedLogicRandomState, m_loadedLogicRandomBaseSeed );
+	m_frameObjectsChangedTriggerAreas = m_loadedFrameObjectsChangedTriggerAreas;
+	m_hasLoadedLogicState = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -278,12 +278,18 @@ void BunkerBusterBehavior::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	// extend base class
 	UpdateModule::xfer( xfer );
+
+	// Judgement 25/12/2026: A loaded bunker buster did not know the building it had been aimed at.
+	if( version >= 2 )
+	{
+		xfer->xferObjectID( &m_victimID );
+	}
 
 }
 

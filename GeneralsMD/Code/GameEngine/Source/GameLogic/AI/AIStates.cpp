@@ -1568,7 +1568,7 @@ void AIInternalMoveToState::crc( Xfer *xfer )
 void AIInternalMoveToState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -1580,6 +1580,10 @@ void AIInternalMoveToState::xfer( Xfer *xfer )
 	xfer->xferUnsignedInt(&m_pathTimestamp);
 	xfer->xferUnsignedInt(&m_blockedRepathTimestamp);
 	xfer->xferBool(&m_adjustDestinations);
+
+	// Judgement 26/12/2026: Not saved.
+	if( version >= 2 )
+		xfer->xferBool( &m_tryOneMoreRepath );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1587,6 +1591,9 @@ void AIInternalMoveToState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIInternalMoveToState::loadPostProcess()
 {
+	// not for a state that was only saved with the others (StateMachine::savesAllStates)
+	if( getID() != INVALID_STATE_ID && getMachine()->getCurrentStateID() != getID() )
+		return;
 	startMoveSound();
 }
 
@@ -3249,7 +3256,7 @@ void AIFollowPathState::crc( Xfer *xfer )
 void AIFollowPathState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -3258,6 +3265,13 @@ void AIFollowPathState::xfer( Xfer *xfer )
 	xfer->xferInt(&m_index);
 	xfer->xferBool(&m_adjustFinal);
 	xfer->xferBool(&m_adjustFinalOverride);
+
+	// Judgement 25/12/2026: Not saved.
+	if( version >= 2 )
+	{
+		xfer->xferInt( &m_retryCount );
+	}
+
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -3557,7 +3571,7 @@ void AIAttackMoveToState::crc( Xfer *xfer )
 void AIAttackMoveToState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -3569,6 +3583,13 @@ void AIAttackMoveToState::xfer( Xfer *xfer )
 		xfer->xferInt(&m_retryCount);
 	}
 	xfer->xferSnapshot(m_attackMoveMachine);
+
+	// Judgement 25/12/2026: Who gave the order, see onEnter.
+	if( version >= 3 )
+	{
+		xfer->xferUser( &m_commandSrc, sizeof( m_commandSrc ) );
+	}
+
 }
 
 // ------------------------------------------------------------------------------------------------

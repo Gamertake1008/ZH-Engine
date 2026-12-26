@@ -2572,6 +2572,46 @@ void WeaponStore::update()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Judgement 25/12/2026: Shots without a projectile of their own that have not arrived yet. They were not
+	* saved, so whatever had been fired just before saving hit nobody in the loaded game. */
+//-------------------------------------------------------------------------------------------------
+void WeaponStore::xferDelayedDamage( Xfer *xfer )
+{
+	UnsignedInt count = (UnsignedInt)m_weaponDDI.size();
+	xfer->xferUnsignedInt( &count );
+	if( xfer->getXferMode() == XFER_LOAD )
+		m_weaponDDI.clear();
+	std::list<WeaponDelayedDamageInfo>::iterator it = m_weaponDDI.begin();
+	for( UnsignedInt i = 0; i < count; ++i )
+	{
+		WeaponDelayedDamageInfo info;
+		AsciiString name;
+		if( xfer->getXferMode() != XFER_LOAD )
+		{
+			info = *it++;
+			name = info.m_delayedWeapon->getName();
+		}
+		xfer->xferAsciiString( &name );
+		xfer->xferCoord3D( &info.m_delayDamagePos );
+		xfer->xferUnsignedInt( &info.m_delayDamageFrame );
+		xfer->xferObjectID( &info.m_delaySourceID );
+		xfer->xferObjectID( &info.m_delayIntendedVictimID );
+		for( Int f = 0; f < WeaponBonus::FIELD_COUNT; ++f )
+		{
+			Real value = info.m_bonus.getField( (WeaponBonus::Field)f );
+			xfer->xferReal( &value );
+			info.m_bonus.setField( (WeaponBonus::Field)f, value );
+		}
+		if( xfer->getXferMode() == XFER_LOAD )
+		{
+			info.m_delayedWeapon = findWeaponTemplate( name );
+			if( info.m_delayedWeapon )
+				m_weaponDDI.push_back( info );
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void WeaponStore::deleteAllDelayedDamage()
 {
 	m_weaponDDI.clear();

@@ -2561,7 +2561,7 @@ void DozerAIUpdate::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	XferVersion currentVersion = 1;
 #else
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 #endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
@@ -2602,6 +2602,12 @@ void DozerAIUpdate::xfer( Xfer *xfer )
 		}
 	}
 	xfer->xferUser(&m_buildSubTask, sizeof(m_buildSubTask));
+
+	// Judgement 25/12/2026: A building that was built again counted as a new one after loading.
+	if( version >= 3 )
+	{
+		xfer->xferBool( &m_isRebuild );
+	}
 
 }
 

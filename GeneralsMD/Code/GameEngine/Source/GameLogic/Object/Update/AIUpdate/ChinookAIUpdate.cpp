@@ -706,10 +706,12 @@ protected:
 	virtual void xfer( Xfer *xfer ) override
 	{
 		// version
-		XferVersion currentVersion = 1;
+		XferVersion currentVersion = 2;
 		XferVersion version = currentVersion;
 		xfer->xferVersion( &version, currentVersion );
 
+		if( version >= 2 )
+			AIMoveToState::xfer( xfer ); // Judgement 25/12/2026: not saved before
 		xfer->xferReal(&m_oldPreferredHeight);
 		xfer->xferReal(&m_newPreferredHeight);
 		xfer->xferReal(&m_destZ);

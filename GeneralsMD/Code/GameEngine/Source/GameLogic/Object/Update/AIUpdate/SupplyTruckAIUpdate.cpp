@@ -257,11 +257,16 @@ void SupplyTruckAIUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: m_forcedBusyPending (not with RETAIL_COMPATIBLE_XFER_SAVE) */
 // ------------------------------------------------------------------------------------------------
 void SupplyTruckAIUpdate::xfer( Xfer *xfer )
 {
+#if RETAIL_COMPATIBLE_XFER_SAVE
   XferVersion currentVersion = 1;
+#else
+  XferVersion currentVersion = 2;
+#endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -272,6 +277,10 @@ void SupplyTruckAIUpdate::xfer( Xfer *xfer )
 	xfer->xferObjectID(&m_preferredDock);
 	xfer->xferInt(&m_numberBoxes);
 	xfer->xferBool(&m_forcePending);
+	// TheSuperHackers @fix Judgement 18/12/2026 The forced busy state was not saved, a loaded truck that had
+	// been ordered away went back to its supply run (and asked for a path) at once.
+	if (version >= 2)
+		xfer->xferBool(&m_forcedBusyPending);
 
 }
 

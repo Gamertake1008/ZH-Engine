@@ -68,6 +68,18 @@ UnsignedInt GetGameLogicRandomSeed()
 	return theGameLogicBaseSeed;
 }
 
+void GetGameLogicRandomState( UnsignedInt (&state)[6], UnsignedInt &baseSeed )
+{
+	memcpy( state, theGameLogicSeed, sizeof( theGameLogicSeed ) );
+	baseSeed = theGameLogicBaseSeed;
+}
+
+void SetGameLogicRandomState( const UnsignedInt (&state)[6], UnsignedInt baseSeed )
+{
+	memcpy( theGameLogicSeed, state, sizeof( theGameLogicSeed ) );
+	theGameLogicBaseSeed = baseSeed;
+}
+
 UnsignedInt GetGameLogicRandomSeedCRC()
 {
 	CRC c;

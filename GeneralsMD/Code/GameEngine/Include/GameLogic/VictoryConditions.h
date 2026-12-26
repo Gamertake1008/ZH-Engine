@@ -67,6 +67,7 @@ public:
 	virtual Bool isLocalAlliedDefeat() = 0;									///< convenience function
 	virtual Bool isLocalDefeat() = 0;												///< convenience function
 	virtual Bool amIObserver() = 0;													///< Am I an observer?( need this for scripts )
+	virtual void xferState( class Xfer *xfer ) = 0;					///< who is defeated already (save games)
 	virtual UnsignedInt getEndFrame() = 0;									///< on which frame was the game effectively over?
 protected:
 	Int m_victoryConditions;

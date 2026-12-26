@@ -156,12 +156,20 @@ void AnimationSteeringUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	// extend base class
 	UpdateModule::xfer( xfer );
+
+	// Judgement 25/12/2026: The model kept the turn it was saved in.
+	if( version >= 2 )
+	{
+		xfer->xferUser( &m_currentTurnAnim, sizeof( m_currentTurnAnim ) );
+		xfer->xferUnsignedInt( &m_nextTransitionFrame );
+	}
+
 }
 
 // ------------------------------------------------------------------------------------------------

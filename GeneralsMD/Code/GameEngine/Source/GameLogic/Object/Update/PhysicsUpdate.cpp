@@ -1885,7 +1885,7 @@ void PhysicsBehavior::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 2;
+	const XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1953,6 +1953,12 @@ void PhysicsBehavior::xfer( Xfer *xfer )
 
 	// mag of current vel
 	xfer->xferReal( &m_velMag );
+
+	// Judgement 25/12/2026: Needed by falling wrecks.
+	if( version >= 3 )
+	{
+		xfer->xferObjectID( &m_lastCollidee );
+	}
 
 }
 

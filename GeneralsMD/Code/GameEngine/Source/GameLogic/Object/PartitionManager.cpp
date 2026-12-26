@@ -2719,8 +2719,91 @@ void PartitionManager::getPMStats(double& gcoTimeThisFrameTotal, double& gcoTime
 #endif
 
 //-----------------------------------------------------------------------------
+/** Judgement 25/12/2026: Searches go through the objects of a cell in the order they came into it, and who
+	* comes first decides who is hit first by a shell or which of two targets at the same distance is chosen.
+	* Loading put all objects into the cells in another order, and the game went on differently. Saved are, for
+	* every cell with more than one object, its objects in order, and then the objects waiting for an update. */
+//-----------------------------------------------------------------------------
+void PartitionManager::xferCellOrder( Xfer *xfer )
+{
+	std::vector<UnsignedInt> order;
+	if( xfer->getXferMode() != XFER_LOAD )
+	{
+		for( Int i = 0; i < m_totalCellCount; ++i )
+		{
+			if( m_cells[i].getCoiCount() < 2 )
+				continue;
+			const size_t start = order.size();
+			order.push_back( (UnsignedInt)i );
+			order.push_back( 0 );
+			for( CellAndObjectIntersection *coi = m_cells[i].getFirstCoiInCell(); coi; coi = coi->getNextCoi() )
+				if( const Object *obj = coi->getModule()->getObject() )
+				{
+					order.push_back( (UnsignedInt)obj->getID() );
+					++order[start + 1];
+				}
+			if( order[start + 1] < 2 )
+				order.resize( start );
+		}
+		order.push_back( ~0u );
+		for( PartitionData *dirty = m_dirtyModules; dirty; dirty = dirty->friend_getNextDirty() )
+			if( const Object *obj = dirty->getObject() )
+			{
+				order.push_back( (UnsignedInt)obj->getID() );
+				order.push_back( dirty->isInNeedOfUpdatingCells() ? 1 : 0 );
+			}
+	}
+	UnsignedInt size = (UnsignedInt)order.size();
+	xfer->xferUnsignedInt( &size );
+	if( xfer->getXferMode() == XFER_LOAD )
+		order.resize( size );
+	if( size )
+		xfer->xferUser( &order[0], size * sizeof(UnsignedInt) );
+	if( xfer->getXferMode() == XFER_LOAD )
+		m_loadedCellOrder.swap( order );
+}
+
+//-----------------------------------------------------------------------------
+void PartitionManager::restoreLoadedCellOrder()
+{
+	const std::vector<UnsignedInt>& order = m_loadedCellOrder;
+	size_t pos = 0;
+	while( pos + 2 <= order.size() && order[pos] < (UnsignedInt)m_totalCellCount )
+	{
+		PartitionCell& cell = m_cells[order[pos]];
+		const size_t count = order[pos + 1];
+		pos += 2;
+		if( pos + count > order.size() )
+			break;
+		// the last one first, as every one is put at the head
+		for( size_t n = count; n > 0; --n )
+			for( CellAndObjectIntersection *coi = cell.getFirstCoiInCell(); coi; coi = coi->getNextCoi() )
+			{
+				const Object *obj = coi->getModule()->getObject();
+				if( obj && (UnsignedInt)obj->getID() == order[pos + n - 1] )
+				{
+					cell.friend_removeFromCellList( coi );
+					cell.friend_addToCellList( coi );
+					break;
+				}
+			}
+		pos += count;
+	}
+	if( pos < order.size() && order[pos] == ~0u )
+		for( size_t n = order.size(); n >= pos + 3; n -= 2 )
+		{
+			Object *obj = TheGameLogic->findObjectByID( (ObjectID)order[n - 2] );
+			if( obj && obj->friend_getPartitionData() )
+				obj->friend_getPartitionData()->makeDirty( order[n - 1] != 0 );
+		}
+	m_loadedCellOrder.clear();
+}
+
+//-----------------------------------------------------------------------------
 void PartitionManager::reset()
 {
+	m_loadedCellOrder.clear();	// left over if a load failed
+	m_loadedCellOrder.clear();
 #ifdef DUMP_PERF_STATS
 	s_countInClosestObjects = 0;
 	s_timeInClosestObjects = 0;
@@ -2812,6 +2895,11 @@ void PartitionManager::update()
 			{
 				dirty->friend_updateCellsTouched();
 			}
+
+			// Judgement 26/12/2026: The update after a load only puts the objects in their cells. The collisions that were
+			// due are restored after it in the order of the save (restoreLoadedCellOrder); handled here, they came twice.
+			if (!m_loadedCellOrder.empty())
+				collideEm = false;
 
 			if (collideEm && !dirty->getObject()->isKindOf(KINDOF_IMMOBILE))
 			{

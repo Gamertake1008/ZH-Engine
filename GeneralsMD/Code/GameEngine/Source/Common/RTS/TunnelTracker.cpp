@@ -444,7 +444,7 @@ void TunnelTracker::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	XferVersion currentVersion = 1;
 #else
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 #endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
@@ -503,6 +503,13 @@ void TunnelTracker::xfer( Xfer *xfer )
 		xfer->xferUnsignedInt(&tunnelCount);
 	}
 #endif
+
+	// Judgement 25/12/2026: The enemy the units guarding the tunnels are after.
+	if( version >= 3 )
+	{
+		xfer->xferObjectID( &m_curNemesisID );
+		xfer->xferUnsignedInt( &m_nemesisTimestamp );
+	}
 
 }
 

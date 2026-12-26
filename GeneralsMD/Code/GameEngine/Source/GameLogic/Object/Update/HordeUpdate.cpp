@@ -392,13 +392,18 @@ void HordeUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: m_lastHordeRefreshFrame, m_trueHordeMember (not with RETAIL_COMPATIBLE_XFER_SAVE) */
 // ------------------------------------------------------------------------------------------------
 void HordeUpdate::xfer( Xfer *xfer )
 {
 
 	// version
+#if RETAIL_COMPATIBLE_XFER_SAVE
 	XferVersion currentVersion = 1;
+#else
+	XferVersion currentVersion = 2;
+#endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -407,6 +412,16 @@ void HordeUpdate::xfer( Xfer *xfer )
 
 	xfer->xferBool( &m_inHorde );
 	xfer->xferBool( &m_hasFlag );
+
+	// TheSuperHackers @fix Judgement 18/12/2026 Version 2: the frame of the last horde check (vehicles check
+	// only every UpdateRate frames from it, a loaded game started counting at the load frame) and whether we
+	// are a true member (others rub off from it) were not saved, so a loaded game got the horde bonus at other
+	// frames.
+	if( version >= 2 )
+	{
+		xfer->xferUnsignedInt( &m_lastHordeRefreshFrame );
+		xfer->xferBool( &m_trueHordeMember );
+	}
 
 }
 

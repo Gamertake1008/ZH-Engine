@@ -153,6 +153,8 @@ void Pathfinder::forceCleanCells()
 
 Pathfinder::Pathfinder() :m_map(nullptr)
 {
+	m_loadedNextZoneFrame = 0;
+	m_hasLoadedNextZoneFrame = FALSE;
 	debugPath = nullptr;
 	m_movementCache = nullptr;
 	m_movementCacheSize = 0;
@@ -8038,6 +8040,134 @@ void Pathfinder::xfer( Xfer *xfer )
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
+}
+
+//-----------------------------------------------------------------------------
+// TheSuperHackers @fix Judgement 18/12/2026 The queue of waiting path requests (its entries and where it
+// stands, even empty) and the counter of allocated cells are logic (in the CRC) but were not saved: a loaded
+// game served requests in a different order and had another CRC from the first frame on. Saved with the
+// logic state of GameLogic (save version ZH 12); needed to join a running game.
+void Pathfinder::xferRequestQueue( Xfer *xfer )
+{
+	xfer->xferUser( m_queuedPathfindRequests, sizeof(ObjectID) * PATHFIND_QUEUE_LEN );
+	xfer->xferInt( &m_queuePRHead );
+	xfer->xferInt( &m_queuePRTail );
+	xfer->xferInt( &search().m_cumulativeCellsAllocated );
+
+	// The frame of the next zone calculation. Zones are only calculated again ZONE_UPDATE_FREQUENCY frames
+	// after a change, and in that frame no path is searched. A loaded game calculated them while loading and,
+	// as loading marks them dirty, again 300 frames later. Put back once the whole load is done.
+	UnsignedInt nextZoneFrame = m_zoneManager.getNextFrameToCalculateZones();
+	xfer->xferUnsignedInt( &nextZoneFrame );
+
+	// and the zones themselves, as they are (they can be up to ZONE_UPDATE_FREQUENCY frames old)
+	std::vector<UnsignedInt> zoneState;
+	if( xfer->getXferMode() != XFER_LOAD )
+		m_zoneManager.saveZoneState( zoneState, m_map, m_layers, m_extent );
+	UnsignedInt zoneStateSize = (UnsignedInt)zoneState.size();
+	xfer->xferUnsignedInt( &zoneStateSize );
+	if( xfer->getXferMode() == XFER_LOAD )
+		zoneState.resize( zoneStateSize );
+	if( zoneStateSize )
+		xfer->xferUser( &zoneState[0], zoneStateSize * sizeof(UnsignedInt) );
+
+	// and the grid, every cell as it is (see PathfindCell::saveGridState)
+	std::vector<UnsignedInt> gridState;
+	if( xfer->getXferMode() != XFER_LOAD )
+	{
+		std::vector<PathfindCell *> cells;
+		collectGridCells( cells );
+		std::map<const PathfindCell *, UnsignedInt> cellNumbers;
+		for( size_t n = 0; n < cells.size(); ++n )
+			cellNumbers[cells[n]] = (UnsignedInt)n;
+		gridState.push_back( (UnsignedInt)cells.size() );
+		for( size_t n = 0; n < cells.size(); ++n )
+			cells[n]->saveGridState( gridState, cellNumbers );
+	}
+	UnsignedInt gridStateSize = (UnsignedInt)gridState.size();
+	xfer->xferUnsignedInt( &gridStateSize );
+	if( xfer->getXferMode() == XFER_LOAD )
+		gridState.resize( gridStateSize );
+	if( gridStateSize )
+		xfer->xferUser( &gridState[0], gridStateSize * sizeof(UnsignedInt) );
+
+	if( xfer->getXferMode() == XFER_LOAD )
+	{
+		m_loadedNextZoneFrame = nextZoneFrame;
+		m_loadedZoneState.swap( zoneState );
+		m_loadedGridState.swap( gridState );
+		m_hasLoadedNextZoneFrame = TRUE;
+	}
+}
+
+//-----------------------------------------------------------------------------
+void Pathfinder::collectGridCells( std::vector<PathfindCell *> &cells )
+{
+	cells.clear();
+	if( m_map == nullptr )
+		return;
+	for( Int i = m_extent.lo.x; i <= m_extent.hi.x; ++i )
+		for( Int j = m_extent.lo.y; j <= m_extent.hi.y; ++j )
+			cells.push_back( &m_map[i][j] );
+	for( Int l = 0; l <= LAYER_LAST; ++l )
+	{
+		Int count = 0;
+		const PathfindCell *block = m_layers[l].getCellBlock( count );
+		if( block == nullptr )
+			continue;
+		for( Int c = 0; c < count; ++c )
+			cells.push_back( const_cast<PathfindCell *>( &block[c] ) );
+	}
+}
+
+//-----------------------------------------------------------------------------
+void Pathfinder::restoreLoadedPathfindState()
+{
+	if( !m_hasLoadedNextZoneFrame )
+		return;
+
+	// The grid first: check that the saved cells fit this grid, before anything is changed.
+	std::vector<PathfindCell *> cells;
+	collectGridCells( cells );
+	Bool gridFits = !m_loadedGridState.empty() && m_loadedGridState[0] == (UnsignedInt)cells.size();
+	if( gridFits )
+	{
+		size_t pos = 1;
+		for( size_t n = 0; n < cells.size() && gridFits; ++n )
+		{
+			if( pos + 2 > m_loadedGridState.size() )
+				gridFits = FALSE;
+			else
+				pos += ( ( m_loadedGridState[pos] >> 24 ) & 1 ) ? 13 : 2;
+		}
+		gridFits = gridFits && pos == m_loadedGridState.size();
+	}
+	if( gridFits )
+	{
+		for( size_t n = 0; n < cells.size(); ++n )
+			cells[n]->releaseInfoForLoad();
+		size_t pos = 1;
+		for( size_t n = 0; n < cells.size() && gridFits; ++n )
+			gridFits = cells[n]->loadGridState( m_loadedGridState, pos );
+		pos = 1;
+		for( size_t n = 0; n < cells.size() && gridFits; ++n )
+			gridFits = cells[n]->loadGridLinks( m_loadedGridState, pos, cells );
+		DEBUG_ASSERTCRASH( gridFits, ( "Pathfinder::restoreLoadedPathfindState - the saved grid could not be put back" ) );
+	}
+	else
+	{
+		DEBUG_CRASH(( "Pathfinder::restoreLoadedPathfindState - the saved grid does not fit the map, keeping the grid of the load" ));
+	}
+
+	if( !m_zoneManager.loadZoneState( m_loadedZoneState, m_map, m_layers, m_extent ) )
+	{
+		DEBUG_CRASH(( "Pathfinder::restoreLoadedPathfindState - saved zones do not fit the map, calculating them again" ));
+		m_zoneManager.calculateZones( m_map, m_layers, m_extent );
+	}
+	m_zoneManager.setNextFrameToCalculateZones( m_loadedNextZoneFrame );
+	m_loadedZoneState.clear();
+	m_loadedGridState.clear();
+	m_hasLoadedNextZoneFrame = FALSE;
 }
 
 //-----------------------------------------------------------------------------

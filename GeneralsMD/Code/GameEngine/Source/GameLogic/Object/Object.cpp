@@ -4150,6 +4150,7 @@ void Object::crc( Xfer *xfer )
 	* 7: save full mtx, not pos+orient.
 	* 8: Kris: Conversion of object status bits from UnsignedInt to BitFlags<>
 	* 9: Extra sighting for reveal to all with different range units
+	* 10: the cached values of Thing (angle, altitudes) after the matrix (not with RETAIL_COMPATIBLE_XFER_SAVE)
 	*/
 //-------------------------------------------------------------------------------------------------
 void Object::xfer( Xfer *xfer )
@@ -4165,7 +4166,13 @@ void Object::xfer( Xfer *xfer )
 #endif
 
 #else
+
+#if RETAIL_COMPATIBLE_XFER_SAVE
 	const XferVersion currentVersion = 9;
+#else
+	const XferVersion currentVersion = 10;
+#endif
+
 #endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
@@ -4181,7 +4188,15 @@ void Object::xfer( Xfer *xfer )
 	{
 		Matrix3D mtx = *getTransformMatrix();
 		xfer->xferMatrix3D(&mtx);
-		setTransformMatrix(&mtx);
+		// TheSuperHackers @fix Judgement 18/12/2026 Only when loading: setting the matrix also sets the cached
+		// angle from the matrix, so saving (and the deep CRC, which saves) changed the game it saved, and the
+		// game went on differently after a save. The host of a game that someone joins saves and goes on.
+		if (xfer->getXferMode() == XFER_LOAD)
+			setTransformMatrix(&mtx);
+#if !RTS_GENERALS
+		if (version >= 10)
+			xferCachedState(xfer);
+#endif
 	}
 	else
 	{

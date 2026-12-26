@@ -1621,6 +1621,9 @@ void GameState::gameStatePostProcessLoad()
 	// evil... must ensure this is updated prior to the script engine running the first time.
 	ThePartitionManager->update();
 
+	// last: the logic random generator and the trigger area frame as saved (loading changed both)
+	TheGameLogic->restoreLoadedLogicState();
+
 }
 
 // ------------------------------------------------------------------------------------------------

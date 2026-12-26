@@ -182,12 +182,18 @@ void InactiveBody::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	// base class
 	BodyModule::xfer( xfer );
+
+	// Judgement 25/12/2026: Not saved, so an object could die a second time after loading.
+	if( version >= 2 )
+	{
+		xfer->xferBool( &m_dieCalled );
+	}
 
 }
 

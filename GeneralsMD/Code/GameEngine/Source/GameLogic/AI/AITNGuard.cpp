@@ -272,7 +272,7 @@ void AITNGuardMachine::crc( Xfer *xfer )
 void AITNGuardMachine::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -282,6 +282,12 @@ void AITNGuardMachine::xfer( Xfer *xfer )
 
 	xfer->xferObjectID(&m_nemesisToAttack);
 	xfer->xferCoord3D(&m_positionToGuard);
+
+	// Judgement 25/12/2026: See AIGuardMachine.
+	if( version >= 3 )
+	{
+		xfer->xferUser( &m_guardMode, sizeof( m_guardMode ) );
+	}
 
 }
 
@@ -306,9 +312,25 @@ void AITNGuardInnerState::crc( Xfer *xfer )
 void AITNGuardInnerState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), false, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+		xfer->xferBool( &m_scanForEnemy );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
@@ -317,7 +339,9 @@ void AITNGuardInnerState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AITNGuardInnerState::loadPostProcess()
 {
-	onEnter();
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -450,9 +474,24 @@ void AITNGuardOuterState::crc( Xfer *xfer )
 void AITNGuardOuterState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), false, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
@@ -460,8 +499,10 @@ void AITNGuardOuterState::xfer( Xfer *xfer )
 /** Load post process */
 // ------------------------------------------------------------------------------------------------
 void AITNGuardOuterState::loadPostProcess()
-{						 AITNGuardOuterState
-	onEnter();
+{
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -878,15 +919,32 @@ void AITNGuardAttackAggressorState::crc( Xfer *xfer )
 void AITNGuardAttackAggressorState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
+
+	// Judgement 25/12/2026: The attack was not saved but begun again after loading (or not at all, see loadPostProcess).
+	if( version >= 2 )
+	{
+		Bool hasAttack = m_attackState != nullptr;
+		xfer->xferBool( &hasAttack );
+		if( hasAttack )
+		{
+			if( m_attackState == nullptr )
+				m_attackState = newInstance(AIAttackState)( getMachine(), true, true, false, &m_exitConditions );
+			xfer->xferSnapshot( m_attackState );
+		}
+		xfer->xferUnsignedInt( &m_exitConditions.m_attackGiveUpFrame );
+	}
+	m_enterAfterLoad = version < 2;
 
 }
 
 //-------------------------------------------------------------------------------------------------
 void AITNGuardAttackAggressorState::loadPostProcess()
 {
-	onEnter();
+	if( m_enterAfterLoad )
+		onEnter();
+	m_enterAfterLoad = FALSE;
 }
 

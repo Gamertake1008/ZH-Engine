@@ -8170,7 +8170,7 @@ void SequentialScript::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -8237,6 +8237,20 @@ void SequentialScript::xfer( Xfer *xfer )
 
 	// don't advance instruction
 	xfer->xferBool( &m_dontAdvanceInstruction );
+
+	// Judgement 25/12/2026: the scripts waiting for the end of this one. They were lost, so a computer team that had
+	// several orders in a row stood around after loading once the first was done.
+	if( version >= 2 )
+	{
+		Bool hasNext = m_nextScriptInSequence != nullptr;
+		xfer->xferBool( &hasNext );
+		if( hasNext )
+		{
+			if( xfer->getXferMode() == XFER_LOAD )
+				m_nextScriptInSequence = newInstance( SequentialScript );
+			xfer->xferSnapshot( m_nextScriptInSequence );
+		}
+	}
 
 }
 
@@ -8876,7 +8890,7 @@ void ScriptEngine::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	const XferVersion currentVersion = 5;
 #else
-	const XferVersion currentVersion = 6;
+	const XferVersion currentVersion = 7;
 #endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
@@ -9347,6 +9361,10 @@ void ScriptEngine::xfer( Xfer *xfer )
 			m_letterBoxActive = FALSE;
 		}
 	}
+
+	// Judgement 25/12/2026: The conditions compare it with what they remember (Script::xfer).
+	if( version >= 7 )
+		xfer->xferUnsignedInt( &m_frameObjectCountChanged );
 
 	if( xfer->getXferMode() == XFER_LOAD ) {
 		// We are doing a load.  If there is no fade active, do a black fade in to start.

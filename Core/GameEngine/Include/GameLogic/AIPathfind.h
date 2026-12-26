@@ -138,6 +138,8 @@ public:
 	~Pathfinder() ;
 
 	void reset();														///< Reset system in preparation for new map
+	void xferRequestQueue( Xfer *xfer );			///< the queue of waiting path requests and the cell counter (save games: a loaded game goes on exactly)
+	void restoreLoadedPathfindState();			///< after a load: put back the grid and the zones read by xferRequestQueue
 
 	// --------------- inherited from Snapshot interface --------------
 	virtual void crc( Xfer *xfer ) override;
@@ -379,6 +381,11 @@ private:
 
 
 	PathfindZoneManager m_zoneManager;						///< Handles the pathfind zones.
+	void collectGridCells( std::vector<PathfindCell *> &cells );	///< every cell, map then layers (save games)
+	UnsignedInt		m_loadedNextZoneFrame;						///< read from a save, put back by restoreLoadedPathfindState
+	std::vector<UnsignedInt> m_loadedZoneState;		///< read from a save, put back by restoreLoadedPathfindState
+	std::vector<UnsignedInt> m_loadedGridState;		///< read from a save, put back by restoreLoadedPathfindState
+	Bool					m_hasLoadedNextZoneFrame;
 
 	PathfindLayer m_layers[LAYER_LAST+1];
 

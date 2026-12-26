@@ -5234,7 +5234,7 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_CRC || RETAIL_COMPATIBLE_XFER_SAVE
 	const XferVersion currentVersion = 4;
 #else
-	const XferVersion currentVersion = 5;
+	const XferVersion currentVersion = 6;
 #endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
@@ -5329,22 +5329,12 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	xfer->xferCoord3D(&m_requestedDestination);
 	xfer->xferCoord3D(&m_requestedDestination2);
 
-	// Not needed - we will recompute paths on load.
-	//xfer->xferUnsignedInt(&m_pathTimestamp);
-
 	xfer->xferObjectID(&m_ignoreObstacleID);
 	xfer->xferReal(&m_pathExtraDistance);
 	xfer->xferICoord2D(&m_pathfindGoalCell);
 	xfer->xferICoord2D(&m_pathfindCurCell);
 
-	// Not needed - jba.
-	//Int					m_blockedFrames;						///< Number of frames we've been blocked.
-	//Real				m_curMaxBlockedSpeed;				///< Max speed we can have and not run into blocking things.
-	//Bool				m_isBlocked;
-	//Bool				m_isBlockedAndStuck;				///< True if we are stuck & need to recompute path.
-	//Bool				m_isInUpdate;
-	//AICommandParmsStorage *m_waitingOrder;
-	//Bool				m_fixLocoInPostProcess;
+	// m_isInUpdate, m_waitingOrder and m_fixLocoInPostProcess are not needed.
 
 	xfer->xferUnsignedInt(&m_ignoreCollisionsUntil);
 	xfer->xferUnsignedInt(&m_queueForPathFrame);
@@ -5463,6 +5453,22 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 		xfer->xferInt(&repulsorCountdown);
 	}
 
+	// Judgement 25/12/2026: A loaded unit asked for its path at once instead of waiting, forgot that
+	// it was blocked and that it was told to guard without pursuit.
+	if( version >= 6 )
+	{
+		xfer->xferUnsignedInt( &m_pathTimestamp );
+		xfer->xferInt( &m_blockedFrames );
+		xfer->xferReal( &m_curMaxBlockedSpeed );
+		xfer->xferReal( &m_bumpSpeedLimit );
+		xfer->xferInt( &m_nextGoalPathIndex );
+		xfer->xferBool( &m_isMoving );
+		xfer->xferBool( &m_isBlocked );
+		xfer->xferBool( &m_isBlockedAndStuck );
+		xfer->xferBool( &m_retryPath );
+		xfer->xferBool( &m_allowedToChase );
+		xfer->xferUser( &m_guardMode, sizeof( m_guardMode ) );
+	}
 
 }
 

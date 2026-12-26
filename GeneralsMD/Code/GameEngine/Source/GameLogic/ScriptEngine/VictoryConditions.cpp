@@ -39,6 +39,7 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/Radar.h"
 #include "Common/Recorder.h"
+#include "Common/Xfer.h"
 
 #include "GameClient/InGameUI.h"
 #include "GameClient/Diplomacy.h"
@@ -91,6 +92,7 @@ public:
 	virtual Bool isLocalAlliedDefeat() override;									///< convenience function
 	virtual Bool isLocalDefeat() override;												///< convenience function
 	virtual Bool amIObserver() override { return m_isObserver;} 	///< Am I an observer?( need this for scripts )
+	virtual void xferState( Xfer *xfer ) override;
 	virtual UnsignedInt getEndFrame() override { return m_endFrame; }	///< on which frame was the game effectively over?
 private:
 	Player* findFirstUndefeatedPlayer(); ///< Find the first player that has not been defeated.
@@ -143,6 +145,22 @@ void VictoryConditions::reset()
 	m_endFrame = 0;
 
 	m_victoryConditions = VICTORY_NOBUILDINGS | VICTORY_NOUNITS;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Judgement 25/12/2026: Not saved before. In a loaded game every defeated player was defeated once more:
+	* the message came again, all it had left was destroyed and the map was revealed to it a second time. */
+//-------------------------------------------------------------------------------------------------
+void VictoryConditions::xferState( Xfer *xfer )
+{
+	for (Int i=0; i<MAX_PLAYER_COUNT; ++i)
+	{
+		xfer->xferBool( &m_isDefeated[i] );
+		xfer->xferBool( &m_isVictorious[i] );
+	}
+	xfer->xferBool( &m_localPlayerDefeated );
+	xfer->xferBool( &m_singleAllianceRemaining );
+	xfer->xferUnsignedInt( &m_endFrame );
 }
 
 //-------------------------------------------------------------------------------------------------

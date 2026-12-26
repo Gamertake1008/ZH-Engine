@@ -155,6 +155,7 @@ private:
 
 	ExitConditions m_exitConditions;
 	AIAttackState *m_attackState;
+	Bool m_enterAfterLoad = FALSE;	///< saved by an old version, see xfer
 	AIEnterState *m_enterState;
 };
 
@@ -205,6 +206,7 @@ private:
 
 	ExitConditions m_exitConditions;
 	AIAttackState *m_attackState;
+	Bool m_enterAfterLoad = FALSE;	///< saved by an old version, see xfer
 };
 
 //--------------------------------------------------------------------------------------
@@ -265,6 +267,7 @@ private:
 	AIGuardMachine* getGuardMachine() { return (AIGuardMachine*)getMachine(); }
 	ExitConditions m_exitConditions;
 	AIAttackState *m_attackState;
+	Bool m_enterAfterLoad = FALSE;	///< saved by an old version, see xfer
 };
 
 //--------------------------------------------------------------------------------------

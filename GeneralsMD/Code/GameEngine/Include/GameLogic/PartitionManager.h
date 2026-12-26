@@ -563,6 +563,8 @@ public:
 		DEBUG_ASSERTCRASH(result == (m_dirtyStatus != NOT_DIRTY), ("dirty flag mismatch"));
 		return result;
 	}
+	PartitionData *friend_getNextDirty() { return m_nextDirty; }	///< this is only for use by PartitionManager
+
 	void prependToDirtyModules(PartitionData** pListHead)
 	{
 		DEBUG_ASSERTCRASH((m_dirtyStatus != NOT_DIRTY), ("dirty flag mismatch"));
@@ -1312,6 +1314,11 @@ protected:
 	friend void hLineRemoveValue(Int x1, Int x2, Int y, void *threatValueParms);
 
 	void processPendingUndoShroudRevealQueue(Bool considerTimestamp = TRUE);				///< keep popping and processing until you get to one that is in the future
+	std::vector<UnsignedInt> m_loadedCellOrder;				///< see xferCellOrder
+public:
+	void xferCellOrder( Xfer *xfer );									///< the order of the objects in the cells (save games)
+	void restoreLoadedCellOrder();										///< after the first update of a loaded game
+private:
 	void resetPendingUndoShroudRevealQueue();					///< Just delete everything in the queue without doing anything with them
 
 public:

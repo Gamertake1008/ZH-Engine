@@ -777,7 +777,7 @@ void DumbProjectileBehavior::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	XferVersion currentVersion = 1;
 #else
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 #endif
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
@@ -832,6 +832,13 @@ void DumbProjectileBehavior::xfer( Xfer *xfer )
 	if( version >= 2 )
 	{
 		xfer->xferInt( &m_currentFlightPathStep );
+	}
+
+	// Judgement 25/12/2026: A loaded shell had lost the weapon bonuses of its launcher.
+	if( version >= 3 )
+	{
+		xfer->xferUnsignedInt( &m_extraBonusFlags );
+		xfer->xferBool( &m_hasDetonated );
 	}
 
 }

@@ -451,7 +451,7 @@ void TensileFormationUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -460,6 +460,17 @@ void TensileFormationUpdate::xfer( Xfer *xfer )
 
 	// enabled
 	xfer->xferBool( &m_enabled );
+
+	// Judgement 25/12/2026: The parts of an avalanche were linked and turned at random again after loading.
+	if( version >= 2 )
+	{
+		xfer->xferUser( m_links, sizeof( m_links ) );
+		xfer->xferCoord3D( &m_inertia );
+		xfer->xferBool( &m_linksInited );
+		xfer->xferUnsignedInt( &m_motionlessCounter );
+		xfer->xferUnsignedInt( &m_life );
+		xfer->xferReal( &m_lowestSlideElevation );
+	}
 
 }
 
