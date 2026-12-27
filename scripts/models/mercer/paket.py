@@ -15,6 +15,7 @@ from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from w3dpack import pack_all, write_big  # noqa: E402
 
+TEIL = 128_000_000
 DDS_KOPF = struct.Struct('<4s7I44x')
 
 
@@ -67,8 +68,17 @@ def main(ordner, ziel, stimmen=None):
     with ProcessPoolExecutor(8) as p:
         d.update(p.map(textur, bilder))
     dateien = pack_all([(k, d[k]) for k in sorted(d, key=str.lower)])
-    write_big(ziel, dateien)
-    print(f'{ziel}: {len(dateien)} Dateien, {os.path.getsize(ziel) / 1e6:.1f} MB')
+    teile, gross = [[]], 0                                   # hoechstens 130 MB je Paket (Launcher, siehe Roadmap Build 68): <ziel>.big, <ziel>2.big ...
+    for name, inhalt in dateien:
+        if gross + len(inhalt) > TEIL:
+            teile.append([])
+            gross = 0
+        teile[-1].append((name, inhalt))
+        gross += len(inhalt)
+    for i, teil in enumerate(teile):
+        z = ziel if not i else f'{os.path.splitext(ziel)[0]}{i + 1}.big'
+        write_big(z, teil)
+        print(f'{z}: {len(teil)} Dateien, {os.path.getsize(z) / 1e6:.1f} MB')
 
 
 if __name__ == '__main__':
