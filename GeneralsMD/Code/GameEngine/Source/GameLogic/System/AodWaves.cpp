@@ -274,6 +274,21 @@ Bool AodWaveManager::mayAttack( const Object *source, const Object *victim ) con
 }
 
 //-------------------------------------------------------------------------------------------------
+Real AodWaveManager::getNormalHealth( const Object *obj ) const
+{
+	const Real health = obj->getBodyModule()->getMaxHealth();
+	if (isActive() && isAttacker( obj->getControllingPlayer() ))
+	{
+		for (size_t i = 0; i < m_units.size(); ++i)
+		{
+			if (m_units[i].object == obj->getID())
+				return health / max( 1.0f, m_units[i].health );
+		}
+	}
+	return health;
+}
+
+//-------------------------------------------------------------------------------------------------
 static Real getDistanceToSegmentSqr( const Coord3D& p, const Coord3D& a, const Coord3D& b )
 {
 	const Real dx = b.x - a.x, dy = b.y - a.y;
@@ -369,7 +384,7 @@ void AodWaveManager::spawn( const Pending& pending )
 			draw->setTerrainDecal( TERRAIN_DECAL_BOSS );
 	}
 
-	const Unit unit = { obj->getID(), pending.offset, pending.boss };
+	const Unit unit = { obj->getID(), pending.offset, pending.boss, pending.health };
 	m_units.push_back( unit );
 	drive( obj, pending.offset, start->getLink( 0 ) );
 }

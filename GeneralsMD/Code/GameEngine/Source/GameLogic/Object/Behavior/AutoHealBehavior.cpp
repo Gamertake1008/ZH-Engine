@@ -41,6 +41,7 @@
 #include "GameLogic/Module/AutoHealBehavior.h"
 #include "GameLogic/Module/DevourUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -291,7 +292,7 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 	// TheSuperHackers @feature Kollege 23/12/2026 Heal a part of the maximum health, so that it matters for tanks as well.
 	Real amount = data->m_healingAmount;
 	if ( data->m_healingPercent > 0.0f )
-		amount += data->m_healingPercent * obj->getBodyModule()->getMaxHealth();
+		amount += data->m_healingPercent * TheAodWaves->getNormalHealth( obj );
 
 #if RETAIL_COMPATIBLE_CRC
 	if ( data->m_radius == 0.0f )

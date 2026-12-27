@@ -85,6 +85,7 @@ public:
 	Bool isAttacker( const Player *player ) const;
 	Bool isDefeated( const Player *player ) const;	///< only for active games, on top of the usual rules
 	Bool mayAttack( const Object *source, const Object *victim ) const;	///< the vehicles of the waves only shoot at aircraft
+	Real getNormalHealth( const Object *obj ) const;	///< hit points without the factor of the wave, for everything that heals a percentage
 	Bool isOnRoad( const Coord3D *pos, Real radius ) const;
 	Real getBounty( const Player *player ) const;
 	std::vector<AsciiString> getThingNames() const;	///< everything the waves of this game bring
@@ -120,6 +121,7 @@ private:
 		ObjectID object;
 		Real offset;
 		Bool boss;
+		Real health;						///< factor for the hit points
 	};
 
 	const Definition& getDefinition() const { return m_definitions[m_difficulty]; }
