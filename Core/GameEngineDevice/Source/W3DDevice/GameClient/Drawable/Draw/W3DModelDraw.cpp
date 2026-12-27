@@ -2834,7 +2834,7 @@ void W3DModelDraw::updateBossGlow()
 		const Real size = 5.0f * obj->getGeometryInfo().getBoundingCircleRadius() * getDrawable()->getInstanceScale();
 		m_terrainDecal->setSize( size, size );
 		m_terrainDecal->setColor( obj->getIndicatorColor() );
-		m_terrainDecal->setOpacity( REAL_TO_INT( 150.0f + 40.0f * sin( TheGameClient->getFrame() * 0.06f ) ) );
+		m_terrainDecal->setOpacity( REAL_TO_INT( 95.0f + 25.0f * sin( TheGameClient->getFrame() * 0.06f ) ) );
 	}
 }
 #endif
