@@ -70,14 +70,14 @@ def welle(nr, anzahl, budget, voll):
         menge /= 3
     neueste = [a for a in ABWEHR if a[2] <= t_art][-2:]
     abwehr = neueste[nr % len(neueste)]
-    je = max(1, round(menge * .12 / len(arten) / 7)) * 7    # hinter jeder Fahrzeugart
+    je = max(1, round(menge * .12 / len(arten) / 7)) * 7    # vor jeder Fahrzeugart
     teil_abwehr = rest * .12 / (je * len(arten))
     rest *= .88
     for n, p, _ in arten:
         teil = rest / len(arten)
         zahl = max(1, round(menge / len(arten) / 7)) * 7    # volle Reihen, wie Columns in AodWaves.cpp
-        zeilen.append(f'    Unit = {n} {zahl} {round(100 * max(.3, teil / (zahl * p)))}%')
         zeilen.append(f'    AntiAir = {abwehr[0]} {je} {round(100 * max(.5, teil_abwehr / abwehr[1]))}%')
+        zeilen.append(f'    Unit = {n} {zahl} {round(100 * max(.3, teil / (zahl * p)))}%')
     zeilen.append(f'    Boss = {name} {round(100 * faktor)}% {round(100 * groesse)}%')
     return zeilen
 
