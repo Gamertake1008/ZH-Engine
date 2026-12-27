@@ -51,7 +51,7 @@ def welle(nr, anzahl, budget, voll):
     if nr % 10 == 7:                                        # Luftwelle mit Luftschiff
         name, tp = LUFTBOSS
         arten = [a for a in LUFT if a[2] <= t_art][-2:]
-        budget *= .45                                       # die Flieger sind viermal so schnell am Ziel
+        budget *= .30                                       # die Flieger sind viermal so schnell am Ziel
     else:
         name, tp = boss(nr, anzahl)
         arten = [a for a in BODEN if a[2] <= t_art]
