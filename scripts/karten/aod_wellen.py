@@ -25,9 +25,9 @@ BOSSE = [
 LUFTBOSS = ('JudgementChinaLuftschiff', 800)
 # Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, Fahrzeuge der ersten und letzten Welle (dazu der Boss), Sekunden bis zur ersten, zwischen den Wellen, Geld je Welle, Kopfgeld in %
 STUFEN = {
-    'EASY':   (25, 2500, 70000, 1.5, (56, 189), 150, 60, 1500, 15),
-    'MEDIUM': (45, 4500, 420000, 1.5, (84, 294), 120, 55, 1500, 12),
-    'HARD':   (100, 6000, 1600000, 1.5, (112, 392), 90, 60, 1500, 10)}
+    'EASY':   (25, 2500, 70000, 1.5, (56, 189), 150, 60, 1500, 3),
+    'MEDIUM': (45, 4500, 420000, 1.5, (84, 294), 120, 55, 1500, 3),
+    'HARD':   (100, 6000, 1600000, 1.5, (112, 392), 90, 60, 1500, 2.5)}
 
 
 def boss(nr, anzahl):
