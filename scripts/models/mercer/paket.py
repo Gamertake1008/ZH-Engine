@@ -58,7 +58,7 @@ def main(ordner, ziel, stimmen=None):
     bilder = []
     for p in glob.glob(os.path.join(stimmen, 'jgm?_*.wav')) if stimmen else ():
         d[f'Data\\Audio\\Sounds\\{os.path.basename(p)}'] = open(p, 'rb').read()
-    for p in sorted(glob.glob(os.path.join(ordner, 'JGM*'))):
+    for p in sorted(glob.glob(os.path.join(ordner, 'JG[MX]*'))):
         n, e = os.path.splitext(os.path.basename(p))
         if e.upper() == '.W3D':
             d[f'Art\\W3D\\{n}.W3D'] = open(p, 'rb').read()

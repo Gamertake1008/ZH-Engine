@@ -461,6 +461,8 @@ def main(spielordner, ausgabe):
     dateien.update(mercer_general.build_files(ini, dateien))
     import mercer_forschung
     dateien.update(mercer_forschung.build_files(ini, dateien))
+    import superwaffen_general
+    dateien.update(superwaffen_general.build_files(ini, dateien))
     # Schrottbaron (GLA) sowie Donner und Blitz (China): ganz neue Generäle
     for general in NEUE_GENERAELE:
         dateien.update(importlib.import_module(general).build_files(ini, dateien))
