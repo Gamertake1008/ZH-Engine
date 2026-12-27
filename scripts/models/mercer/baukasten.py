@@ -167,6 +167,12 @@ def fahrzeuglack(art):
         if s == 2:                                            # ausgebrannt: Russ, darunter Rost
             f = b.misch(b.rampe(b.rausch(pos, 0.24, 7, 0.66), (0.36, 0.92), (0.64, 0.45)), f, grau(0.030, 0.025, 0.021))
             f = b.misch(b.rampe(b.rausch(pos, 0.45, 8, 0.7), (0.54, 0.0), (0.68, 0.6)), f, grau(0.115, 0.050, 0.022))
+    if ZUSTAND['schnee'] and grund in ('weiss', 'hell', 'beton', 'plane', 'holz', 'graphit'):      # Schnee auf Daechern; Tafeln in Hausfarbe und Leuchten bleiben frei
+        d = b.r('ADD', nz, b.r('MULTIPLY', b.r('SUBTRACT', b.rausch(pos, 0.30, 7, 0.66), 0.5), 0.8))
+        decke = b.rampe(d, (0.66, 0.0), (0.80, 0.95 if grund != 'graphit' else 0.6))
+        luecke = b.rausch(b.k('ShaderNodeMapping', {0: pos, 1: (5, 11, 0)}).outputs[0], 0.085, 6, 0.62)      # abgetaute Stellen, bei Schaden mehr
+        t = 0.33 + 0.08 * ZUSTAND['schaden']
+        f = b.misch(b.r('MULTIPLY', decke, b.rampe(luecke, (t, 0.0), (t + 0.10, 1.0))), f, tuple(q * (1 - 0.13 * ZUSTAND['schaden']) for q in (0.72, 0.77, 0.86)))
     e = b.k('ShaderNodeEmission', {'Color': f, 'Strength': 1.0})
     b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
     MATERIAL[art] = b.m
