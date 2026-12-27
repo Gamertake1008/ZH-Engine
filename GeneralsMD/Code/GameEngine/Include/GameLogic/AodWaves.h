@@ -54,6 +54,7 @@ public:
 		Real health;						///< factor for the hit points
 		Real scale;							///< factor for the size of the model
 		Bool boss;
+		Bool antiAir;						///< shoots at aircraft while it drives
 	};
 	struct Wave
 	{
@@ -63,8 +64,7 @@ public:
 	struct Definition
 	{
 		UnsignedInt firstDelay;		///< frames until the first wave comes
-		UnsignedInt waveDelay;		///< frames between two waves
-		UnsignedInt clearDelay;		///< if nobody is left, the next wave comes after this time
+		UnsignedInt clearDelay;		///< frames from the end of a wave to the next one
 		Int reward;								///< money for every defender per wave
 		Real bounty;							///< part of the price of a destroyed vehicle that is paid out
 		std::vector<Wave> waves;
@@ -84,6 +84,7 @@ public:
 	Bool isAttackerSlot( Int slot ) const { return slot >= 0 && slot == m_attackerSlot; }
 	Bool isAttacker( const Player *player ) const;
 	Bool isDefeated( const Player *player ) const;	///< only for active games, on top of the usual rules
+	Bool mayAttack( const Object *source, const Object *victim ) const;	///< the vehicles of the waves only shoot at aircraft
 	Bool isOnRoad( const Coord3D *pos, Real radius ) const;
 	Real getBounty( const Player *player ) const;
 	std::vector<AsciiString> getThingNames() const;	///< everything the waves of this game bring
@@ -91,7 +92,7 @@ public:
 	// for drawing
 	Int getWave() const { return m_wave; }			///< 0: none yet
 	Int getWaveCount() const;
-	Int getSecondsLeft() const;									///< until the next wave, 0: no more
+	Int getSecondsLeft() const;									///< until the next wave, 0: this one is not over yet, or no more
 	Int getEnemyCount() const { return (Int)(m_units.size() + m_queue.size()); }
 	const Object *getBoss() const;							///< the one that came first
 	UnsignedInt getWaveFrame() const { return m_waveFrame; }
@@ -112,6 +113,7 @@ private:
 		Real scale;
 		Real offset;						///< to the side of the middle of the road
 		Bool boss;
+		Bool antiAir;
 	};
 	struct Unit
 	{
@@ -136,7 +138,7 @@ private:
 	Int m_difficulty;
 	Int m_wave;
 	UnsignedInt m_waveFrame;	///< the last wave began
-	UnsignedInt m_nextFrame;	///< the next wave begins
+	UnsignedInt m_nextFrame;	///< the next wave begins, 0: when this one is destroyed
 	UnsignedInt m_rowFrame;		///< the last row came out of the gate
 	Bool m_lost;
 	Bool m_won;

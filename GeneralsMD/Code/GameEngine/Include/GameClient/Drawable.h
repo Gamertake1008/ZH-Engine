@@ -278,6 +278,7 @@ enum TerrainDecalType CPP_11(: Int)
 	TERRAIN_DECAL_NONE,
 #endif
 	TERRAIN_DECAL_SHADOW_TEXTURE,	//use the shadow texture as the terrain decal.
+	TERRAIN_DECAL_BOSS,						///< soft glow in the colour of the owner
 
 	TERRAIN_DECAL_MAX
 };

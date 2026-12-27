@@ -61,7 +61,8 @@ static const UnsignedInt CheckDelay = 10;					///< frames between two looks at t
 static void parseGroup( INI *ini, void *instance, void *, const void *userData )
 {
 	AodWaveManager::Group group;
-	group.boss = userData != nullptr;
+	group.boss = (intptr_t)userData == 1;
+	group.antiAir = (intptr_t)userData == 2;
 	group.name = ini->getNextToken();
 	group.count = group.boss ? 1 : INI::scanInt( ini->getNextToken() );
 	group.health = INI::scanPercentToReal( ini->getNextToken() );
@@ -76,7 +77,8 @@ static void parseWave( INI *ini, void *instance, void *, const void * )
 	static const FieldParse fields[] =
 	{
 		{ "Unit", parseGroup, nullptr, 0 },
-		{ "Boss", parseGroup, "boss", 0 },
+		{ "Boss", parseGroup, (const void *)1, 0 },
+		{ "AntiAir", parseGroup, (const void *)2, 0 },
 		{ nullptr, nullptr, nullptr, 0 }
 	};
 	AodWaveManager::Wave wave;
@@ -91,7 +93,6 @@ void AodWaveManager::parseDefinition( INI *ini )
 	static const FieldParse fields[] =
 	{
 		{ "FirstDelay", INI::parseDurationUnsignedInt, nullptr, offsetof( Definition, firstDelay ) },
-		{ "WaveDelay", INI::parseDurationUnsignedInt, nullptr, offsetof( Definition, waveDelay ) },
 		{ "ClearDelay", INI::parseDurationUnsignedInt, nullptr, offsetof( Definition, clearDelay ) },
 		{ "Reward", INI::parseInt, nullptr, offsetof( Definition, reward ) },
 		{ "Bounty", INI::parsePercentToReal, nullptr, offsetof( Definition, bounty ) },
@@ -249,7 +250,7 @@ Int AodWaveManager::getWaveCount() const
 Int AodWaveManager::getSecondsLeft() const
 {
 	const UnsignedInt now = TheGameLogic->getFrame();
-	if (m_wave >= getWaveCount() || now >= m_nextFrame)
+	if (m_wave >= getWaveCount() || m_nextFrame == 0 || now >= m_nextFrame)
 		return 0;
 	return (m_nextFrame - now + LOGICFRAMES_PER_SECOND - 1) / LOGICFRAMES_PER_SECOND;
 }
@@ -264,6 +265,12 @@ const Object *AodWaveManager::getBoss() const
 			return obj;
 	}
 	return nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AodWaveManager::mayAttack( const Object *source, const Object *victim ) const
+{
+	return !isAttacker( source->getControllingPlayer() ) || victim->isAirborneTarget();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -350,12 +357,17 @@ void AodWaveManager::spawn( const Pending& pending )
 	attacker->getDefaultTeam()->setActive();
 	TheAI->pathfinder()->addObjectToPathfindMap( obj );
 
-	// They only drive.
-	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_NO_ATTACK ) );
+	// They only drive, except for the anti-aircraft vehicles.
+	if (!pending.antiAir)
+		obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_NO_ATTACK ) );
 	if (BodyModuleInterface *body = obj->getBodyModule())
 		body->setMaxHealth( body->getMaxHealth() * pending.health, FULLY_HEAL );
 	if (Drawable *draw = obj->getDrawable())
+	{
 		draw->setInstanceScale( draw->getInstanceScale() * pending.scale );
+		if (pending.boss)
+			draw->setTerrainDecal( TERRAIN_DECAL_BOSS );
+	}
 
 	const Unit unit = { obj->getID(), pending.offset, pending.boss };
 	m_units.push_back( unit );
@@ -390,7 +402,6 @@ Bool AodWaveManager::isGateFree() const
 void AodWaveManager::startWave()
 {
 	const Definition& definition = getDefinition();
-	const UnsignedInt now = TheGameLogic->getFrame();
 	Int column = 0;
 	for (const Group& group : definition.waves[m_wave].groups)
 	{
@@ -405,6 +416,7 @@ void AodWaveManager::startWave()
 			pending.scale = group.scale;
 			pending.offset = group.boss ? 0.0f : (column - Columns / 2) * LaneOffset;
 			pending.boss = group.boss;
+			pending.antiAir = group.antiAir;
 			m_queue.push_back( pending );
 			if (group.boss || ++column == Columns)
 				column = 0;
@@ -425,8 +437,8 @@ void AodWaveManager::startWave()
 		}
 	}
 	++m_wave;
-	m_waveFrame = now;
-	m_nextFrame = now + definition.waveDelay;
+	m_waveFrame = TheGameLogic->getFrame();
+	m_nextFrame = 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -437,23 +449,18 @@ void AodWaveManager::update()
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
 
-	if (m_wave < getWaveCount() && now >= m_nextFrame)
+	if (m_wave < getWaveCount() && m_nextFrame != 0 && now >= m_nextFrame)
 		startWave();
 
-	if (!m_queue.empty())
+	if (!m_queue.empty() && isGateFree())
 	{
-		if (isGateFree())
-		{
-			size_t row = 1;
-			while (row < m_queue.size() && !m_queue[row].newRow)
-				++row;
-			for (size_t i = 0; i < row; ++i)
-				spawn( m_queue[i] );
-			m_queue.erase( m_queue.begin(), m_queue.begin() + row );
-			m_rowFrame = now;
-		}
-		// one wave after the other
-		m_nextFrame = max( m_nextFrame, now + getDefinition().clearDelay );
+		size_t row = 1;
+		while (row < m_queue.size() && !m_queue[row].newRow)
+			++row;
+		for (size_t i = 0; i < row; ++i)
+			spawn( m_queue[i] );
+		m_queue.erase( m_queue.begin(), m_queue.begin() + row );
+		m_rowFrame = now;
 	}
 
 	if (now % CheckDelay != 0)
@@ -472,6 +479,8 @@ void AodWaveManager::update()
 		{
 			// somebody took it: now it is a normal vehicle
 			obj->clearStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_NO_ATTACK ) );
+			if (m_units[i].boss && obj->getDrawable())
+				obj->getDrawable()->setTerrainDecal( TERRAIN_DECAL_NONE );
 			m_units.erase( m_units.begin() + i );
 			continue;
 		}
@@ -492,8 +501,8 @@ void AodWaveManager::update()
 	{
 		if (m_wave >= getWaveCount())
 			m_won = TRUE;
-		else if (m_wave > 0)
-			m_nextFrame = min( m_nextFrame, now + getDefinition().clearDelay );
+		else if (m_wave > 0 && m_nextFrame == 0)
+			m_nextFrame = now + getDefinition().clearDelay;
 	}
 }
 
@@ -541,6 +550,7 @@ void AodWaveManager::xfer( Xfer *xfer )
 		xfer->xferReal( &pending.scale );
 		xfer->xferReal( &pending.offset );
 		xfer->xferBool( &pending.boss );
+		xfer->xferBool( &pending.antiAir );
 	}
 
 	count = (UnsignedShort)m_units.size();

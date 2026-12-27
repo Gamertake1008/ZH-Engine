@@ -432,6 +432,9 @@ public:
 	virtual void onDrawableBoundToObject() override;
 	virtual void setTerrainDecalSize(Real x, Real y) override;
 	virtual void setTerrainDecalOpacity(Real o) override;
+#if RTS_ZEROHOUR
+	void updateBossGlow();
+#endif
 
 protected:
 

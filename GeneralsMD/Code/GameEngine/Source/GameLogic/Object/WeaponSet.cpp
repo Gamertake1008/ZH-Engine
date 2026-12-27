@@ -44,6 +44,7 @@
 #include "Common/BitFlagsIO.h"
 
 #include "GameLogic/AI.h"
+#include "GameLogic/AodWaves.h"
 #include "GameLogic/Dome.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/AIUpdate.h"
@@ -578,6 +579,10 @@ CanAttackResult WeaponSet::getAbleToAttackSpecificObject( AbleToAttackType attac
 
 	// this object is not currently auto-acquireable
 	if (victim->testStatus(OBJECT_STATUS_NO_ATTACK_FROM_AI) && commandSource == CMD_FROM_AI)
+		return ATTACKRESULT_NOT_POSSIBLE;
+
+	// the vehicles of an AOD wave leave everything on the ground alone
+	if (TheAodWaves && TheAodWaves->isActive() && !TheAodWaves->mayAttack(source, victim))
 		return ATTACKRESULT_NOT_POSSIBLE;
 
 	// nobody shoots at the hull of a dome on his own

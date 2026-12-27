@@ -49,6 +49,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
+#include "GameClient/GameClient.h"
 #include "GameClient/Shadow.h"
 #include "GameLogic/GameLogic.h"		// for real-time frame
 #include "GameLogic/Object.h"
@@ -296,7 +297,10 @@ static const char *TerrainDecalTextureName[]=
 	"EXChemSuit", //Marks a unit as having chemical suit on
 	"", //dummy entry for TERRAIN_DECAL_NONE
 #endif
-	"" //dummy entry for TERRAIN_DECAL_SHADOW_TEXTURE
+	"", //dummy entry for TERRAIN_DECAL_SHADOW_TEXTURE
+#if RTS_ZEROHOUR
+	"EXFuzzyDot" //boss
+#endif
 };
 static_assert(ARRAY_SIZE(TerrainDecalTextureName) == TERRAIN_DECAL_MAX, "Incorrect array size");
 
@@ -2096,6 +2100,10 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 			m_renderObject->Set_ObjectScale(getDrawable()->getInstanceScale());
 	}
 
+#if RTS_ZEROHOUR
+	updateBossGlow();
+#endif
+
 	if (isAnimationComplete(m_renderObject))
 	{
 		if (m_curState != nullptr && m_nextState != nullptr)
@@ -2784,7 +2792,10 @@ void W3DModelDraw::setTerrainDecal(TerrainDecalType type)
 	decalInfo.allowWorldAlign = TRUE;	//shadow image will wrap around world objects
 	decalInfo.m_type = SHADOW_ALPHA_DECAL;
 
-	//decalInfo.m_type = SHADOW_ADDITIVE_DECAL;//temporary kluge to test graphics
+#if RTS_ZEROHOUR
+	if (type == TERRAIN_DECAL_BOSS)
+		decalInfo.m_type = SHADOW_ADDITIVE_DECAL;
+#endif
 
 	if (type == TERRAIN_DECAL_SHADOW_TEXTURE)
 		strlcpy(decalInfo.m_ShadowName, tmplate->getShadowTextureName().str(), ARRAY_SIZE(decalInfo.m_ShadowName));
@@ -2801,6 +2812,32 @@ void W3DModelDraw::setTerrainDecal(TerrainDecalType type)
 		m_terrainDecal->enableShadowRender(m_shadowEnabled);
 	}
 }
+
+#if RTS_ZEROHOUR
+//-------------------------------------------------------------------------------------------------
+/** The glow under a boss breathes slowly. The model is replaced when it is damaged, then the decal is gone. */
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::updateBossGlow()
+{
+	if (getDrawable()->getTerrainDecalType() != TERRAIN_DECAL_BOSS || getDrawable()->getDrawModules()[0] != this)
+		return;
+	const Object *obj = getDrawable()->getObject();
+	if (!obj || obj->isEffectivelyDead())
+	{
+		setTerrainDecal( TERRAIN_DECAL_NONE );
+		return;
+	}
+	if (!m_terrainDecal)
+		setTerrainDecal( TERRAIN_DECAL_BOSS );
+	if (m_terrainDecal)
+	{
+		const Real size = 5.0f * obj->getGeometryInfo().getBoundingCircleRadius() * getDrawable()->getInstanceScale();
+		m_terrainDecal->setSize( size, size );
+		m_terrainDecal->setColor( obj->getIndicatorColor() );
+		m_terrainDecal->setOpacity( REAL_TO_INT( 150.0f + 40.0f * sin( TheGameClient->getFrame() * 0.06f ) ) );
+	}
+}
+#endif
 
 //-------------------------------------------------------------------------------------------------
 void W3DModelDraw::setTerrainDecalSize(Real x, Real y)
