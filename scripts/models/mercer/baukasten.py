@@ -569,6 +569,8 @@ def backe(gruppen, groesse, datei, proben=24, rand=6, feines=()):
     alles = _pixel(bild)
     gross = [o for o in gruppen if o.name.startswith(('rumpf', 'team'))]
     if gross:
+        if ZUSTAND.get('fein_eins') and len(feines) > 1:       # Blender prueft sonst jeden Bildpunkt gegen jedes Feinteil einzeln (Minuten statt Sekunden)
+            feines = [_verbinde(list(feines), 'fein_eins')]
         bpy.ops.object.select_all(action='DESELECT')
         for o in gross:
             o.select_set(True)
