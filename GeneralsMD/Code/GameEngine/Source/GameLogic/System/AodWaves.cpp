@@ -577,5 +577,6 @@ void AodWaveManager::xfer( Xfer *xfer )
 		xfer->xferObjectID( &unit.object );
 		xfer->xferReal( &unit.offset );
 		xfer->xferBool( &unit.boss );
+		xfer->xferReal( &unit.health );
 	}
 }
