@@ -155,6 +155,20 @@ LOOK = {'FireBase': (look_feuerbasis, 'JGXFeuerbasis'),
         'SupplyDropZone': (lambda s: eigenes_modell(s, 'JGXABW', 27, 27, 9, (RAUCH[0], RAUCH[1] + (SIGNAL,)), geruest=(2, 3), dampf=(SIGNAL,)), 'JGXAbwurfzone')}
 
 
+def hat_bild(bild):
+    return os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Bilder', bild + '.png'))
+
+
+def neue_knopfbilder(t):
+    """Die Bauknöpfe des Dozers haben ein eigenes Bild, unabhängig vom Objekt."""
+    for name, (_, bild) in LOOK.items():
+        if hat_bild(bild):
+            t, n = re.subn(rf'(^CommandButton[ \t]+SupW_Command_ConstructAmerica{name}\b(?:(?!^End).)*?^\s*ButtonImage[ \t]*=)[^\r\n]*', rf'\1 {bild}', t, flags=re.M | re.S)
+            if n != 1:
+                m.fehler(f'Bauknopf {name}: {n} Treffer')
+    return t
+
+
 def neuer_look(t):
     for name, (umbau, bild) in LOOK.items():
         m.GERADE[0] = V + name
@@ -163,7 +177,7 @@ def neuer_look(t):
         if not block:
             m.fehler('Objekt fehlt')
         s = umbau(block.group(0))
-        if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Bilder', bild + '.png')):
+        if hat_bild(bild):
             s = setze(setze(s, 'ButtonImage', bild), 'SelectPortrait', bild)
         t = t[:block.start()] + s + t[block.end():]
     return t
@@ -251,7 +265,8 @@ def build_files(ini, dateien):
     if 1 in fabrik:
         m.fehler('Platz 1 der Waffenfabrik ist belegt')
     aus[n] = t
-    knopf = stand('Data\\INI\\CommandButton.ini')[1]
+    n, knopf = stand('Data\\INI\\CommandButton.ini')
+    aus[n] = neue_knopfbilder(knopf)
     for k in DOZER_LEISTE.values():
         if N not in k and not re.search(rf'^CommandButton[ \t]+{k}\b', knopf, re.M):
             m.fehler(f'Knopf {k} fehlt')
