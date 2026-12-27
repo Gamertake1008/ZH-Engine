@@ -30,9 +30,9 @@ BOSSE = [
 LUFTBOSS = ('JudgementChinaLuftschiff', 800)
 # Stufe: Wellen, Budget der ersten und letzten Welle, Krümmung, Fahrzeuge der ersten und letzten Welle (dazu der Boss), Sekunden bis zur ersten Welle, Geld je Welle, Kopfgeld in %
 STUFEN = {
-    'EASY':   (25, 2500, 70000, 1.5, (84, 280), 150, 1500, 3),
-    'MEDIUM': (45, 4500, 420000, 1.5, (126, 420), 120, 1500, 3),
-    'HARD':   (100, 6000, 1600000, 1.5, (168, 560), 90, 1500, 2.5)}
+    'EASY':   (25, 2500, 110000, 1.5, (84, 280), 150, 1500, 3),
+    'MEDIUM': (45, 4500, 600000, 1.5, (126, 420), 120, 1500, 3),
+    'HARD':   (100, 6000, 2400000, 1.5, (168, 560), 90, 1500, 2.5)}
 
 
 def boss(nr, anzahl):
@@ -51,12 +51,12 @@ def welle(nr, anzahl, budget, voll):
     t = (nr - 1) / (anzahl - 1)
     t_art = t ** {25: 1, 45: .75, 100: .6}[anzahl]          # in langen Partien kommen die schweren Fahrzeuge früher
     fern = anzahl >= 45 and nr == anzahl or nr % 25 == 0
-    boss_teil = .55 if fern else .35
+    boss_teil = .45 if fern else .35
     zeilen = []
     if nr % 10 == 7:                                        # Luftwelle mit Luftschiff
         name, tp = LUFTBOSS
         arten = [a for a in LUFT if a[2] <= t_art][-2:]
-        budget *= .30                                       # die Flieger sind viermal so schnell am Ziel
+        budget *= .80                                       # die Flieger sind viermal so schnell am Ziel
     else:
         name, tp = boss(nr, anzahl)
         arten = [a for a in BODEN if a[2] <= t_art]
@@ -90,6 +90,8 @@ def main(ordner):
             budget = erste + (letzte - erste) * ((nr - 1) / (anzahl - 1)) ** krumm
             aus += [f'  Wave ; {nr}'] + welle(nr, anzahl, budget, voll) + ['  End']
         aus += ['End', '']
+    # der EMP-Turm des Superwaffengenerals haelt ganze Wellen an: auf dieser Karte nicht baubar (Wunsch des Nutzers)
+    aus += ['Object SupW_AmericaPatriotBattery', '  Buildable = No', 'End', '']
     with open(os.path.join(ordner, 'map.ini'), 'w', encoding='ascii', errors='replace', newline='\n') as f:
         f.write('\n'.join(aus))
 
