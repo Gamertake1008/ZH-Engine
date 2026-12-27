@@ -4,6 +4,7 @@ Vorbilder kommen aus den Original-Daten, Modelle aus scripts/models/superwaffen 
 Texte aus Texte/Superwaffen.txt. Der Dozer baut nur Stellungen und kommt aus Kommandozentrale und neuer Fabrik.
 Die alte Waffenfabrik bleibt; Fahrzeuge, die sie brauchen, sind auch mit der neuen baubar.
 """
+import os
 import re
 
 import mercer_general as m
@@ -69,6 +70,32 @@ def bau(ini, name):
     s = setze(setze(s, 'TurretTurnRate', 25 if atlas else 50), 'TurretPitchRate', 25 if atlas else 40)
     s = setze(setze(s, 'MinIdleScanInterval', 6000), 'MaxIdleScanInterval', 12000)
     return eigenes_modell(s, *(('JGXATL', 23, 23, 22) if atlas else ('JGXTOM', 18, 18, 22)), RAUCH_KLEIN, geruest=(2, 3), turm=turmknochen('PRIMARY'))
+
+
+# Neuer Look der vorhandenen Bauten (scripts/models/superwaffen/festung.py): nur Modell und Bild, keine Werte.
+def look_feuerbasis(s):
+    marken = ''.join(re.findall(r'^    ExtraPublicBone[^\n]*\n', s, re.M))
+    if marken.count('STATION') != 4:
+        m.fehler('Feuerbasis: vier Kampfstände erwartet')
+    s = eigenes_modell(s, 'JGXFBS', 26, 26, 15, RAUCH_KLEIN, geruest=(2, 3), turm=turmknochen('PRIMARY'))
+    return ersetze(s, r'^(  Draw = W3DModelDraw ModuleTag_01\n)', lambda t: t.group(1) + marken)
+
+
+LOOK = {'FireBase': (look_feuerbasis, 'JGXFeuerbasis')}
+
+
+def neuer_look(t):
+    for name, (umbau, bild) in LOOK.items():
+        m.GERADE[0] = V + name
+        muster = rf'^Object[ \t]+{V}{name}\b.*?^End\b'
+        block = re.search(muster, t, re.M | re.S)
+        if not block:
+            m.fehler('Objekt fehlt')
+        s = umbau(block.group(0))
+        if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Bilder', bild + '.png')):
+            s = setze(setze(s, 'ButtonImage', bild), 'SelectPortrait', bild)
+        t = t[:block.start()] + s + t[block.end():]
+    return t
 
 
 def dozer(ini):
@@ -137,7 +164,7 @@ def build_files(ini, dateien):
     t, zahl = re.subn(r'^(\s*Object\s*=\s*SupW_AmericaWarFactory)\b(?![^\n;]*Fabrik)', rf'\1 {N}Fabrik', t, flags=re.M)
     if zahl < 8:
         m.fehler(f'Voraussetzung Waffenfabrik: nur {zahl} Treffer')
-    aus[n] = t
+    aus[n] = neuer_look(t.replace('\r\n', '\n'))
     # Neue Knöpfe auf freien Plätzen
     n, t = stand('Data\\INI\\CommandSet.ini')
     fabrik = {}
