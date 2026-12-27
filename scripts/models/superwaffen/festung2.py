@@ -16,6 +16,14 @@ from lager import QUER, Matrix, Satz, Vector, abspann, aggregat, an, bmesh, bode
 G = 2.5
 
 
+def weit(bewegung):
+    """Bewegung aus ../mercer (Spielmass) in Bauweite: Beim Schreiben werden alle Wege mit verkleinert."""
+    def neu():
+        n, K = bewegung()
+        return n, [(kn, art, w if art == k.w.ANIM_CHANNEL_Q else [x * G for x in w]) for kn, art, w in K]
+    return neu
+
+
 # ---------------------------------------------------------------- Flugplatz
 def shelter(W, b, l, h, tb, th, nr):
     """Gepanzerter Flugzeugbunker: Tor bei x = 0 nach +x, l nach hinten; b halbe Breite, tb/th Torbreite und -hoehe."""
@@ -524,11 +532,11 @@ def kanone(schaden=0, schnee=0):
 
 def kanone_animation():
     n, Q = 140, k.w.ANIM_CHANNEL_Q
-    hoch = sz.verlauf(n, (0, -(KAN_HOCH + 6) / G), (38, -(KAN_HOCH + 6) / G), (n - 6, 0.0))
+    hoch = sz.verlauf(n, (0, -(KAN_HOCH + 6)), (38, -(KAN_HOCH + 6)), (n - 6, 0.0))
     K = [('SAEULE', k.w.ANIM_CHANNEL_Z, hoch)]
     for i in range(KLAPPEN):
         w = math.tau * i / KLAPPEN
-        K.append((_klappe(i), Q, [sz.q((-math.sin(w), math.cos(w), 0), a) for a in sz.verlauf(n, (0, 0), (i * 3, 0), (44 + i * 3, 122.0))]))
+        K.append((_klappe(i), Q, [sz.q((-math.sin(w), math.cos(w), 0), a) for a in sz.verlauf(n, (0, 0), (1 + i * 3, 0), (44 + i * 3, 122.0))]))
     return n, K
 
 

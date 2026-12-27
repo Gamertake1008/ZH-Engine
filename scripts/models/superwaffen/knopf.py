@@ -158,7 +158,7 @@ def waffenfabrik():
 
 
 def flugplatz():
-    _festung('flugplatz', (47, -46, 31), (-1.2, 0.0, 0.8), 56, 0.085)
+    _festung('flugplatz', (47, -46, 31), (-0.6, -0.4, 0.8), 63, 0.074)
 
 
 def strategie():

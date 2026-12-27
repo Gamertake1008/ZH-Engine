@@ -636,13 +636,13 @@ BAU.update(flugplatz=('JGXFLU', fz.flugplatz, lambda: (181, dreher(('RADAR',), 1
            emp=('JGXEMP', fz.emp, None, dict(SICHT, abstand=210, hoehe=20), FEIN),
            nachschub=('JGXNAS', fz.nachschub, fz.nachschub_bewegung, dict(WEIT, abstand=590, winkel=-45), GROB),
            abwurf=('JGXABW', fz.abwurf, lambda: (121, dreher(('RADAR',), 121)), dict(WEIT, abstand=380, winkel=-45, hoehe=10), FEIN))
-# Bewegliche Teile als eigene Modelle, die das Spiel fuer sich oeffnet und schliesst: Name, Bau, Bewegung (Wege in Spielmass), Massstab, Licht
-TEILE = dict(zentrale_tor=('JGXZENT', zentrale_tor, lambda: rolltor_animation(TOR_H / GROB), GROB, None),
-             haubitze=('JGXSTR1', fz.haubitze, fz.sz.haubitze_animation, GROB, None), geschuetz=('JGXSTRK', fz.geschuetz_offen, None, GROB, None),
-             panzerwall=('JGXSTRW', fz.panzerwall, fz.sz.wall_animation, GROB, None),
-             radar=('JGXSTR2', fz.radarkopf, fz.sz.radar_animation, GROB, None), suche=('JGXSTR3', fz.radarkopf, fz.sz.suche_animation, GROB, None),
+# Bewegliche Teile als eigene Modelle, die das Spiel fuer sich oeffnet und schliesst: Name, Bau, Bewegung (Wege in Bauweite), Massstab, Licht
+TEILE = dict(zentrale_tor=('JGXZENT', zentrale_tor, lambda: rolltor_animation(TOR_H), GROB, None),
+             haubitze=('JGXSTR1', fz.haubitze, fz.weit(fz.sz.haubitze_animation), GROB, None), geschuetz=('JGXSTRK', fz.geschuetz_offen, None, GROB, None),
+             panzerwall=('JGXSTRW', fz.panzerwall, fz.weit(fz.sz.wall_animation), GROB, None),
+             radar=('JGXSTR2', fz.radarkopf, fz.weit(fz.sz.radar_animation), GROB, None), suche=('JGXSTR3', fz.radarkopf, fz.weit(fz.sz.suche_animation), GROB, None),
              warnlicht=('JGXFLUW', fz.flug_warnlicht, lambda: (31, dreher([f'WARN{i:02d}' for i in range(1, 5)], 31)), GROB, (255, 150, 20)),
-             **{f'tor{n + 1}': (f'JGXFLU{n + 1}', lambda n=n: fz.flug_tor(n), lambda n=n: rolltor_animation(fz.fp.HANGARS[n][6], fz.fp.FELDER, 40), GROB, None) for n in range(4)})
+             **{f'tor{n + 1}': (f'JGXFLU{n + 1}', lambda n=n: fz.flug_tor(n), lambda n=n: rolltor_animation(fz.fp.HANGARS[n][6] * GROB, fz.fp.FELDER, 40), GROB, None) for n in range(4)})
 
 
 def vorschau(bau, sicht, schaden=0, schnee=0):
