@@ -46,6 +46,10 @@ public:
 
 	Bool loadFromIniFile();
 
+	// AOD mode: the skirmish menu with the AOD map. It keeps its settings in a file of its own.
+	static void setAodMode( Bool aod ) { s_aodMode = aod; }
+	static Bool isAodMode() { return s_aodMode; }
+
 	virtual Bool write() override;
 	AsciiString getSlotList();
 	void setSlotList();
@@ -60,4 +64,7 @@ public:
 
   Money getStartingCash() const;
   void setStartingCash( const Money &startingCash );
+
+private:
+	static Bool s_aodMode;
 };

@@ -42,6 +42,7 @@ lädt sie zusätzlich. Inhalt:
 
 - ui_stile.py          -> Art\\Textures\\JGStil<N>Basis.tga / JGStil<N>Akzent.tga und
   Data\\INI\\MappedImages\\HandCreated\\JudgementStile.ini: die sechs Stile der Steuerleiste (Options.ini UIStil).
+- aod_menue.py         -> MainMenu.wnd und WindowTransitions.ini mit dem AOD-Knopf
 - ui_menue.py          -> Window\\Menus\\JudgementOberflaeche.wnd (Seite „Oberfläche“), OptionsMenu.wnd mit dem Knopf
   dorthin, Art\\Textures\\JGFarbrad.tga (Farbrad).
 
@@ -442,6 +443,8 @@ def main(spielordner, ausgabe):
     import gla_luft
     import gla_luft_ki
     ini = original_inis(spielordner)
+    import aod_menue
+    dateien.update(aod_menue.build_files(lies_aus_big, spielordner, ini))
     dateien.update(gla_luft.build_files(ini))
     import gla_infanterie
     dateien.update(gla_infanterie.build_files(ini, dateien))

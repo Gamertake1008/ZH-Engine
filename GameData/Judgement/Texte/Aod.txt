@@ -6,3 +6,5 @@ GUI:AodBoss = %ls  %d | %ls  %d
 GUI:AodWaveBegins = Welle %d | Wave %d
 GUI:AodThrough = Ein Gegner ist durchgebrochen! | An enemy broke through!
 OBJECT:JudgementAodKern = Reaktorkern | Reactor Core
+GUI:AodMode = ART OF DEFENSE | ART OF DEFENSE
+GUI:AodModeTip = Halte die Wellen auf: 25, 45 oder 100, je nach Stufe des Computergegners. | Stop the waves: 25, 45 or 100, depending on the level of the computer opponent.

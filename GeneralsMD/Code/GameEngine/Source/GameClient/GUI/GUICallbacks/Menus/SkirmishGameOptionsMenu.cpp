@@ -167,6 +167,9 @@ static Int getNextSelectablePlayer(Int start)
 	return -1;
 }
 
+Bool SkirmishPreferences::s_aodMode = FALSE;
+static const char *const AodMap = "maps\\aod eisental\\aod eisental.map";
+
 SkirmishPreferences::SkirmishPreferences()
 {
 	loadFromIniFile();
@@ -185,7 +188,14 @@ Bool SkirmishPreferences::loadFromIniFile()
 		return load(fname);
 	}
 
-	return load("Skirmish.ini");
+	const Bool loaded = load("Skirmish.ini");
+	if (!s_aodMode)
+		return loaded;
+
+	// Name, general and color come from the skirmish until the AOD mode has been used once
+	erase("SlotList");
+	erase("StartingCash");
+	return load("Skirmish_AOD.ini");
 }
 
 AsciiString SkirmishPreferences::getSlotList()
@@ -277,6 +287,9 @@ Bool SkirmishPreferences::usesSystemMapDir()
 AsciiString SkirmishPreferences::getPreferredMap()
 {
 	AsciiString ret;
+	if (s_aodMode && isValidMap(AodMap, TRUE))
+		return AodMap;
+
 	SkirmishPreferences::const_iterator it = find("Map");
 	if (it == end())
 	{
@@ -1298,7 +1311,9 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
   TheSkirmishGameInfo->setSlot(0,gSlot);
 
 	SkirmishBattleHonors honors;
-	if (honors.getWins() > 10)
+	if (SkirmishPreferences::isAodMode())
+		gSlot.setState(SLOT_EASY_AI);
+	else if (honors.getWins() > 10)
 		gSlot.setState(SLOT_BRUTAL_AI);
 	else if (honors.getWins() > 5)
 		gSlot.setState(SLOT_MED_AI);
@@ -1351,6 +1366,12 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	GadgetSliderSetPosition( sliderGameSpeed, sliderPos );
 	setFPSTextBox(sliderPos);
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
+	if (SkirmishPreferences::isAodMode())
+	{
+		buttonSelectMap->winHide(TRUE);
+		if (GameWindow *title = TheWindowManager->winGetWindowFromId(parentSkirmishGameOptions, TheNameKeyGenerator->nameToKey("SkirmishGameOptionsMenu.wnd:StaticTextTitle")))
+			GadgetStaticTextSetText(title, TheGameText->fetch("GUI:AodMode"));
+	}
 	/* hey, for now we're also going to disable the map select button until it doesn't crash */
 	//buttonSelectMap->winEnable( FALSE );
 	//buttonSelectMap->winEnable( TRUE );
