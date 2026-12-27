@@ -585,12 +585,27 @@ def emp(schaden=0, schnee=0):
         quader((x, 0, 44.1), (3, 23.4, 21.4), 'hell', 0.5, **E)
     for v in (1, -1):
         quader((-9.6, v * 10.8, 44), (6, 0.8, 12), 'team', 0.15, **E)
-        Q.rohr([(-24, v * 6, 54), (-14, v * 7, 56.6), (6, v * 7, 56.6), (14, v * 7, 54)], 0.9, 'kupfer', 8, 3)
-    # EMP-Schuessel obenauf
-    W = lage((0, 0, 55), 0) @ Matrix.Rotation(math.radians(80), 4, 'Y')
-    D = [(0.4, 0), (4, 0.6), (7, 2.0), (9.4, 4.2)]
-    drehteil(D + [(r, z - 0.7) for r, z in reversed(D)] + [D[0]], 'hell', wo=lage((2, 0, 9)) @ W, seiten=20, schicht='klein', **E)
-    Q.rohr([(0, 0, 54), (1, 0, 62)], 1.3, 'graphit', 9)
+        for h in (0, 1.7):                                      # Kabelpaare an der Seite zu den Spulen
+            Q.rohr([(-24, v * 9.6, 38 + h), (-17, v * 12.6, 37 + h), (6, v * 12.6, 37 + h), (13, v * 11, 39 + h)], 0.55, 'gummi', 7, 3)
+        for x in (-10, 1.5):
+            Q.kasten(lage((x, v * 11.4, 37.8)), (2.4, 2.8, 4), 'graphit')
+    # Obenauf: kleine Suchantenne und zwei Kondensatoren zwischen den Spulenringen
+    W = lage((-9.5, 0, 53.6))
+    Q.dreh(W, [(4.4, 0), (4.4, 1.2), (2.0, 1.8), (2.0, 5), (0, 5)], 'graphit', 16)
+    D = W @ lage((0.6, 0, 8.4)) @ Matrix.Rotation(math.radians(76), 4, 'Y')
+    P = [(0.4, 0), (2.6, 0.4), (4.4, 1.2), (5.8, 2.4)]
+    Q.dreh(D, P + [(r, z - 0.6) for r, z in reversed(P)] + [P[0]], 'hell', 20)
+    Q.dreh(D, [(0.7, 0), (0.7, 3.4), (0, 3.8)], 'graphit', 8)
+    for i in range(3):
+        w = math.tau * i / 3
+        Q.rohr([D @ Vector((4.6 * math.cos(w), 4.6 * math.sin(w), 1.4)), D @ Vector((0, 0, 3.4))], 0.16, 'stahl', 5)
+    for v in (1, -1):
+        M = lage((1.6, v * 5.2, 54.8))
+        walze(M @ Vector((-3.4, 0, 0)), M @ Vector((3.4, 0, 0)), 2.0, 'graphit', seiten=14, schicht='klein', **E)
+        for x in (-2.4, 0, 2.4):
+            walze(M @ Vector((x - 0.35, 0, 0)), M @ Vector((x + 0.35, 0, 0)), 2.3, 'kupfer', seiten=14, schicht='klein', **E)
+    for x in (-19, 12):
+        Q.luke(lage((x, 0, 53.7)), 2.6, 'graphit')
     Q.fertig()
     S.fertig()
     ende(24, (-24, 24), 34)

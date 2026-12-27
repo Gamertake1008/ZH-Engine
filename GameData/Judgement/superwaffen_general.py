@@ -81,7 +81,78 @@ def look_feuerbasis(s):
     return ersetze(s, r'^(  Draw = W3DModelDraw ModuleTag_01\n)', lambda t: t.group(1) + marken)
 
 
-LOOK = {'FireBase': (look_feuerbasis, 'JGXFeuerbasis')}
+DAMPF = (('DAMPF01', 'SteamVent'), ('DAMPF02', 'SteamVent'))
+
+
+def mit_marken(s, zahl, umbau):
+    """Umbauen, die öffentlichen Knochen des ersten Moduls dabei behalten (Rollwege, Strahlknoten)."""
+    kopf = re.search(r'^  Draw\s*=\s*W3DModelDraw ModuleTag_01\b.*?^  End\b', s, re.M | re.S).group(0)
+    marken = re.findall(r'^    ExtraPublicBone[^\n]*\n', kopf, re.M)
+    if len(marken) != zahl:
+        m.fehler(f'{len(marken)} öffentliche Knochen statt {zahl}')
+    return ersetze(umbau(s), r'^(  Draw = W3DModelDraw ModuleTag_01\n)', lambda t: t.group(1) + ''.join(marken))
+
+
+def tausche_modelle(s, alt, neu, paare):
+    for a, b in paare:
+        s, zahl = re.subn(rf'\b{alt}_{a}([DE]?)\b', rf'{neu}{b}\1', s)
+        if not zahl:
+            m.fehler(f'Modell {alt}_{a} fehlt')
+    return s
+
+
+def look_zentrale(s):
+    s = eigenes_modell(s, 'JGXZEN', 60, 70, 49, RAUCH, geruest=(4, 5, 6, 7))      # Modul 4 ist das Tor, 5 bis 7 Gerüst und Kran
+    return re.sub(r'\bABBtCmdHQ_A7[DE]?\b', 'JGXZENT', s)
+
+
+def look_fabrik(s):
+    s = eigenes_modell(s, 'JGXWAF', 53, 60, 40, RAUCH, geruest=(2, 3, 5, 6, 7, 8))
+    s = re.sub(r'\bABWarFact_A8[DE]?\b', 'JGXFABT', s)
+    s = re.sub(r'\bABWarFact_A2\b', 'JGXFABW', s)
+    return m.tausche_block(s, r'Draw\s*=\s*W3DModelDraw ModuleTag_03\b', m._arme('JGXFABK'))
+
+
+def look_flugplatz(s):
+    s = mit_marken(s, 17, lambda t: eigenes_modell(t, 'JGXFLU', 112, 74, 25, RAUCH, geruest=range(2, 10)))
+    return tausche_modelle(s, 'ABArFrcCmd', 'JGXFLU', (('A7', '1'), ('A8', '2'), ('A2', '3'), ('A3', '4'), ('A9', 'W')))
+
+
+def look_strategie(s):
+    s = eigenes_modell(s, 'JGXSTR', 62, 44, 24, RAUCH, geruest=range(2, 10))
+    s = tausche_modelle(s, 'ABStrategy', 'JGXSTR', (('A1', '1'), ('A8', 'K'), ('A7', 'W'), ('A2', '2'), ('A3', '3')))
+    s = re.sub(r'^(\s*(?:Hide|Show)SubObject\s*=\s*)Chassis[ \t]*$', r'\g<1>RUMPF01A', s, flags=re.M)
+    s = ersetze(s, r'^      WeaponMuzzleFlash[^\n]*\n', '      WeaponFireFXBone = PRIMARY Muzzle\n')
+    # Wall und Radar stehen im Modell ausgefahren: auf der Baustelle das erste Bild (eingefahren) zeigen
+    s, zahl = re.subn(r'^(\s*Model\s*=\s*(JGXSTR[W2])\s*\n)(\s*Flags\s*=\s*)(ADJUST_HEIGHT)', r'\1      Animation = \2.\2\n      AnimationMode = MANUAL\n\3START_FRAME_FIRST \4', s, flags=re.M)
+    if zahl != 2:
+        m.fehler(f'Strategiezentrum: {zahl} Baustellenzustände statt 2')
+    return s
+
+
+def look_partikel(s):
+    s = mit_marken(s, 5, lambda t: eigenes_modell(t, 'JGXPKA', 64, 38, 38, RAUCH, geruest=(2, 3, 4, 5)))
+    s = re.sub(r'\bABSDILink_A1([DE]?)\b', r'JGXPKK\1', s)
+    # Die Kanone steht im Modell ausgefahren: auf der Baustelle das erste Bild (versenkt) zeigen
+    s, zahl = re.subn(r'^(\s*Model\s*=\s*(JGXPKK[DE]?)\s*\n)(\s*Flags\s*=\s*)(ADJUST_HEIGHT)', r'\1      Animation = \2.\2\n      AnimationMode = MANUAL\n\3START_FRAME_FIRST \4', s, flags=re.M)
+    if zahl != 3:
+        m.fehler(f'Partikelkanone: {zahl} Baustellenzustände statt 3')
+    return s
+
+
+SIGNAL = ('FLARE01', 'LandingZoneSmoke')
+# Neues Aussehen: Umbau und Knopfbild. Maße, Preise, Waffen und Fähigkeiten bleiben, wie sie sind.
+LOOK = {'FireBase': (look_feuerbasis, 'JGXFeuerbasis'),
+        'CommandCenter': (look_zentrale, 'JGXZentrale'),
+        'PowerPlant': (lambda s: eigenes_modell(s, 'JGXKRW', 22, 30, 46, RAUCH, dampf=DAMPF, ausbau=True), 'JGXKraftwerk'),
+        'Barracks': (lambda s: eigenes_modell(s, 'JGXKAS', 55, 45, 20, RAUCH), 'JGXKaserne'),
+        'WarFactory': (look_fabrik, 'JGXWaffenfabrik'),
+        'Airfield': (look_flugplatz, 'JGXFlugplatz'),
+        'StrategyCenter': (look_strategie, 'JGXStrategiezentrum'),
+        'ParticleCannonUplink': (look_partikel, 'JGXPartikelkanone'),
+        'PatriotBattery': (lambda s: eigenes_modell(s, 'JGXEMP', 12, 1, 14, RAUCH_KLEIN, geruest=(2, 3), turm=turmknochen('PRIMARY', 'SECONDARY', 'TERTIARY')), 'JGXEmpPatriot'),
+        'SupplyCenter': (lambda s: eigenes_modell(s, 'JGXNAS', 44, 45, 24, RAUCH), 'JGXNachschub'),
+        'SupplyDropZone': (lambda s: eigenes_modell(s, 'JGXABW', 27, 27, 9, (RAUCH[0], RAUCH[1] + (SIGNAL,)), geruest=(2, 3), dampf=(SIGNAL,)), 'JGXAbwurfzone')}
 
 
 def neuer_look(t):

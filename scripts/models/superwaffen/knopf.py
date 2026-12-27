@@ -1,6 +1,6 @@
 """Knopfbilder der neuen Stellungen, der Fabrik und des Dozers: Gefechtsszenen auf der Buehne von ../mercer/knopfbilder.py.
 
-  blender -b --factory-startup -P knopf.py -- <atlas|tomahawk|longrange|bunker|fabrik|dozer> <ausgabe.png> [breite] [proben]
+  blender -b --factory-startup -P knopf.py -- <atlas|tomahawk|longrange|bunker|fabrik|dozer|feuerbasis|zentrale|...> <ausgabe.png> [breite] [proben]
 Danach: py ../mercer/knopf_fertig.py <ausgabe.png> <gross.png> ../../../GameData/Judgement/Bilder/JGX....png
 """
 import os
@@ -116,6 +116,83 @@ def dozer():
             if schicht == 'kette':
                 o.data.materials[0] = stoff
     bau((11.2, -8.8, 3.1), (0.1, 0.0, 1.95), 50, s.dozer, dict(ARM01=dreh('Y', 6), HAND01=dreh('Y', 8)), 0.075, 0, dazu)
+
+
+# ---- Die elf neu gebauten Gebaeude (festung.py): Blick schraeg von vorn oben, damit Hof und Aufbauten zu sehen sind ----
+def _festung(name, kamera, ziel, brennweite, groesse=0.1, wendung=0.0, dazu=None, drehungen=None, zusatz=()):
+    import festung
+    import feinheit
+    k.ZUSTAND.update(fahrzeug=True, schaden=0, schnee=0)
+    for art, wie in (('holz', (0.95, 0.0, 0.7)), ('plane', (0.92, 0.0, 0.6)), ('gummi', (0.75, 0.0, 0.3)), ('rot', (0.6, 0.1, 0.4))):
+        b.feld.LACKE.setdefault(art, (k.FAHRZEUGFARBEN[art], tuple(min(1, c * 1.5) for c in k.FAHRZEUGFARBEN[art])) + wie)
+
+    def baue():
+        festung.BAU[name][1](0, 0)
+        for teil in zusatz:
+            teil(festung)
+        feinheit.zeichne()
+    return bau(kamera, ziel, brennweite, baue, drehungen or {}, groesse, wendung, dazu, farben=(b.SPERREN_WEG, *b.WEITE_RUINEN), wrack='platz(96, -30)')
+
+
+def feuerbasis():
+    P = _festung('feuerbasis', (16.5, -13.5, 7.6), (1.2, 0.6, 1.5), 41, 0.085, 0, None, dict(TURRET01=dreh('Z', -14), TURRETEL=dreh('Y', -16)))
+    n = 'WEAPONA01' if 'WEAPONA01' in k.KNOCHEN else 'BARREL01'
+    a = P(n)
+    muendungsfeuer(a, (P(n, k.KNOCHEN[n][1] + Vector((100, 0, 0))) - a).normalized(), 0.9)
+
+
+def zentrale():
+    _festung('zentrale', (40, -30, 19), (0.2, 0.4, 3.0), 52)
+
+
+def kraftwerk():
+    _festung('kraftwerk', (28, -22, 12), (0.3, 0, 4.0), 46, 0.11)
+
+
+def kaserne():
+    _festung('kaserne', (33, -25, 15), (0.2, -0.2, 1.3), 52)
+
+
+def waffenfabrik():
+    _festung('waffenfabrik', (40, -26, 16), (0.2, -0.6, 3.0), 45)
+
+
+def flugplatz():
+    _festung('flugplatz', (47, -46, 31), (-1.2, 0.0, 0.8), 56, 0.085)
+
+
+def strategie():
+    _festung('strategie', (36, -27, 16.5), (0.3, 0.0, 2.3), 53, zusatz=(lambda f_: f_.fz.geschuetz_offen(), lambda f_: f_.fz.radarkopf()))
+
+
+def partikel():
+    def strahl():
+        for i in range(26):                                     # Strahl aus der Kanone in den Himmel
+            schein(Vector((6.15, 0, 9.6 + i * 1.1)), 1.5, (0.35, 0.62, 1.0), 2.4)
+        lampe((6.15, 0, 10.5), (0.35, 0.62, 1.0), 2600, 0.8)
+    _festung('partikel', (38, -25, 13), (1.4, 0.0, 4.2), 47, zusatz=(lambda f_: _ohne_neu(f_.fz.kanone),))
+    strahl()
+
+
+def _ohne_neu(bau_):
+    alt, k.neu = k.neu, lambda *a, **q: None
+    bau_(0, 0)
+    k.neu = alt
+
+
+def emp():
+    P = _festung('emp', (12.6, -10.4, 5.2), (0.1, 0.1, 2.9), 48, 0.1, 0, None, dict(TURRET01=dreh('Z', -8), TURRETEL=dreh('Y', -16)))
+    a = P('WEAPONA01')
+    r = (P('WEAPONA01', k.KNOCHEN['WEAPONA01'][1] + Vector((100, 0, 0))) - a).normalized()
+    rakete(a + r * 1.5, r, 1.7, 0.16, 2.0)
+
+
+def nachschub():
+    _festung('nachschub', (31, -30, 18), (0.2, 0.2, 1.4), 52)
+
+
+def abwurf():
+    _festung('abwurf', (21, -19, 12), (0.0, 0.2, 0.7), 53)
 
 
 if __name__ == '__main__':

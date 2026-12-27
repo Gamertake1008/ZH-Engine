@@ -119,6 +119,11 @@ def _teile_flaeche(o, kn, art, R):
             r = bmesh.ops.inset_individual(g, faces=innen, thickness=breit, depth=0.0, use_even_offset=True)
             for q in r['faces']:
                 q.material_index = stoff
+        for achse in (X, Y):                                  # an spitzen Ecken schiesst der Rand sonst weit ueber das Blech hinaus
+            w = [p.dot(achse) for p in P]
+            for v in g.verts:
+                d = v.co.dot(achse)
+                v.co += achse * (min(max(d, min(w)), max(w)) - d)
         for q in g.faces:
             if q.material_index == 0 and R.random() < 0.4:
                 q.material_index = R.choice((4, 5))

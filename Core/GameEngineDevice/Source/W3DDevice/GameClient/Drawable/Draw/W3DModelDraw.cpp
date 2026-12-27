@@ -3887,7 +3887,8 @@ Bool W3DModelDraw::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelTo
 		}
 	}
 
-	if (info.m_recoilBone || info.m_muzzleFlashBone)
+	// The recoil list is empty while the state was set before its bones could be read (outside of the logic update).
+	if ((info.m_recoilBone || info.m_muzzleFlashBone) && specificBarrelToUse < (Int)m_weaponRecoilInfoVec[wslot].size())
 	{
 		//DEBUG_LOG(("START muzzleflash %08lx for Draw %08lx state %s at frame %d",info.m_muzzleFlashBone,this,m_curState->m_description.str(),TheGameLogic->getFrame()));
 		WeaponRecoilInfo& recoil = m_weaponRecoilInfoVec[wslot][specificBarrelToUse];
