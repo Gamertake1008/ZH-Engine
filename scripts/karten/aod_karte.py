@@ -306,8 +306,8 @@ def bestuecke(rng, s, h, d, halb, rampe, dichte, frei, steil, linie, X, Y):
     for (ax, ay), (bx, by) in RAMPEN:
         s.strasse('GravelRoad', [(ax, ay), ((ax + bx) / 2, (ay + by) / 2), (bx, by)])
 
-    # Kern: Anlage im Süden (Platzhalter, bis er ein eigenes Modell bekommt)
-    s('ChemicalFactory', *KERN, 0.0, 'teamPlyrCivilian')
+    # Kern: Anlage im Süden (Modell scripts/models/aod/kern.py)
+    s('JudgementAodKern', *KERN, 0.0, 'teamPlyrCivilian')
     for a in (-1, 1):
         for y in (KERN[1] - 16, KERN[1] + 16):
             s('SoccerStadiumLight', KERN[0] + a * 23, y, 0.0)

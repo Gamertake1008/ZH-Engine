@@ -49,6 +49,7 @@ def neu(schaden=0, schnee=0, bild=False):
     ZUSTAND.update(schaden=schaden, schnee=schnee, bild=bild)
 
 
+PLASMA = ((0.0, (0.93, 0.80, 1.0)), (0.035, (0.62, 0.26, 1.0)), (0.13, (0.27, 0.035, 0.98)), (0.28, (0.12, 0.01, 0.60)))          # Adern: hell nach dunkel
 # ---- Material: alles landet als fertige Farbe im Leuchtkanal, damit es sich in einem Zug backen laesst ------------
 FARBEN = {
     'weiss': (0.70, 0.685, 0.64), 'hell': (0.40, 0.392, 0.37), 'graphit': (0.066, 0.067, 0.070), 'stahl': (0.155, 0.150, 0.143),
@@ -195,7 +196,7 @@ def stoff(art):
         f = b.misch(b.r('GREATER_THAN', s, 0.34), f, FARBEN['schwarz'])
     if art == 'plasma':          # helle Adern im Lila, leuchtet selbst
         v = b.r('ABSOLUTE', b.r('SUBTRACT', b.rausch(pos, 0.42, 4, 0.55), 0.5))
-        f = b.rampe(v, (0.0, (0.93, 0.80, 1.0)), (0.035, (0.62, 0.26, 1.0)), (0.13, (0.27, 0.035, 0.98)), (0.28, (0.12, 0.01, 0.60)))
+        f = b.rampe(v, *PLASMA)
         e = b.k('ShaderNodeEmission', {'Color': f, 'Strength': 1.0})
         b.l.new(e.outputs[0], b.n['Material Output'].inputs['Surface'])
         MATERIAL[art] = b.m
@@ -956,4 +957,4 @@ def haupt(kurz, baue, animation=None, sicht=None, **mehr):
     n = kurz + ('', 'D', 'E')[schaden] + 'S' * schnee
     schreibe(n, ordner, n, n + 'g', int(arg[3]) if len(arg) > 3 else 2048, int(arg[4]) if len(arg) > 4 else 24, animation() if animation and schaden < 2 else None, plasmatex=kurz + 'p', **mehr)
     if len(arg) > 5:
-        schau(arg[5], n, n + 'g', ordner, **(sicht or {}))
+        schau(arg[5], n, n + 'g' if os.path.exists(os.path.join(ordner, n + 'g.png')) else None, ordner, **(sicht or {}))

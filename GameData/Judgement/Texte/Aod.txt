@@ -5,3 +5,4 @@ GUI:AodNext = Nächste in %d:%02d | Next in %d:%02d
 GUI:AodBoss = %ls  %d | %ls  %d
 GUI:AodWaveBegins = Welle %d | Wave %d
 GUI:AodThrough = Ein Gegner ist durchgebrochen! | An enemy broke through!
+OBJECT:JudgementAodKern = Reaktorkern | Reactor Core
