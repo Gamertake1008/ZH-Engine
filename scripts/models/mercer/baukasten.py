@@ -481,6 +481,8 @@ def _cycles(proben):
         sc.cycles.device = 'GPU'
     except Exception:
         sc.cycles.device = 'CPU'
+    if os.environ.get('ZH_NUR_CPU'):                          # Grafikkarte frei lassen, solange gespielt wird
+        sc.cycles.device = 'CPU'
     sc.view_settings.view_transform = 'Standard'
 
 
