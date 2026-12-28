@@ -4,8 +4,9 @@
   Verteilt wird sie aus GameData/Judgement/Karten (dort als Ausgabeordner "GameData/Judgement/Karten/Sandbox Generaele").
 
 Wer dazugehört und was er bauen kann, liest das Skript aus den Spieldaten (PlayerTemplate, Bauleiste des Bauarbeiters). Kommt ein General dazu,
-genügt ein neuer Lauf: er bekommt das nächste freie Feld seines Volks. Aus der Vorlage (Sandbox Lite) kommen nur Seiten, Skripte (Geld, Rang, Karte
-aufgedeckt) und Licht. Alles gehört dem ersten Spieler (dem Gastgeber).
+genügt ein neuer Lauf: er bekommt das nächste freie Feld seines Volks. Aus der Vorlage (Sandbox Lite oder die fertige Karte selbst) kommen nur
+Seiten, das Skript „Karte aufgedeckt“ und Licht. Alles gehört dem ersten Spieler (dem Gastgeber). Jeder Spieler hat nach einer Sekunde Rang 5
+und PUNKTE Generals- oder Forschungspunkte (map.ini) und bekommt sein Geld jede Sekunde wieder aufgefüllt.
 """
 import math
 import os
@@ -24,7 +25,8 @@ START_H = 84
 LUECKE = 34.0
 WINKEL = -math.pi / 4
 VOELKER = ('America', 'China', 'GLA')
-NUR_PLATZ = {'AmericaMercerGeneral'}      # Modelle noch nicht fertig: Feld und Name, aber keine Gebäude
+NUR_PLATZ = set()                  # Generäle ohne fertige Modelle: Feld und Name, aber keine Gebäude
+GELD, PUNKTE = 9999999, 9999
 NAMEN = {'America': 'USA', 'AmericaSuperWeaponGeneral': 'SUPERWAFFEN', 'AmericaLaserGeneral': 'LASER', 'AmericaAirForceGeneral': 'LUFTWAFFE', 'AmericaMercerGeneral': 'MERCER', 'China': 'CHINA', 'ChinaTankGeneral': 'PANZER',
          'ChinaInfantryGeneral': 'INFANTERIE', 'ChinaNukeGeneral': 'NUKLEAR', 'ChinaDonnerGeneral': 'DONNER', 'GLA': 'GLA', 'GLAToxinGeneral': 'GIFT', 'GLADemolitionGeneral': 'SPRENGSTOFF', 'GLAStealthGeneral': 'TARNUNG',
          'GLASchrottbaronGeneral': 'SCHROTTBARON', 'Boss': 'BOSS'}
@@ -143,6 +145,38 @@ class Datei:
             b += struct.pack('<I', self.nr(k) << 8 | art) + (bytes([w]) if art == 0 else struct.pack('<i', w) if art == 1 else self.text(w))
         return self.stueck('Object', 3, b)
 
+    def skript(self, name, einmal, bedingung, taten, sekunden=0):
+        """bedingung und taten: (Nummer aus Scripts.h, Name, Werte); Werte: (Art, Zahl, Kommazahl, Text)"""
+        def teil(nr, n, werte):
+            return struct.pack('<iIi', nr, self.nr(n) << 8 | 3, len(werte)) + b''.join(struct.pack('<iif', *w[:3]) + self.text(w[3]) for w in werte)
+        b = self.text(name) + self.text('') * 3 + bytes([1, einmal, 1, 1, 1, 0]) + struct.pack('<i', sekunden)
+        return self.stueck('Script', 2, b + self.stueck('OrCondition', 1, self.stueck('Condition', 4, teil(*bedingung))) + b''.join(self.stueck('ScriptAction', 2, teil(*t)) for t in taten))
+
+    def seiten(self):
+        """Seiten der Vorlage; die Skripte stehen beim Zivilisten, denn nur dessen Seite bleibt im Gefecht erhalten. Behalten wird nur „Karte aufgedeckt“."""
+        v, alt = self.stuecke['SidesList']
+        def lies(b):
+            p = 0
+            while p < len(b):
+                i, w, l = struct.unpack('<IHi', b[p:p + 10])
+                yield i, w, b[p + 10:p + 10 + l]
+                p += 10 + l
+        p = alt.rindex(struct.pack('<I', self.nr('PlayerScriptsList')))
+        (_, lv, listen), = lies(alt[p:])
+        listen = [x for _, _, x in lies(listen)]
+        zivil = max(range(len(listen)), key=lambda i: len(listen[i]))
+        behalten = [x for _, _, x in lies(listen[zivil]) if struct.pack('<I', self.nr('MAP_REVEAL_ALL_PERM') << 8 | 3) in x]
+        if len(behalten) != 1:
+            raise SystemExit('Skript „Karte aufgedeckt“ nicht gefunden')
+        spieler = [(11, 0, 0.0, f'player{i}') for i in range(8)]
+        immer, uhr = (3, 'CONDITION_TRUE', []), (4, 0, 0.0, 'start')
+        listen[zivil] = self.stueck('Script', 2, behalten[0]) + b''.join([
+            self.skript('geld', 0, immer, [(154, 'PLAYER_SET_MONEY', [s, (0, GELD, 0.0, '')]) for s in spieler], 1),
+            # Erst nach einer Sekunde: Der Beginn der Forschung setzt die Punkte noch einmal zurück
+            self.skript('uhr', 1, immer, [(6, 'SET_TIMER', [uhr, (0, 30, 0.0, '')])]),
+            self.skript('rang', 1, (4, 'TIMER_EXPIRED', [uhr]), [(274, 'PLAYER_SET_RANKLEVEL', [s, (0, 5, 0.0, '')]) for s in spieler])])
+        return v, alt[:p] + self.stueck('PlayerScriptsList', lv, b''.join(self.stueck('ScriptList', 1, x) for x in listen))
+
     def schreibe(self, pfad, neu):
         koerper = b''.join(self.stueck(n, *neu.get(n, alt)) for n, alt in self.stuecke.items())
         kopf = b'CkMp' + struct.pack('<i', len(self.namen)) + b''.join(bytes([len(n)]) + n.encode('latin-1') + struct.pack('<I', i) for n, i in reversed(self.namen.items()))
@@ -248,9 +282,11 @@ def main(spiel, big, vorlage, ziel):
     klassen = b''.join(struct.pack('<4i', e, breit * breit, breit, 0) + datei.text(name) for e, (name, breit, _) in zip(erste, BOEDEN))
     neu = {'HeightMapData': (4, struct.pack('<4i', w, t, RAND, 1) + struct.pack('<3i', b, h, zellen) + bytes([16]) * zellen),
            'BlendTileData': (8, struct.pack('<i', zellen) + struct.pack(f'<{zellen}h', *kacheln) + bytes(6 * zellen + t * ((w + 7) // 8)) + struct.pack('<4i', n, 1, 1, len(BOEDEN)) + klassen + bytes(8)),
-           'ObjectsList': (3, b''.join(objekte))}
+           'SidesList': datei.seiten(), 'ObjectsList': (3, b''.join(objekte))}
     os.makedirs(ziel, exist_ok=True)
     datei.schreibe(os.path.join(ziel, NAME + '.map'), neu)
+    with open(os.path.join(ziel, 'map.ini'), 'w', encoding='latin-1', newline='\n') as f:
+        f.write(f'; Erzeugt von scripts/karten/generaele_karte.py: Punkte im Ueberfluss\n\nRank 5\n  SciencePurchasePointsGranted = {PUNKTE}\nEnd\n')
     # Eintrag für die Kartenliste, wie MapCache::writeCacheINI ihn schreibt; Prüfsumme wie Common/CRC.h
     with open(os.path.join(ziel, NAME + '.map'), 'rb') as f:
         inhalt = f.read()
