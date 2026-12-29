@@ -121,6 +121,8 @@ Bool BeastGrowthUpdate::roar()
 		away.normalize();
 		pos.x += away.x * data->m_fleeDistance;
 		pos.y += away.y * data->m_fleeDistance;
+		// Out of an attack the move would go to the victim instead of the position.
+		ai->aiIdle( CMD_FROM_AI );
 		ai->aiMoveToPosition( &pos, CMD_FROM_AI );
 	}
 	return TRUE;
