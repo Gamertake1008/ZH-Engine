@@ -357,7 +357,8 @@ Object *BuildAssistant::buildObjectNow( Object *constructorObject, const ThingTe
 	}
 
 	// do the build
-	if( isDozer( constructorObject ) && isLineBuildTemplate( what ) == FALSE )
+	// Judgement 30/12/2026: walls too, they stayed under construction for ever and were free of charge.
+	if( isDozer( constructorObject ) )
 	{
 		AIUpdateInterface *ai = constructorObject->getAIUpdateInterface();
 
