@@ -360,6 +360,8 @@ static PoolSizeRec PoolSizes[] =
 	{ "DomeSpecialPower", 8, 8 },
 	{ "MercerSpecialPower", 32, 32 },
 	{ "StompUpdate", 16, 16 },
+	{ "BeastGrowthUpdate", 64, 32 },
+	{ "RampageUpdate", 4, 4 },
 	{ "TakeoverSpecialPower", 8, 8 },
 	{ "SystemScanUpdate", 8, 8 },
 	{ "SkyBeamUpdate", 8, 8 },
