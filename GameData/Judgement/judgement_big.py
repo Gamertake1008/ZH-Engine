@@ -67,7 +67,7 @@ CHINA = ('china_luft', 'china_infanterie', 'china_panzer', 'china_forschung', 'c
 
 # Generäle, deren Modelle noch nicht im Paket sind: ohne Startgebäude bietet das Spiel sie nicht an und lost sie nicht aus
 OHNE_MODELLE = ()
-NEUE_GENERAELE = ('infanterie_wappen', 'schrottbaron', 'donner')
+NEUE_GENERAELE = ('infanterie_wappen', 'schrottbaron', 'donner', *os.environ.get('JUDGEMENT_DAZU', '').split())         # JUDGEMENT_DAZU=genesis: unfertige Seiten nur im Probebau
 NICHT_INI_ORDNER = ('Karten', 'FXList', 'Ableitungen', 'Modelle')
 
 

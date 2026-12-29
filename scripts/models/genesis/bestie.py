@@ -269,7 +269,7 @@ class Bestie:
         """bewegungen: [(Endung, Haltungen, Bilder je Sekunde)]; Haltung = ({Knochen: Quaternion Welt}, Weg des ersten Knochens)"""
         os.makedirs(ordner, exist_ok=True)
         bewegungen = [(e, [self.voll(h) for h in B], r) for e, B, r in bewegungen]
-        gruppen = {'haut': [(self.haut, None)], 'team': [], 'licht': []}
+        gruppen = {'haut': [(self.haut, None)], 'team': [], 'licht': [], 'kiste': []}
         for o, kn, g in self.hart:
             gruppen[g].append((o, kn))
         nr = {q: i + 1 for i, q in enumerate(self.K)}
@@ -278,7 +278,7 @@ class Bestie:
         M, H, summe = [], [], 0
         self.netze = []
         for g, (netz, stoff, bild, px) in {'haut': ('KOERPER', w.vertex_material('stoff'), self.name, groesse), 'team': ('HOUSECOLOR01', w.vertex_material('farbe'), self.name + 'g', team),
-                                           'licht': ('LICHT01', k.gluehen(), None, 0)}.items():
+                                           'licht': ('LICHT01', k.gluehen(), None, 0), 'kiste': ('BOX', w.vertex_material('stoff'), self.name + 'k', 256)}.items():
             if not gruppen[g]:
                 continue
             for o, kn in gruppen[g]:                               # Knochen als Merkmal, das das Verbinden uebersteht
