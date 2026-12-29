@@ -110,7 +110,11 @@ UpdateSleepTime RampageUpdate::update()
 	const RampageUpdateModuleData *data = getRampageUpdateModuleData();
 	Object *obj = getObject();
 	if (obj->isEffectivelyDead())
+	{
+		// Held, it could not fall over.
+		obj->clearDisabled( DISABLED_HELD );
 		return UPDATE_SLEEP_FOREVER;
+	}
 	if (m_stateFrame == 0)
 		setState( STATE_EMERGE );
 
