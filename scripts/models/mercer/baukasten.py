@@ -109,6 +109,7 @@ FAHRZEUGFARBEN = {
     'kupfer': (0.115, 0.070, 0.045), 'gelb': (0.50, 0.31, 0.030), 'glas': (0.018, 0.030, 0.050), 'team': (0.62, 0.62, 0.62),
     'holz': (0.190, 0.120, 0.062), 'plane': (0.150, 0.138, 0.088), 'rot': (0.300, 0.030, 0.020), 'gummi': (0.030, 0.029, 0.028),
 }
+WEICH = {}            # Tuch und Leder: Name -> Staerke der Falten; kein abgestossener Lack, keine Rostfahnen
 TON = {'fuge': 0.10, 'rand': 1.62, 'niete': 1.30, 'a': 0.80, 'b': 1.16}       # Feinzeichnung, siehe feinheit.py
 
 
@@ -131,7 +132,12 @@ def fahrzeuglack(art):
         else:
             s = b.r('GREATER_THAN', b.r('FRACT', b.r('MULTIPLY', x.outputs[0], 0.62)), 0.45)
         f = b.misch(s, f, FARBEN['schwarz'])
-    if muster not in ('fuge',) and grund not in ('schwarz', 'glas'):
+    if grund in WEICH:
+        falte = b.rausch(b.k('ShaderNodeMapping', {0: pos, 2: (0.5, 0.3, 0.8), 3: (0.55, 0.55, 1.5)}).outputs[0], 1.0, 4, 0.55)
+        f = b.misch(b.rampe(falte, (0.36, WEICH[grund]), (0.50, 0.0)), f, tuple(q * 0.38 for q in c))
+        f = b.misch(b.rampe(falte, (0.52, 0.0), (0.66, WEICH[grund])), f, tuple(min(1, q * 1.45) for q in c))
+        f = b.misch(b.rampe(b.rausch(pos, 9.0, 3), (0.42, 0.22), (0.58, 0.0)), f, tuple(q * 0.6 for q in c))
+    elif muster not in ('fuge',) and grund not in ('schwarz', 'glas'):
         # Rost- und Regenfahnen nur an Seiten, Schmutzflecken sparsam
         seite = b.rampe(b.r('ABSOLUTE', nz), (0.45, 1.0), (0.80, 0.0))
         fahne = b.rausch(b.k('ShaderNodeMapping', {0: pos, 3: (3.4, 3.4, 0.16)}).outputs[0], 1.0, 5, 0.6)

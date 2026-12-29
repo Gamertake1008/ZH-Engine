@@ -167,14 +167,14 @@ class Bestie:
 
     # ---- harte Teile -------------------------------------------------------------------------------------------------
     def dazu(self, bm, stoff, knochen, gruppe='haut', glatt=True):
-        """gruppe: haut (Farbtextur), team (graue Textur in Spielerfarbe), licht (leuchtet in Spielerfarbe)"""
-        me = bpy.data.meshes.new(knochen)
+        """knochen: einer oder eine Liste je Ecke; gruppe: haut (Farbtextur), team (graue Textur in Spielerfarbe), licht (leuchtet in Spielerfarbe)"""
+        me = bpy.data.meshes.new('teil')
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(me)
         bm.free()
         for p in me.polygons:
             p.use_smooth = glatt
-        o = bpy.data.objects.new(knochen, me)
+        o = bpy.data.objects.new('teil', me)
         k.sc.collection.objects.link(o)
         me.materials.append(stoff)
         self.hart.append((o, knochen, gruppe))
@@ -283,7 +283,7 @@ class Bestie:
                 continue
             for o, kn in gruppen[g]:                               # Knochen als Merkmal, das das Verbinden uebersteht
                 a = o.data.attributes.new('knochen', 'INT', 'POINT')
-                a.data.foreach_set('value', self.wer if kn is None else [namen.index(kn)] * len(o.data.vertices))
+                a.data.foreach_set('value', self.wer if kn is None else [namen.index(q) for q in kn] if isinstance(kn, list) else [namen.index(kn)] * len(o.data.vertices))
             o = k._verbinde([o for o, _ in gruppen[g]], netz)
             if px:
                 self._backe(o, px, os.path.join(ordner, bild + '.png'), proben)

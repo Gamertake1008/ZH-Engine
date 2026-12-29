@@ -26,7 +26,12 @@ class Vierbeiner:
         q('BECKEN', None, mitte)
         for i, o in enumerate(schwanz):
             q(SCHWANZ[i], SCHWANZ[i - 1] if i else 'BECKEN', o)
-        q('BRUST', 'BECKEN', brust), q('HALS', 'BRUST', hals), q('KOPF', 'HALS', kopf), q('KIEFER', 'KOPF', kiefer)
+        q('BRUST', 'BECKEN', brust)
+        self.hals = []                                              # ein Gelenk oder mehrere (langer Hals)
+        for i, o in enumerate(hals if hasattr(hals[0], '__len__') else [hals]):
+            q('HALS' + (str(i + 1) if i else ''), self.hals[-1] if i else 'BRUST', o)
+            self.hals.append('HALS' + (str(i + 1) if i else ''))
+        q('KOPF', self.hals[-1], kopf), q('KIEFER', 'KOPF', kiefer)
         for S, v in BEINE:
             e = 'BECKEN' if S[0] == 'H' else 'BRUST'
             for n, o in zip(('OBEIN_', 'UBEIN_', 'FUSS_'), self.J[S[0]]):
@@ -74,7 +79,9 @@ class Vierbeiner:
                      * np.clip(1.5 - abs(V[:, 0] - (h[0] + k[0]) / 2) / 2.6 + np.clip((k[2] + 1.2 - V[:, 2]) / 1.2, 0, 2), 0, 1))
             t.gelenk('UBEIN_' + S, r[0], 3, (a[0] - k[0] + (k[0] - h[0]), 0, a[2] - h[2]))
             t.gelenk('FUSS_' + S, r[1], 2, (s[0] - k[0], 0, s[2] - k[2]))
-        t.gelenk('BRUST', 2.6, 3, (1, 0, 0)), t.gelenk('HALS', hals, 3, (1, 0, 0)), t.gelenk('KOPF', hals * .7, 2, (1, 0, 0))
+        t.gelenk('BRUST', 2.6, 3, (1, 0, 0)), t.gelenk('KOPF', hals * .7, 2, (1, 0, 0))
+        for i, h in enumerate(self.hals):
+            t.gelenk(h, hals, 3 if i == 0 else 2, (1, 0, 0) if len(self.hals) == 1 else (1, 0, 1.2))
         for n in SCHWANZ:
             t.gelenk(n, schwanz, 2, (-1, 0, 0))
 
@@ -84,8 +91,10 @@ class Vierbeiner:
         Q = lambda n, g, r=0: dreh('z', g) @ dreh('y', n) @ dreh('x', r)
         R = {'BECKEN': Q(nick, gier, roll)}
         R['BRUST'] = R['BECKEN'] @ Q(*brust)
-        R['HALS'] = R['BRUST'] @ Q(*hals)
-        R['KOPF'] = R['HALS'] @ Q(*kopf)
+        vor = R['BRUST']
+        for h in self.hals:
+            vor = R[h] = vor @ Q(hals[0] / len(self.hals) ** .5, hals[1] / len(self.hals) ** .5)
+        R['KOPF'] = vor @ Q(*kopf)
         R['KIEFER'] = R['KOPF'] @ dreh('y', maul * self.maul)
         vor = R['BECKEN']
         for i, n in enumerate(SCHWANZ):
