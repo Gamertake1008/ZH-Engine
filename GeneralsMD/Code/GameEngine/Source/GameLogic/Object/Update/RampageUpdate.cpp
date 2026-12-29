@@ -101,7 +101,11 @@ void RampageUpdate::attackClosest()
 	Object *closest = ThePartitionManager->getClosestObject( obj, getRampageUpdateModuleData()->m_range, FROM_BOUNDINGSPHERE_2D, filters );
 	m_victimID = closest ? closest->getID() : INVALID_ID;
 	if (closest)
+	{
+		// Units of a human player do not go after targets they picked themselves without this.
+		ai->setAllowedToChase( TRUE );
 		ai->aiAttackObject( closest, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

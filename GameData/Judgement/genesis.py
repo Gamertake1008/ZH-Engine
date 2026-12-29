@@ -209,7 +209,7 @@ def waffen():
     aus += waffe(N + 'TurmBoden', 14, 190, 'SMALL_ARMS', takt=120, AntiAirborneVehicle='No', **turm) + waffe(N + 'TurmLuft', 15, 450, 'SMALL_ARMS', takt=100, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiGround='No', **turm)
     aus += waffe(N + 'Riss', 90, 1000, 'EXPLOSION', 'EXPLODED', 90, 500, 9, 60000, DamageDealtAtSelfPosition='Yes', RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', FireFX=f'FX_{N}Beben', **stoss(90, 12))
     aus += waffe(N + 'Weltbeben', 520, 40, 'EXPLOSION', takt=2000, radius=70, PreAttackDelay=700, PreAttackType='PER_SHOT', FireFX=f'FX_{N}Aufprall', **stoss(75, 60))
-    aus += waffe(N + 'Urgalle', 380, 300, 'EXPLOSION', 'POISONED', 45, 3500, MinimumAttackRange='80.0', SecondaryDamage='140.0', SecondaryDamageRadius='80.0', PreAttackDelay=500, PreAttackType='PER_SHOT', **galle)
+    aus += waffe(N + 'Urgalle', 380, 300, 'EXPLOSION', 'POISONED', 45, 3500, SecondaryDamage='140.0', SecondaryDamageRadius='80.0', PreAttackDelay=500, PreAttackType='PER_SHOT', **galle)
     aus += waffe(N + 'StachelBoden', 22, 170, 'SMALL_ARMS', takt=180, magazin=8, laden=2200, AntiAirborneVehicle='No', **stachel)
     aus += waffe(N + 'StachelLuft', 34, 380, 'EXPLOSION', radius=12, takt=150, magazin=8, laden=1600, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiGround='No', **stachel)
     # wirkt nicht ueber eine Giftpfuetze: Die wuerde die eigenen Tiere treffen, und Gift ist ihre Schwaeche
