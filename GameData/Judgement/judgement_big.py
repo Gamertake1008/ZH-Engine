@@ -476,7 +476,12 @@ def main(spielordner, ausgabe):
     ai = next(n for n in ini if n.lower() == ai.lower())
     dateien[ai] = mercer_forschung.ki(mercer_ki.aidata(china_ki.aidata(china_forschung.ki(gla_forschung.ki(gla_luft_ki.aidata(dateien.get(ai, ini[ai])))))))
     with open(os.path.join(spielordner, 'Data', 'Scripts', 'SkirmishScripts.scb'), 'rb') as f:
-        dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = mercer_ki.skripte(china_ki.skripte(gla_luft_ki.skripte(f.read())))
+        skripte = mercer_ki.skripte(china_ki.skripte(gla_luft_ki.skripte(f.read())))
+    if 'genesis' in NEUE_GENERAELE:
+        import genesis_ki
+        dateien[ai] = genesis_ki.aidata(dateien[ai])
+        skripte = genesis_ki.skripte(skripte)
+    dateien['Data\\Scripts\\JudgementSkirmishScripts.scb'] = skripte
     import bauleiste
     dateien.update(bauleiste.build_files(ini, dateien, lies_aus_big, os.path.join(spielordner, 'WindowZH.big')))
 

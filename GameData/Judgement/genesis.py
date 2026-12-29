@@ -265,7 +265,7 @@ def listen(ini):
     return aus + s + '\n\n' + ersetze(pad, r'^(\s*Payload\s*=\s*)[^\n]*', rf'\g<1>{N}Rammhorn 1') + '\n\n'
 
 
-KRAEFTE = {'Rudelruf': ('SPECIAL_AMBUSH', 210000, 60, 'AMBUSH', 1), 'Wachstumsschub': ('SPECIAL_REPAIR_VEHICLES', 180000, 110, 'EMERGENCY_REPAIR', 3), 'Schwarm': ('SPECIAL_CARPET_BOMB', 240000, 100, 'CARPETBOMB', 3)}
+KRAEFTE = {'Rudelruf': ('SPECIAL_AMBUSH', 210000, 60, 'AMBUSH', 1), 'Wachstumsschub': ('SPECIAL_MERCER_NANITE_CLOUD', 180000, 110, 'EMERGENCY_REPAIR', 3), 'Schwarm': ('SPECIAL_CARPET_BOMB', 240000, 100, 'CARPETBOMB', 3)}
 RAENGE = {'Rank1': {1: ('Rudelruf', 'Rudelruf'), 2: ('Abrichtung', 'Abrichtung')}, 'Rank3': {1: ('Wachstumsschub', 'Wachstumsschub'), 2: ('Schwarm', 'Schwarm')}, 'Rank8': {1: ('Tyrann', 'Tyrann')}}
 UMBAU = {'Panzerplatten': (2000, 40), 'Stahlkrallen': (2500, 45), 'Schnellwuchs': (1500, 35)}
 
@@ -303,7 +303,7 @@ def teile(ini):
     return {'Armor': panzerung(), 'Object': objekte(ini) + soldaten(ini) + gebaeude(ini) + schwarm(ini) + helfer(), 'Weapon': waffen(), 'Locomotor': fahrwerke(ini), 'FXList': wirkungen(), 'ObjectCreationList': listen(ini),
             'Upgrade': ''.join(felder('Upgrade', f'Upgrade_{N}{n}', DisplayName=f'UPGRADE:{N}{n}', Type='PLAYER', BuildTime=f'{zeit}.0', BuildCost=preis, ButtonImage=G.symbol(n)) for n, (preis, zeit) in UMBAU.items()),
             'Science': ''.join(G.wissenschaft(n, r, 'AMERICA') for n, r in wissen.items()), 'SpecialPower': kraefte(), 'CommandButton': knoepfe() + rangknoepfe, 'CommandSet': leisten() + rangleisten,
-            'PlayerTemplate': G.spieler(ini, 'R:120 G:200 B:60', 'Hauptlabor', 'Packtier', 4)}
+            'PlayerTemplate': G.spieler(ini, 'R:120 G:200 B:60', 'Hauptlabor', 'Packtier', 4, computer=True)}
 
 
 def build_files(ini, dateien):
