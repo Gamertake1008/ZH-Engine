@@ -69,13 +69,14 @@ def baue():
     t.farbe('flanke', lambda V, N: np.clip((9.5 - V[:, 2]) / 4.0, 0, 1) * np.clip((V[:, 2] - 2.5) / 3, 0, 1))
     t.farbe('streifen', lambda V, N: np.clip((N[:, 2] + .5) * 1.2, 0, 1) * np.clip((V[:, 2] - 5) / 2.5, 0, 1) * np.clip((9 - V[:, 0]) / 2, 0, 1))
     t.farbe('dunkel', lambda V, N: np.maximum(np.clip((2.2 - V[:, 2]) / 1.8, 0, 1), np.clip((V[:, 0] - 14.2) / 2, 0, 1) * .7))
-    haut = b.haut((0.105, 0.115, 0.105), (0.225, 0.205, 0.160), (0.030, 0.032, 0.030), (0.46, 0.40, 0.31), streifen=.22, schuppe=2.4)
+    wunden = b.narben(RUMPF, (4.6, 96, 3.4, 60, 3), (-2.6, 100, 4.0, 55, 3), (-6.4, -84, 3.4, 60, 3), (1.0, -98, 4.2, 60, 4))
+    haut = b.haut((0.165, 0.150, 0.130), (0.310, 0.250, 0.185), (0.050, 0.036, 0.032), (0.52, 0.45, 0.34), streifen=.24, schuppe=2.4, muster='flecken', narben=wunden)
     t.haut.data.materials.append(haut)
     H = b.horn()
     metall, blech = b.metall(), b.metall('team', (0.60, 0.60, 0.60), (0.30, 0.30, 0.30), (0.30, 0.28, 0.26))
     stahl = b.metall('spitze', (0.20, 0.20, 0.195), (0.55, 0.54, 0.50), (0.12, 0.06, 0.03))
     auge, licht, schwarz = b.einfach('auge', (0.95, 0.42, 0.03), schatten=0.1, oben=(0.9, 1.1)), b.einfach('licht', (1, 1, 1)), b.einfach('schwarz', (0.012, 0.011, 0.010), schatten=0.2)
-    ort = schild(t, haut, 1.3, 6.2, .55)
+    ort = schild(t, b.haut((0.300, 0.105, 0.050), (0.330, 0.150, 0.080), (0.045, 0.024, 0.022), (0.52, 0.45, 0.34), streifen=.55, schuppe=2.4, muster='flecken'), 1.3, 6.2, .55)
     schild(t, blech, 2.9, 5.3, .22, .50, 40, 'team', (3, 12)), schild(t, metall, 2.6, 5.6, .14, .46, 47, 'haut', (3, 14))
     for i in range(13):                                                  # Zacken am Rand
         g = -108 + 18 * i

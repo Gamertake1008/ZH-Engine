@@ -60,9 +60,9 @@ def baue():
     v4.gelenke((1.1, .8), hals=1.3, schwanz=1.3)
     t.farbe('bauch', lambda V, N: np.clip((-N[:, 2] - .1) * 1.4, 0, 1) * (V[:, 2] > 4))
     t.farbe('flanke', lambda V, N: np.clip((9.0 - V[:, 2]) / 4.0, 0, 1) * np.clip((V[:, 2] - 2) / 3, 0, 1))
-    t.farbe('streifen', lambda V, N: np.clip((N[:, 2] + .7) * 1.2, 0, 1) * np.clip((V[:, 2] - 4) / 2.5, 0, 1))
+    t.farbe('streifen', lambda V, N: np.clip((N[:, 2] + .7) * 1.2, 0, 1) * np.clip((V[:, 2] - 4) / 2.5, 0, 1) * np.clip((10.5 - V[:, 0]) / 4, 0, 1))
     t.farbe('dunkel', lambda V, N: np.maximum(np.clip((2.0 - V[:, 2]) / 1.6, 0, 1), np.clip((V[:, 0] - 15) / 2, 0, 1) * .6))
-    t.haut.data.materials.append(b.haut((0.070, 0.100, 0.060), (0.170, 0.180, 0.085), (0.018, 0.028, 0.018), (0.46, 0.43, 0.27), streifen=.42, schuppe=2.8))
+    t.haut.data.materials.append(b.haut((0.095, 0.150, 0.070), (0.245, 0.260, 0.100), (0.020, 0.036, 0.022), (0.55, 0.52, 0.30), streifen=.19, schuppe=2.8, narben=b.narben(RUMPF, (-1.0, 92, 3.4, 60, 3), (5.6, 86, 2.0, 50, 2), (.4, -95, 3.6, 60, 3), (-9.0, -80, 2.2, 50, 2))))
     H = b.horn((0.13, 0.105, 0.075), (0.46, 0.39, 0.28))
     metall, blech = b.metall(), b.metall('team', (0.60, 0.60, 0.60), (0.30, 0.30, 0.30), (0.30, 0.28, 0.26))
     dunkel, stahl = b.metall('geschuetz', (0.075, 0.078, 0.072), (0.30, 0.29, 0.27), (0.11, 0.06, 0.03)), b.metall('spitze', (0.20, 0.20, 0.195), (0.55, 0.54, 0.50), (0.12, 0.06, 0.03))
@@ -71,7 +71,7 @@ def baue():
     for i, (x, h, l) in enumerate(((10.6, 1.5, 1.3), (9.2, 1.9, 1.6), (7.6, 2.4, 1.9), (-1.4, 5.2, 4.0), (-3.6, 5.6, 4.3), (-5.9, 5.2, 4.0), (-8.0, 4.2, 3.3), (-9.9, 3.2, 2.6), (-11.7, 2.4, 2.0), (-13.4, 1.8, 1.5))):
         schildplatte(t, x, 1 if i % 2 else -1, h, l, H, blech, wer(x))
     for s in (1, -1):
-        t.kugel((14.4, .80 * s, 7.15), .19, auge, 'KOPF'), t.kugel((14.44, .965 * s, 7.15), (.055, .04, .13), schwarz, 'KOPF', u=6, v=5)
+        t.kugel((14.4, .80 * s, 7.15), .23, auge, 'KOPF'), t.kugel((14.44, .965 * s, 7.15), (.055, .04, .13), schwarz, 'KOPF', u=6, v=5)
         for x, l in ((-17.2, 2.6), (-18.6, 2.2)):                                                       # Dornen am Schwanz mit Stahlspitzen
             P = [Vector((x, .3 * s, 8.4)), Vector((x - .5, 1.6 * s, 8.9)), Vector((x - 1.4, (.6 + l) * s, 9.6))]
             t.horn(P, .42, H, 'SCHWANZ4', seiten=6)

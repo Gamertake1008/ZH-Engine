@@ -79,7 +79,8 @@ def baue():
     t.farbe('flanke', lambda V, N: np.clip((14.0 + np.clip((V[:, 0] - 7) * 1.0, 0, 4.5) - V[:, 2]) / 3.4, 0, 1) * np.clip((V[:, 2] - 3) / 3, 0, 1))
     t.farbe('streifen', lambda V, N: np.clip((N[:, 2] + .6) * 1.3, 0, 1) * np.clip((V[:, 2] - 5) / 3, 0, 1) * np.clip((16 - V[:, 0]) / 2.5, 0, 1))
     t.farbe('dunkel', lambda V, N: np.maximum(np.clip((2.4 - V[:, 2]) / 2.0, 0, 1), np.clip((-13 - V[:, 0]) / 6, 0, 1)))
-    t.haut.data.materials.append(b.haut((0.125, 0.085, 0.060), (0.255, 0.165, 0.095), (0.028, 0.018, 0.016), (0.52, 0.42, 0.30), streifen=0.26, schuppe=3.0))
+    wunden = b.narben(RUMPF, (5.0, 92, 4.4, 60, 3), (-5.5, 78, 3.6, 55, 3), (3.6, -88, 5.0, 62, 4), (-9.0, -70, 2.6, 50, 2), (8.6, -80, 2.4, 40, 3)) + b.narben(SCHAEDEL, (16.4, 62, 1.7, 70, 2), (15.0, -70, 2.0, 60, 3))
+    t.haut.data.materials.append(b.haut((0.190, 0.105, 0.062), (0.330, 0.200, 0.110), (0.030, 0.017, 0.014), (0.58, 0.47, 0.33), streifen=0.20, schuppe=3.0, narben=wunden))
 
     H, Z = b.horn(), b.zahn()
     metall, blech = b.metall(), b.metall('team', (0.60, 0.60, 0.60), (0.30, 0.30, 0.30), (0.30, 0.28, 0.26))
@@ -108,7 +109,12 @@ def baue():
         for y in (.2, -.2):
             t.horn([m(7.95, 2.3 + y, 7.3), m(8.3, 2.3 + y, 7.0), m(8.35, 2.3 + y, 6.5)], .13, H, 'HAND_' + S)
         # Hueftpanzer
-        t.platte([((-2.0, v * 2.55, 9.4), 1.7, 2.3), ((3.6, v * 2.9, 9.4), 1.6, 2.2)], -1.4, 2.6, 30, blech, 'BECKEN', ab=.34, laengs=4, quer=6, mitte=v * 74)
+        huefte = [((-2.6, v * 2.35, 9.6), 1.75, 2.4), ((4.0, v * 2.55, 9.6), 1.65, 2.3)]
+        t.platte(huefte, -1.9, 3.0, 44, metall, 'BECKEN', dick=.26, ab=.16, laengs=5, quer=9, mitte=v * 66, gruppe='haut')
+        t.platte(huefte, -1.5, 2.6, 33, blech, 'BECKEN', dick=.12, ab=.42, laengs=4, quer=7, mitte=v * 66)
+        for x in (-1.7, 2.8):
+            for g in (-38, 0, 38):
+                t.niete(huefte, x, v * 66 + g, .48, .13, metall, 'BECKEN')
     t.kugel((13.9, 0, 15.75), (2.6, .78, .24), fleisch, 'KIEFER')
     for x, kn, l in ((-18, 'SCHWANZ5', .6), (-16, 'SCHWANZ4', .8), (-14, 'SCHWANZ4', .95), (-12, 'SCHWANZ3', 1.05), (-10, 'SCHWANZ3', 1.15), (-8, 'SCHWANZ2', 1.3), (-6.1, 'SCHWANZ2', 1.4), (-4.2, 'SCHWANZ1', 1.45)):
         for v in (1, -1):

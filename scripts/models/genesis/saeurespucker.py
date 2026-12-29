@@ -39,11 +39,12 @@ def baue():
     t.farbe('bauch', lambda V, N: np.clip((-N[:, 2] - .05) * 1.4, 0, 1) * (V[:, 2] > 3))
     t.farbe('flanke', lambda V, N: np.clip((7.2 - V[:, 2]) / 3.0, 0, 1) * np.clip((V[:, 2] - 1.5) / 2.5, 0, 1))
     t.farbe('streifen', lambda V, N: np.clip((N[:, 2] + .5) * 1.3, 0, 1))
-    t.farbe('dunkel', lambda V, N: np.maximum(np.clip((1.7 - V[:, 2]) / 1.4, 0, 1), np.clip((V[:, 0] - 14.5) / 2, 0, 1) * .6))
-    t.haut.data.materials.append(b.haut((0.060, 0.075, 0.085), (0.150, 0.165, 0.140), (0.016, 0.020, 0.030), (0.52, 0.47, 0.26), streifen=.50, schuppe=3.0))
+    t.farbe('dunkel', lambda V, N: np.maximum(np.clip((1.7 - V[:, 2]) / 1.4, 0, 1), np.clip((V[:, 0] - 14.5) / 2, 0, 1) * .0))
+    t.haut.data.materials.append(b.haut((0.040, 0.052, 0.066), (0.105, 0.120, 0.115), (0.50, 0.36, 0.030), (0.60, 0.50, 0.16), streifen=.42, schuppe=3.0, muster='tupfen', saum=0, narben=b.narben(RUMPF, (-1.4, 104, 2.4, 60, 3), (-.6, -104, 2.4, 60, 3))))
     H, Z = b.horn(), b.zahn()
     metall, blech = b.metall(), b.metall('team', (0.60, 0.60, 0.60), (0.30, 0.30, 0.30), (0.30, 0.28, 0.26))
     auge, licht, schwarz = b.einfach('auge', (0.80, 0.85, 0.05), schatten=0.1, oben=(0.9, 1.1)), b.einfach('licht', (1, 1, 1)), b.einfach('schwarz', (0.012, 0.011, 0.010), schatten=0.2)
+    druese = b.blase()
     fleisch = b.einfach('maul', (0.26, 0.09, 0.05), schatten=0.8)
     n, k = (lambda o, st, kn, g='haut': t.nimm(o, st, kn, g)), b.k
     wer = lambda x: 'SCHWANZ4' if x < -18 else 'SCHWANZ3' if x < -15 else 'SCHWANZ2' if x < -12 else 'SCHWANZ1' if x < -8.8 else 'BECKEN' if x < 1.4 else 'BRUST' if x < 7.2 else 'HALS'
@@ -60,12 +61,15 @@ def baue():
         # Druesen: leuchtende Blasen in Stahlringen, Schlaeuche zum Hals
         for x, g, r in ((-4.4, 40, 1.05), (-1.6, 42, 1.30), (1.4, 42, 1.30), (4.2, 40, 1.05)):
             p, q = t.auf(RUMPF, x, math.radians(g * s), -.25), t.auf(RUMPF, x, math.radians(g * s), .30)
-            t.kugel(q, (r, r, r * .92), licht, wer(x), 'licht', u=14, v=9)
+            t.kugel(q, (r, r, r * .92), druese, wer(x), 'team', u=14, v=9)
+            t.kugel(q + (q - p).normalized() * r * .62, (r * .52, r * .52, r * .44), licht, wer(x), 'licht', u=10, v=6)               # gluehender Kern bricht oben durch
             n(k.walze(p, q + (q - p) * .25, r * 1.16, 'graphit', seiten=14), metall, wer(x))
             for w in (-28, 28):
                 o = t.auf(RUMPF, x, math.radians((g + w) * s), .15)
                 t.rohr([o, q + (q - p).normalized() * r * 1.05 + (o - q) * .35, q + (q - p).normalized() * r * 1.10], .11, metall, wer(x))
         t.rohr([(4.4, 2.6 * s, 9.2), (6.2, 2.5 * s, 9.4), (7.6, 2.3 * s, 8.4), (8.4, 2.3 * s, 6.8)], .24, schwarz, 'BRUST')
+        t.platte(RUMPF, -6.9, -2.3, 26, metall, 'BECKEN', dick=.16, ab=.20, laengs=4, quer=5, mitte=80 * s, gruppe='haut')
+        t.platte(RUMPF, 1.7, 6.1, 26, metall, 'BRUST', dick=.16, ab=.20, laengs=4, quer=5, mitte=80 * s, gruppe='haut')
         t.platte(RUMPF, -6.6, -2.6, 20, blech, 'BECKEN', dick=.16, ab=.42, laengs=4, quer=5, mitte=80 * s)
         t.platte(RUMPF, 2.0, 5.8, 20, blech, 'BRUST', dick=.16, ab=.42, laengs=4, quer=5, mitte=80 * s)
     t.kugel((13.0, 0, 6.35), (2.6, .9, .22), fleisch, 'KIEFER')

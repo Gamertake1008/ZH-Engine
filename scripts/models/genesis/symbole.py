@@ -18,14 +18,16 @@ def schliff(bild):
     f = np.asarray(bild.convert('RGB')).astype(np.float32) / 255
     w = bild.width / 512
     leucht = np.clip((f[..., 1] - f[..., 2] - .12) / .2, 0, 1) * np.clip((f[..., 1] - .72) / .2, 0, 1)
-    f = np.clip((f - .03) / .90, 0, 1)
-    f = f + .62 * (f * f * (3 - 2 * f) - f)
+    f = np.clip((f - .02) / .80, 0, 1)
+    grau = f.mean(-1, keepdims=True)
+    f = np.clip(grau + 1.12 * (f - grau), 0, 1)
+    f = f + .42 * (f * f * (3 - 2 * f) - f)
     f = np.clip(f + .45 * (f - weich(f, 16 * w)), 0, 1) * np.array((1.02, 1.0, .95), np.float32)
     q = f * leucht[..., None]
-    for r, kraft in ((3, .40), (12, .45)):
+    for r, kraft in ((3, .28), (12, .32)):
         f = 1 - (1 - f) * (1 - np.clip(weich(q, r * w) * kraft * np.array((.35, 1.0, .25), np.float32), 0, 1))
     y, x = np.mgrid[-1:1:bild.height * 1j, -1:1:bild.width * 1j]
-    f *= (1.05 - .24 * (x * x + y * y) ** 1.3)[..., None]
+    f *= (1.05 - .18 * (x * x + y * y) ** 1.3)[..., None]
     return Image.fromarray((np.clip(f, 0, 1) * 255 + .5).astype(np.uint8)).resize((256, 204), Image.LANCZOS).filter(ImageFilter.UnsharpMask(.8, 90, 1))
 
 

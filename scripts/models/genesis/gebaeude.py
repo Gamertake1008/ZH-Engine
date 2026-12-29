@@ -400,9 +400,18 @@ def umbau(schaden=0, schnee=0):
     T = lage((54, 0, .8))
     drehteil([(34, 0), (33, 5), (30, 6), (0, 6)], 'graphit', wo=T, seiten=20, fase=.3)
     drehteil([(33.8, 1.6), (33.4, 3.6)], 'licht' if an() else 'schwarz', wo=T, seiten=20, zu=False, schicht='licht' if an() else 'klein')
+    tier = len(k.TEILE)
     zug([((-34, 0, 12), .8, .8), ((-22, 0, 14), 2.6, 2.8), ((-10, 0, 17), 6.0, 7.2), ((4, 0, 18), 7.0, 8.4), ((14, 0, 18), 5.2, 6.4), ((21, 0, 20), 3.2, 3.8), ((27, 0, 20.5), 3.4, 3.2), ((35, 0, 18.5), 1.9, 1.7)], 'haut', seiten=14, wo=T)
     for x, v in ((-8, 1), (-8, -1), (12, 1), (12, -1)):
         zug([((x, v * 5.5, 17), 3.0, 3.0), ((x + 2, v * 8, 11), 2.3, 2.3), ((x, v * 8, 6.6), 1.7, 1.7)], 'haut', seiten=9, wo=T, schicht='klein')
+    from bestie import haut
+    fell = haut((0.300, 0.150, 0.060), (0.430, 0.270, 0.130), (0.050, 0.026, 0.016), (0.56, 0.45, 0.27), streifen=.40, schuppe=2.6, mass=.30, kraft=(1, .75, .22)[schaden])                # hebt sich vom dunklen Tisch ab
+    for o, *_ in k.TEILE[tier:]:
+        a = o.data.attributes.new('streifen', 'FLOAT', 'POINT')
+        a.data.foreach_set('value', [1.0] * len(o.data.vertices))
+        o.data.materials.clear()
+        o.data.materials.append(fell)
+    for x, v in ((-8, 1), (-8, -1), (12, 1), (12, -1)):
         walze(T @ Vector((x, v * 8, 7.4)), T @ Vector((x, v * 8, 9)), 2.6, 'stahl', seiten=10, schicht='klein')
     for i in range(4):                                                                                 # Panzerplatten auf dem Ruecken
         x = -9 + i * 6.2
@@ -474,11 +483,21 @@ def turm(schaden=0, schnee=0):
 def grube(schaden=0, schnee=0):
     """Kettenbestie: ein Spucker, bis zum Hals in einer Grube angekettet; Hals und Kopf folgen dem Ziel"""
     import bpy
-    from bestie import Bestie
+    from bestie import Bestie, haut
     k.neu(schaden, schnee)
     drehteil([(40, .4), (38, 6), (34, 9), (27, 9), (25, 2), (0, 1.4)], 'weiss', wo=lage(dreh=22.5), seiten=16, fase=.4)
     drehteil([(38.9, 2.6), (38.3, 5)], 'team', wo=lage(dreh=22.5), seiten=16, zu=False)
     drehteil([(25.6, 3), (0, 3.2)], 'licht' if an() else 'schwarz', seiten=18, zu=False, schicht='licht' if an() else 'klein')
+    R = random.Random(8)
+    for i in range(16):                                                                                # Schlamm, Knochen und Blasen auf der Bruehe
+        a, r = i * 2.4, 12.5 + 11 * ((i * .618) % 1)
+        g = R.uniform(1.8, 4.2)
+        drehteil([(g, 3.05), (g * .7, 3.75), (0, 3.95)], 'sack', wo=lage((r * math.cos(a), r * math.sin(a), 0), R.uniform(0, 90)) @ Matrix.Diagonal((1.5, .8, 1, 1)), seiten=9, zu=False, schicht='klein')
+        if an() and i % 2:
+            kugel((r * math.cos(a + .5), r * math.sin(a + .5), 3.2), R.uniform(.7, 1.6), 'licht', 10, 6, schicht='licht')
+        if i % 4 == 0:
+            p = Vector((r * math.cos(a + .2), r * math.sin(a + .2), 3))
+            zug([(p, .7, .6), (p + Vector((1.2, .8, 3.0)), .55, .45), (p + Vector((3.2, 1.6, 4.6)), .15, .15)], 'knochen', seiten=7, schicht='klein')
     for i in range(6):
         W = lage(dreh=30 + i * 60)
         quader((31, 0, 12), (8, 7, 9), 'graphit', .5, wo=W)
@@ -503,7 +522,10 @@ def grube(schaden=0, schnee=0):
                     B.kette([(q((12.4, v * 5.5, 41.6)), .16, .13), (q((12.4, v * 8, 41.8)), .2, .16)], 'K', .06, (1, 0, 0), True)
             o = B.forme(.055, dreiecke, 2)
             o.data.transform(Matrix.Scale(10, 4))
-            o.data.materials.append(k.stoff('haut'))
+            namen = {'bauch': lambda V, N: (-N[:, 2] - .05) * 1.4, 'streifen': lambda V, N: N[:, 2] * 1.3 + .9}
+            for a, fn in namen.items():
+                B.farbe(a, fn)
+            o.data.materials.append(haut((0.050, 0.066, 0.080), (0.105, 0.120, 0.115), (0.52, 0.37, 0.030), (0.60, 0.50, 0.18), streifen=.42, schuppe=2.6, muster='tupfen', saum=0, mass=.30))      # vom Stamm der Saeurespucker
             k.TEILE.append((o, name, 'rumpf'))
             bpy.ops.object.select_all(action='DESELECT')
         e = dict(knochen='TURRETEL01', schicht='klein')

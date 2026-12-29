@@ -86,8 +86,8 @@ class Vierbeiner:
             t.gelenk(n, schwanz, 2, (-1, 0, 0))
 
     # ---- Haltung ----
-    def stellung(self, weg=(0, 0, 0), nick=0, roll=0, gier=0, brust=(0, 0), hals=(0, 0), kopf=(0, 0, 0), maul=0, schwanz=(0, 0), welle=0, fuss=None):
-        """Winkel in Grad, nick > 0 = nach unten; fuss: je Bein (HL HR VL VR) Versatz (x, y, z, Neigung) der Sohle in der Welt"""
+    def stellung(self, weg=(0, 0, 0), nick=0, roll=0, gier=0, brust=(0, 0), hals=(0, 0), kopf=(0, 0, 0), maul=0, schwanz=(0, 0), welle=0, fuss=None, stand=True):
+        """Winkel in Grad, nick > 0 = nach unten; fuss: je Bein (HL HR VL VR) Versatz (x, y, z, Neigung) der Sohle in der Welt; stand: Beine stehen von selbst leicht versetzt"""
         Q = lambda n, g, r=0: dreh('z', g) @ dreh('y', n) @ dreh('x', r)
         R = {'BECKEN': Q(nick, gier, roll)}
         R['BRUST'] = R['BECKEN'] @ Q(*brust)
@@ -108,6 +108,7 @@ class Vierbeiner:
             e, X0, J0 = ('BECKEN', X, self.mitte) if k == 'H' else ('BRUST', XB, self.t.K['BRUST'][1])
             H = X0 + R[e] @ (Vector((h[0], v * h[1], h[2])) - J0)
             dx, dy, dz, neig = fuss[j] if fuss else (0, 0, 0, 0)
+            dx += (.06 if S in ('HL', 'VR') else -.06) * sum(l) * stand
             Z = Vector((s[0] + dx, v * s[1] + dy, s[2] + dz))
             a3 = math.radians(w[2] + neig)
             o, u = zwei_glieder(H, (Z.x - l[2] * math.sin(a3), 0, Z.z + l[2] * math.cos(a3)), l[0], l[1], 1 if k == 'H' else -1)
@@ -134,7 +135,7 @@ class Vierbeiner:
                 m = math.sin(math.pi * u)
                 F.append((schritt * (weich(u) - .5), 0, hub * m + .25 * (1 - u), kurve(u, (0, -14), (.4, -34), (.85, 6), (1, 0))))
         z = math.sin(2 * w + .6)
-        return self.stellung((0, .16 * math.sin(w), -tief + auf * z), .9 * math.sin(2 * w), 1.6 * math.sin(w), 0, (0, 1.5 * math.cos(w)), (3 + kopf * math.sin(2 * w + 1), -1.5 * math.cos(w)), (-1 - kopf * .6 * math.sin(2 * w + 1.4), 0, -1.5 * math.sin(w)), 3, (1.5 * z, 4 * math.sin(w + .6)), 3, F)
+        return self.stellung((0, .16 * math.sin(w), -tief + auf * z), .9 * math.sin(2 * w), 1.6 * math.sin(w), 0, (0, 1.5 * math.cos(w)), (3 + kopf * math.sin(2 * w + 1), -1.5 * math.cos(w)), (-1 - kopf * .6 * math.sin(2 * w + 1.4), 0, -1.5 * math.sin(w)), 3, (1.5 * z, 4 * math.sin(w + .6)), 3, F, False)
 
     def sterben(self, i, n=60, liegt=4.6):
         """Vorderbeine knicken ein, dann kippt sie auf die linke Seite"""

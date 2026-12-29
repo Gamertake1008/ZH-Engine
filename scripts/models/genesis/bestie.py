@@ -4,6 +4,7 @@ Einheit = Spieleinheit, x = vorn, y = links, z = oben. Der Koerper entsteht aus 
 (Abstandsfeld, openvdb), darum gibt es keine Naht zwischen Bein und Rumpf. Jede Ecke haengt an genau einem Knochen (mehr kann das W3D-Format nicht).
 Alle Knochen stehen in der Grundhaltung ungedreht; eine Haltung ist {Knochen: Quaternion in Weltrichtung} und dazu der Weg des Rumpfs.
 """
+import functools
 import math
 import os
 import struct
@@ -19,6 +20,36 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'mercer'))
 import baukasten as k  # noqa: E402
 import w3dlib as w  # noqa: E402
+
+
+def fein(bahn, n=3):
+    """Bahn mit weichem Verlauf durch alle Stuetzstellen (Ort und Halbachsen), n Abschnitte je Stueck: kein Knick im Umriss"""
+    if len(bahn) < 3:
+        return list(bahn)
+    P = np.array([[*p, a, c] for p, a, c in bahn], float)
+    lang = np.maximum(np.linalg.norm(np.diff(P[:, :3], axis=0), axis=1), 1e-6)
+    t = np.concatenate([[0], np.cumsum(lang)])
+    S = np.diff(P, axis=0) / lang[:, None]                          # Steigung je Stueck
+    m = np.empty_like(P)
+    m[0], m[-1] = S[0], S[-1]
+    for i in range(1, len(P) - 1):
+        a, c = lang[i - 1], lang[i]
+        m[i] = (S[i - 1] * c + S[i] * a) / (a + c)
+        dreh_ = S[i - 1, 3:] * S[i, 3:] <= 0                        # an dicken und duennen Stellen kein Ueberschwingen der Halbachsen
+        m[i, 3:][dreh_] = 0
+        g = 2.5 * np.minimum(abs(S[i - 1, 3:]), abs(S[i, 3:]))
+        m[i, 3:] = np.clip(m[i, 3:], -g, g)
+    aus = []
+    for i in range(len(P) - 1):
+        for j in range(n):
+            u = j / n
+            h = lang[i]
+            q = (2 * u ** 3 - 3 * u * u + 1) * P[i] + (u ** 3 - 2 * u * u + u) * h * m[i] + (3 * u * u - 2 * u ** 3) * P[i + 1] + (u ** 3 - u * u) * h * m[i + 1]
+            aus.append((tuple(q[:3]), max(q[3], .02), max(q[4], .02)))
+    return aus + [bahn[-1]]
+
+
+_fein = functools.lru_cache(None)(fein)
 
 
 class Bestie:
@@ -38,7 +69,9 @@ class Bestie:
         """bahn = [(Ort, halbe Breite, halbe Hoehe)], knochen = einer oder je Abschnitt einer; ab = wegnehmen (Augenhoehle, Nuestern)."""
         kn = [knochen] * (len(bahn) - 1) if isinstance(knochen, str) else list(knochen)
         assert len(kn) == len(bahn) - 1, (len(kn), len(bahn))
-        self.ketten.append(([(np.array(p, float), a, b) for p, a, b in bahn], kn, weich, np.array(quer, float), ab))
+        glatt = fein(bahn)
+        kn = [q for q in kn for _ in range((len(glatt) - 1) // len(kn))]
+        self.ketten.append(([(np.array(p, float), a, b) for p, a, b in glatt], kn, weich, np.array(quer, float), ab))
 
     @staticmethod
     def _abstand(P, A, B, quer):
@@ -63,21 +96,26 @@ class Bestie:
         lo = alle.min(0) - rand
         n = np.ceil((alle.max(0) + rand - lo) / fein).astype(int)
         F = np.full(n, 5.0, np.float32)
-        for bahn, _, weich, quer, ab in self.ketten:
+        for bahn, _, weich, quer, ab in self.ketten:                # erst die Kette fuer sich (hart vereint, sonst schwillt jede Stuetzstelle an), dann weich mit dem Rest
+            r = max(max(a, b) for _, a, b in bahn) + weich + 0.6
+            O = np.array([p for p, _, _ in bahn])
+            lo_, hi_ = np.clip(((O.min(0) - r - lo) / fein).astype(int), 0, n), np.clip(((O.max(0) + r - lo) / fein).astype(int) + 1, 0, n)
+            K = np.full(hi_ - lo_, 5.0, np.float32)
             for A, B in zip(bahn, bahn[1:]):
                 r = max(A[1], A[2], B[1], B[2]) + weich + 0.6
-                a = np.clip(((np.minimum(A[0], B[0]) - r - lo) / fein).astype(int), 0, n)
-                b = np.clip(((np.maximum(A[0], B[0]) + r - lo) / fein).astype(int) + 1, 0, n)
-                S = tuple(slice(x, y) for x, y in zip(a, b))
+                a = np.clip(((np.minimum(A[0], B[0]) - r - lo) / fein).astype(int), lo_, hi_)
+                b = np.clip(((np.maximum(A[0], B[0]) + r - lo) / fein).astype(int) + 1, lo_, hi_)
+                S = tuple(slice(x, y) for x, y in zip(a - lo_, b - lo_))
                 G = np.stack(np.meshgrid(*(lo[i] + fein * np.arange(a[i], b[i]) for i in range(3)), indexing='ij'), -1)
-                D = self._abstand(G.reshape(-1, 3), A, B, quer).reshape(G.shape[:3])
-                f = F[S]
-                if ab:
-                    h = np.maximum(weich - np.abs(f + D), 0) / weich
-                    F[S] = np.maximum(f, -D) + h * h * weich / 4
-                else:
-                    h = np.maximum(weich - np.abs(f - D), 0) / weich
-                    F[S] = np.minimum(f, D) - h * h * weich / 4
+                K[S] = np.minimum(K[S], self._abstand(G.reshape(-1, 3), A, B, quer).reshape(G.shape[:3]))
+            S = tuple(slice(x, y) for x, y in zip(lo_, hi_))
+            f = F[S]
+            if ab:
+                h = np.maximum(weich - np.abs(f + K), 0) / weich
+                F[S] = np.maximum(f, -K) + h * h * weich / 4
+            else:
+                h = np.maximum(weich - np.abs(f - K), 0) / weich
+                F[S] = np.minimum(f, K) - h * h * weich / 4
         g = openvdb.FloatGrid(5.0)
         g.copyFromArray(F)
         P, Q = g.convertToQuads(isovalue=0.0)[:2]
@@ -202,6 +240,7 @@ class Bestie:
     @staticmethod
     def auf(bahn, x, g, h):
         """Ort auf der Haut einer Kette: Stelle x, Winkel g (Bogenmass, 0 = oben), Abstand h"""
+        bahn = _fein(tuple(bahn))
         for (p, a, b), (q, c, d) in zip(bahn, bahn[1:]):
             if min(p[0], q[0]) - 1e-6 <= x <= max(p[0], q[0]) + 1e-6:
                 t = (x - p[0]) / (q[0] - p[0])
@@ -514,27 +553,105 @@ class Stoff:
         return self.m
 
 
-def haut(ruecken, flanke, flecken, bauch, streifen=0.55, schuppe=3.6):
-    """Schuppenhaut: Eckfarben 'bauch' (hell unten) und 'dunkel' (Schnauze, Fuesse)"""
+def narben(bahn, *stellen):
+    """Krallenspuren: (x, Winkel in Grad, Laenge, Schraege in Grad, Anzahl) -> Strecken auf der Haut einer Kette"""
+    aus = []
+    for x, g, l, schraeg, n in stellen:
+        r = min(fein(bahn), key=lambda q: abs(q[0][0] - x))
+        r = (r[1] + r[2]) / 2
+        for i in range(n):
+            f = 1 - .22 * abs(i - (n - 1) / 2)
+            m = x + (i - (n - 1) / 2) * l * .20
+            P = []
+            for u in (-.5, 0, .5):
+                P.append(Bestie.auf(bahn, m + u * l * f * math.sin(math.radians(schraeg)), math.radians(g + math.copysign(1, g) * math.degrees(u * l * f * math.cos(math.radians(schraeg)) / r)), 0))
+            aus += [(P[0], P[1], l * .012), (P[1], P[2], l * .012)]
+    return aus
+
+
+def haut(ruecken, flanke, flecken, bauch, streifen=0.55, schuppe=3.6, muster='streifen', saum=1.0, narben=(), kraft=1.0, mass=1.0):
+    """Schuppenhaut: Eckfarben 'bauch' (hell unten) und 'dunkel' (Schnauze, Fuesse). muster: streifen (quer zum Koerper), flecken (grosse Wolken), tupfen (runde Flecken) oder netz (helle Fugen zwischen dunklen Feldern);
+    saum: heller Rand um das Muster; narben: Strecken (Ort, Ort, halbe Breite); mass: Massstab des Musters"""
     s = Stoff('haut')
-    st = s('ShaderNodeTexWave', _Vector=s.ort, _Scale=streifen, _Distortion=3.2, _Detail=2.0, _Detail_Scale=0.8, bands_direction='X').outputs['Fac']
-    grob, fein = s.rausch(0.5), s.rausch(5.0, 6)
+    if mass != 1:                                                   # Koerper in groesserem Massstab gebaut
+        s.ort = s('ShaderNodeVectorMath', s.ort, (mass, mass, mass), operation='MULTIPLY').outputs[0]
+    grob, fein_ = s.rausch(0.5), s.rausch(5.0, 6)
+    if muster == 'streifen':
+        st = s('ShaderNodeTexWave', _Vector=s.ort, _Scale=streifen, _Distortion=4.0, _Detail=2.0, _Detail_Scale=0.8, bands_direction='X').outputs['Fac']
+        kern, rand = s.rampe(st, 0.55, 0.68), s.rampe(st, 0.36, 0.58)
+    elif muster == 'flecken':
+        st = s.r('ADD', s.rausch(streifen, 2), s.r('MULTIPLY', s.r('SUBTRACT', s.rausch(streifen * 4, 2), .5), .22))
+        kern, rand = s.rampe(st, 0.50, 0.55), s.rampe(st, 0.45, 0.51)
+    elif muster == 'tupfen':
+        verzerrt = s('ShaderNodeVectorMath', s.ort, s('ShaderNodeVectorMath', s('ShaderNodeTexNoise', _Vector=s.ort, _Scale=1.1).outputs[1], (1.3, 1.3, 1.3), operation='MULTIPLY').outputs[0], operation='ADD').outputs[0]
+        punkt = s('ShaderNodeTexVoronoi', _Vector=verzerrt, _Scale=streifen)
+        st = s.r('SUBTRACT', punkt.outputs['Distance'], s.r('MULTIPLY', s('ShaderNodeSeparateXYZ', punkt.outputs['Color']).outputs[0], .20))
+        kern, rand = s.rampe(st, 0.33, 0.26), s.rampe(st, 0.42, 0.33)
+    else:
+        verzerrt = s('ShaderNodeVectorMath', s.ort, s('ShaderNodeVectorMath', s('ShaderNodeTexNoise', _Vector=s.ort, _Scale=.7).outputs[1], (1.4, 1.4, 1.4), operation='MULTIPLY').outputs[0], operation='ADD').outputs[0]
+        st = s('ShaderNodeTexVoronoi', _Vector=verzerrt, _Scale=streifen, feature='DISTANCE_TO_EDGE').outputs['Distance']
+        kern, rand = s.rampe(st, 0.10, 0.17), s.rampe(st, 0.02, 0.11)
     b = s.merkmal('bauch')
-    f = s.misch(s.rampe(grob, 0.35, 0.68), ruecken, tuple(c * 0.66 for c in ruecken))
-    f = s.misch(s.r('MULTIPLY', s.rampe(st, 0.44, 0.60), s.merkmal('streifen')), f, flecken)
-    f = s.misch(s.r('MULTIPLY', s.merkmal('flanke'), 0.8), f, flanke)
+    f = s.misch(s.rampe(grob, 0.35, 0.68), ruecken, tuple(c * 0.70 for c in ruecken))
+    f = s.misch(s.r('MULTIPLY', s.merkmal('flanke'), 0.85), f, flanke)
+    wo = s.merkmal('streifen')
+    f = s.misch(s.r('MULTIPLY', s.r('MULTIPLY', rand, s.r('SUBTRACT', 1.0, kern)), s.r('MULTIPLY', wo, .55 * saum)), f, tuple(min(1, c * 1.7) for c in flanke))
+    f = s.misch(s.r('MULTIPLY', s.r('MULTIPLY', kern, wo), .92), f, flecken)
     f = s.misch(b, f, bauch)
-    f = s.misch(s.r('MULTIPLY', s.merkmal('dunkel'), 0.75), f, tuple(c * 0.45 for c in flecken))
+    f = s.misch(s.r('MULTIPLY', s.merkmal('dunkel'), 0.7), f, tuple(c * 0.7 for c in flecken))
     zelle = s('ShaderNodeTexVoronoi', _Vector=s.ort, _Scale=schuppe, feature='DISTANCE_TO_EDGE').outputs['Distance']
     gross = s('ShaderNodeTexVoronoi', _Vector=s.ort, _Scale=schuppe * 0.42, feature='DISTANCE_TO_EDGE').outputs['Distance']
     farbe_je = s('ShaderNodeTexVoronoi', _Vector=s.ort, _Scale=schuppe).outputs['Color']
-    f = s.misch(0.09, f, s.misch(s.rampe(s('ShaderNodeSeparateXYZ', farbe_je).outputs[0], 0.2, 0.8), tuple(c * 0.4 for c in ruecken), tuple(min(1, c * 2.0) for c in bauch)))
-    fuge = s.r('MULTIPLY', s.rampe(zelle, 0.0, 0.08, 0.68, 1.0), s.rampe(gross, 0.0, 0.06, 0.80, 1.0))
-    f = s.misch(s.r('SUBTRACT', 1.0, fuge), f, tuple(c * 0.22 for c in ruecken))
-    narbe = s('ShaderNodeTexWave', _Vector=s.ort, _Scale=0.21, _Distortion=16.0, _Detail=2.0, bands_direction='DIAGONAL').outputs['Fac']
-    f = s.misch(s.r('MULTIPLY', s.rampe(narbe, 0.985, 0.998), s.rampe(grob, 0.52, 0.6, 0, 0.8)), f, (0.42, 0.20, 0.15))
+    f = s.misch(0.10, f, s.misch(s.rampe(s('ShaderNodeSeparateXYZ', farbe_je).outputs[0], 0.2, 0.8), tuple(c * 0.4 for c in ruecken), tuple(min(1, c * 2.0) for c in bauch)))
+    fuge = s.r('MULTIPLY', s.rampe(zelle, 0.0, 0.08, 0.72, 1.0), s.rampe(gross, 0.0, 0.06, 0.80, 1.0))
+    f = s.misch(s.r('SUBTRACT', 1.0, fuge), f, tuple(c * 0.25 for c in ruecken))
     h = s.r('ADD', s.rampe(zelle, 0.0, 0.16), s.r('MULTIPLY', s.rampe(gross, 0.0, 0.2), 1.3))
-    return s.fertig(f, s.r('ADD', h, s.r('MULTIPLY', fein, 0.6)), 0.10)
+    h = s.r('ADD', h, s.r('MULTIPLY', fein_, 0.6))
+    if narben:                                                      # Abstand zur naechsten Strecke, gemessen in halben Breiten
+        nah = None
+        for A, B, r in narben:
+            A, d = Vector(A), Vector(B) - Vector(A)
+            q = s('ShaderNodeVectorMath', s.ort, tuple(A), operation='SUBTRACT').outputs[0]
+            u = s('ShaderNodeVectorMath', q, tuple(d / d.length_squared), operation='DOT_PRODUCT').outputs['Value']
+            v = s('ShaderNodeVectorMath', tuple(d), operation='SCALE')
+            s.l.new(s.r('MINIMUM', s.r('MAXIMUM', u, 0.0), 1.0), v.inputs['Scale'])
+            w = s.r('DIVIDE', s('ShaderNodeVectorMath', q, v.outputs[0], operation='DISTANCE').outputs['Value'], r)
+            nah = s.r('MINIMUM', nah, w) if nah else w
+        nah = s.r('ADD', nah, s.r('MULTIPLY', s.r('SUBTRACT', s.rausch(3.5, 3), .5), 1.6))
+        f = s.misch(s.r('MULTIPLY', s.rampe(nah, 3.4, 1.4), .65), f, tuple(c * .35 for c in ruecken))
+        f = s.misch(s.r('MULTIPLY', s.rampe(nah, 1.5, .9), .9), f, (0.50, 0.29, 0.22))
+        h = s.r('SUBTRACT', h, s.r('MULTIPLY', s.rampe(nah, 2.4, .8), 2.0))
+    if kraft != 1:
+        v = s('ShaderNodeVectorMath', f, operation='SCALE')
+        v.inputs['Scale'].default_value = kraft
+        f = v.outputs[0]
+    return s.fertig(f, h, 0.10, oben=(0.46, 1.22))
+
+
+def flughaut(farbe, tief, ader):
+    """Duenne Flughaut: verzweigte Adern, dunkler zum Rand der Felder, Falten laengs (x)"""
+    s = Stoff('flughaut')
+    verzerrt = s('ShaderNodeVectorMath', s.ort, s('ShaderNodeVectorMath', s('ShaderNodeTexNoise', _Vector=s.ort, _Scale=.45, _Detail=3.0).outputs[1], (3.0, 3.0, 0.0), operation='MULTIPLY').outputs[0], operation='ADD').outputs[0]
+    lang = s('ShaderNodeVectorMath', verzerrt, (.34, 1.0, .1), operation='MULTIPLY').outputs[0]
+    gross = s('ShaderNodeTexVoronoi', _Vector=lang, _Scale=.55, feature='DISTANCE_TO_EDGE').outputs['Distance']
+    klein = s('ShaderNodeTexVoronoi', _Vector=lang, _Scale=1.6, feature='DISTANCE_TO_EDGE').outputs['Distance']
+    f = s.misch(s.rampe(s.rausch(.35, 3), .38, .66), farbe, tief)
+    f = s.misch(s.rampe(klein, .05, .0, 0, .55), f, ader)
+    f = s.misch(s.rampe(gross, .045, .0, 0, .9), f, ader)
+    f = s.misch(s.rampe(s.rausch(6.0, 5), .55, .8, 0, .25), f, tief)
+    return s.fertig(f, s.r('MULTIPLY', s.rampe(gross, .09, .0), 1.0), .10, schatten=1.0, oben=(.62, 1.15))
+
+
+def blase():
+    """Pralle Druese in Spielerfarbe: heller Kern, dunkler Rand unten, Adern und ein Glanzlicht"""
+    s = Stoff('blase')
+    nor = s('ShaderNodeNewGeometry').outputs['Normal']
+    z = s('ShaderNodeSeparateXYZ', nor).outputs[2]
+    ader = s('ShaderNodeTexVoronoi', _Vector=s.ort, _Scale=1.5, feature='DISTANCE_TO_EDGE').outputs['Distance']
+    f = s.misch(s.rampe(z, -.5, .85), (.16, .16, .16), (.86, .86, .86))
+    f = s.misch(s.rampe(ader, .10, .0, 0, .55), f, (.10, .10, .10))
+    f = s.misch(s.rampe(z, .90, .97), f, (1, 1, 1))
+    return s.fertig(f, schatten=.5, oben=(.9, 1.1))
 
 
 def horn(farbe=(0.10, 0.085, 0.065), spitze=(0.42, 0.36, 0.26)):

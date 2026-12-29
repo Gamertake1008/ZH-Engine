@@ -57,10 +57,10 @@ def baue():
     t.farbe('flanke', lambda V, N: np.clip((3.6 - V[:, 2]) / 1.8, 0, 1))
     t.farbe('streifen', lambda V, N: np.clip((N[:, 2] + .5) * 1.2, 0, 1))
     t.farbe('dunkel', lambda V, N: np.maximum(np.clip((V[:, 0] - 11) / 3, 0, 1), np.clip((V[:, 2] - 6.8) / 1.5, 0, 1)))
-    t.haut.data.materials.append(b.haut((0.105, 0.060, 0.045), (0.240, 0.140, 0.085), (0.028, 0.016, 0.014), (0.52, 0.42, 0.30), streifen=.40, schuppe=5.0))
+    t.haut.data.materials.append(b.haut((0.200, 0.090, 0.050), (0.360, 0.205, 0.105), (0.035, 0.018, 0.015), (0.58, 0.47, 0.33), streifen=.34, schuppe=5.0))
     H, Z = b.horn(), b.zahn()
     metall, blech = b.metall(), b.metall('team', (0.60, 0.60, 0.60), (0.30, 0.30, 0.30), (0.30, 0.28, 0.26))
-    flug = b.haut((0.150, 0.075, 0.050), (0.150, 0.075, 0.050), (0.055, 0.026, 0.020), (0.2, 0.1, 0.08), streifen=.6, schuppe=9.0)
+    flug = b.flughaut((0.310, 0.125, 0.065), (0.115, 0.040, 0.026), (0.050, 0.020, 0.016))
     auge, licht, schwarz = b.einfach('auge', (0.95, 0.42, 0.03), schatten=0.1, oben=(0.9, 1.1)), b.einfach('licht', (1, 1, 1)), b.einfach('schwarz', (0.012, 0.011, 0.010), schatten=0.2)
     n, k = (lambda o, st, kn='BECKEN', g='haut': t.nimm(o, st, kn, g)), b.k
     # Flughaut: Gitter zwischen Vorderkante (Knochen) und geschwungener Hinterkante, oben und unten

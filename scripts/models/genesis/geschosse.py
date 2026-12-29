@@ -9,15 +9,23 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mercer'))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import baukasten as k  # noqa: E402
-from baukasten import Matrix, drehteil, kugel, quader  # noqa: E402
+from baukasten import Matrix, drehteil, kugel, quader, zug  # noqa: E402
 
 k.FARBEN.update(knochen=(0.42, 0.35, 0.24), saeure=(0.30, 0.62, 0.04), graphit=(0.10, 0.10, 0.095))
 QUER = Matrix.Rotation(math.radians(90), 4, 'Y')
 
 
 def stachel():
-    drehteil([(0, -4.6), (.42, -4.3), (.62, -2.6), (.52, .5), (.28, 3.2), (0, 5.4)], 'knochen', wo=QUER, seiten=8)
-    drehteil([(.70, -3.0), (.72, -2.4), (.60, -2.3)], 'stahl', wo=QUER, seiten=8, zu=False)
+    """Knochenstachel mit Laengsrippen und Widerhaken, Stahlspitze, hinten Giftkapsel (leuchtet) und drei Hornfedern"""
+    drehteil([(.30, -3.9), (.46, -3.2), (.60, -1.6), (.54, .8), (.38, 2.7)], 'knochen', wo=QUER, seiten=8, zu=False)
+    drehteil([(.44, 2.5), (.46, 2.9), (.30, 4.3), (0, 6.2)], 'stahl', wo=QUER, seiten=8, zu=False)                                   # Spitze
+    drehteil([(.66, -2.2), (.70, -2.0), (.70, -1.5), (.64, -1.3)], 'stahl', wo=QUER, seiten=8, zu=False)
+    drehteil([(0, -5.2), (.36, -5.0), (.46, -4.4), (.34, -3.7)], 'licht', wo=QUER, seiten=8, zu=False, schicht='licht')
+    for i in range(3):
+        W = Matrix.Rotation(math.radians(30 + 120 * i), 4, 'X')
+        zug([((3.0, 0, .30), .22, .22), ((2.0, 0, .85), .16, .16), ((1.2, 0, 1.25), .03, .03)], 'knochen', seiten=5, wo=W)          # Widerhaken
+        zug([((.4, 0, .52), .20, .20), ((-.6, 0, 1.0), .14, .14), ((-1.3, 0, 1.35), .03, .03)], 'knochen', seiten=5, wo=W)
+        zug([((-1.4, 0, .60), .10, .06), ((-2.8, 0, .95), .50, .07), ((-4.2, 0, 1.25), .52, .06), ((-4.9, 0, 1.45), .20, .04)], 'team', seiten=6, quer=(0, 0, 1), wo=W @ Matrix.Rotation(math.radians(60), 4, 'X'))
 
 
 def bombe():

@@ -51,14 +51,16 @@ def baue():
     t.farbe('flanke', lambda V, N: np.clip((10.5 - V[:, 2]) / 4.0, 0, 1) * np.clip((V[:, 2] - 2.5) / 3, 0, 1))
     t.farbe('streifen', lambda V, N: np.clip((N[:, 2] + .5) * 1.2, 0, 1) * np.clip((V[:, 2] - 6) / 2.5, 0, 1))
     t.farbe('dunkel', lambda V, N: np.maximum(np.clip((2.8 - V[:, 2]) / 2.2, 0, 1), np.clip((V[:, 0] - 17.5) / 2.5, 0, 1) * .7))
-    haut = b.haut((0.052, 0.050, 0.052), (0.120, 0.098, 0.080), (0.016, 0.014, 0.015), (0.30, 0.23, 0.17), streifen=.16, schuppe=1.7)
+    haut = b.haut((0.085, 0.074, 0.072), (0.190, 0.140, 0.105), (0.024, 0.018, 0.018), (0.36, 0.27, 0.19), streifen=.13, schuppe=1.7, muster='netz', narben=b.narben(SCHAEDEL, (16.0, 60, 2.4, 60, 3), (17.0, -66, 2.0, 60, 2)))
     t.haut.data.materials.append(haut)
     H = b.horn((0.075, 0.060, 0.050), (0.38, 0.32, 0.23))
     Z = b.zahn()
     metall, blech = b.metall(), b.metall('team', (0.60, 0.60, 0.60), (0.30, 0.30, 0.30), (0.30, 0.28, 0.26))
     licht, schwarz, fleisch = b.einfach('licht', (1, 1, 1)), b.einfach('schwarz', (0.012, 0.011, 0.010), schatten=0.2), b.einfach('fleisch', (0.26, 0.055, 0.040), schatten=.4)
     for s in (1, -1):
-        t.kugel((14.5, 2.05 * s, 12.5), .46, licht, 'KOPF', 'licht')
+        t.kugel((14.5, 2.05 * s, 12.5), .44, licht, 'KOPF', 'licht')
+        t.kugel((14.55, 2.44 * s, 12.5), (.09, .08, .34), schwarz, 'KOPF', u=6, v=5)
+        t.kugel((14.4, 2.12 * s, 12.86), (.72, .42, .16), haut, 'KOPF', u=10, v=6)                                                        # schweres Lid
         t.horn(rund([(12.0, 1.9 * s, 14.2), (11.4, 3.2 * s, 16.0), (12.6, 4.0 * s, 17.8), (15.0, 3.9 * s, 18.8)]), .95, H, 'KOPF', seiten=9)
         t.horn(rund([(11.0, 2.4 * s, 11.4), (9.8, 4.2 * s, 11.4), (10.6, 5.8 * s, 12.4)]), .75, H, 'KOPF', seiten=7)
         t.horn([(12.6, 1.8 * s, 9.0), (13.0, 2.9 * s, 8.0), (14.4, 3.4 * s, 7.4)], .55, H, 'KIEFER', seiten=6)
@@ -118,9 +120,9 @@ def baue():
             if o2.z > .3:
                 t.nimm(b.k.reifen(.36, .12, 'graphit', wo=b.Matrix.Translation(o2) @ b.Matrix.Rotation(math.pi / 2, 4, 'X' if j % 2 else 'Y') @ b.Matrix.Diagonal((1, 1.35, 1, 1)), seiten=8, rund=4), metall, 'UBEIN_' + S)
             o = o2
-    t.platte(RUMPF, 7.6, 8.6, 180, metall, 'BRUST', dick=.35, ab=.12, laengs=1, quer=30, gruppe='haut')                                       # Halseisen
+    t.platte(RUMPF, 8.3, 9.4, 180, metall, 'HALS', dick=.40, ab=.45, laengs=1, quer=30, gruppe='haut')                                       # Halseisen
     for g in (-120, -60, 60, 120):
-        t.platte(RUMPF, 7.8, 8.4, 9, blech, 'BRUST', dick=.25, ab=.42, laengs=1, quer=2, mitte=g)
+        t.platte(RUMPF, 8.5, 9.2, 9, blech, 'HALS', dick=.25, ab=.80, laengs=1, quer=2, mitte=g)
     return v4
 
 

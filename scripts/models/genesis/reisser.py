@@ -87,7 +87,8 @@ def baue():
     t.farbe('streifen', lambda V, N: np.clip((N[:, 2] + .75) * 1.3, 0, 1) * np.clip((V[:, 2] - 4) / 3, 0, 1) * np.clip((15.5 - V[:, 0]) / 2.5, 0, 1))
     t.farbe('bauch', bauch)
     t.farbe('dunkel', lambda V, N: b.np.maximum(b.np.clip((2.6 - V[:, 2]) / 2.0, 0, 1), b.np.maximum(b.np.clip((V[:, 0] - 15.8) / 2.0, 0, 1) * (V[:, 2] > 14), b.np.clip((-14 - V[:, 0]) / 5, 0, 1))))
-    t.haut.data.materials.append(b.haut((0.085, 0.105, 0.045), (0.215, 0.120, 0.045), (0.012, 0.014, 0.010), (0.50, 0.38, 0.23), streifen=0.34))
+    wunden = b.narben(RUMPF, (4.4, 88, 2.6, 60, 3), (-4.6, 70, 2.2, 50, 3), (-1.0, -92, 2.8, 65, 3), (9.6, -85, 1.6, 40, 2), (-10.5, -75, 1.5, 55, 2))
+    t.haut.data.materials.append(b.haut((0.150, 0.150, 0.055), (0.330, 0.165, 0.050), (0.016, 0.015, 0.012), (0.56, 0.45, 0.27), streifen=0.30, narben=wunden))
 
     H, Z = b.horn(), b.zahn()
     metall, blech = b.metall(), b.metall('team', (0.60, 0.60, 0.60), (0.30, 0.30, 0.30), (0.30, 0.28, 0.26))
@@ -178,7 +179,7 @@ def stellung(weg=(0, 0, 0), nick=0, roll=0, gier=0, brust=(0, 0), hals=(0, 0), k
     X0 = Vector((0, 0, 11.0)) + Vector(weg)
     for j, (S, v) in enumerate((('L', 1), ('R', -1))):
         h = X0 + B @ (Vector((HUEFTE[0], v * HUEFTE[1], HUEFTE[2])) - Vector((0, 0, 11.0)))
-        z = Vector(fuesse[j]) if fuesse else Vector((BALLEN[0], v * BALLEN[1], BALLEN[2]))
+        z = Vector(fuesse[j]) if fuesse else Vector((BALLEN[0] + .85 * v, v * BALLEN[1], BALLEN[2]))          # im Stand ein Fuss vor dem anderen
         w3 = RUHE[2] + (fersen[j] if fersen else 0)
         a3 = math.radians(w3)
         f = (z.x - L3 * math.sin(a3), 0, z.z + L3 * math.cos(a3))
@@ -278,7 +279,7 @@ if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]
     t = baue()
     t.schreibe(arg[0], bewegungen(), int(arg[2]) if len(arg) > 2 else 2048, 512, int(arg[3]) if len(arg) > 3 else 48, MASS, kasten=(8, 3, 7.5))
-    if len(arg) > 1:
+    if len(arg) > 1 and arg[1]:
         S = stehen(0)
         for i in range(0, RUNDE, 2):
             R = rennen(i)[0]
