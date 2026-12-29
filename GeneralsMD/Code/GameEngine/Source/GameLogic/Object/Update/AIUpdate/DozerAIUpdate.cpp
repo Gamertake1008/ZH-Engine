@@ -457,6 +457,34 @@ StateReturnType DozerActionDoActionState::onEnter()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The closest piece of the same line that this dozer has placed and that nobody has built yet */
+//-------------------------------------------------------------------------------------------------
+static Object *findNextOfLine( const Object *dozer, const Object *finished )
+{
+	if( !finished->isKindOf( KINDOF_LINEBUILD ) )
+		return nullptr;
+
+	Object *next = nullptr;
+	Real nextDistSqr = 0.0f;
+	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	{
+		if( obj == finished || obj->getTemplate() != finished->getTemplate() || obj->isEffectivelyDead() ||
+				!obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->testStatus( OBJECT_STATUS_SOLD ) ||
+				obj->getBuilderID() != dozer->getID() || obj->getControllingPlayer() != dozer->getControllingPlayer() )
+			continue;
+		const Real dx = obj->getPosition()->x - dozer->getPosition()->x;
+		const Real dy = obj->getPosition()->y - dozer->getPosition()->y;
+		const Real distSqr = dx * dx + dy * dy;
+		if( next == nullptr || distSqr < nextDistSqr )
+		{
+			next = obj;
+			nextDistSqr = distSqr;
+		}
+	}
+	return next;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Do the action */
 //-------------------------------------------------------------------------------------------------
 StateReturnType DozerActionDoActionState::update()
@@ -770,6 +798,14 @@ StateReturnType DozerActionDoActionState::update()
 
 
 		getMachineOwner()->setWeaponSetFlag(WEAPONSET_MINE_CLEARING_DETAIL);//maybe go clear some mines, if I feel like it
+
+		// Judgement 30/12/2026: a wall is placed as a line, but a dozer only knows one building at a time.
+		if( m_task == DOZER_TASK_BUILD )
+		{
+			if( Object *next = findNextOfLine( dozer, goalObject ) )
+				dozerAI->newTask( DOZER_TASK_BUILD, next );
+		}
+
 		// we're done
 		return STATE_SUCCESS;
 
