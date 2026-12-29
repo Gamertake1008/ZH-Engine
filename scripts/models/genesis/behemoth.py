@@ -1,6 +1,6 @@
 """Behemoth von Genesis: Urzeitmonster aus dem Urschacht, gluehendes Rueckensegel, abgerissene Ketten an den Beinen.
 
-  blender -b --factory-startup -P behemoth.py -- <Ordner> [bild.png] [groesse] [proben]     JGNBEH und Bewegungen _H _L _A _B _T; MUZZLE01 im Maul
+  blender -b --factory-startup -P behemoth.py -- <Ordner> [bild.png] [groesse] [proben]     JGNBEH und Bewegungen _H _L _A _B _T _E (graebt sich aus der Erde); MUZZLE01 im Maul
 """
 import math
 import os
@@ -139,9 +139,25 @@ def bruellen(v, i, n=100):
     return v.stellung((-.5 * f, 0, -.3 - .3 * f), -5 * f, 0, 0, (-4 * f, 0), (2 - 9 * f, 7 * math.sin(t * 9) * f), (-4 * f, 0, 4 * math.sin(t * 9) * f), 3 + 34 * f + 4 * math.sin(t * 70) * f, (-3 * f, 7 * math.sin(t * 12) * f))
 
 
+def ausbruch(v, i, n=150):
+    """Wuehlt sich nach oben: Boden bebt, Kopf und Vorderbeine brechen durch, dann stemmt es sich heraus, stampft auf und bruellt"""
+    t = i / (n - 1)
+    z = kurve(t, (0, -27), (.22, -26), (.36, -13), (.46, -14.5), (.62, -3.5), (.70, .8), (.76, -.6), (.82, 0), (1, 0))
+    nick = kurve(t, (0, -34), (.36, -30), (.46, -20), (.62, -15), (.70, -10), (.76, 3), (.84, 0), (1, 0))
+    ruck = math.sin(t * 95) * max(0, 1 - t / .66)
+    r = kurve(t, (0, 0), (.80, 0), (.87, 1), (.95, 1), (1, 0))
+    F = []
+    for vorn, s, ph in ((0, 1, 0), (0, -1, .5), (1, 1, 0), (1, -1, .5)):
+        g = max(0, 1 - t / .64)                                             # scharrt abwechselnd
+        a = math.sin((t * 5 + ph) * math.tau) * g
+        hoch = (z + 5 * g + 2.4 * a) if vorn else z
+        F.append(((2.5 * g + 2.2 * a) if vorn else 0, 0, min(0, hoch) + (max(0, a) * 1.5 if vorn else 0), -22 * g if vorn else 0))
+    return v.stellung((-3 * max(0, -z) / 27, .25 * ruck, z), nick - 5 * r, 2.5 * ruck, 0, (-6 * r, 0), (2 - 9 * r, 3 * ruck), (6 * max(0, 1 - t / .6) - 4 * r, 0, 4 * ruck), 3 + 26 * max(0, math.sin(math.pi * min(1, t / .66))) + 32 * r, (0, 4 * ruck), 0, F)
+
+
 if __name__ == '__main__':
     v = baue()
     lauf = lambda i: v.gang(i, RUNDE, SCHRITT, STAND, (0, .5, .75, .25), hub=1.9, auf=.4, tief=.5)  # noqa: E731
     S = v.stehen(0)
-    q4.fertig(v, [('_H', [v.stehen(i) for i in range(121)], 30), ('_L', [lauf(i) for i in range(RUNDE + 1)], 30), ('_A', [stampfen(v, i) for i in range(60)], 30), ('_B', [bruellen(v, i) for i in range(100)], 30), ('_T', [v.sterben(i, 90, 5.6) for i in range(90)], 30)],
-              [(S, 40, 22), (S, 90, 6), (S, 150, 35), (lauf(0), 90, 6), (lauf(11), 90, 6), (lauf(22), 90, 6), (stampfen(v, 14), 60, 12), (stampfen(v, 26), 60, 12), (bruellen(v, 50), 40, 8), (S, 220, 25), (v.sterben(30, 90, 5.6), 60, 20), (v.sterben(89, 90, 5.6), 60, 30)], MASS, (0, 0, 10), 78, (60, 30, 60))
+    q4.fertig(v, [('_H', [v.stehen(i) for i in range(121)], 30), ('_L', [lauf(i) for i in range(RUNDE + 1)], 30), ('_A', [stampfen(v, i) for i in range(60)], 30), ('_B', [bruellen(v, i) for i in range(100)], 30), ('_T', [v.sterben(i, 90, 5.6) for i in range(90)], 30), ('_E', [ausbruch(v, i) for i in range(150)], 30)],
+              [(S, 40, 22), (S, 90, 6), (S, 150, 35), (lauf(0), 90, 6), (lauf(11), 90, 6), (lauf(22), 90, 6), (stampfen(v, 14), 60, 12), (stampfen(v, 26), 60, 12), (bruellen(v, 50), 40, 8), (S, 220, 25), (v.sterben(89, 90, 5.6), 60, 30), *((ausbruch(v, i), 50, 12) for i in (45, 58, 70, 85, 100, 113, 132))], MASS, (0, 0, 10), 78, (60, 30, 60))

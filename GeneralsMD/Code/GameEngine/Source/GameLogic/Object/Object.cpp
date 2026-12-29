@@ -69,6 +69,7 @@
 
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/AutoHealBehavior.h"
+#include "GameLogic/Module/BeastGrowthUpdate.h"
 #include "GameLogic/Module/BehaviorModule.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/CollideModule.h"
@@ -3067,6 +3068,11 @@ void Object::scoreTheKill( const Object *victim )
 		controller->getScoreKeeper()->addObjectDestroyed(victim);
 		controller->addSkillPointsForKill(this, victim);
 		controller->doBountyForKill(this, victim);
+
+		// Judgement: the beasts of Genesis eat the soldiers they kill.
+		static NameKeyType key_BeastGrowthUpdate = NAMEKEY( "BeastGrowthUpdate" );
+		if (BeastGrowthUpdate *beast = (BeastGrowthUpdate *)findUpdateModule( key_BeastGrowthUpdate ))
+			beast->onKill( victim );
 
 		// Judgement 25/12/2026: General Mercer's research
 		if (victimController && victim->isKindOf(KINDOF_STRUCTURE) && !victim->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION))

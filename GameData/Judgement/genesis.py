@@ -55,7 +55,10 @@ def bestie(name, preis, zeit, leben, masse, loco, waffen, module='', sicht=175, 
     s += modul('PoisonedBehavior', '07', PoisonDamageInterval=100, PoisonDuration=3000) + module
     if umbau:
         s += (modul('MaxHealthUpgrade', '20', TriggeredBy=PLATTEN, AddMaxHealth=f'{round(leben * .25, -1):.1f}', ChangeType='ADD_CURRENT_HEALTH_TOO') + modul('WeaponBonusUpgrade', '21', TriggeredBy=KRALLEN)
-              + modul('AutoHealBehavior', '22', StartsActive='No', TriggeredBy=WUCHS, HealingAmount=max(3, leben // 60), HealingDelay=1000, StartHealingDelay=2500))
+              + modul('AutoHealBehavior', '22', StartsActive='No', TriggeredBy=WUCHS, HealingAmount=max(3, leben // 60), HealingDelay=1000, StartHealingDelay=2500)
+              # frisst besiegte Soldaten, wird mit jedem Rang groesser; das Alphatier bruellt (eigenes Modul der Engine)
+              + modul('BeastGrowthUpdate', '25', GrowthPerLevel='9%', HealPerSoldier=f'{40 if leben < 300 else 20 if leben < 1000 else 10}%', EatFX=f'FX_{N}Fressen',
+                      **({} if fliegt or not waffen else dict(RoarRadius=220, RoarDelay=16000, RoarDuration=7000, FleeDistance=110, RoarFX=f'FX_{N}Bruellen'))))
     r, h = masse
     return s + (f'  Geometry = CYLINDER\n  GeometryMajorRadius = {r:.1f}\n  GeometryMinorRadius = {r:.1f}\n  GeometryHeight = {h:.1f}\n  GeometryIsSmall = {"Yes" if r < 12 else "No"}\n'
                 f'  Shadow = SHADOW_DECAL\n  ShadowSizeX = {r * 3:.0f}\n  ShadowSizeY = {r * 2:.0f}\n  ShadowTexture = ShadowI\n  BuildCompletion = APPEARS_AT_RALLY_POINT\nEnd\n\n')
@@ -88,9 +91,12 @@ def objekte(ini):
                    SuppliesDepletedVoice='NoSound', AutoAcquireEnemiesWhenIdle='No')
     aus += bestie('Packtier', 700, 8, 380, (12, 20), N + 'PackLoco', '', sicht=150, walze=2, platz=3, erfahrung=40, arten=traegt, ki=arbeit, bild=packbild(), module=heilt(3) + modul('ProductionUpdate', '24', MaxQueueEntries=1)
                   ).replace(' CAN_ATTACK ATTACK_NEEDS_LINE_OF_SIGHT', '', 1)
-    # kommt nur aus dem Boden: lebt eine Minute, dann graebt er sich ein
+    # kommt nur aus dem Boden und gehorcht niemandem: greift eine Minute lang an, was am naechsten ist, dann graebt er sich ein
+    graben = ''.join(f'    ConditionState = {z}\n      Model = JGNBEH\n      Animation = JGNBEH.JGNBEH_E\n      AnimationMode = {art}\n      Flags = START_FRAME_{ab}\n    End\n' for z, art, ab in (('UNPACKING', 'ONCE', 'FIRST'), ('PACKING', 'ONCE_BACKWARDS', 'LAST')))
     aus += bestie('Behemoth', 5000, 60, 9000, (34, 60), N + 'BehemothLoco', s(f'Weapon = PRIMARY {N}Weltbeben', f'Weapon = SECONDARY {N}Urgalle', 'AutoChooseSources = SECONDARY FROM_PLAYER FROM_AI FROM_SCRIPT'), sicht=300, panzer=N + 'Panzerhaut', walze=3, platz=0, erfahrung=600,
-                  sinken=1500, arten='HUGE_VEHICLE', bild=dict(kopf=('WeaponFireFXBone = SECONDARY MUZZLE', 'WeaponLaunchBone = SECONDARY MUZZLE')), umbau=False, module=modul('LifetimeUpdate', '08', MinLifetime=60000, MaxLifetime=60000))
+                  sinken=1500, arten='HUGE_VEHICLE', bild=dict(kopf=('WeaponFireFXBone = SECONDARY MUZZLE', 'WeaponLaunchBone = SECONDARY MUZZLE')), umbau=False, voraus='',
+                  module=modul('RampageUpdate', '08', EmergeTime=5000, RampageTime=60000, BurrowTime=5000, Range=700, DigFX=f'FX_{N}Graben', DigFXDelay=260, EmergeFX=f'FX_{N}Ausbruch')
+                  ).replace('PRELOAD SELECTABLE', 'PRELOAD', 1).replace('    ConditionState = MOVING\n', graben + '    ConditionState = MOVING\n', 1)
     return aus
 
 
@@ -180,8 +186,7 @@ def helfer():
     aus += geschoss(N + 'Stachel', 'JGNGSTA', modul('MissileAIUpdate', '05', TryToFollowTarget='Yes', FuelLifetime=2500, InitialVelocity=300, IgnitionDelay=0, DistanceToTravelBeforeTurning=5) + '  Locomotor = SET_NORMAL TunnelDefenderMissileLocomotor\n')
     aus += geschoss(N + 'Bombe', 'JGNGBOM', modul('DumbProjectileBehavior', '05', DetonateCallsKill='Yes', FirstHeight=0, SecondHeight=0, FirstPercentIndent='50%', SecondPercentIndent='90%', FlightPathAdjustDistPerSecond=60))
     aus += geschoss(N + 'Pfeil', 'JGNGSTA', modul('MissileAIUpdate', '05', TryToFollowTarget='Yes', FuelLifetime=2500, InitialVelocity=300, IgnitionDelay=0, DistanceToTravelBeforeTurning=5) + '  Locomotor = SET_NORMAL TunnelDefenderMissileLocomotor\n', gross=.4)
-    aus += dinge(N + 'Riss', modul('FireWeaponUpdate', '03', Weapon=N + 'Riss', ExclusiveWeaponDelay=0) + modul('LifetimeUpdate', '04', MinLifetime=5000, MaxLifetime=5000) + modul('CreateObjectDie', '05', CreationList=f'OCL_{N}Behemoth')
-                 + modul('FXListDie', '06', DeathFX=f'FX_{N}Ausbruch') + modul('DestroyDie', '07')).replace('ImmortalBody', 'ActiveBody')
+    aus += dinge(N + 'Riss', modul('FireWeaponUpdate', '03', Weapon=N + 'Riss', ExclusiveWeaponDelay=0) + modul('DeletionUpdate', '04', MinLifetime=4500, MaxLifetime=4500))
     aus += dinge(N + 'Schub', ''.join(modul('AutoHealBehavior', f'0{i}', HealingAmount=60, HealingDelay=1000, Radius='110.0f', StartsActive='Yes', KindOf=k) for i, k in ((3, 'VEHICLE'), (4, 'INFANTRY'))) + modul('DeletionUpdate', '05', MinLifetime=8000, MaxLifetime=8000),
                  '      Model = None\n      ParticleSysBone = None GPSRotisserie\n      ParticleSysBone = None RepairCloud\n')
     return aus + geschoss(N + 'Saeureball', 'JGNGSAE', modul('DumbProjectileBehavior', '05', DetonateCallsKill='Yes', FirstHeight=70, SecondHeight=70, FirstPercentIndent='30%', SecondPercentIndent='70%', FlightPathAdjustDistPerSecond=0), teilchen='ToxinTrail01 ToxicGooDebrisSmall')
@@ -223,7 +228,7 @@ def waffen():
 
 def kralle(text):
     """Stahlkrallen: jede Waffe der Tiere trifft haerter"""
-    return re.sub(rf'^(Weapon {N}(?!Riss|Turm|Gewehr|Betaeubung)\w+\n)', r'\1  WeaponBonus = PLAYER_UPGRADE DAMAGE 125%\n', text, flags=re.M)
+    return re.sub(rf'^(Weapon {N}(?!Riss|Turm|Gewehr|Betaeubung)\w+\n)', r'\1  WeaponBonus = PLAYER_UPGRADE DAMAGE 125%\n  WeaponBonus = FRENZY_ONE RATE_OF_FIRE 125%\n', text, flags=re.M)
 
 
 def fahrwerke(ini):
@@ -243,15 +248,17 @@ def wirkungen():
     ton = lambda name: ('Sound', dict(Name=name))
     wackeln = lambda art: ('ViewShake', dict(Type=art))
     return (fx(f'FX_{N}Aufprall', p('MortarDust', 1), p('ArtilleryBarrageDust', 1), ton('BuildingFallingMetal'), wackeln('SUBTLE')) + fx(f'FX_{N}Beben', p('ArtilleryBarrageDust', 1), p('ArtilleryBarrageDebris', 2), ton('DebrisBigMetal'), wackeln('STRONG'))
-            + fx(f'FX_{N}Ausbruch', p('ArtilleryBarrageDust', 1), p('ArtilleryBarrageDebris', 2), p('MortarDust', 4), ton('BuildingDestroy'), wackeln('SEVERE')))
+            + fx(f'FX_{N}Ausbruch', p('ArtilleryBarrageDust', 1), p('ArtilleryBarrageDebris', 2), p('MortarDust', 4), p('SneakAttackDebris1', 1), p('SeismicShockwave', 1), ton('BuildingDestroy'), wackeln('SEVERE'))
+            + fx(f'FX_{N}Graben', p('SneakAttackDirt', 1), p('SneakAttackDebris0', 1), p('SneakAttackCrackDust0', 1), p('MortarDust', 1), ton('ExplosionDirt'), wackeln('NORMAL'))
+            + fx(f'FX_{N}Fressen', p('MortarDebris', 1), ton('ExplosionDirt')) + fx(f'FX_{N}Bruellen', p('SmallShockwave01', 6), wackeln('SUBTLE')))
 
 
 # ---------------------------------------------------------------- Fähigkeiten, Knöpfe, Auswahl
 def listen(ini):
     aus = (f'ObjectCreationList OCL_{N}Rudelruf\n  CreateObject\n    ObjectNames = {N}Reisser\n    Count = 6\n    SpreadFormation = Yes\n    MinDistanceAFormation = 20.0\n    MinDistanceBFormation = 30.0\n    MaxDistanceFormation = 300.0\n    FadeIn = Yes\n    FadeTime = 2000\n'
            '    DiesOnBadLand = Yes\n  End\nEnd\n\n')
-    for name, ding in (('Wachstumsschub', 'Schub'), ('Ausbruch', 'Riss'), ('Behemoth', 'Behemoth')):
-        aus += f'ObjectCreationList OCL_{N}{name}\n  CreateObject\n    ObjectNames = {N}{ding}\n    Count = 1\n    Disposition = ON_GROUND_ALIGNED\n  End\nEnd\n\n'
+    for name, *sachen in (('Wachstumsschub', 'Schub'), ('Ausbruch', 'Behemoth', 'Riss')):
+        aus += f'ObjectCreationList OCL_{N}{name}\n' + ''.join(f'  CreateObject\n    ObjectNames = {N}{ding}\n    Count = 1\n    Disposition = ON_GROUND_ALIGNED\n  End\n' for ding in sachen) + 'End\n\n'
     s = ersetze(original(ini, 'ObjectCreationList', 'SUPERWEAPON_CarpetBomb'), r'^ObjectCreationList[ \t]+\S+', f'ObjectCreationList OCL_{N}Schwarm')
     s = ersetze(ersetze(s, r'^(\s*Transport\s*=\s*)\S+', rf'\g<1>{N}Schwarmtier\n    FormationSize = 5\n    FormationSpacing = 38.0'), r'^(\s*Payload\s*=\s*)[^\n]*', rf'\g<1>{N}Schwarmbombe 5')
     pad = ersetze(original(ini, 'ObjectCreationList', 'OCL_SWGen_ReinforcementPadUSAVehicle'), r'^ObjectCreationList[ \t]+\S+', f'ObjectCreationList OCL_{N}Verstaerkung')
