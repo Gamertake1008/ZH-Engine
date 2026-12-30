@@ -75,8 +75,8 @@ def objekte(ini):
     aus = bestie('Reisser', 200, 6, 160, (9, 13), N + 'ReisserLoco', s(f'Weapon = PRIMARY {N}Biss'), sicht=200, module=modul('AutoHealBehavior', '08', StartsActive='Yes', HealingAmount=2, HealingDelay=1000, StartHealingDelay=6000))
     heilt = lambda n: modul('AutoHealBehavior', '08', StartsActive='Yes', HealingAmount=n, HealingDelay=1000, StartHealingDelay=8000)
     abgerichtet = modul('VeterancyGainCreate', '23', StartingLevel='VETERAN', ScienceRequired=G.science('Abrichtung'))
-    aus += bestie('Rammhorn', 1100, 13, 900, (17, 19), N + 'RammhornLoco', s(f'Weapon = PRIMARY {N}Rammstoss'), sicht=200, panzer=N + 'Panzerhaut', walze=2, platz=4, erfahrung=100, sinken=7000, arten='VEHICLE', module=heilt(5) + abgerichtet)
-    aus += bestie('Bollwerk', 1300, 15, 1700, (17, 15), N + 'BollwerkLoco', s(f'Weapon = PRIMARY {N}Keulenschlag'), sicht=180, panzer=N + 'Panzerhaut', walze=2, platz=4, erfahrung=120, sinken=7000, arten='VEHICLE', module=heilt(8) + abgerichtet)
+    aus += bestie('Rammhorn', 1100, 13, 840, (17, 19), N + 'RammhornLoco', s(f'Weapon = PRIMARY {N}Rammstoss'), sicht=200, panzer=N + 'Panzerhaut', walze=2, platz=4, erfahrung=100, sinken=7000, arten='VEHICLE', module=heilt(5) + abgerichtet)
+    aus += bestie('Bollwerk', 1400, 16, 1400, (17, 15), N + 'BollwerkLoco', s(f'Weapon = PRIMARY {N}Keulenschlag'), sicht=180, panzer=N + 'Panzerhaut', walze=2, platz=4, erfahrung=120, sinken=7000, arten='VEHICLE', module=heilt(8) + abgerichtet)
     umbauhalle = G.braucht(['Umbauhalle'])
     gross = dict(panzer=N + 'Panzerhaut', walze=2, erfahrung=100, sinken=7000, arten='VEHICLE')
     flak = modul('AIUpdateInterface', '03', 'Turret', '  TurretTurnRate = 200', '  TurretPitchRate = 160', '  AllowsPitch = Yes', '  MinPhysicalPitch = -8', '  RecenterTime = 4000', '  ControlledWeaponSlots = PRIMARY SECONDARY', 'End', 'AutoAcquireEnemiesWhenIdle = Yes')
@@ -85,7 +85,7 @@ def objekte(ini):
     aus += bestie('Saeurespucker', 1200, 14, 420, (15, 14), N + 'SpuckerLoco', s(f'Weapon = PRIMARY {N}Saeure'), sicht=200, platz=3, module=heilt(4), bild=dict(kopf=('WeaponFireFXBone = PRIMARY MUZZLE', 'WeaponLaunchBone = PRIMARY MUZZLE')), **gross)
     korb = modul('TransportContain', '09', PassengersAllowedToFire='Yes', Slots=6, HealthPercentToRestore=0, DamagePercentToUnits='30%', AllowInsideKindOf='INFANTRY', ForbidInsideKindOf='AIRCRAFT HUGE_VEHICLE', AllowAlliesInside='Yes', AllowNeutralInside='No', AllowEnemiesInside='No',
                  ExitDelay=250, NumberOfExitPaths=1, GoAggressiveOnExit='Yes', EnterSound='GarrisonEnter', ExitSound='GarrisonExit')
-    aus += bestie('Hochwacht', 1400, 16, 1500, (25, 52), N + 'HochwachtLoco', s(f'Weapon = PRIMARY {N}Stampfen'), sicht=340, platz=8, module=heilt(6) + korb, voraus=umbauhalle, **{**gross, 'arten': 'VEHICLE TRANSPORT HUGE_VEHICLE', 'walze': 3})
+    aus += bestie('Hochwacht', 1400, 16, 1400, (25, 52), N + 'HochwachtLoco', s(f'Weapon = PRIMARY {N}Stampfen'), sicht=340, platz=8, module=heilt(6) + korb, voraus=umbauhalle, **{**gross, 'arten': 'VEHICLE TRANSPORT HUGE_VEHICLE', 'walze': 3})
     aus += bestie('Sturmschwinge', 1000, 12, 260, (20, 12), N + 'SchwingeLoco', s(f'Weapon = PRIMARY {N}Bauchbombe'), sicht=260, platz=0, module=heilt(3), panzer=N + 'Fluegelhaut', erfahrung=80, sinken=2500, arten='VEHICLE AIRCRAFT', fliegt=True,
                   bild=dict(kopf=('WeaponFireFXBone = PRIMARY MUZZLE', 'WeaponLaunchBone = PRIMARY MUZZLE')))
     ki = modul('AIUpdateInterface', '03', 'Turret', '  TurretTurnRate = 80', '  RecenterTime = 4000', '  ControlledWeaponSlots = PRIMARY', 'End', 'AutoAcquireEnemiesWhenIdle = Yes')
@@ -200,8 +200,8 @@ def helfer():
 
 def panzerung():
     """Schwere Tiere: Kugeln prallen ab, Feuer und Gift tun weh, Raketen aus der Luft auch"""
-    w = dict(DEFAULT=100, SMALL_ARMS=35, GATTLING=35, COMANCHE_VULCAN=45, SNIPER=60, FLAME=160, POISON=170, RADIATION=130, INFANTRY_MISSILE=90, JET_MISSILES=125, EXPLOSION=90, CRUSH=50, SURRENDER=0, KILL_PILOT=0, HAZARD_CLEANUP=0)
-    luft = dict(DEFAULT=100, MELEE=0, SMALL_ARMS=80, GATTLING=80, FLAME=130, POISON=130, INFANTRY_MISSILE=100, JET_MISSILES=100, SURRENDER=0, KILL_PILOT=0, HAZARD_CLEANUP=0)
+    w = dict(DEFAULT=100, SMALL_ARMS=35, GATTLING=35, COMANCHE_VULCAN=45, SNIPER=60, FLAME=160, POISON=170, RADIATION=130, INFANTRY_MISSILE=110, JET_MISSILES=125, EXPLOSION=90, CRUSH=50, SURRENDER=0, KILL_PILOT=0, HAZARD_CLEANUP=0)
+    luft = dict(DEFAULT=100, MELEE=0, SMALL_ARMS=95, GATTLING=125, FLAME=130, POISON=130, INFANTRY_MISSILE=120, JET_MISSILES=110, SURRENDER=0, KILL_PILOT=0, HAZARD_CLEANUP=0)
     return ''.join(f'Armor {N}{n}\n' + ''.join(f'  Armor = {k} {v}%\n' for k, v in q.items()) + 'End\n\n' for n, q in (('Panzerhaut', w), ('Fluegelhaut', luft)))
 
 
@@ -219,15 +219,15 @@ def waffen():
     aus += waffe(N + 'StachelBoden', 22, 170, 'SMALL_ARMS', takt=180, magazin=8, laden=2200, AntiAirborneVehicle='No', **stachel)
     aus += waffe(N + 'StachelLuft', 34, 380, 'EXPLOSION', radius=12, takt=150, magazin=8, laden=1600, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiGround='No', **stachel)
     # wirkt nicht ueber eine Giftpfuetze: Die wuerde die eigenen Tiere treffen, und Gift ist ihre Schwaeche
-    aus += waffe(N + 'Saeure', 130, 300, 'EXPLOSION', 'POISONED', 18, 4200, MinimumAttackRange='70.0', SecondaryDamage='45.0', SecondaryDamageRadius='38.0', PreAttackDelay=500, PreAttackType='PER_SHOT', WeaponSpeed=170, ProjectileObject=N + 'Saeureball',
+    aus += waffe(N + 'Saeure', 120, 300, 'EXPLOSION', 'POISONED', 18, 4200, MinimumAttackRange='70.0', SecondaryDamage='45.0', SecondaryDamageRadius='38.0', PreAttackDelay=500, PreAttackType='PER_SHOT', WeaponSpeed=170, ProjectileObject=N + 'Saeureball',
                  ProjectileDetonationFX=f'FX_{N}Saeure', FireSound=N + 'Spucken', ProjectileCollidesWith='STRUCTURES')
     aus += waffe(N + 'Gewehr', 7, 120, 'SMALL_ARMS', takt=110, magazin=4, laden=600, FireFX='WeaponFX_GenericMachineGunFire', FireSound='RangerWeapon')
     aus += waffe(N + 'Betaeubung', 34, 190, 'INFANTRY_MISSILE', 'EXPLODED', 5, 2600, SlowFactor='40%', SlowTime=5000, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', FireSound=N + 'Stachelschuss', WeaponSpeed=600, ProjectileObject=N + 'Pfeil',
                  ProjectileCollidesWith='STRUCTURES')
     aus += waffe(N + 'Stampfen', 90, 14, 'EXPLOSION', takt=2200, radius=34, PreAttackDelay=720, PreAttackType='PER_SHOT', FireSound=N + 'Stampfen', **stoss(34, 22))
-    aus += waffe(N + 'Bauchbombe', 85, 60, 'EXPLOSION', 'EXPLODED', 20, 500, 4, 4500, WeaponSpeed=140, ProjectileObject=N + 'Bombe', ProjectileDetonationFX='WeaponFX_GenericTankShellDetonation', ProjectileCollidesWith='STRUCTURES', SecondaryDamage='30.0', SecondaryDamageRadius='34.0')
-    return kralle(aus + waffe(N + 'Rammstoss', 230, 26, 'EXPLOSION', takt=1500, radius=8, PreAttackDelay=460, PreAttackType='PER_SHOT', FireSound=N + 'Rammen', **stoss(20, 42)) + \
-        waffe(N + 'Keulenschlag', 130, 22, 'EXPLOSION', takt=1500, radius=32, PreAttackDelay=560, PreAttackType='PER_SHOT', FireSound=N + 'Rammen', **stoss(32, 26)) + \
+    aus += waffe(N + 'Bauchbombe', 75, 60, 'EXPLOSION', 'EXPLODED', 20, 500, 4, 4500, WeaponSpeed=140, ProjectileObject=N + 'Bombe', ProjectileDetonationFX='WeaponFX_GenericTankShellDetonation', ProjectileCollidesWith='STRUCTURES', SecondaryDamage='30.0', SecondaryDamageRadius='34.0')
+    return kralle(aus + waffe(N + 'Rammstoss', 205, 26, 'EXPLOSION', takt=1500, radius=8, PreAttackDelay=460, PreAttackType='PER_SHOT', FireSound=N + 'Rammen', **stoss(20, 42)) + \
+        waffe(N + 'Keulenschlag', 110, 22, 'EXPLOSION', takt=1500, radius=32, PreAttackDelay=560, PreAttackType='PER_SHOT', FireSound=N + 'Rammen', **stoss(32, 26)) + \
         waffe(N + 'Biss', 42, 9, 'MELEE', takt=700, PreAttackDelay=360, PreAttackType='PER_SHOT', FireSound=N + 'Zubeissen') + waffe(N + 'Tyrannenbiss', 420, 34, 'EXPLOSION', takt=1100, radius=10, PreAttackDelay=460, PreAttackType='PER_SHOT', FireSound=N + 'Zermalmen') + \
         waffe(N + 'Rueckenkanone', 110, 230, 'ARMOR_PIERCING', takt=700, magazin=2, laden=1800, radius=10, FireFX='WeaponFX_GenericTankGunNoTracer', ProjectileObject='GenericTankShell', WeaponSpeed=400))
 
