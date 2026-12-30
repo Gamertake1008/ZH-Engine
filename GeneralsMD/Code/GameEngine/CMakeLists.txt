@@ -775,6 +775,7 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/OptionsMenu.cpp
     Source/GameClient/GUI/ResearchWindow.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/UIStyleMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/JudgementGrafikMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/JudgementTastenMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/PopupCommunicator.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/PopupHostGame.cpp
