@@ -979,9 +979,9 @@ GlobalData::GlobalData()
 	m_useShadowMaps = TRUE;
 	m_useSharpening = TRUE;
 	m_useSurfaceDetail = TRUE;
-	m_surfaceBump = 0.5f;
-	m_surfaceGloss = 0.35f;
-	m_surfaceSky = 0.6f;
+	m_surfaceBump = 0.9f;
+	m_surfaceGloss = 0.5f;
+	m_surfaceSky = 0.9f;
 	m_sharpness = 0.45f;
 	m_useColorGrading = TRUE;
 	m_colorGrading = 1.0f;
