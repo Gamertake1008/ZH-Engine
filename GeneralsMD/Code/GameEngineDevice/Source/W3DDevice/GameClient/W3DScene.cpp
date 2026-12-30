@@ -73,6 +73,7 @@
 extern void PrepareShadows();
 extern void DoTrees(RenderInfoClass & rinfo);
 extern void DoShadows(RenderInfoClass & rinfo, Bool stencilPass);
+extern void DoAmbientOcclusion();
 extern void DoParticles(RenderInfoClass & rinfo);
 
 // No texturing, no zbuffer reading/writing, primary gradient, no
@@ -718,6 +719,11 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 
 	// (gth) CNC3 Flush the shader meshes
 	SHD_FLUSH;
+
+	// Darker corners, on the solid objects and the ground. Before the trees: their leaves are flat
+	// cards full of holes, which would only get dark and blotchy.
+	if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
+		DoAmbientOcclusion();
 
 	// Draw the trees last so they alpha blend onto everything correctly.
 	DoTrees(rinfo);

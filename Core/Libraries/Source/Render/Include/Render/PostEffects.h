@@ -67,7 +67,13 @@ struct PostEffectSettings
 	float lensFlares[MaxLensFlares][4] = {};
 	float lensFlareColors[MaxLensFlares][4] = {}; ///< the light's colour: red, green, blue (0..1), unused
 
-	bool anyActive() const { return bloom && bloomStrength > 0.0f; }
+	/// Sharpness of the picture and colour grading, drawn in the composite, also without the
+	/// glow: 0..1, 0 = off.
+	float sharpness = 0.0f;
+	float grading = 0.0f;
+
+	bool glowActive() const { return bloom && bloomStrength > 0.0f; }
+	bool anyActive() const { return glowActive() || sharpness > 0.0f || grading > 0.0f; }
 };
 
 class PostEffects
@@ -77,13 +83,13 @@ public:
 
 	/// Draws the active effects. picture: a copy of the finished picture (B8G8R8A8, width x
 	/// height, not multisampled), read only. glow: what glows (RGBA16F, the picture's
-	/// encoding, may go above 1; same size, not multisampled). target: where the result is
+	/// encoding, may go above 1; same size, not multisampled; may be nullptr without the glow). target: where the result is
 	/// written (all of it; may be multisampled; nullptr = the swap chain's back buffer), of
 	/// the same size.
 	/// Changes the render targets, pipeline, viewport, constant buffer 0 and the pixel
 	/// shader's textures 0 and 1 and sampler 0; the caller binds its own again. False if a
 	/// texture could not be made (nothing written then).
-	bool apply(rhi::Device& device, const rhi::Texture& picture, const rhi::Texture& glow, rhi::Texture* target,
+	bool apply(rhi::Device& device, const rhi::Texture& picture, const rhi::Texture* glow, rhi::Texture* target,
 		uint32_t width, uint32_t height, const PostEffectSettings& settings);
 
 private:

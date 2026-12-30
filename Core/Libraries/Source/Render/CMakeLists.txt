@@ -55,9 +55,12 @@ add_library(core_render STATIC
     Include/Render/ShadowMap.h
     Source/ShadowMap.cpp
     Shaders/ShadowMap.hlsl
+    Include/Render/AmbientOcclusion.h
+    Source/AmbientOcclusion.cpp
+    Shaders/AmbientOcclusion.hlsl
 )
 set_source_files_properties(Shaders/W3DMaterial.hlsl Shaders/W3DVertex.hlsli Shaders/W3DPixel.hlsli Shaders/EnergyColour.hlsli Shaders/Layers.hlsli Shaders/PixelLights.hlsli
-    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/Shield.hlsl Shaders/Rail.hlsl Shaders/Dome.hlsl Shaders/Ground.hlsl Shaders/Lightning.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl Shaders/PostEffects.hlsl Shaders/ShadowMap.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
+    Shaders/Terrain.hlsl Shaders/FlatTerrain.hlsl Shaders/Road.hlsl Shaders/Scorch.hlsl Shaders/Screen.hlsl Shaders/Smudge.hlsl Shaders/Shield.hlsl Shaders/Rail.hlsl Shaders/Dome.hlsl Shaders/Ground.hlsl Shaders/Lightning.hlsl Shaders/PointSprite.hlsl Shaders/Grayscale.hlsl Shaders/Monochrome.hlsl Shaders/Trees.hlsl Shaders/Water.hlsl Shaders/GammaRamp.hlsl Shaders/ScaledCopy.hlsl Shaders/PostEffects.hlsl Shaders/ShadowMap.hlsl Shaders/AmbientOcclusion.hlsl PROPERTIES HEADER_FILE_ONLY TRUE)
 
 target_include_directories(core_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Include)
 target_link_libraries(core_render PUBLIC core_rhi)
@@ -146,3 +149,11 @@ rhi_add_shader(core_render Shaders/ShadowMap.hlsl vsCaster vs_5_0 g_ShadowMap_Ca
 rhi_add_shader(core_render Shaders/ShadowMap.hlsl vsScreen vs_5_0 g_ShadowMap_Screen_VS)
 rhi_add_shader(core_render Shaders/ShadowMap.hlsl psResolve ps_5_0 g_ShadowMap_Resolve_PS)
 rhi_add_shader(core_render Shaders/ShadowMap.hlsl psResolveMS ps_5_0 g_ShadowMap_ResolveMS_PS)
+# Ambient occlusion (Grafik C3, Render/AmbientOcclusion.h)
+rhi_add_shader(core_render Shaders/AmbientOcclusion.hlsl vsScreen vs_5_0 g_AmbientOcclusion_Screen_VS)
+rhi_add_shader(core_render Shaders/AmbientOcclusion.hlsl psDistance ps_5_0 g_AmbientOcclusion_Distance_PS)
+rhi_add_shader(core_render Shaders/AmbientOcclusion.hlsl psDistanceMS ps_5_0 g_AmbientOcclusion_DistanceMS_PS)
+rhi_add_shader(core_render Shaders/AmbientOcclusion.hlsl psOcclusion ps_5_0 g_AmbientOcclusion_Occlusion_PS)
+rhi_add_shader(core_render Shaders/AmbientOcclusion.hlsl psBlur ps_5_0 g_AmbientOcclusion_Blur_PS)
+rhi_add_shader(core_render Shaders/AmbientOcclusion.hlsl psApply ps_5_0 g_AmbientOcclusion_Apply_PS)
+rhi_add_shader(core_render Shaders/AmbientOcclusion.hlsl psApplyMS ps_5_0 g_AmbientOcclusion_ApplyMS_PS)

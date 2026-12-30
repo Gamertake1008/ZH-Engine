@@ -1999,6 +1999,9 @@ void W3DDisplay::draw()
 				// TheSuperHackers @feature Judgement 16/12/2026 Lens flares where the particle cannon's beam hits (Grafik E1).
 				postEffects.lens_flare_count = TheTacticalView != nullptr
 					? TheTacticalView->getLensFlares(postEffects.lens_flares, postEffects.lens_flare_colors, RenderPostEffectsDesc::MAX_LENS_FLARES) : 0;
+				// TheSuperHackers @feature Judgement 30/12/2026 Sharpness and colour grading of the world (Grafik C3).
+				postEffects.sharpness = TheGlobalData->m_useSharpening ? TheGlobalData->m_sharpness : 0.0f;
+				postEffects.grading = TheGlobalData->m_useColorGrading ? TheGlobalData->m_colorGrading : 0.0f;
 				Renderer::Begin_Post_Effects(postEffects);
 
 				// draw all views of the world

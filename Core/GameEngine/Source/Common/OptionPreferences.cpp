@@ -1135,6 +1135,34 @@ Bool OptionPreferences::getPixelLightsEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Int OptionPreferences::getAmbientOcclusion() const
+{
+	OptionPreferences::const_iterator it = find("AmbientOcclusion");
+	if (it == end())
+		return TheGlobalData->m_ambientOcclusion;
+	if (stricmp(it->second.str(), "high") == 0 || stricmp(it->second.str(), "yes") == 0)
+		return 2;
+	return stricmp(it->second.str(), "low") == 0 ? 1 : 0;
+}
+
+Bool OptionPreferences::getSharpeningEnabled() const
+{
+	OptionPreferences::const_iterator it = find("Sharpening");
+	if (it == end())
+		return TheGlobalData->m_useSharpening;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
+Bool OptionPreferences::getColorGradingEnabled() const
+{
+	OptionPreferences::const_iterator it = find("ColorGrading");
+	if (it == end())
+		return TheGlobalData->m_useColorGrading;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getShadowMapsEnabled() const
 {
 	OptionPreferences::const_iterator it = find("ShadowMaps");
