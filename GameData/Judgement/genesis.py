@@ -265,8 +265,8 @@ def listen(ini):
     return aus + s + '\n\n' + ersetze(pad, r'^(\s*Payload\s*=\s*)[^\n]*', rf'\g<1>{N}Rammhorn 1') + '\n\n'
 
 
-KRAEFTE = {'Rudelruf': ('SPECIAL_AMBUSH', 210000, 60, 'AMBUSH', 1), 'Wachstumsschub': ('SPECIAL_MERCER_NANITE_CLOUD', 180000, 110, 'EMERGENCY_REPAIR', 3), 'Schwarm': ('SPECIAL_CARPET_BOMB', 240000, 100, 'CARPETBOMB', 3)}
-RAENGE = {'Rank1': {1: ('Rudelruf', 'Rudelruf'), 2: ('Abrichtung', 'Abrichtung')}, 'Rank3': {1: ('Wachstumsschub', 'Wachstumsschub'), 2: ('Schwarm', 'Schwarm')}, 'Rank8': {1: ('Tyrann', 'Tyrann')}}
+KRAEFTE = {'Rudelruf': ('SPECIAL_AMBUSH', 210000, 60, 'AMBUSH', 3), 'Wachstumsschub': ('SPECIAL_MERCER_NANITE_CLOUD', 180000, 110, 'EMERGENCY_REPAIR', 1), 'Schwarm': ('SPECIAL_CARPET_BOMB', 240000, 100, 'CARPETBOMB', 3)}
+RAENGE = {'Rank1': {1: ('Wachstumsschub', 'Wachstumsschub'), 2: ('Abrichtung', 'Abrichtung')}, 'Rank3': {1: ('Rudelruf', 'Rudelruf'), 2: ('Schwarm', 'Schwarm')}, 'Rank8': {1: ('Tyrann', 'Tyrann')}}
 UMBAU = {'Panzerplatten': (2000, 40), 'Stahlkrallen': (2500, 45), 'Schnellwuchs': (1500, 35)}
 
 

@@ -86,7 +86,7 @@ m.OHNE_AKTION = re.compile(r'Upgrade_?America(?!CompositeArmor)|Command_Construc
 m.DAZU = {'Tanks': ('Tyrann', 'Hochwacht'), 'Base Factories': ('Grossgehege',), 'Base Defenses': ('Kettenbestie',), 'Base Buildings': ('Grossgehege',)}
 m.FAEHIGKEITEN = {'ANGRIFF': ('Schwarm', 'Rudelruf'), 'IMMER': ('Wachstumsschub',)}
 FORSCHUNG = 'Panzerplatten', 'Stahlkrallen', 'Schnellwuchs'
-PUNKTE = ('Rudelruf', 'Schwarm', 'Wachstumsschub', 'Tyrann', 'Abrichtung'), ('Abrichtung', 'Wachstumsschub', 'Schwarm', 'Tyrann', 'Rudelruf')
+PUNKTE = ('Wachstumsschub', 'Rudelruf', 'Schwarm', 'Tyrann', 'Abrichtung'), ('Abrichtung', 'Schwarm', 'Rudelruf', 'Tyrann', 'Wachstumsschub')
 
 
 def aidata(text):
@@ -110,6 +110,32 @@ def aidata(text):
             + ''.join(f'    SkillSet{i}\n' + ''.join(f'      Science = SCIENCE_{N}{p}\n' for p in punkte) + '    End\n' for i, punkte in enumerate(PUNKTE, 1)) + '  End\n\n')
     i = re.search(r'^[ \t]*SideInfo[ \t]+America[ \t]*(?:;[^\n]*)?\n', text, re.M).start()
     return text[:i] + info + text[i:t.end()] + '\n' + liste + text[t.end():]
+
+
+# Was ein Gebäude voraussetzt. Bei den USA ist das anders (die Kaserne braucht dort kein Kraftwerk), und ein Bau ohne Voraussetzung hält die ganze Bauliste auf.
+BRAUCHT = {'Wachhaus': 'Bioreaktor', 'Futterlager': 'Bioreaktor', 'Brutstation': 'Futterlager', 'Voliere': 'Futterlager', 'Grossgehege': 'Brutstation', 'Umbauhalle': 'Brutstation',
+           'Wachturm': 'Wachhaus', 'Kettenbestie': 'Wachhaus', 'Urschacht': 'Umbauhalle'}
+
+
+def voraussetzungen(alle):
+    muster = next(k for k in m.aktionen(alle['USA Barracks - N']) if k[2][1] == 'BUILT_BY_PLAYER')
+    for name, s in alle.items():
+        noetig = set()
+        for k in s[3]:
+            if k[0] == 'ScriptAction' and 'BUILD' in k[2][1]:
+                noetig |= {BRAUCHT[b] for p in k[2][2] if p[0] != m.scb.COORD3D and isinstance(p[3], str) for b in (p[3].removeprefix(N),) if p[3].startswith(N) and b in BRAUCHT}
+                if 'BASE_DEFENSE' in k[2][1]:
+                    noetig.add('Wachhaus')
+        oder = [k for k in s[3] if k[0] == 'OrCondition']
+        if noetig and not oder:
+            m.fehler(f'{name}: keine Bedingung')
+        for o in oder:
+            da = {p[3] for k in o[3] if k[2][1] == 'BUILT_BY_PLAYER' for p in k[2][2] if p[0] != m.scb.COORD3D}
+            for b in sorted(noetig):
+                if N + b not in da:
+                    k = copy.deepcopy(muster)
+                    k[2][2] = [(*p[:3], N + b) if p[0] != m.scb.COORD3D and p[3] == N + 'Bioreaktor' else p for p in k[2][2]]
+                    o[3].append(k)
 
 
 def gehege(liste, alle):
@@ -138,6 +164,7 @@ def gehege(liste, alle):
             m.fehler('Forschung ohne Vorbild')
         gruppe[3].append(s)
         alle[s[2][0]] = s
+    voraussetzungen(alle)
 
 
 m.werft_und_kuppel = gehege
