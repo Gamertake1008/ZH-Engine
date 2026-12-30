@@ -447,6 +447,7 @@ public:
 	Bool m_useSharpModels;       ///< opaque model textures (buildings, units) sharper (Options.ini SharpModels, -sharpModels, -noSharpModels)
 	Real m_modelMipBias;         ///< that mip bias, negative = sharper (-modelMipBias <hundredths>)
 	Bool m_useHdEffects;         ///< particle textures at twice the resolution from Art/EffectsHD (Options.ini HdEffects, -hdEffects, -noHdEffects)
+	Bool m_useHdInterface;       ///< pictures of the interface in higher resolution from Art/InterfaceHD (Options.ini HdInterface, -hdInterface, -noHdInterface)
 	Bool m_useHdTerrain;         ///< ground tiles at twice the resolution (Options.ini HdTerrain, -hdTerrain, -noHdTerrain)
 	Bool m_useShockwaves;        ///< refraction rings of big explosions (Options.ini Shockwaves, -shockwaves, -noShockwaves)
 	Bool m_useHeatShimmer;       ///< hot air shimmers above what glows (Options.ini HeatShimmer, -heatShimmer, -noHeatShimmer)

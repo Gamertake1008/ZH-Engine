@@ -955,6 +955,15 @@ Bool OptionPreferences::getHdTerrainEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getHdInterfaceEnabled() const
+{
+	OptionPreferences::const_iterator it = find("HdInterface");
+	if (it == end())
+		return TheGlobalData->m_useHdInterface;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getHdEffectsEnabled() const
 {
 	OptionPreferences::const_iterator it = find("HdEffects");

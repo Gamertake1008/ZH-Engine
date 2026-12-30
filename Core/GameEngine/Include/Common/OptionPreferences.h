@@ -162,6 +162,7 @@ public:
 	Bool getGroundGlowEnabled() const; ///< GroundGlow = yes/no, default the GlobalData value
 	Bool getLensFlareEnabled() const; ///< LensFlare = yes/no, default the GlobalData value
 	Bool getHdTerrainEnabled() const; ///< HdTerrain = yes/no, default the GlobalData value
+	Bool getHdInterfaceEnabled() const; ///< HdInterface = yes/no, default the GlobalData value
 	Bool getHdEffectsEnabled() const; ///< HdEffects = yes/no, default the GlobalData value
 	Bool getSharpParticlesEnabled() const; ///< SharpParticles = yes/no, default the GlobalData value
 	Bool getSharpModelsEnabled() const; ///< SharpModels = yes/no, default the GlobalData value
