@@ -1,6 +1,6 @@
 """Genesis: Fraktion mit Urzeitbestien. Konzept: Plan/Genesis im Vault, Baukasten für den Rest: general_bau.py, Modelle: scripts/models/genesis.
 
-Noch im Bau: steht nicht in NEUE_GENERAELE (judgement_big.py), wird also nicht verteilt.
+Wird seit 2026-12-30 mit verteilt (NEUE_GENERAELE in judgement_big.py).
 """
 import importlib.util
 import os
