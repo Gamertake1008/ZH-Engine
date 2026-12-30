@@ -474,6 +474,94 @@ Int parseShadowMaps(char *args[], int)
 	return 1;
 }
 
+// TheSuperHackers @feature Judgement 30/12/2026 Ambient occlusion (Grafik C3).
+Int parseSsao(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_ambientOcclusion = stricmp(args[1], "off") == 0 ? 0 : (stricmp(args[1], "low") == 0 ? 1 : 2);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseNoSsao(char *args[], int)
+{
+	TheWritableGlobalData->m_ambientOcclusion = 0;
+	return 1;
+}
+
+Int parseSsaoRadius(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_ambientOcclusionRadius = clamp(1.0f, (Real)atof(args[1]), 200.0f);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseSsaoStrength(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_ambientOcclusionStrength = clamp(0.0f, (Real)atof(args[1]) / 100.0f, 1.0f);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseSsaoDebug(char *args[], int)
+{
+	TheWritableGlobalData->m_ambientOcclusionDebug = TRUE;
+	return 1;
+}
+
+// TheSuperHackers @feature Judgement 30/12/2026 Sharpness and colour grading (Grafik C3).
+Int parseSharpening(char *args[], int)
+{
+	TheWritableGlobalData->m_useSharpening = TRUE;
+	return 1;
+}
+
+Int parseNoSharpening(char *args[], int)
+{
+	TheWritableGlobalData->m_useSharpening = FALSE;
+	return 1;
+}
+
+Int parseSharpness(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_sharpness = clamp(0.0f, (Real)atof(args[1]) / 100.0f, 1.0f);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseColorGrading(char *args[], int)
+{
+	TheWritableGlobalData->m_useColorGrading = TRUE;
+	return 1;
+}
+
+Int parseNoColorGrading(char *args[], int)
+{
+	TheWritableGlobalData->m_useColorGrading = FALSE;
+	return 1;
+}
+
+Int parseGradingStrength(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_colorGrading = clamp(0.0f, (Real)atof(args[1]) / 100.0f, 1.0f);
+		return 2;
+	}
+	return 1;
+}
+
 Int parseNoPreloadSides(char *args[], int)
 {
 	TheWritableGlobalData->m_preloadSides = FALSE;
@@ -1752,6 +1840,17 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-pixelLights", parsePixelLights },
 	{ "-noPixelLights", parseNoPixelLights },
 	{ "-shadowMaps", parseShadowMaps },
+	{ "-sharpening", parseSharpening },
+	{ "-noSharpening", parseNoSharpening },
+	{ "-sharpness", parseSharpness },
+	{ "-colorGrading", parseColorGrading },
+	{ "-noColorGrading", parseNoColorGrading },
+	{ "-gradingStrength", parseGradingStrength },
+	{ "-ssao", parseSsao },
+	{ "-noSsao", parseNoSsao },
+	{ "-ssaoRadius", parseSsaoRadius },
+	{ "-ssaoStrength", parseSsaoStrength },
+	{ "-ssaoDebug", parseSsaoDebug },
 	{ "-noShadowMaps", parseNoShadowMaps },
 	{ "-noPreloadSides", parseNoPreloadSides },
 	{ "-noGpuSkins", parseNoGpuSkins },

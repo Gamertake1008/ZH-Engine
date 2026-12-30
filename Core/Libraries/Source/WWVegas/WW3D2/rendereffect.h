@@ -660,6 +660,18 @@ struct RenderPixelLight
 	                     // for the light's ambient part only with it (the terrain always)
 };
 
+// TheSuperHackers @feature Judgement 30/12/2026 Ambient occlusion (Grafik C3, Renderer::Draw_Ambient_Occlusion):
+// corners, the ground under vehicles and the foot of buildings get darker, taken from the depth buffer.
+struct RenderAmbientOcclusionDesc
+{
+	RenderShadowVolumeDesc where; // the stencil test of the volume shadows
+	int quality;                  // 1 = half size, 2 = full size
+	float radius;                 // world units: how far away something can still take light
+	float strength;               // 0..1
+	float exponent;               // above 1: darker corners
+	bool debug;                   // diagnosis: the occlusion alone
+};
+
 struct RenderPostEffectsDesc
 {
 	bool bloom;
@@ -698,4 +710,7 @@ struct RenderPostEffectsDesc
 	int lens_flare_count;
 	float lens_flares[MAX_LENS_FLARES][4];
 	float lens_flare_colors[MAX_LENS_FLARES][4]; // the light's colour: red, green, blue (0..1), unused
+	// Sharpness of the finished picture and colour grading, also without bloom: 0..1, 0 = off.
+	float sharpness;
+	float grading;
 };

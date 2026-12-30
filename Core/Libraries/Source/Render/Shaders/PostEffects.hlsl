@@ -24,6 +24,7 @@ cbuffer PostConstants : register(b0)
 	                          // y: composite: lens flare count
 	float4 g_flares[4];       // composite: lens flares: screen x, y (pixels), strength, light size (pixels)
 	float4 g_flareColors[4];  // composite: their light's colour (rgb, 0..1)
+	float4 g_finishInfo;      // composite: sharpness, colour grading (both 0..1, 0 = off), 1 / picture size
 };
 
 Texture2D<float4> g_source : register(t0); // the texture this pass reads
@@ -295,6 +296,50 @@ float3 lensFlares(float2 p)
 	return c;
 }
 
+// Sharpness (Grafik C3): the picture against the four pixels around it. How much depends on the
+// contrast already there: fine structure on a wall gets the full share, a hard edge (a roof
+// against the ground, a wire) almost none, so nothing gets bright or dark seams.
+float3 sharpen(float3 c, float2 uv, float strength)
+{
+	const float2 t = g_finishInfo.zw;
+	const float3 l = g_source.SampleLevel(g_linearClamp, uv - float2(t.x, 0.0f), 0).rgb;
+	const float3 r = g_source.SampleLevel(g_linearClamp, uv + float2(t.x, 0.0f), 0).rgb;
+	const float3 u = g_source.SampleLevel(g_linearClamp, uv - float2(0.0f, t.y), 0).rgb;
+	const float3 d = g_source.SampleLevel(g_linearClamp, uv + float2(0.0f, t.y), 0).rgb;
+	const float3 weights = float3(0.299f, 0.587f, 0.114f);
+	const float3 low = min(c, min(min(l, r), min(u, d)));
+	const float3 high = max(c, max(max(l, r), max(u, d)));
+	const float contrast = dot(high - low, weights);
+	const float share = strength * saturate(1.0f - contrast * 1.6f);
+	// Only the brightness is sharpened: no coloured fringes. Never past the neighbours by more
+	// than a quarter of their contrast.
+	const float detail = dot(c - (l + r + u + d) * 0.25f, weights) * share;
+	return saturate(c + clamp(detail, -0.25f * contrast - 0.004f, 0.25f * contrast + 0.004f));
+}
+
+// Colour grading (Grafik C3), on the picture's encoding: a soft contrast around the middle
+// that leaves the deep shadows alone (night stays readable), highlights that ease off instead of
+// clipping, shadows a trace cooler and lights a trace warmer, pale colours a little fuller while
+// strong ones (house colours, fire) stay as they are.
+float3 grade(float3 c, float strength)
+{
+	const float3 weights = float3(0.299f, 0.587f, 0.114f);
+	const float b = dot(c, weights);
+	// First the middle a little up, so that dark maps do not get darker by the contrast (and the
+	// ambient occlusion, which only takes light away) as a whole.
+	const float lifted = pow(max(b, 1e-4f), 0.90f);
+	const float curve = lifted * (1.0f - lifted) * (2.0f * lifted - 1.0f) * 0.85f;
+	const float bent = lifted + curve * (lifted < 0.5f ? smoothstep(0.02f, 0.30f, lifted) : 0.8f);
+	float3 g = c * (bent / max(b, 1e-4f));
+	const float grey = dot(g, weights);
+	const float most = max(g.r, max(g.g, g.b));
+	const float fullness = (most - min(g.r, min(g.g, g.b))) / max(most, 1e-3f);
+	g = lerp(grey, g, 1.0f + 0.14f * (1.0f - fullness) * saturate(fullness * 6.0f));
+	const float light = smoothstep(0.25f, 0.85f, grey);
+	g *= lerp(float3(0.975f, 1.0f, 1.03f), float3(1.02f, 1.0f, 0.965f), light);
+	return saturate(lerp(c, g, strength));
+}
+
 float4 psComposite(Interpolants i) : SV_Target
 {
 	float2 uv = i.uv;
@@ -317,6 +362,19 @@ float4 psComposite(Interpolants i) : SV_Target
 	else
 	{
 		picture = g_source.Load(int3(int2(position.xy), 0));
+	}
+	[branch] if (g_finishInfo.x > 0.0f)
+	{
+		picture.rgb = sharpen(picture.rgb, uv, g_finishInfo.x);
+	}
+	// Without the glow: only the finish, on the picture's encoding (nothing to decode).
+	[branch] if (g_strength <= 0.0f)
+	{
+		if (g_finishInfo.y > 0.0f)
+		{
+			picture.rgb = grade(picture.rgb, g_finishInfo.y);
+		}
+		return picture;
 	}
 	const float2 t = g_sourceTexel * g_upsampleRadius; // here: the glow's texel
 	float3 glow = g_glow.SampleLevel(g_linearClamp, uv, 0).rgb * 4.0f;
@@ -348,5 +406,10 @@ float4 psComposite(Interpolants i) : SV_Target
 		glow += lensFlares(position.xy);
 	}
 	const float3 c = toLinear(picture.rgb) + glow;
-	return float4(toSrgb(c), picture.a);
+	float3 result = toSrgb(c);
+	[branch] if (g_finishInfo.y > 0.0f)
+	{
+		result = grade(result, g_finishInfo.y);
+	}
+	return float4(result, picture.a);
 }

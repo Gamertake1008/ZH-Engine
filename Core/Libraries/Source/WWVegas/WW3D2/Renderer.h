@@ -589,6 +589,10 @@ public:
     static void Draw_Shadow_Caster(const RenderShadowCaster & caster);
     static void End_Shadow_Map(const RenderShadowMapResolveDesc & resolve);
     static void Forget_Shadow_Caster(const void * key);
+    // Ambient occlusion (rendereffect.h, Grafik C3), after the opaque objects, before water and
+    // particles. Draws once a frame (between Begin_Post_Effects and Apply_Post_Effects) and only
+    // into the back buffer; otherwise nothing.
+    static void Draw_Ambient_Occlusion(const RenderAmbientOcclusionDesc & occlusion);
     // Texture shadows on the terrain (rendereffect.h): for the terrain draws until
     // End_Projected_Shadow. Not for nesting.
     static void Begin_Projected_Shadow();

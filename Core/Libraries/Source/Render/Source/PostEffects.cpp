@@ -51,8 +51,9 @@ struct PostConstants
 	float glowInfo[4];   // most a pixel of what glows counts, 0 = no limit; lens flare count; unused
 	float flares[PostEffectSettings::MaxLensFlares][4];
 	float flareColors[PostEffectSettings::MaxLensFlares][4];
+	float finishInfo[4]; // sharpness, colour grading, 1 / picture width, 1 / picture height
 };
-static_assert(sizeof(PostConstants) == 64 + 16 * PostEffectSettings::MaxShockwaves + 32 * PostEffectSettings::MaxLensFlares,
+static_assert(sizeof(PostConstants) == 80 + 16 * PostEffectSettings::MaxShockwaves + 32 * PostEffectSettings::MaxLensFlares,
 	"PostConstants must match the cbuffer");
 
 // The smallest glow level is at least this many texels on its shorter side.
@@ -184,6 +185,10 @@ void PostEffects::setConstants(rhi::CommandContext& context, uint32_t sourceWidt
 		c.waveInfo[2] = 1.0f / float(pictureHeight);
 		c.time = settings.time;
 		c.heatShimmer = settings.heatShimmer;
+		c.finishInfo[0] = settings.sharpness;
+		c.finishInfo[1] = settings.grading;
+		c.finishInfo[2] = c.waveInfo[1];
+		c.finishInfo[3] = c.waveInfo[2];
 		for (int i = 0; i < settings.shockwaveCount && i < PostEffectSettings::MaxShockwaves; ++i)
 		{
 			std::memcpy(c.waves[i], settings.shockwaves[i], sizeof(c.waves[i]));
@@ -218,11 +223,26 @@ void PostEffects::pass(rhi::CommandContext& context, const rhi::Pipeline* pipeli
 	context.draw(3, 0);
 }
 
-bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, const rhi::Texture& glow, rhi::Texture* target,
+bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, const rhi::Texture* glow, rhi::Texture* target,
 	uint32_t width, uint32_t height, const PostEffectSettings& settings)
 {
 	if (!settings.anyActive())
 	{
+		return true;
+	}
+	// Without the glow only the finish (sharpness, colours) is drawn: no shockwaves, shimmer or
+	// flares, which belong to the glow.
+	if (!settings.glowActive() || !glow)
+	{
+		PostEffectSettings finish = settings;
+		finish.bloomStrength = 0.0f;
+		finish.shockwaveCount = 0;
+		finish.heatShimmer = 0.0f;
+		finish.lensFlareCount = 0;
+		rhi::CommandContext& context = device.context();
+		setConstants(context, width, height, 1.0f, finish, width, height);
+		pass(context, m_composite.get(), target, width, height, &picture, nullptr);
+		context.setTexture(rhi::ShaderStage::Pixel, 0, nullptr);
 		return true;
 	}
 	if (!makeGlowChain(device, width, height))
@@ -234,7 +254,7 @@ bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, const 
 	// Down: what glows into level 0, then each level into the next.
 	const rhi::TextureDesc& first = m_glow[0]->desc();
 	setConstants(context, width, height, 1.0f, settings);
-	pass(context, m_prefilter.get(), m_glow[0].get(), first.width, first.height, &glow, nullptr);
+	pass(context, m_prefilter.get(), m_glow[0].get(), first.width, first.height, glow, nullptr);
 	for (size_t i = 1; i < m_glow.size(); ++i)
 	{
 		const rhi::TextureDesc& src = m_glow[i - 1]->desc();
@@ -259,7 +279,7 @@ bool PostEffects::apply(rhi::Device& device, const rhi::Texture& picture, const 
 		PostEffectSettings none = settings;
 		none.bloomStrength = 0.0f;
 		setConstants(context, first.width, first.height, 1.0f, none);
-		pass(context, m_composite.get(), target, width, height, &glow, m_glow[0].get());
+		pass(context, m_composite.get(), target, width, height, glow, m_glow[0].get());
 	}
 	else
 	{

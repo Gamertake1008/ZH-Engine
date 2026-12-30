@@ -101,6 +101,25 @@ void DoShadows(RenderInfoClass & rinfo, Bool stencilPass)
 
 }
 
+// TheSuperHackers @feature Judgement 30/12/2026 Ambient occlusion over the opaque objects (Grafik C3,
+// Renderer::Draw_Ambient_Occlusion). Units seen behind buildings stay as they are: the stencil test
+// of the volume shadows (W3DVolumetricShadowManager::renderShadows). Drawing only.
+void DoAmbientOcclusion()
+{
+	if (TheGlobalData->m_ambientOcclusion <= 0 || TheW3DShadowManager == nullptr)
+		return;
+	RenderAmbientOcclusionDesc occlusion;
+	occlusion.where.read_mask = TheW3DShadowManager->getStencilShadowMask();
+	occlusion.where.compare = occlusion.where.read_mask == 0x80808080 ? RenderCompare_NotEqual : RenderCompare_GreaterEqual;
+	occlusion.where.ref = 0x80808080;
+	occlusion.quality = TheGlobalData->m_ambientOcclusion;
+	occlusion.radius = TheGlobalData->m_ambientOcclusionRadius;
+	occlusion.strength = TheGlobalData->m_ambientOcclusionStrength;
+	occlusion.exponent = 1.5f;
+	occlusion.debug = TheGlobalData->m_ambientOcclusionDebug;
+	Renderer::Draw_Ambient_Occlusion(occlusion);
+}
+
 W3DShadowManager::W3DShadowManager()
 {
 	DEBUG_ASSERTCRASH(TheW3DVolumetricShadowManager == nullptr && TheW3DProjectedShadowManager == nullptr,

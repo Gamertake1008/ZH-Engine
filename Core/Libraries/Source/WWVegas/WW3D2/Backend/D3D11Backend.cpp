@@ -40,6 +40,7 @@
 #include "Render/PostEffects.h"
 #include "Render/ScaledCopy.h"
 #include "Render/ShadowMap.h"
+#include "Render/AmbientOcclusion.h"
 #include "Render/TextureResource.h"
 #include "Render/VertexFormat.h"
 #include "Render/W3DEffects.h"
@@ -251,6 +252,7 @@ static std::unique_ptr<rhi::Texture> ProfilerPicture;     // its copy of the swa
 // read, the back buffer's size.
 static std::unique_ptr<render::PostEffects> Post;
 static std::unique_ptr<rhi::Texture> PostPicture;
+static bool OcclusionPending = false; // Draw_Ambient_Occlusion: not drawn yet this frame
 static bool PostFailed = false;
 // Selective glow: between Begin_Post_Effects and Apply_Post_Effects the additive draws into
 // the back buffer write GlowSource too (as the back buffer target: same size and samples;
@@ -1899,6 +1901,7 @@ void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
 {
     WWASSERT(Is_Main_Thread());
     GlowCapture = false;
+    OcclusionPending = true;
     SoftOn = effects.soft_particles && effects.soft_particle_distance > 0.0f && Device != nullptr;
     GroundDetailOn = effects.ground_detail;
     SoftDistance = effects.soft_particle_distance;
@@ -1960,6 +1963,8 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     settings.bloomLimit = effects.bloom_limit;
     settings.bloomSourceLimit = effects.bloom_source_limit;
     settings.debugGlow = effects.bloom_debug;
+    settings.sharpness = effects.sharpness;
+    settings.grading = effects.grading;
     settings.shockwaveCount = 0;
     for (int i = 0; i < effects.shockwave_count && i < render::PostEffectSettings::MaxShockwaves; ++i)
     {
@@ -1984,6 +1989,7 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
         settings.heatShimmer = effects.heat_shimmer * float(Device->backBufferHeight()) / 1080.0f;
         settings.time = effects.time_seconds;
     }
+    OcclusionPending = false;
     const bool captured = GlowCapture;
     GlowCapture = false;
     SoftOn = false;
@@ -1992,7 +1998,12 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     {
         Bind_Glow_Target(false);
     }
-    if (!settings.anyActive() || !Device || PostFailed || !captured)
+    // Nothing glows without its texture (bloom off or not begun): the finish alone.
+    if (!captured)
+    {
+        settings.bloom = false;
+    }
+    if (!settings.anyActive() || !Device || PostFailed)
     {
         return;
     }
@@ -2044,13 +2055,13 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
         context.copyTextureRegion(PostPicture.get(), 0, 0, GammaPicture.get(), nullptr);
     }
     // What glowed, one sample per pixel.
-    const rhi::Texture * glow = GlowSource.get();
-    if (GlowResolved)
+    const rhi::Texture * glow = settings.glowActive() ? GlowSource.get() : nullptr;
+    if (glow != nullptr && GlowResolved)
     {
         context.copyTexture(GlowResolved.get(), GlowSource.get());
         glow = GlowResolved.get();
     }
-    if (!Post->apply(*Device, *PostPicture, *glow, Bound.color, width, height, settings))
+    if (!Post->apply(*Device, *PostPicture, glow, Bound.color, width, height, settings))
     {
         Backend_Log("post effects: glow textures for %ux%u failed: %s", width, height, Device->lastError().c_str());
     }
@@ -5746,6 +5757,10 @@ static std::unique_ptr<render::ShadowMap> ShadowMaps;
 static bool ShadowMapFailed = false;
 static bool ShadowMapActive = false;
 static std::unique_ptr<rhi::Texture> ShadowReceiverDepth;
+// Ambient occlusion (Grafik C3, Render/AmbientOcclusion.h): OcclusionPending from
+// Begin_Post_Effects until the first scene of the frame drew it.
+static std::unique_ptr<render::AmbientOcclusion> Occlusion;
+static bool OcclusionFailed = false;
 struct ShadowCasterBuffers
 {
     std::unique_ptr<rhi::Buffer> vertices;
@@ -5775,6 +5790,8 @@ static_assert(RenderShadowMapLayers == render::MaxShadowLayers, "the layers of t
 static void Release_Shadow_Maps()
 {
     ShadowMaps.reset();
+    Occlusion.reset();
+    OcclusionFailed = false;
     ShadowReceiverDepth.reset();
     ShadowCasters.clear();
     ShadowMapFailed = false;
@@ -6058,6 +6075,34 @@ void Renderer::Draw_Shadow_Caster(const RenderShadowCaster & caster)
     ShadowMaps->drawCaster(Device->context(), *it->second.vertices, *it->second.indices, it->second.index_count, m);
 }
 
+// ShadowReceiverDepth: the depth buffer as it is now, readable. Unbinds textures 7 and 8.
+static bool Copy_Receiver_Depth()
+{
+    const rhi::TextureDesc & depth = DepthBuffer->desc();
+    if (!ShadowReceiverDepth || ShadowReceiverDepth->desc().width != depth.width || ShadowReceiverDepth->desc().height != depth.height
+        || ShadowReceiverDepth->desc().sampleCount != depth.sampleCount)
+    {
+        rhi::TextureDesc desc;
+        desc.width = depth.width;
+        desc.height = depth.height;
+        desc.format = rhi::Format::D24_UNorm_S8_UInt;
+        desc.sampleCount = depth.sampleCount;
+        desc.bind = rhi::BindFlags::ShaderResource;
+        desc.debugName = "ShadowReceiverDepth";
+        ShadowReceiverDepth = Device->createTexture(desc);
+        if (!ShadowReceiverDepth)
+        {
+            Backend_Log("shadow receiver depth %ux%u failed: %s", desc.width, desc.height, Device->lastError().c_str());
+            return false;
+        }
+    }
+    rhi::CommandContext & context = Device->context();
+    context.setTexture(rhi::ShaderStage::Pixel, 7, nullptr);
+    context.setTexture(rhi::ShaderStage::Pixel, 8, nullptr);
+    context.copyTexture(ShadowReceiverDepth.get(), DepthBuffer.get());
+    return true;
+}
+
 void Renderer::End_Shadow_Map(const RenderShadowMapResolveDesc & resolve)
 {
     WWASSERT(ShadowMapActive);
@@ -6082,28 +6127,12 @@ void Renderer::End_Shadow_Map(const RenderShadowMapResolveDesc & resolve)
         return;
     }
     // The receivers: a copy of the depth buffer.
-    const rhi::TextureDesc & depth = DepthBuffer->desc();
-    if (!ShadowReceiverDepth || ShadowReceiverDepth->desc().width != depth.width || ShadowReceiverDepth->desc().height != depth.height
-        || ShadowReceiverDepth->desc().sampleCount != depth.sampleCount)
+    if (!Copy_Receiver_Depth())
     {
-        rhi::TextureDesc desc;
-        desc.width = depth.width;
-        desc.height = depth.height;
-        desc.format = rhi::Format::D24_UNorm_S8_UInt;
-        desc.sampleCount = depth.sampleCount;
-        desc.bind = rhi::BindFlags::ShaderResource;
-        desc.debugName = "ShadowReceiverDepth";
-        ShadowReceiverDepth = Device->createTexture(desc);
-        if (!ShadowReceiverDepth)
-        {
-            Backend_Log("shadow receiver depth %ux%u failed: %s", desc.width, desc.height, Device->lastError().c_str());
-            ShadowMapFailed = true;
-            return;
-        }
+        ShadowMapFailed = true;
+        return;
     }
-    context.setTexture(rhi::ShaderStage::Pixel, 7, nullptr);
-    context.setTexture(rhi::ShaderStage::Pixel, 8, nullptr);
-    context.copyTexture(ShadowReceiverDepth.get(), DepthBuffer.get());
+    const rhi::TextureDesc & depth = DepthBuffer->desc();
 
     // A pixel (its centre as SV_Position) and its depth to world. The scene is drawn with the
     // viewport moved by half a pixel (Set_Draw_Viewport, as Direct3D 8).
@@ -6176,6 +6205,88 @@ void Renderer::End_Shadow_Map(const RenderShadowMapResolveDesc & resolve)
     viewport.width = float(Viewport.width);
     viewport.height = float(Viewport.height);
     ShadowMaps->resolve(*Device, *ShadowReceiverDepth, layers, c, viewport, state);
+}
+
+void Renderer::Draw_Ambient_Occlusion(const RenderAmbientOcclusionDesc & occlusion)
+{
+    // Only the 3D view on the back buffer, not a scene drawn into a texture (reflections).
+    if (!OcclusionPending || !Device || OcclusionFailed || occlusion.quality <= 0 || !(occlusion.strength > 0.0f)
+        || !TriangleDrawEnabled || Bound.texture != nullptr || Bound.proxied != nullptr || Bound.depth != DepthBuffer.get())
+    {
+        return;
+    }
+    // Only a perspective view (a clip w that is the distance).
+    if (Projection[3][2] != -1.0f || Projection[0][0] == 0.0f || Projection[1][1] == 0.0f)
+    {
+        return;
+    }
+    OcclusionPending = false;
+    if (!Occlusion)
+    {
+        std::string error;
+        Occlusion = render::AmbientOcclusion::create(*Device, &error);
+        if (!Occlusion)
+        {
+            Backend_Log("ambient occlusion failed: %s", error.c_str());
+            OcclusionFailed = true;
+            return;
+        }
+    }
+    if (!Copy_Receiver_Depth())
+    {
+        OcclusionFailed = true;
+        return;
+    }
+    // With Z the distance in front of the camera (the view looks along -z):
+    // x / w = (P00 * x - P02 * Z) / Z, depth = (P23 - P22 * Z) / Z. The scene is drawn with the
+    // viewport moved by half a pixel (Set_Draw_Viewport), as in End_Shadow_Map.
+    const float vx = float(Viewport.x) + 0.5f;
+    const float vy = float(Viewport.y) + 0.5f;
+    const float vw = float(Viewport.width);
+    const float vh = float(Viewport.height);
+    const float z_range = Viewport.max_z > Viewport.min_z ? Viewport.max_z - Viewport.min_z : 1.0f;
+    render::OcclusionConstants c = {};
+    c.pixelToView[0] = 2.0f / vw / Projection[0][0];
+    c.pixelToView[1] = -2.0f / vh / Projection[1][1];
+    c.pixelToView[2] = (-2.0f * vx / vw - 1.0f + Projection[0][2]) / Projection[0][0];
+    c.pixelToView[3] = (2.0f * vy / vh + 1.0f + Projection[1][2]) / Projection[1][1];
+    c.depthInfo[0] = Projection[2][3];
+    c.depthInfo[1] = Projection[2][2];
+    c.depthInfo[2] = 1.0f / z_range;
+    c.depthInfo[3] = -Viewport.min_z / z_range;
+    c.viewInfo[0] = float(Viewport.x);
+    c.viewInfo[1] = float(Viewport.y);
+    c.viewInfo[2] = vw;
+    c.viewInfo[3] = vh;
+    c.radiusInfo[0] = occlusion.radius;
+    c.radiusInfo[1] = 0.5f * vh * Projection[1][1];
+    c.radiusInfo[2] = vh * 0.12f; // near the camera: no further than an eighth of the view
+    c.radiusInfo[3] = occlusion.strength;
+    c.passInfo[0] = occlusion.quality >= 2 ? 1.0f : 2.0f;
+    c.passInfo[1] = occlusion.quality >= 2 ? 3.0f : 2.0f;
+    c.passInfo[2] = occlusion.quality >= 2 ? 5.0f : 4.0f;
+    c.passInfo[3] = occlusion.exponent;
+
+    rhi::CommandContext & context = Device->context();
+    const rhi::TextureDesc & depth = DepthBuffer->desc();
+    const bool made = Occlusion->compute(*Device, *ShadowReceiverDepth, depth.width, depth.height, c);
+    // The game's target again (the glow target is bound again by the next draw that glows).
+    context.setRenderTargets(Bound.color, Bound.depth);
+    GlowBound = false;
+    if (!made)
+    {
+        Backend_Log("ambient occlusion textures %ux%u failed: %s", depth.width, depth.height, Device->lastError().c_str());
+        OcclusionFailed = true;
+        return;
+    }
+    render::OcclusionState state;
+    state.stencilFunc = To_RHI_Compare(occlusion.where.compare);
+    state.stencilRef = Stencil_Bits(occlusion.where.ref);
+    state.stencilReadMask = Stencil_Bits(occlusion.where.read_mask);
+    state.colourWrite = DrawDevice.colorWrite;
+    state.multisampled = depth.sampleCount > 1;
+    state.debug = occlusion.debug;
+    Occlusion->apply(*Device, *ShadowReceiverDepth, state);
 }
 
 void Renderer::Forget_Shadow_Caster(const void * key)

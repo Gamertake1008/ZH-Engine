@@ -977,6 +977,14 @@ GlobalData::GlobalData()
 	m_usePixelLights = TRUE;
 	m_useGpuSkins = TRUE;
 	m_useShadowMaps = TRUE;
+	m_useSharpening = TRUE;
+	m_sharpness = 0.45f;
+	m_useColorGrading = TRUE;
+	m_colorGrading = 1.0f;
+	m_ambientOcclusion = 1;
+	m_ambientOcclusionRadius = 16.0f;
+	m_ambientOcclusionStrength = 0.8f;
+	m_ambientOcclusionDebug = FALSE;
 	m_preloadSides = TRUE;
 	m_useShockwaves = TRUE;
 	m_useHeatShimmer = TRUE;
@@ -1278,6 +1286,9 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useGroundDetail = optionPref.getGroundDetailEnabled();
 	TheWritableGlobalData->m_usePixelLights = optionPref.getPixelLightsEnabled();
 	TheWritableGlobalData->m_useShadowMaps = optionPref.getShadowMapsEnabled();
+	TheWritableGlobalData->m_useSharpening = optionPref.getSharpeningEnabled();
+	TheWritableGlobalData->m_useColorGrading = optionPref.getColorGradingEnabled();
+	TheWritableGlobalData->m_ambientOcclusion = optionPref.getAmbientOcclusion();
 	TheWritableGlobalData->m_useShockwaves = optionPref.getShockwavesEnabled();
 	TheWritableGlobalData->m_useHeatShimmer = optionPref.getHeatShimmerEnabled();
 	TheWritableGlobalData->m_useDamageMarks = optionPref.getDamageMarksEnabled();

@@ -468,6 +468,14 @@ public:
 	Bool m_usePixelLights;       ///< dynamic lights per pixel on terrain and roads (Options.ini PixelLights, -pixelLights, -noPixelLights)
 	Bool m_preloadSides;         ///< load the models of all that the players can build on the load screen (-noPreloadSides)
 	Bool m_useGpuSkins;          ///< figures are deformed by their bones on the graphics card, not on the CPU
+	Int m_ambientOcclusion;      ///< darker corners from the depth buffer (Grafik C3): 0 off, 1 half size, 2 full size (Options.ini AmbientOcclusion = off/low/high, -ssao <off|low|high>, -noSsao)
+	Real m_ambientOcclusionRadius;   ///< world units (-ssaoRadius)
+	Real m_ambientOcclusionStrength; ///< 0..1 (-ssaoStrength <percent>)
+	Bool m_ambientOcclusionDebug;    ///< diagnosis: the occlusion alone (-ssaoDebug)
+	Bool m_useSharpening;        ///< the finished world sharper (Options.ini Sharpening, -sharpening, -noSharpening)
+	Real m_sharpness;            ///< 0..1 (-sharpness <percent>)
+	Bool m_useColorGrading;      ///< contrast and colours of the finished world (Options.ini ColorGrading, -colorGrading, -noColorGrading)
+	Real m_colorGrading;         ///< 0..1 (-gradingStrength <percent>)
 	Bool m_useShadowMaps;        ///< soft shadows from a shadow map of the sun instead of the hard volume shadows (Options.ini ShadowMaps, -shadowMaps, -noShadowMaps)
 	Int m_textureFilterOverride; ///< -textureFilter <None|Point|Bilinear|Trilinear|Anisotropic>, over Options.ini; -1 none
 	Int m_anisotropyOverride;    ///< -anisotropy <2|4|8|16>, over Options.ini; -1 none
