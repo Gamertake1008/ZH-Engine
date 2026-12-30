@@ -368,10 +368,11 @@ float3 windowLight(float3 T, float3 viewPos)
 	const float3 P = float3(dot(pixelLightViewToWorld[0], v), dot(pixelLightViewToWorld[1], v), dot(pixelLightViewToWorld[2], v));
 	const float room = 0.5f + 0.5f * sin(P.x * 0.23f + 1.7f * sin(P.y * 0.17f)) * sin(P.y * 0.21f + P.z * 0.35f);
 	const float h = surfaceHeight(T);
-	// Panes are nearly black, so their hue counts (blue against red), not the difference.
+	// Panes are nearly black, so their hue counts (blue against red), not the difference. Wide
+	// enough for the painted reflections on them: only textures with glass get here (Night_Light_Of_Draw).
 	const float hue = (T.b - T.r) / (T.b + 0.04f);
-	const float pane = smoothstep(0.25f, 0.48f, hue) * smoothstep(0.04f, 0.1f, T.b) * (1.0f - smoothstep(0.22f, 0.4f, h));
-	return float3(1.0f, 0.74f, 0.40f) * (pane * lerp(0.35f, 1.0f, room) * (0.85f + 1.5f * h) * surfaceInfo.w);
+	const float pane = smoothstep(0.14f, 0.30f, hue) * smoothstep(0.03f, 0.08f, T.b) * (1.0f - smoothstep(0.45f, 0.65f, h));
+	return float3(1.0f, 0.74f, 0.40f) * (pane * lerp(0.35f, 1.0f, room) * (0.55f + 0.7f * h) * surfaceInfo.w);
 }
 
 static float3 windowGlow = 0.0f; // what the panes of this pixel give to the glow
