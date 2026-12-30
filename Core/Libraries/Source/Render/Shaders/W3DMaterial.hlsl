@@ -326,12 +326,19 @@ float surfaceHeight(float3 c)
 	return dot(c, float3(0.299f, 0.587f, 0.114f));
 }
 
+// Only edges are relief (panel gaps, bolts): the soft blotches of camouflage and dirt are paint on
+// a smooth plate, and as relief they looked like crumpled foil (superwaffen-nah 900).
+float surfaceStep(float d)
+{
+	return d * smoothstep(0.03f, 0.16f, abs(d));
+}
+
 // The normal bent by a height given on the screen (Mikkelsen 2010, "Bump Mapping Unparametrized
 // Surfaces on the GPU"): no tangents needed, mirrored texture coordinates come out right.
 float3 bentNormal(float3 N, float3 P, float2 uv, float h, float2 duvdx, float2 duvdy)
 {
-	const float hx = surfaceHeight(texture0.SampleGrad(sampler0, uv + duvdx, duvdx, duvdy).rgb) - h;
-	const float hy = surfaceHeight(texture0.SampleGrad(sampler0, uv + duvdy, duvdx, duvdy).rgb) - h;
+	const float hx = surfaceStep(surfaceHeight(texture0.SampleGrad(sampler0, uv + duvdx, duvdx, duvdy).rgb) - h);
+	const float hy = surfaceStep(surfaceHeight(texture0.SampleGrad(sampler0, uv + duvdy, duvdx, duvdy).rgb) - h);
 	const float3 px = ddx(P);
 	const float3 py = ddy(P);
 	const float3 r1 = cross(py, N);
