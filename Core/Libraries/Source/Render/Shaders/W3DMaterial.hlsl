@@ -8,6 +8,7 @@
 // Only the alpha test is a compiled variant (ALPHA_TEST): a shader containing
 // `discard` loses early depth writes even if it never discards.
 // DEPTH_OUT (the trees, W3DEffects.h): the shader writes the depth the rasterizer gave it.
+// SURFACE_DETAIL (with PIXEL_LIGHTS): opaque models get relief and gloss from their texture.
 // PIXEL_LIGHTS (vertex and pixel shader together, PixelLights.hlsli): the frame's dynamic point
 // lights (explosions, fires) light the pixel; the vertex part hands over what that needs.
 
@@ -309,6 +310,87 @@ float3 applyDamage(float3 color, float3 viewPos)
 	return color;
 }
 
+#ifdef SURFACE_DETAIL
+// Relief and gloss of opaque models (Grafik A3, vault Plan/Grafik-3b.md), without extra textures:
+// the brightness of the model's own texture is its height (panel gaps, bolts, joints of bricks are
+// painted dark), which bends the normal of the pixel; the scene's lights then light the bent
+// normal. Only the ratio to the light on the flat surface is taken, so the model keeps the colours
+// and the light the game gave it.
+cbuffer SurfaceDetail : register(b9)
+{
+	float4 surfaceInfo; // x: height of white over black in world units, y: gloss of the sun, z: of the sky
+};
+
+float surfaceHeight(float3 c)
+{
+	return dot(c, float3(0.299f, 0.587f, 0.114f));
+}
+
+// The normal bent by a height given on the screen (Mikkelsen 2010, "Bump Mapping Unparametrized
+// Surfaces on the GPU"): no tangents needed, mirrored texture coordinates come out right.
+float3 bentNormal(float3 N, float3 P, float2 uv, float h, float2 duvdx, float2 duvdy)
+{
+	const float hx = surfaceHeight(texture0.SampleGrad(sampler0, uv + duvdx, duvdx, duvdy).rgb) - h;
+	const float hy = surfaceHeight(texture0.SampleGrad(sampler0, uv + duvdy, duvdx, duvdy).rgb) - h;
+	const float3 px = ddx(P);
+	const float3 py = ddy(P);
+	const float3 r1 = cross(py, N);
+	const float3 r2 = cross(N, px);
+	const float det = dot(px, r1);
+	const float3 slope = (det < 0.0f ? -1.0f : 1.0f) * (hx * r1 + hy * r2) * surfaceInfo.x;
+	const float3 bent = abs(det) * N - slope;
+	const float len = length(bent);
+	return len > 1e-8f ? bent / len : N;
+}
+
+float3 surfaceDetail(float3 colour, float3 T, float3 P, float3 flatNormal, float2 uv, float3 Ca, float3 Cd)
+{
+	const float2 duvdx = ddx(uv);
+	const float2 duvdy = ddy(uv);
+	const float len = length(flatNormal);
+	if (len < 1e-4f)
+		return colour;
+	const float3 V = normalize(-P);
+	const float3 N0 = flatNormal / len;
+	const float h = surfaceHeight(texture0.SampleGrad(sampler0, uv, duvdx, duvdy).rgb);
+	const float3 N = bentNormal(N0, P, uv, h, duvdx, duvdy);
+
+	// How smooth: bright worn metal more than dark dirt, and dark blue panes of glass most.
+	const float glass = saturate((T.b - T.r * 1.1f) * 5.0f) * (1.0f - smoothstep(0.25f, 0.5f, h));
+	const float smoothness = saturate(0.25f + 0.6f * smoothstep(0.15f, 0.7f, h) + 0.6f * glass);
+	const float power = lerp(12.0f, 60.0f, smoothness);
+
+	float3 sky = sceneAmbient.rgb;
+	float3 before = 0.0f;
+	float3 after = 0.0f;
+	float3 shine = 0.0f;
+	for (int i = 0; i < lighting.y; ++i)
+	{
+		const Light light = lights[i];
+		sky += light.ambient.rgb;
+		if ((int)light.kindRange.x != LIGHT_DIRECTIONAL)
+			continue;
+		const float3 L = light.direction.xyz;
+		const float lit = saturate(dot(N, L));
+		before += light.diffuse.rgb * saturate(dot(N0, L));
+		after += light.diffuse.rgb * lit;
+		const float3 half3 = normalize(V + L);
+		shine += light.diffuse.rgb * (lit * pow(max(saturate(dot(N, half3)), 1e-4f), power) * (power + 8.0f) / 40.0f);
+	}
+	const float3 low = Ca * sky + materialEmissive.rgb + 0.04f;
+	colour *= clamp((low + Cd * after) / (low + Cd * before), 0.45f, 1.9f);
+
+	// The sky in the surface: what the mirrored view ray sees, above more than below, stronger at
+	// a flat angle. Metal takes on its own colour, so half of the texture's.
+	const float3 mirrored = reflect(-V, N);
+	const float up = dot(pixelLightViewToWorld[2].xyz, mirrored) * 0.5f + 0.5f;
+	const float edge = pow(1.0f - saturate(dot(N, V)), 4.0f);
+	const float3 tint = lerp(T, 1.0f, 0.35f + 0.5f * glass);
+	const float3 reflected = sky * (up * up) * (0.10f + 0.6f * edge) * surfaceInfo.z + shine * surfaceInfo.y;
+	return saturate(colour + reflected * tint * smoothness);
+}
+#endif
+
 float4 shade(VSOut pin)
 {
 #ifdef PIXEL_LIGHTS
@@ -345,6 +427,15 @@ float4 shade(VSOut pin)
 #ifdef ALPHA_TEST
 	if (alphaTestDrops(result.a))
 		discard;
+#endif
+
+#ifdef SURFACE_DETAIL
+	// Only where texture times light makes the colour (not self-lit, flat coloured or bumped draws).
+	[branch] if (coloring.x == 0 && shading.w != 0 && flags.x != 0 && (gradient == GRADIENT_MODULATE || gradient == GRADIENT_MODULATE2X))
+	{
+		const float2 uv = pin.uv0.xy / pin.uv0.z;
+		result.rgb = surfaceDetail(result.rgb, sampleStage(texture0, sampler0, uv, trilinear.x).rgb, pin.viewPos, pin.litNormal, uv, pin.litAmbient, pin.litDiffuse);
+	}
 #endif
 
 	// Secondary gradient: the specular colour is added after the texture work, before fog.

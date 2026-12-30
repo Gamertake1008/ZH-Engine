@@ -690,6 +690,11 @@ struct RenderPostEffectsDesc
 	float particle_mip_bias;
 	// Sharp models: textures of opaque models (buildings, units) are sampled with this mip bias.
 	float model_mip_bias;
+	// Relief and gloss of opaque models, from their own textures (W3DMaterial.hlsl SURFACE_DETAIL):
+	// height of white over black in world units (0 = off), gloss of the sun and of the sky.
+	float surface_bump;
+	float surface_gloss;
+	float surface_sky;
 	// Ground detail: a large-scale variation of the brightness on the terrain (Terrain.hlsl).
 	bool ground_detail;
 	// Shockwaves: refraction rings drawn with the glow (only while bloom is on). Each: screen
