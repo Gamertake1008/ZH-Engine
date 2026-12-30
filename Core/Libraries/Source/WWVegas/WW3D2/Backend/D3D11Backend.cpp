@@ -1878,7 +1878,10 @@ static NightLight Night_Light_Of_Draw()
     {
         return NightNone;
     }
-    return (ObjectNightLights & LightEnvironmentClass::NIGHT_PANES) ? NightPanes : NightPainted;
+    // Dark panes only in the textures that have some (jgx..., the buildings of the superweapon general).
+    // By colour alone tanks, blue roofs, trims and badges would be lit too.
+    const bool glass = _strnicmp(texture->Get_Texture_Name().str(), "jgx", 3) == 0;
+    return (glass && (ObjectNightLights & LightEnvironmentClass::NIGHT_PANES)) ? NightPanes : NightPainted;
 }
 
 static bool Surface_Detail_Active()
