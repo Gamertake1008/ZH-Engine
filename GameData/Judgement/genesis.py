@@ -2,6 +2,8 @@
 
 Noch im Bau: steht nicht in NEUE_GENERAELE (judgement_big.py), wird also nicht verteilt.
 """
+import importlib.util
+import os
 import re
 
 from general_bau import BAU, General, bloecke, dinge, ersetze, fahrwerk, felder, fx, geschoss, hausbild, modul, original, saetze, waffe
@@ -34,6 +36,9 @@ def bestienbild(modell, weg, biss='A', kopf=(), fliegt=False):
     aus += ''.join(z(b, *bew('T', 'ONCE', 'START_FRAME_FIRST')) for b in ('DYING', 'DYING EXPLODED_FLAILING', 'DYING EXPLODED_BOUNCING', 'DYING SPLATTED'))
     return aus + '  End\n'
 
+# Kürzel der Stimme in scripts/models/genesis/laute.py
+STIMMEN = {'Reisser': 'rei', 'Tyrann': 'tyr', 'Rammhorn': 'ram', 'Bollwerk': 'bol', 'Stachelwerfer': 'sta', 'Saeurespucker': 'spu', 'Hochwacht': 'lan', 'Sturmschwinge': 'flu', 'Packtier': 'pac', 'Behemoth': 'beh'}
+
 
 def bestie(name, preis, zeit, leben, masse, loco, waffen, module='', sicht=175, panzer='HumanArmor', walze=0, platz=1, erfahrung=20, sinken=5000, bild={}, ki='', arten='INFANTRY', kopf={}, fliegt=False, voraus='', umbau=True):
     """masse: (Umkreis, Höhe)"""
@@ -42,6 +47,7 @@ def bestie(name, preis, zeit, leben, masse, loco, waffen, module='', sicht=175, 
     s += f'  EditorSorting = INFANTRY\n  TransportSlotCount = {platz}\n  ShroudClearingRange = 300\n{waffen}'
     s += f'  ArmorSet\n    Conditions = None\n    Armor = {panzer}\n    DamageFX = InfantryDamageFX\n  End\n  CrushableLevel = {walze}\n' + (f'  CrusherLevel = {walze - 1}\n' if walze > 1 else '')
     s += f'  IsTrainable = Yes\n  ExperienceValue = {erfahrung} {erfahrung} {erfahrung * 2} {erfahrung * 3}\n  ExperienceRequired = 0 {erfahrung * 2} {erfahrung * 4} {erfahrung * 8}\n'
+    s += ''.join(f'  Voice{f} = {N}{name}{w}\n' for f, w in (('Select', 'Auswahl'), ('Move', 'Befehl'), ('Guard', 'Befehl'), ('Attack', 'Angriff'), ('Created', 'Auswahl')))
     s += '  RadarPriority = UNIT\n  KindOf = PRELOAD SELECTABLE CAN_ATTACK ATTACK_NEEDS_LINE_OF_SIGHT CAN_CAST_REFLECTIONS SCORE ' + arten + '\n'
     s += f'  Body = ActiveBody ModuleTag_02\n    MaxHealth = {leben}.0\n    InitialHealth = {leben}.0\n  End\n'
     s += (ki or modul('AIUpdateInterface', '03', AutoAcquireEnemiesWhenIdle='Yes')) + f'  Locomotor = SET_NORMAL {loco}\n' + modul('PhysicsBehavior', '04', Mass='10.0')
@@ -49,16 +55,16 @@ def bestie(name, preis, zeit, leben, masse, loco, waffen, module='', sicht=175, 
         s += modul('SquishCollide', '05')                              # wird ohne Blick auf CrushableLevel ueberfahren, darum nur die Kleinen
     if fliegt:                                                      # stuerzt trudelnd ab, unten liegt dann die Leiche
         s += modul('HelicopterSlowDeathBehavior', '06', DestructionDelay=99999999, SpiralOrbitTurnRate='50.0', SpiralOrbitForwardSpeed='50.0', SpiralOrbitForwardSpeedDamping='.99', MaxBraking=100, MinSelfSpin=60, MaxSelfSpin=120,
-                   SelfSpinUpdateDelay=100, SelfSpinUpdateAmount=10, FallHowFast='45.0%', MinBladeFlyOffDelay=99999, MaxBladeFlyOffDelay=99999, FXHitGround=f'FX_{N}Aufprall', DelayFromGroundToFinalDeath=0, FinalRubbleObject=f'{N}{name}Leiche')
+                   SelfSpinUpdateDelay=100, SelfSpinUpdateAmount=10, FallHowFast='45.0%', MinBladeFlyOffDelay=99999, MaxBladeFlyOffDelay=99999, FXHitGround=f'FX_{N}Aufprall', DelayFromGroundToFinalDeath=0, FinalRubbleObject=f'{N}{name}Leiche', FX=f'INITIAL FX_{N}{name}Tod')
     else:
-        s += modul('SlowDeathBehavior', '06', DeathTypes='ALL', SinkDelay=sinken, SinkRate=0.6, DestructionDelay=sinken + 6000)
+        s += modul('SlowDeathBehavior', '06', DeathTypes='ALL', SinkDelay=sinken, SinkRate=0.6, DestructionDelay=sinken + 6000, FX=f'INITIAL FX_{N}{name}Tod')
     s += modul('PoisonedBehavior', '07', PoisonDamageInterval=100, PoisonDuration=3000) + module
     if umbau:
         s += (modul('MaxHealthUpgrade', '20', TriggeredBy=PLATTEN, AddMaxHealth=f'{round(leben * .25, -1):.1f}', ChangeType='ADD_CURRENT_HEALTH_TOO') + modul('WeaponBonusUpgrade', '21', TriggeredBy=KRALLEN)
               + modul('AutoHealBehavior', '22', StartsActive='No', TriggeredBy=WUCHS, HealingAmount=max(3, leben // 60), HealingDelay=1000, StartHealingDelay=2500)
               # frisst besiegte Soldaten, wird mit jedem Rang groesser; das Alphatier bruellt (eigenes Modul der Engine)
               + modul('BeastGrowthUpdate', '25', GrowthPerLevel='9%', HealPerSoldier=f'{40 if leben < 300 else 20 if leben < 1000 else 10}%', EatFX=f'FX_{N}Fressen',
-                      **({} if fliegt or not waffen else dict(RoarRadius=220, RoarDelay=16000, RoarDuration=7000, FleeDistance=110, RoarFX=f'FX_{N}Bruellen'))))
+                      **({} if fliegt or not waffen else dict(RoarRadius=220, RoarDelay=16000, RoarDuration=7000, FleeDistance=110, RoarFX=f'FX_{N}{name}Bruellen'))))
     r, h = masse
     return s + (f'  Geometry = CYLINDER\n  GeometryMajorRadius = {r:.1f}\n  GeometryMinorRadius = {r:.1f}\n  GeometryHeight = {h:.1f}\n  GeometryIsSmall = {"Yes" if r < 12 else "No"}\n'
                 f'  Shadow = SHADOW_DECAL\n  ShadowSizeX = {r * 3:.0f}\n  ShadowSizeY = {r * 2:.0f}\n  ShadowTexture = ShadowI\n  BuildCompletion = APPEARS_AT_RALLY_POINT\nEnd\n\n')
@@ -189,7 +195,7 @@ def helfer():
     aus += dinge(N + 'Riss', modul('FireWeaponUpdate', '03', Weapon=N + 'Riss', ExclusiveWeaponDelay=0) + modul('DeletionUpdate', '04', MinLifetime=4500, MaxLifetime=4500))
     aus += dinge(N + 'Schub', ''.join(modul('AutoHealBehavior', f'0{i}', HealingAmount=60, HealingDelay=1000, Radius='110.0f', StartsActive='Yes', KindOf=k) for i, k in ((3, 'VEHICLE'), (4, 'INFANTRY'))) + modul('DeletionUpdate', '05', MinLifetime=8000, MaxLifetime=8000),
                  '      Model = None\n      ParticleSysBone = None GPSRotisserie\n      ParticleSysBone = None RepairCloud\n')
-    return aus + geschoss(N + 'Saeureball', 'JGNGSAE', modul('DumbProjectileBehavior', '05', DetonateCallsKill='Yes', FirstHeight=70, SecondHeight=70, FirstPercentIndent='30%', SecondPercentIndent='70%', FlightPathAdjustDistPerSecond=0), teilchen='ToxinTrail01 ToxicGooDebrisSmall')
+    return aus + geschoss(N + 'Saeureball', 'JGNGSAE', modul('DumbProjectileBehavior', '05', DetonateCallsKill='Yes', FirstHeight=70, SecondHeight=70, FirstPercentIndent='30%', SecondPercentIndent='70%', FlightPathAdjustDistPerSecond=0), teilchen=f'{N}SaeureSpur {N}SaeureTropfen')
 
 
 def panzerung():
@@ -202,27 +208,27 @@ def panzerung():
 def waffen():
     # MELEE wirkt nur gegen Soldaten (jede Fahrzeug- und Gebaeudepanzerung nimmt 0 %), darum EXPLOSION bei den Grossen
     stoss = lambda weit, kraft: dict(ShockWaveAmount=kraft, ShockWaveRadius=weit, ShockWaveTaperOff=0.6)
-    stachel = dict(WeaponSpeed=600, ProjectileObject=N + 'Stachel', FireSound='JarmenKellWeapon', ProjectileCollidesWith='STRUCTURES')
-    galle = dict(WeaponSpeed=190, ProjectileObject=N + 'Saeureball', ProjectileDetonationFX='WeaponFX_ToxinTruckMissileDetonation', FireSound='ToxinTractorWeaponLoop', ProjectileCollidesWith='STRUCTURES')
+    stachel = dict(WeaponSpeed=600, ProjectileObject=N + 'Stachel', FireSound=N + 'Stachelschuss', ProjectileCollidesWith='STRUCTURES')
+    galle = dict(WeaponSpeed=190, ProjectileObject=N + 'Saeureball', ProjectileDetonationFX=f'FX_{N}Saeure', FireSound=N + 'Spucken', ProjectileCollidesWith='STRUCTURES')
     turm = dict(FireFX='WeaponFX_QuadCannonGunFire', FireSound='QuadCannonWeapon')
     aus = waffe(N + 'Kettengalle', 85, 235, 'EXPLOSION', 'POISONED', 14, 2000, SecondaryDamage='30.0', SecondaryDamageRadius='28.0', **galle)
     aus += waffe(N + 'TurmBoden', 14, 190, 'SMALL_ARMS', takt=120, AntiAirborneVehicle='No', **turm) + waffe(N + 'TurmLuft', 15, 450, 'SMALL_ARMS', takt=100, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiGround='No', **turm)
     aus += waffe(N + 'Riss', 90, 1000, 'EXPLOSION', 'EXPLODED', 90, 500, 9, 60000, DamageDealtAtSelfPosition='Yes', RadiusDamageAffects='ALLIES ENEMIES NEUTRALS', FireFX=f'FX_{N}Beben', **stoss(90, 12))
-    aus += waffe(N + 'Weltbeben', 520, 40, 'EXPLOSION', takt=2000, radius=70, PreAttackDelay=700, PreAttackType='PER_SHOT', FireFX=f'FX_{N}Aufprall', **stoss(75, 60))
-    aus += waffe(N + 'Urgalle', 380, 300, 'EXPLOSION', 'POISONED', 45, 3500, SecondaryDamage='140.0', SecondaryDamageRadius='80.0', PreAttackDelay=500, PreAttackType='PER_SHOT', **galle)
+    aus += waffe(N + 'Weltbeben', 520, 40, 'EXPLOSION', takt=2000, radius=70, PreAttackDelay=700, PreAttackType='PER_SHOT', FireSound=N + 'BehemothAuswahl', FireFX=f'FX_{N}Aufprall', **stoss(75, 60))
+    aus += waffe(N + 'Urgalle', 380, 300, 'EXPLOSION', 'POISONED', 45, 3500, SecondaryDamage='140.0', SecondaryDamageRadius='80.0', PreAttackDelay=500, PreAttackType='PER_SHOT', **{**galle, 'ProjectileDetonationFX': f'FX_{N}SaeureGross'})
     aus += waffe(N + 'StachelBoden', 22, 170, 'SMALL_ARMS', takt=180, magazin=8, laden=2200, AntiAirborneVehicle='No', **stachel)
     aus += waffe(N + 'StachelLuft', 34, 380, 'EXPLOSION', radius=12, takt=150, magazin=8, laden=1600, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiGround='No', **stachel)
     # wirkt nicht ueber eine Giftpfuetze: Die wuerde die eigenen Tiere treffen, und Gift ist ihre Schwaeche
     aus += waffe(N + 'Saeure', 130, 300, 'EXPLOSION', 'POISONED', 18, 4200, MinimumAttackRange='70.0', SecondaryDamage='45.0', SecondaryDamageRadius='38.0', PreAttackDelay=500, PreAttackType='PER_SHOT', WeaponSpeed=170, ProjectileObject=N + 'Saeureball',
-                 ProjectileDetonationFX='WeaponFX_ToxinTruckMissileDetonation', FireSound='ToxinTractorWeaponLoop', ProjectileCollidesWith='STRUCTURES')
+                 ProjectileDetonationFX=f'FX_{N}Saeure', FireSound=N + 'Spucken', ProjectileCollidesWith='STRUCTURES')
     aus += waffe(N + 'Gewehr', 7, 120, 'SMALL_ARMS', takt=110, magazin=4, laden=600, FireFX='WeaponFX_GenericMachineGunFire', FireSound='RangerWeapon')
-    aus += waffe(N + 'Betaeubung', 34, 190, 'INFANTRY_MISSILE', 'EXPLODED', 5, 2600, SlowFactor='40%', SlowTime=5000, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', FireSound='JarmenKellWeapon', WeaponSpeed=600, ProjectileObject=N + 'Pfeil',
+    aus += waffe(N + 'Betaeubung', 34, 190, 'INFANTRY_MISSILE', 'EXPLODED', 5, 2600, SlowFactor='40%', SlowTime=5000, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', FireSound=N + 'Stachelschuss', WeaponSpeed=600, ProjectileObject=N + 'Pfeil',
                  ProjectileCollidesWith='STRUCTURES')
-    aus += waffe(N + 'Stampfen', 90, 14, 'EXPLOSION', takt=2200, radius=34, PreAttackDelay=720, PreAttackType='PER_SHOT', **stoss(34, 22))
+    aus += waffe(N + 'Stampfen', 90, 14, 'EXPLOSION', takt=2200, radius=34, PreAttackDelay=720, PreAttackType='PER_SHOT', FireSound=N + 'Stampfen', **stoss(34, 22))
     aus += waffe(N + 'Bauchbombe', 85, 60, 'EXPLOSION', 'EXPLODED', 20, 500, 4, 4500, WeaponSpeed=140, ProjectileObject=N + 'Bombe', ProjectileDetonationFX='WeaponFX_GenericTankShellDetonation', ProjectileCollidesWith='STRUCTURES', SecondaryDamage='30.0', SecondaryDamageRadius='34.0')
-    return kralle(aus + waffe(N + 'Rammstoss', 230, 26, 'EXPLOSION', takt=1500, radius=8, PreAttackDelay=460, PreAttackType='PER_SHOT', **stoss(20, 42)) + \
-        waffe(N + 'Keulenschlag', 130, 22, 'EXPLOSION', takt=1500, radius=32, PreAttackDelay=560, PreAttackType='PER_SHOT', **stoss(32, 26)) + \
-        waffe(N + 'Biss', 42, 9, 'MELEE', takt=700, PreAttackDelay=360, PreAttackType='PER_SHOT') + waffe(N + 'Tyrannenbiss', 420, 34, 'EXPLOSION', takt=1100, radius=10, PreAttackDelay=460, PreAttackType='PER_SHOT') + \
+    return kralle(aus + waffe(N + 'Rammstoss', 230, 26, 'EXPLOSION', takt=1500, radius=8, PreAttackDelay=460, PreAttackType='PER_SHOT', FireSound=N + 'Rammen', **stoss(20, 42)) + \
+        waffe(N + 'Keulenschlag', 130, 22, 'EXPLOSION', takt=1500, radius=32, PreAttackDelay=560, PreAttackType='PER_SHOT', FireSound=N + 'Rammen', **stoss(32, 26)) + \
+        waffe(N + 'Biss', 42, 9, 'MELEE', takt=700, PreAttackDelay=360, PreAttackType='PER_SHOT', FireSound=N + 'Zubeissen') + waffe(N + 'Tyrannenbiss', 420, 34, 'EXPLOSION', takt=1100, radius=10, PreAttackDelay=460, PreAttackType='PER_SHOT', FireSound=N + 'Zermalmen') + \
         waffe(N + 'Rueckenkanone', 110, 230, 'ARMOR_PIERCING', takt=700, magazin=2, laden=1800, radius=10, FireFX='WeaponFX_GenericTankGunNoTracer', ProjectileObject='GenericTankShell', WeaponSpeed=400))
 
 
@@ -247,10 +253,56 @@ def wirkungen():
     p = lambda name, z=0, **w: ('ParticleSystem', dict(Name=name, Offset=f'X:0 Y:0 Z:{z}', **w))
     ton = lambda name: ('Sound', dict(Name=name))
     wackeln = lambda art: ('ViewShake', dict(Type=art))
-    return (fx(f'FX_{N}Aufprall', p('MortarDust', 1), p('ArtilleryBarrageDust', 1), ton('BuildingFallingMetal'), wackeln('SUBTLE')) + fx(f'FX_{N}Beben', p('ArtilleryBarrageDust', 1), p('ArtilleryBarrageDebris', 2), ton('DebrisBigMetal'), wackeln('STRONG'))
-            + fx(f'FX_{N}Ausbruch', p('ArtilleryBarrageDust', 1), p('ArtilleryBarrageDebris', 2), p('MortarDust', 4), p('SneakAttackDebris1', 1), p('SeismicShockwave', 1), ton('BuildingDestroy'), wackeln('SEVERE'))
+    return (fx(f'FX_{N}Aufprall', p('MortarDust', 1), p('ArtilleryBarrageDust', 1), ton(N + 'Stampfen'), wackeln('SUBTLE')) + fx(f'FX_{N}Beben', p('ArtilleryBarrageDust', 1), p('ArtilleryBarrageDebris', 2), ton('DebrisBigMetal'), wackeln('STRONG'))
+            + fx(f'FX_{N}Ausbruch', p('ArtilleryBarrageDust', 1), p('ArtilleryBarrageDebris', 2), p('MortarDust', 4), p('SneakAttackDebris1', 1), p('SeismicShockwave', 1), ton('BuildingDestroy'), ton(N + 'BehemothBruellen'), wackeln('SEVERE'))
             + fx(f'FX_{N}Graben', p('SneakAttackDirt', 1), p('SneakAttackDebris0', 1), p('SneakAttackCrackDust0', 1), p('MortarDust', 1), ton('ExplosionDirt'), wackeln('NORMAL'))
-            + fx(f'FX_{N}Fressen', p('MortarDebris', 1), ton('ExplosionDirt')) + fx(f'FX_{N}Bruellen', p('SmallShockwave01', 6), wackeln('SUBTLE')))
+            + fx(f'FX_{N}Fressen', p('MortarDebris', 1), ton(N + 'Fressen'))
+            + ''.join(fx(f'FX_{N}{b}Bruellen', p('SmallShockwave01', 6), ton(f'{N}{b}Bruellen'), wackeln('SUBTLE')) + fx(f'FX_{N}{b}Tod', ton(f'{N}{b}Sterben')) for b in STIMMEN)
+            + ''.join(fx(f'FX_{N}Saeure{g}', *(p(f'{N}Saeure{t}{g}', z) for t, z in (('Spritzer', 2), ('Dampf', 3), ('Lache', 1))), ('TerrainScorch', dict(Type='RANDOM', Radius=r)), ton(N + 'Saeuretreffer')) for g, r in (('', 9), ('Gross', 24))))
+
+
+def teilchen(ini):
+    """Die Säure: leuchtende Spur mit Tropfen im Flug, beim Aufschlag Spritzer, ätzender Dampf und eine schimmernde Lache"""
+    vorlage = original(ini, 'ParticleSystem', 'ToxicGooDebrisSmall')
+
+    def system(name, bild, art, leben, dauer, groesse, wachsen, zahl, pause, kraft, hoch, fallen, alpha, farben, radius=1.0, flach=False, vorrang='WEAPON_EXPLOSION'):
+        w = dict(Priority=vorrang, Shader=art, ParticleName=bild + '.tga', AngleZ='-3.14 3.14', AngularRateZ='-0.03 0.03' if not flach else '0.00 0.00', VelocityDamping='0.94 0.97', Gravity=f'{fallen:.2f}', Lifetime='{:.2f} {:.2f}'.format(*leben), SystemLifetime=dauer,
+                 Size='{:.2f} {:.2f}'.format(*groesse), SizeRate='{:.2f} {:.2f}'.format(*wachsen), SizeRateDamping='0.96 0.97', ColorScale='0.00 0.00', BurstCount='{:.2f} {:.2f}'.format(*zahl), BurstDelay='{:.2f} {:.2f}'.format(*pause),
+                 VelCylindricalRadial='{:.2f} {:.2f}'.format(*kraft), VelCylindricalNormal='{:.2f} {:.2f}'.format(*hoch), VolCylinderRadius=f'{radius:.2f}', VolCylinderLength='0.50', IsGroundAligned='Yes' if flach else 'No')
+        w.update({f'Alpha{i}': f'{a:.2f} {b:.2f} {z}' for i, (a, b, z) in enumerate(alpha, 1)})
+        w.update({f'Color{i}': f'R:{r} G:{g} B:{b} {z}' for i, (r, g, b, z) in enumerate(farben, 1)})
+        s = ersetze(vorlage, r'^ParticleSystem[ \t]+\S+', f'ParticleSystem {N}Saeure{name}')
+        for feld, wert in w.items():
+            s = ersetze(s, rf'^([ \t]*{feld}[ \t]*=)[^\n]*', lambda m, wert=wert: f'{m[1]} {wert}')
+        return s + '\n\n'
+    gelb, gruen, dunkel = (215, 255, 70), (130, 215, 30), (45, 80, 10)
+    aus = system('Spur', 'EXFuzzyDot', 'ADDITIVE', (9, 14), 0, (5, 7), (-.35, -.25), (1, 2), (0, 0), (0, .15), (-.1, .1), 0, ((.8, 1, 0), (.4, .5, 7), (0, 0, 14)), ((*gelb, 0), (*gruen, 6), (*dunkel, 14)), .6, vorrang='CRITICAL')
+    aus += system('Tropfen', 'EXDrtExp01', 'ALPHA', (14, 22), 0, (.9, 1.6), (0, .05), (1, 1), (1, 3), (.05, .35), (-.1, .3), -.12, ((1, 1, 0), (1, 1, 12), (0, 0, 22)), ((*gelb, 0), (*gruen, 14)), .8)
+    for g, k in (('', 1.0), ('Gross', 2.4)):
+        v = k ** .6
+        aus += system('Spritzer' + g, 'EXDrtExp01', 'ALPHA', (20, 32), 2, (1.2 * k, 2.4 * k), (.05, .2 * k), (7 * v, 10 * v), (0, 0), (.5 * v, 1.7 * v), (1.2 * v, 3.2 * v), -.18, ((1, 1, 0), (1, 1, 16), (0, 0, 32)), ((*gelb, 0), (*gruen, 18)), 2 * k)
+        aus += system('Dampf' + g, 'EXSmokNew1', 'ALPHA', (38, 55), 70, (5 * k, 7 * k), (.35 * k, .55 * k), (1, 1), (4, 7), (0, .12 * k), (.25, .5 * v), .004, ((0, 0, 0), (.28, .4, 9), (.15, .2, 30), (0, 0, 52)), ((190, 225, 95, 0), (120, 150, 75, 40)), 5 * k)
+        aus += system('Lache' + g, 'EXFuzzyDot', 'ADDITIVE', (95, 110), 2, (13 * k, 16 * k), (.35 * k, .45 * k), (1, 1), (0, 0), (0, 0), (0, 0), 0, ((0, 0, 0), (.6, .7, 5), (.4, .5, 60), (0, 0, 105)), ((*gruen, 0), (100, 175, 20, 50), (*dunkel, 105)), 1, flach=True)
+    return aus
+
+
+def toene():
+    """Klangereignisse zu den Dateien aus laute.py"""
+    def ereignis(name, dateien, laut, art, **w):
+        return felder('AudioEvent', N + name, Sounds=' '.join(dateien), Control='random interrupt', PitchShift='-6 6', VolumeShift=-10, Volume=laut, Priority='normal', **w, Type=art)
+    welt = 'world shrouded everyone'
+    aus = ''
+    for tier, k in STIMMEN.items():
+        gross = tier in ('Tyrann', 'Behemoth')
+        da = lambda b, zahl: [f'jgn{k}{b}{i}' for i in range(1, zahl + 1)]
+        nah = 420 if gross else 220
+        for was, b, zahl, laut in (('Auswahl', 'a', 3, 80), ('Befehl', 'b', 2, 75), ('Angriff', 'c', 3, 85)):
+            aus += ereignis(tier + was, da(b, zahl), laut, welt if tier == 'Behemoth' else 'ui voice player', **(dict(Limit=1, MinRange=nah) if tier == 'Behemoth' else {}))
+        aus += ereignis(tier + 'Bruellen', da('c', 3), 120 if gross else 95, welt, Limit=2, MinRange=nah) + ereignis(tier + 'Sterben', da('t', 1), 110 if gross else 80, welt, Limit=2, MinRange=nah)
+    for name, datei, zahl, laut in (('Zubeissen', 'biss', 3, 65), ('Zermalmen', 'gbiss', 2, 95), ('Stampfen', 'stampf', 3, 85), ('Rammen', 'ramm', 3, 90), ('Spucken', 'spuck', 2, 80), ('Saeuretreffer', 'saeure', 3, 75), ('Stachelschuss', 'stachel', 4, 55),
+                                    ('Fressen', 'friss', 2, 80)):
+        aus += ereignis(name, [f'jgn{datei}{i}' for i in range(1, zahl + 1)], laut, welt, Limit=4, MinRange=175)
+    return aus
 
 
 # ---------------------------------------------------------------- Fähigkeiten, Knöpfe, Auswahl
@@ -300,11 +352,14 @@ def leisten():
 def teile(ini):
     rangknoepfe, rangleisten = G.raenge(RAENGE)
     wissen = {**{n: k[4] for n, k in KRAEFTE.items()}, 'Abrichtung': 1, 'Tyrann': 5}
-    return {'Armor': panzerung(), 'Object': objekte(ini) + soldaten(ini) + gebaeude(ini) + schwarm(ini) + helfer(), 'Weapon': waffen(), 'Locomotor': fahrwerke(ini), 'FXList': wirkungen(), 'ObjectCreationList': listen(ini),
+    return {'Armor': panzerung(), 'Object': objekte(ini) + soldaten(ini) + gebaeude(ini) + schwarm(ini) + helfer(), 'Weapon': waffen(), 'Locomotor': fahrwerke(ini), 'FXList': wirkungen(), 'ParticleSystem': teilchen(ini), 'SoundEffects': toene(), 'ObjectCreationList': listen(ini),
             'Upgrade': ''.join(felder('Upgrade', f'Upgrade_{N}{n}', DisplayName=f'UPGRADE:{N}{n}', Type='PLAYER', BuildTime=f'{zeit}.0', BuildCost=preis, ButtonImage=G.symbol(n)) for n, (preis, zeit) in UMBAU.items()),
             'Science': ''.join(G.wissenschaft(n, r, 'AMERICA') for n, r in wissen.items()), 'SpecialPower': kraefte(), 'CommandButton': knoepfe() + rangknoepfe, 'CommandSet': leisten() + rangleisten,
             'PlayerTemplate': G.spieler(ini, 'R:120 G:200 B:60', 'Hauptlabor', 'Packtier', 4, computer=True)}
 
 
 def build_files(ini, dateien):
-    return G.abgeben(teile(ini), dateien, ini, 'Genesis')
+    v = importlib.util.spec_from_file_location('genesis_laute', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'scripts', 'models', 'genesis', 'laute.py'))
+    laute = importlib.util.module_from_spec(v)
+    v.loader.exec_module(laute)
+    return {**G.abgeben(teile(ini), dateien, ini, 'Genesis'), **laute.build_files()}
