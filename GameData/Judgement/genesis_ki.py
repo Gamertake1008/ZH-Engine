@@ -31,14 +31,14 @@ m.TRUPPS = {
     'USA Alert Invasion Tanks': (('Stachelwerfer', 1), ('Reisser', 2)),
     'USA Alert Invasion Light Vehicles': (('Betaeuber', 1), ('Reisser', 3)),
     'USA Alert Invasion Infantry': (('Reisser', 3),),
-    'USA E 1ST Wave': (('Waerter', 2), ('Reisser', 1)),
+    'USA E 1ST Wave': (('Waerter', 3),),
     'USA E 2ND Wave Crusader': (('Stachelwerfer', 1),),
     'USA E 2ND Wave Humvee': (('Reisser', 3),),
     'USA E 3RD Wave Humvee': (('Reisser', 3), ('Betaeuber', 1)),
     'USA E 3RD Wave MissleDef': (('Betaeuber', 2), ('Waerter', 1)),
     'USA E 3RD Wave Crusaders': (('Stachelwerfer', 1), ('Saeurespucker', 1)),
     'USA N Guard Combat Zone': (('Reisser', 3),),
-    'USA N 1ST Wave Rangers': (('Waerter', 2), ('Reisser', 2)),
+    'USA N 1ST Wave Rangers': (('Waerter', 3), ('Betaeuber', 1)),
     'USA N 1ST Wave Humvees': (('Reisser', 4), ('Betaeuber', 1)),
     'USA N 2ND Wave Fast Attack': (('Stachelwerfer', 1), ('Reisser', 4), ('Betaeuber', 1)),
     'USA N 2ND Wave Tanks': (('Rammhorn', 2), ('Betaeuber', 2)),
@@ -48,7 +48,7 @@ m.TRUPPS = {
     'USA N 4TH Wave Fast Attack': (('Rammhorn', 2), ('Stachelwerfer', 1), ('Reisser', 4)),
     'USA N 4TH Wave Tanks': (('Hochwacht', 1), ('Bollwerk', 2), ('Stachelwerfer', 1)),
     'USA N 4TH Wave Artillery': (('Saeurespucker', 2), ('Bollwerk', 1), ('Rammhorn', 1)),
-    'USA H 1ST Wave Rush': (('Betaeuber', 2), ('Reisser', 5)),
+    'USA H 1ST Wave Rush': (('Betaeuber', 2), ('Waerter', 4)),
     'USA H 1ST Wave Supply Hunters': (('Reisser', 4),),
     'USA H 1W Guard Combat Zone': (('Reisser', 3),),
     'USA H 2ND Wave Fast Attack': (('Stachelwerfer', 1), ('Betaeuber', 2), ('Reisser', 4)),
@@ -74,6 +74,19 @@ m.TRUPPS = {
     'USA CT - Tank 3': (('Rammhorn', 2), ('Stachelwerfer', 1)),
     'USA CT - Base Def 1': (('Bollwerk', 2), ('Saeurespucker', 1)),
     'USA CT - Base Def 2': (('Saeurespucker', 2),),
+    # Flugtrupps halb so groß wie bei den USA, denn die Sturmschwinge muss zum Nachladen nicht zurück
+    'USA N 2W Comanche Guards': (('Sturmschwinge', 1),),
+    'USA N 3W Comanche Guards': (('Sturmschwinge', 1),),
+    'USA N 4W Comanche Guards': (('Sturmschwinge', 1),),
+    'USA H 2W Comanche Guards': (('Sturmschwinge', 1),),
+    'USA H 3W Comanche Guards': (('Sturmschwinge', 1),),
+    'USA H 4W Comanche Guards': (('Sturmschwinge', 1),),
+    'USA H 2W Guard Combat Zone': (('Sturmschwinge', 1),),
+    'USA H 3W Guard Combat Zone': (('Sturmschwinge', 1),),
+    'USA H 4W Guard Combat Zone': (('Sturmschwinge', 1),),
+    'USA H 3RD Wave Air': (('Sturmschwinge', 1),),
+    'USA H 4TH Wave Air B': (('Sturmschwinge', 1),),
+    'USA H 5TH Wave Auroras': (('Sturmschwinge', 2),),
     'USA Air Defender 1': (('Stachelwerfer', 1), ('Betaeuber', 1)),
     'USA Air Defender 2': (('Stachelwerfer', 2),),
     'USA Stealth Defender 1': (('Reisser', 2),),
@@ -106,14 +119,15 @@ def aidata(text):
     liste = re.sub(r'^([ \t]*Structure[ \t]+)(\S+).*?^[ \t]*END[ \t]*\n', haus, liste, flags=re.S | re.M | re.I)
     if zahl.get('AmericaWarFactory') != 2 or zahl.get('AmericaSupplyDropZone') != 4 or 'America' in liste:
         m.fehler(f'Bauliste anders als erwartet: {zahl}')
-    info = (f'  SideInfo {SEITE}\n    ResourceGatherersEasy = 3\n    ResourceGatherersNormal = 4\n    ResourceGatherersHard = 4\n    BaseDefenseStructure1 = {N}Kettenbestie\n'
+    info = (f'  SideInfo {SEITE}\n    ResourceGatherersEasy = 2\n    ResourceGatherersNormal = 2\n    ResourceGatherersHard = 2\n    BaseDefenseStructure1 = {N}Kettenbestie\n'
             + ''.join(f'    SkillSet{i}\n' + ''.join(f'      Science = SCIENCE_{N}{p}\n' for p in punkte) + '    End\n' for i, punkte in enumerate(PUNKTE, 1)) + '  End\n\n')
     i = re.search(r'^[ \t]*SideInfo[ \t]+America[ \t]*(?:;[^\n]*)?\n', text, re.M).start()
     return text[:i] + info + text[i:t.end()] + '\n' + liste + text[t.end():]
 
 
-# Was ein Gebäude voraussetzt. Bei den USA ist das anders (die Kaserne braucht dort kein Kraftwerk), und ein Bau ohne Voraussetzung hält die ganze Bauliste auf.
-BRAUCHT = {'Wachhaus': 'Bioreaktor', 'Futterlager': 'Bioreaktor', 'Brutstation': 'Futterlager', 'Voliere': 'Futterlager', 'Grossgehege': 'Brutstation', 'Umbauhalle': 'Brutstation',
+# Was ein Gebäude voraussetzt, soweit es bei den USA anders ist: Ein Bau ohne Voraussetzung hält die ganze Bauliste auf. Das Wachhaus braucht wie jede Kaserne nichts,
+# sonst steht der Computergegner bei einem Frühangriff ohne Soldaten da und baut nie wieder.
+BRAUCHT = {'Futterlager': 'Bioreaktor', 'Brutstation': 'Futterlager', 'Voliere': 'Futterlager', 'Grossgehege': 'Brutstation', 'Umbauhalle': 'Brutstation',
            'Wachturm': 'Wachhaus', 'Kettenbestie': 'Wachhaus', 'Urschacht': 'Umbauhalle'}
 
 

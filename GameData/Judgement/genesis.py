@@ -86,7 +86,7 @@ def objekte(ini):
     korb = modul('TransportContain', '09', PassengersAllowedToFire='Yes', Slots=6, HealthPercentToRestore=0, DamagePercentToUnits='30%', AllowInsideKindOf='INFANTRY', ForbidInsideKindOf='AIRCRAFT HUGE_VEHICLE', AllowAlliesInside='Yes', AllowNeutralInside='No', AllowEnemiesInside='No',
                  ExitDelay=250, NumberOfExitPaths=1, GoAggressiveOnExit='Yes', EnterSound='GarrisonEnter', ExitSound='GarrisonExit')
     aus += bestie('Hochwacht', 1400, 16, 1400, (25, 52), N + 'HochwachtLoco', s(f'Weapon = PRIMARY {N}Stampfen'), sicht=340, platz=8, module=heilt(6) + korb, voraus=umbauhalle, **{**gross, 'arten': 'VEHICLE TRANSPORT HUGE_VEHICLE', 'walze': 3})
-    aus += bestie('Sturmschwinge', 1000, 12, 260, (20, 12), N + 'SchwingeLoco', s(f'Weapon = PRIMARY {N}Bauchbombe'), sicht=260, platz=0, module=heilt(3), panzer=N + 'Fluegelhaut', erfahrung=80, sinken=2500, arten='VEHICLE AIRCRAFT', fliegt=True,
+    aus += bestie('Sturmschwinge', 1000, 12, 240, (20, 12), N + 'SchwingeLoco', s(f'Weapon = PRIMARY {N}Bauchbombe'), sicht=260, platz=0, module=heilt(3), panzer=N + 'Fluegelhaut', erfahrung=80, sinken=2500, arten='VEHICLE AIRCRAFT', fliegt=True,
                   bild=dict(kopf=('WeaponFireFXBone = PRIMARY MUZZLE', 'WeaponLaunchBone = PRIMARY MUZZLE')))
     ki = modul('AIUpdateInterface', '03', 'Turret', '  TurretTurnRate = 80', '  RecenterTime = 4000', '  ControlledWeaponSlots = PRIMARY', 'End', 'AutoAcquireEnemiesWhenIdle = Yes')
     aus += bestie('Tyrann', 4500, 45, 3600, (24, 46), N + 'TyrannLoco', s(f'Weapon = PRIMARY {N}Rueckenkanone', f'Weapon = SECONDARY {N}Tyrannenbiss'), sicht=260, panzer=N + 'Panzerhaut', walze=3, platz=10, erfahrung=400, sinken=9000, arten='HUGE_VEHICLE',
@@ -133,7 +133,7 @@ def gebaeude(ini):
                     + modul('SupplyCenterDockUpdate', '23', AllowsPassthrough='No', NumberApproachPositions=-1), voraus=G.braucht(['Bioreaktor']), tod='Small').replace('  BuildCost = 1500\n', '  BuildCost = 1500\n  RefundValue = 650\n', 1)
     z += G.gebaeude('Wachhaus', haus('KAS'), 600, 10, 1200, (36, 30, 22), fest + ' HEAL_PAD FS_FACTORY FS_BARRACKS AUTO_RALLYPOINT',
                     modul('HealContain', '20', ContainMax=10, TimeForFullHeal=2000, AllowInsideKindOf='INFANTRY', AllowAlliesInside='Yes', AllowNeutralInside='No', AllowEnemiesInside='No')
-                    + modul('ProductionUpdate', '06') + raus('21', 20, 50, 12), voraus=G.braucht(['Bioreaktor']), tod='Small', winkel=-135, breite=20)
+                    + modul('ProductionUpdate', '06') + raus('21', 20, 50, 12), tod='Small', winkel=-135, breite=20)
     z += G.gebaeude('Brutstation', haus('BRU', bewegung=voll('A')), 1200, 12, 1500, (41, 38, 20), fest + ' FS_FACTORY FS_WARFACTORY AUTO_RALLYPOINT', modul('ProductionUpdate', '06') + raus('21', 22, 60, 18), strom=-1,
                     voraus=G.braucht(['Futterlager']), winkel=-135, breite=25)
     z += G.gebaeude('Grossgehege', haus('GEH'), 2000, 18, 2600, (56, 50, 24), fest + ' FS_FACTORY FS_WARFACTORY AUTO_RALLYPOINT', modul('ProductionUpdate', '06') + raus('21', -4, 88), strom=-2,
@@ -219,13 +219,13 @@ def waffen():
     aus += waffe(N + 'StachelBoden', 22, 170, 'SMALL_ARMS', takt=180, magazin=8, laden=2200, AntiAirborneVehicle='No', **stachel)
     aus += waffe(N + 'StachelLuft', 34, 380, 'EXPLOSION', radius=12, takt=150, magazin=8, laden=1600, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', AntiGround='No', **stachel)
     # wirkt nicht ueber eine Giftpfuetze: Die wuerde die eigenen Tiere treffen, und Gift ist ihre Schwaeche
-    aus += waffe(N + 'Saeure', 120, 300, 'EXPLOSION', 'POISONED', 18, 4200, MinimumAttackRange='70.0', SecondaryDamage='45.0', SecondaryDamageRadius='38.0', PreAttackDelay=500, PreAttackType='PER_SHOT', WeaponSpeed=170, ProjectileObject=N + 'Saeureball',
+    aus += waffe(N + 'Saeure', 110, 300, 'EXPLOSION', 'POISONED', 18, 4200, MinimumAttackRange='70.0', SecondaryDamage='45.0', SecondaryDamageRadius='38.0', PreAttackDelay=500, PreAttackType='PER_SHOT', WeaponSpeed=170, ProjectileObject=N + 'Saeureball',
                  ProjectileDetonationFX=f'FX_{N}Saeure', FireSound=N + 'Spucken', ProjectileCollidesWith='STRUCTURES')
     aus += waffe(N + 'Gewehr', 7, 120, 'SMALL_ARMS', takt=110, magazin=4, laden=600, FireFX='WeaponFX_GenericMachineGunFire', FireSound='RangerWeapon')
     aus += waffe(N + 'Betaeubung', 34, 190, 'INFANTRY_MISSILE', 'EXPLODED', 5, 2600, SlowFactor='40%', SlowTime=5000, AntiAirborneVehicle='Yes', AntiAirborneInfantry='Yes', FireSound=N + 'Stachelschuss', WeaponSpeed=600, ProjectileObject=N + 'Pfeil',
                  ProjectileCollidesWith='STRUCTURES')
     aus += waffe(N + 'Stampfen', 90, 14, 'EXPLOSION', takt=2200, radius=34, PreAttackDelay=720, PreAttackType='PER_SHOT', FireSound=N + 'Stampfen', **stoss(34, 22))
-    aus += waffe(N + 'Bauchbombe', 75, 60, 'EXPLOSION', 'EXPLODED', 20, 500, 4, 4500, WeaponSpeed=140, ProjectileObject=N + 'Bombe', ProjectileDetonationFX='WeaponFX_GenericTankShellDetonation', ProjectileCollidesWith='STRUCTURES', SecondaryDamage='30.0', SecondaryDamageRadius='34.0')
+    aus += waffe(N + 'Bauchbombe', 64, 60, 'EXPLOSION', 'EXPLODED', 20, 500, 4, 4500, WeaponSpeed=140, ProjectileObject=N + 'Bombe', ProjectileDetonationFX='WeaponFX_GenericTankShellDetonation', ProjectileCollidesWith='STRUCTURES', SecondaryDamage='30.0', SecondaryDamageRadius='34.0')
     return kralle(aus + waffe(N + 'Rammstoss', 205, 26, 'EXPLOSION', takt=1500, radius=8, PreAttackDelay=460, PreAttackType='PER_SHOT', FireSound=N + 'Rammen', **stoss(20, 42)) + \
         waffe(N + 'Keulenschlag', 110, 22, 'EXPLOSION', takt=1500, radius=32, PreAttackDelay=560, PreAttackType='PER_SHOT', FireSound=N + 'Rammen', **stoss(32, 26)) + \
         waffe(N + 'Biss', 42, 9, 'MELEE', takt=700, PreAttackDelay=360, PreAttackType='PER_SHOT', FireSound=N + 'Zubeissen') + waffe(N + 'Tyrannenbiss', 420, 34, 'EXPLOSION', takt=1100, radius=10, PreAttackDelay=460, PreAttackType='PER_SHOT', FireSound=N + 'Zermalmen') + \
