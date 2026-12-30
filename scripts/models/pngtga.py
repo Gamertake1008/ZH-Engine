@@ -81,12 +81,13 @@ def read_png(data):
     return width, height, rows
 
 
-def tga(width, height, rows):
-    header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, height, 24, 0)
+def tga(width, height, rows, alpha=False):
+    """alpha=True: 32 bit with transparency (emblems that are not square); otherwise the transparent parts turn opaque."""
+    header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, height, 32 if alpha else 24, 8 if alpha else 0)
     body = bytearray()
     for row in reversed(rows):
-        for r, g, b, _ in row:
-            body += bytes((b, g, r))
+        for r, g, b, a in row:
+            body += bytes((b, g, r, a) if alpha else (b, g, r))
     return header + bytes(body)
 
 

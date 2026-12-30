@@ -299,7 +299,7 @@ class General:
             b, h, zeilen = pngtga.read_png(f.read())
         if (b, h) != (256, 256):
             fehler(f'{self.wappen}.png ist nicht 256x256')
-        return pngtga.tga(b, h, zeilen), felder('MappedImage', self.wappen, Texture=self.wappen + '.tga', TextureWidth=256, TextureHeight=256, Coords='Left:0 Top:0 Right:256 Bottom:256', Status='MIPMAPPED')
+        return pngtga.tga(b, h, zeilen, alpha=True), felder('MappedImage', self.wappen, Texture=self.wappen + '.tga', TextureWidth=256, TextureHeight=256, Coords='Left:0 Top:0 Right:256 Bottom:256', Status='MIPMAPPED')
 
     # ------------------------------------------------------------ Prüfen und Abgeben
     def pruefe(self, neu, dateien, ini, textdatei):
