@@ -197,6 +197,18 @@ Int parseNoHdTerrain(char *args[], int)
 	return 1;
 }
 
+Int parseHdInterface(char *args[], int)
+{
+	TheWritableGlobalData->m_useHdInterface = TRUE;
+	return 1;
+}
+
+Int parseNoHdInterface(char *args[], int)
+{
+	TheWritableGlobalData->m_useHdInterface = FALSE;
+	return 1;
+}
+
 Int parseHdEffects(char *args[], int)
 {
 	TheWritableGlobalData->m_useHdEffects = TRUE;
@@ -1976,6 +1988,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-lensFlareStrength", parseLensFlareStrength },
 	{ "-hdTerrain", parseHdTerrain },
 	{ "-noHdTerrain", parseNoHdTerrain },
+	{ "-hdInterface", parseHdInterface },
+	{ "-noHdInterface", parseNoHdInterface },
 	{ "-hdEffects", parseHdEffects },
 	{ "-noHdEffects", parseNoHdEffects },
 	{ "-sharpParticles", parseSharpParticles },

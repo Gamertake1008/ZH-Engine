@@ -43,6 +43,7 @@ static void drawFramerateBar();
 #include <time.h>
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
+#include <unordered_map>
 #include "Common/FramePacer.h"
 #include "Common/ThingFactory.h"
 #include "Common/GlobalData.h"
@@ -2783,6 +2784,30 @@ void W3DDisplay::drawRemainingRectClock(Int startX, Int startY, Int width, Int h
 }
 
 
+// Is there a picture in higher resolution for this one (Art/InterfaceHD)? It is drawn smaller than it is at
+// most screen sizes, so it needs its levels, or it flickers. Asked once for each picture.
+static Bool hasInterfaceHd( const Image *image )
+{
+	if( !TheGlobalData->m_useHdInterface )
+		return FALSE;
+
+	static std::unordered_map<const Image *, Bool> s_known;
+	const auto it = s_known.find( image );
+	if( it != s_known.end() )
+		return it->second;
+
+	char path[_MAX_PATH];
+	strlcpy( path, INTERFACE_HD_DIR_PATH, ARRAY_SIZE(path) );
+	strlcat( path, image->getFilename().str(), ARRAY_SIZE(path) );
+	char *extension = strrchr( path, '.' );
+	if( extension != nullptr )
+		*extension = 0;
+	strlcat( path, ".dds", ARRAY_SIZE(path) );
+	const Bool found = TheFileSystem->doesFileExist( path );
+	s_known[ image ] = found;
+	return found;
+}
+
 // W3DDisplay::drawImage ======================================================
 /** Draws an images at the screen coordinates and keeps it within the end
 	* screen coords specified */
@@ -2819,7 +2844,7 @@ void W3DDisplay::drawImage( const Image *image, Int startX, Int startY,
 		tex = (TextureClass *)(image->getRawTextureData());
 	else
 		tex = WW3DAssetManager::Get_Instance()->Get_Texture(image->getFilename().str(),
-			BitIsSet(image->getStatus(), IMAGE_STATUS_MIPMAPPED) ? MIP_LEVELS_ALL : MIP_LEVELS_1);
+			BitIsSet(image->getStatus(), IMAGE_STATUS_MIPMAPPED) || hasInterfaceHd(image) ? MIP_LEVELS_ALL : MIP_LEVELS_1);
 
 	Bool grayscale = (mode == DRAW_IMAGE_GRAYSCALE);
 	setup2DRenderState(tex, mode, grayscale);
