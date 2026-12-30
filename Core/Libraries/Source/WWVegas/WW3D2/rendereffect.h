@@ -696,6 +696,9 @@ struct RenderPostEffectsDesc
 	float surface_gloss;
 	float surface_sky;
 	float night_windows; // lit windows and lamps at night (LightEnvironmentClass::Set_Night_Lights), 0 = off
+	float water_surface = 0.0f; // the water of Grafik C4 (depth, mirror, foam), 0 = off
+	float water_seconds = 0.0f; // the time of its waves
+	float water_sun[4] = { 0.0f, 0.0f, 1.0f, 0.0f }; // direction to the sun, its strength
 	// Ground detail: a large-scale variation of the brightness on the terrain (Terrain.hlsl).
 	bool ground_detail;
 	// Shockwaves: refraction rings drawn with the glow (only while bloom is on). Each: screen

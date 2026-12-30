@@ -184,6 +184,21 @@ struct W3DEffectShaders
 	/// The projected layers (noise, the shroud of an area) in ProjectedLayerConstants, b2.
 	std::unique_ptr<rhi::Shader> waterVertexShader[2];
 	std::unique_ptr<rhi::Shader> waterPixelShader[2][2];
+	/// The water of Grafik C4 (WATER_SURFACE), [kind]: WaterSurfaceConstants in b10, the depth without
+	/// water in t7 (t8 multisampled), the picture without water in t9 with a clamping sampler s4.
+	std::unique_ptr<rhi::Shader> waterSurfaceVertexShader[2];
+	std::unique_ptr<rhi::Shader> waterSurfacePixelShader[2];
+};
+
+/// Water.hlsl, cbuffer WaterSurface.
+struct WaterSurfaceConstants
+{
+	float pixelToView[4];
+	float depthInfo[4];
+	float viewInfo[4];
+	float viewToWorld[3][4];
+	float sun[4];
+	float surfaceInfo[4];
 };
 
 bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out);

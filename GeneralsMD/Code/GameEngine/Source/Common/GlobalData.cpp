@@ -980,6 +980,7 @@ GlobalData::GlobalData()
 	m_useSharpening = TRUE;
 	m_useSurfaceDetail = TRUE;
 	m_useNightWindows = TRUE;
+	m_useWaterSurface = TRUE;
 	m_nightWindowStrength = 1.0f;
 	m_surfaceBump = 0.9f;
 	m_surfaceGloss = 0.5f;
@@ -1293,6 +1294,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_usePixelLights = optionPref.getPixelLightsEnabled();
 	TheWritableGlobalData->m_useShadowMaps = optionPref.getShadowMapsEnabled();
 	TheWritableGlobalData->m_useNightWindows = optionPref.getNightWindowsEnabled();
+	TheWritableGlobalData->m_useWaterSurface = optionPref.getWaterSurfaceEnabled();
 	TheWritableGlobalData->m_useSurfaceDetail = optionPref.getSurfaceDetailEnabled();
 	TheWritableGlobalData->m_useSharpening = optionPref.getSharpeningEnabled();
 	TheWritableGlobalData->m_useColorGrading = optionPref.getColorGradingEnabled();

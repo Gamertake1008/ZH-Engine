@@ -517,6 +517,19 @@ Int parseSsaoDebug(char *args[], int)
 	return 1;
 }
 
+// TheSuperHackers @feature Judgement 30/12/2026 Water with depth, mirror and foam (Grafik C4).
+Int parseWaterSurface(char *args[], int)
+{
+	TheWritableGlobalData->m_useWaterSurface = TRUE;
+	return 1;
+}
+
+Int parseNoWaterSurface(char *args[], int)
+{
+	TheWritableGlobalData->m_useWaterSurface = FALSE;
+	return 1;
+}
+
 // TheSuperHackers @feature Judgement 30/12/2026 Lit windows and lamps at night (Grafik A3).
 Int parseNightWindows(char *args[], int)
 {
@@ -1906,6 +1919,8 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-pixelLights", parsePixelLights },
 	{ "-noPixelLights", parseNoPixelLights },
 	{ "-shadowMaps", parseShadowMaps },
+	{ "-waterSurface", parseWaterSurface },
+	{ "-noWaterSurface", parseNoWaterSurface },
 	{ "-nightWindows", parseNightWindows },
 	{ "-noNightWindows", parseNoNightWindows },
 	{ "-nightWindowStrength", parseNightWindowStrength },

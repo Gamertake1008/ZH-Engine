@@ -548,6 +548,14 @@ static unsigned EffectLayers = 0;                       // projected layers in u
 static unsigned FlatLayers = 0;                         // of the flat terrain: 0 to 3, on stages 0, 2, 3
 static render::ProjectedLayerConstants LayerEffect;     // their matrices, of the effect begun last
 static render::TreeConstants TreeEffect;                // Trees.vso's constants (Begin_Trees)
+// The water of Grafik C4 (Shaders/Water.hlsl psSurface): from Begin_Post_Effects to Apply_Post_Effects.
+static float WaterSurface[6] = {};           // strength (0 = off), seconds, direction to the sun, strength of the sun
+static bool WaterSurfaceDraw = false;        // during a draw of Draw_River / Draw_Area that takes it
+static bool WaterSurfaceFailed = false;
+static unsigned long WaterPictureFrame = ~0ul; // the frame PostPicture and ShadowReceiverDepth are from
+static std::unique_ptr<rhi::Texture> ShadowReceiverDepth;
+static std::unique_ptr<rhi::Buffer> WaterSurfaceBuffer;
+static std::unique_ptr<rhi::Sampler> WaterPictureSampler;
 static unsigned WaterKind = 0;                          // 0 river, 1 area (Shaders/Water.hlsl)
 static TextureClass * WaterWhiteTexture = nullptr;      // stage 3 of an area without shroud (white)
 
@@ -1972,6 +1980,12 @@ void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
     SurfaceDetail[1] = effects.surface_gloss;
     SurfaceDetail[2] = effects.surface_sky;
     NightWindows = effects.night_windows;
+    WaterSurface[0] = effects.water_surface;
+    WaterSurface[1] = effects.water_seconds;
+    for (int i = 0; i < 4; ++i)
+    {
+        WaterSurface[2 + i] = effects.water_sun[i];
+    }
     if (!effects.bloom || !(effects.bloom_strength > 0.0f) || !Device || PostFailed)
     {
         return;
@@ -2017,6 +2031,41 @@ void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
     GlowCapture = true;
 }
 
+// PostPicture: the picture so far, one sample per pixel (the end of the world's picture, the water).
+static bool Copy_Picture(uint32_t width, uint32_t height)
+{
+    if (!PostPicture || PostPicture->desc().width != width || PostPicture->desc().height != height)
+    {
+        rhi::TextureDesc desc;
+        desc.width = width;
+        desc.height = height;
+        desc.format = rhi::Format::B8G8R8A8_UNorm;
+        desc.bind = rhi::BindFlags::ShaderResource;
+        desc.debugName = "PostPicture";
+        PostPicture = Device->createTexture(desc);
+        if (!PostPicture)
+        {
+            Backend_Log("post effect picture %ux%u failed: %s", width, height, Device->lastError().c_str());
+            return false;
+        }
+    }
+    // The picture so far: multisampled, resolved as at the end of the frame (in linear
+    // light); otherwise copied from GammaPicture or the swap chain's buffer.
+    rhi::CommandContext & context = Device->context();
+    if (MultisampleColor)
+    {
+        if (!context.resolveGammaCorrect(PostPicture.get(), MultisampleColor.get()))
+        {
+            context.copyTexture(PostPicture.get(), MultisampleColor.get());
+        }
+    }
+    else
+    {
+        context.copyTextureRegion(PostPicture.get(), 0, 0, GammaPicture.get(), nullptr);
+    }
+    return true;
+}
+
 void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
 {
     WWASSERT(Is_Main_Thread());
@@ -2057,6 +2106,7 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     OcclusionPending = false;
     SurfaceDetail[0] = 0.0f;
     NightWindows = 0.0f;
+    WaterSurface[0] = 0.0f;
     const bool captured = GlowCapture;
     GlowCapture = false;
     SoftOn = false;
@@ -2092,35 +2142,11 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     }
     const uint32_t width = Device->backBufferWidth();
     const uint32_t height = Device->backBufferHeight();
-    if (!PostPicture || PostPicture->desc().width != width || PostPicture->desc().height != height)
+    if (!Copy_Picture(width, height))
     {
-        rhi::TextureDesc desc;
-        desc.width = width;
-        desc.height = height;
-        desc.format = rhi::Format::B8G8R8A8_UNorm;
-        desc.bind = rhi::BindFlags::ShaderResource;
-        desc.debugName = "PostPicture";
-        PostPicture = Device->createTexture(desc);
-        if (!PostPicture)
-        {
-            Backend_Log("post effect picture %ux%u failed: %s", width, height, Device->lastError().c_str());
-            return;
-        }
+        return;
     }
-    // The picture so far: multisampled, resolved as at the end of the frame (in linear
-    // light); otherwise copied from GammaPicture or the swap chain's buffer.
     rhi::CommandContext & context = Device->context();
-    if (MultisampleColor)
-    {
-        if (!context.resolveGammaCorrect(PostPicture.get(), MultisampleColor.get()))
-        {
-            context.copyTexture(PostPicture.get(), MultisampleColor.get());
-        }
-    }
-    else
-    {
-        context.copyTextureRegion(PostPicture.get(), 0, 0, GammaPicture.get(), nullptr);
-    }
     // What glowed, one sample per pixel.
     const rhi::Texture * glow = settings.glowActive() ? GlowSource.get() : nullptr;
     if (glow != nullptr && GlowResolved)
@@ -3327,6 +3353,14 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.name = "Scorch";
         break;
     case DrawEffect::Water:
+        if (WaterSurfaceDraw)
+        {
+            shaders.vertexShader = EffectShaders.waterSurfaceVertexShader[WaterKind].get();
+            shaders.pixelShader = EffectShaders.waterSurfacePixelShader[WaterKind].get();
+            shaders.id = 0x910 | WaterKind << 1;
+            shaders.name = "Water surface";
+            break;
+        }
         shaders.vertexShader = EffectShaders.waterVertexShader[WaterKind].get();
         shaders.pixelShader = EffectShaders.waterPixelShader[WaterKind][alpha_test].get();
         shaders.id = 0x900 | WaterKind << 1 | alpha_test;
@@ -3899,6 +3933,14 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
         for (unsigned stage = 2; stage < first + 2; ++stage)
         {
             Set_Stage_Texture(context, stage, has_layer);
+        }
+        if (WaterSurfaceDraw)
+        {
+            const bool multisampled = DepthBuffer->desc().sampleCount > 1;
+            context.setConstantBuffer(rhi::ShaderStage::Pixel, 10, WaterSurfaceBuffer.get());
+            context.setTexture(rhi::ShaderStage::Pixel, multisampled ? 8 : 7, ShadowReceiverDepth.get());
+            context.setTexture(rhi::ShaderStage::Pixel, 9, PostPicture.get());
+            context.setSampler(rhi::ShaderStage::Pixel, 4, WaterPictureSampler.get());
         }
         LayerEffect.layerTrilinear[0] = MixLevelsInShader && DrawDevice.stages[first].mipFilter == TexFilter::Linear;
         LayerEffect.layerTrilinear[1] = MixLevelsInShader && DrawDevice.stages[first + 1].mipFilter == TexFilter::Linear;
@@ -4473,6 +4515,106 @@ static void Setup_Area(const RenderWaterDesc & water)
     WaterKind = 1;
 }
 
+// The copies are written again next frame: not bound then.
+static void End_Water_Surface()
+{
+    WaterSurfaceDraw = false;
+    rhi::CommandContext & context = Device->context();
+    context.setTexture(rhi::ShaderStage::Pixel, 7, nullptr);
+    context.setTexture(rhi::ShaderStage::Pixel, 8, nullptr);
+    context.setTexture(rhi::ShaderStage::Pixel, 9, nullptr);
+}
+
+static bool Copy_Receiver_Depth();
+static bool Invert4(double out[4][4], const double in[4][4]);
+static void To_Double4(double out[4][4], const Matrix4x4 & m);
+
+// Whether this water is drawn with psSurface: only the 3D view on the back buffer. Copies the
+// picture and the depth without water before the first water of the frame.
+static bool Prepare_Water_Surface(const RenderWaterDesc & water)
+{
+    if (!(WaterSurface[0] > 0.0f) || WaterSurfaceFailed || !Device || water.additive || Bound.texture != nullptr
+        || Bound.proxied != nullptr || Bound.depth != DepthBuffer.get()
+        || Projection[3][2] != -1.0f || Projection[0][0] == 0.0f || Projection[1][1] == 0.0f)
+    {
+        return false;
+    }
+    double view[4][4], camera[4][4];
+    To_Double4(view, DrawDevice.view);
+    if (!Invert4(camera, view))
+    {
+        return false;
+    }
+    if (!WaterSurfaceBuffer)
+    {
+        WaterSurfaceBuffer = Device->createBuffer(
+            { sizeof(render::WaterSurfaceConstants), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "WaterSurface" });
+        rhi::SamplerDesc desc;
+        desc.mipFilter = rhi::MipFilter::Point;
+        desc.addressU = desc.addressV = desc.addressW = rhi::AddressMode::Clamp;
+        WaterPictureSampler = Device->createSampler(desc);
+    }
+    if (!WaterSurfaceBuffer || !WaterPictureSampler)
+    {
+        Backend_Log("water surface failed: %s", Device->lastError().c_str());
+        WaterSurfaceFailed = true;
+        return false;
+    }
+    rhi::CommandContext & context = Device->context();
+    const uint32_t width = Device->backBufferWidth();
+    const uint32_t height = Device->backBufferHeight();
+    if (WaterPictureFrame != FrameCount)
+    {
+        const bool copied = Copy_Receiver_Depth() && Copy_Picture(width, height);
+        // The game's target again (the glow target is bound again by the next draw that glows).
+        context.setRenderTargets(Bound.color, Bound.depth);
+        GlowBound = false;
+        if (!copied)
+        {
+            WaterSurfaceFailed = true;
+            return false;
+        }
+        WaterPictureFrame = FrameCount;
+    }
+    // As in Draw_Ambient_Occlusion.
+    const float vx = float(Viewport.x) + 0.5f;
+    const float vy = float(Viewport.y) + 0.5f;
+    const float vw = float(Viewport.width);
+    const float vh = float(Viewport.height);
+    const float z_range = Viewport.max_z > Viewport.min_z ? Viewport.max_z - Viewport.min_z : 1.0f;
+    render::WaterSurfaceConstants c = {};
+    c.pixelToView[0] = 2.0f / vw / Projection[0][0];
+    c.pixelToView[1] = -2.0f / vh / Projection[1][1];
+    c.pixelToView[2] = (-2.0f * vx / vw - 1.0f + Projection[0][2]) / Projection[0][0];
+    c.pixelToView[3] = (2.0f * vy / vh + 1.0f + Projection[1][2]) / Projection[1][1];
+    c.depthInfo[0] = Projection[2][3];
+    c.depthInfo[1] = Projection[2][2];
+    c.depthInfo[2] = 1.0f / z_range;
+    c.depthInfo[3] = -Viewport.min_z / z_range;
+    c.viewInfo[0] = float(Viewport.x);
+    c.viewInfo[1] = float(Viewport.y);
+    c.viewInfo[2] = vw;
+    c.viewInfo[3] = vh;
+    for (int r = 0; r < 3; ++r)
+    {
+        for (int k = 0; k < 4; ++k)
+        {
+            c.viewToWorld[r][k] = float(camera[r][k]);
+        }
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+        c.sun[i] = WaterSurface[2 + i];
+    }
+    c.surfaceInfo[0] = WaterSurface[1];
+    c.surfaceInfo[1] = DepthBuffer->desc().sampleCount > 1 ? 1.0f : 0.0f;
+    c.surfaceInfo[2] = 1.0f / float(width);
+    c.surfaceInfo[3] = 1.0f / float(height);
+    std::memcpy(context.map(WaterSurfaceBuffer.get(), rhi::MapMode::WriteDiscard), &c, sizeof(c));
+    context.unmap(WaterSurfaceBuffer.get());
+    return true;
+}
+
 static void Draw_River(const RenderWaterDesc & water, const DynamicVBAccessClass & vertices,
                        const DynamicIBAccessClass & indices, unsigned int start_index, unsigned int polygon_count,
                        unsigned int min_vertex_index, unsigned int vertex_count)
@@ -4500,6 +4642,7 @@ static void Draw_River(const RenderWaterDesc & water, const DynamicVBAccessClass
     Set_Stage_Filter(2, TexFilter::Linear, TexFilter::Linear);
     Set_Stage_Filter(3, TexFilter::Linear, TexFilter::Linear);
     WaterKind = 0;
+    WaterSurfaceDraw = Prepare_Water_Surface(water);
     ActiveEffect = DrawEffect::Water;
 
     // Additive: the colour times alpha, so the alpha edge darkens the banks.
@@ -4513,6 +4656,10 @@ static void Draw_River(const RenderWaterDesc & water, const DynamicVBAccessClass
     Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
 
     ActiveEffect = DrawEffect::Material;
+    if (WaterSurfaceDraw)
+    {
+        End_Water_Surface();
+    }
     if (water.additive)
     {
         DrawDevice.srcBlend = rhi::BlendFactor::One;
@@ -4529,10 +4676,12 @@ static void Draw_Area(const RenderWaterDesc & water, const DynamicVBAccessClass 
     Renderer::Set_Vertex_Buffer(vertices);
 
     Setup_Area(water);
+    WaterSurfaceDraw = Prepare_Water_Surface(water);
     ActiveEffect = DrawEffect::Water;
 
-    // The soft edge: the destination alpha the terrain wrote (back buffer with alpha).
-    if (water.soft_edge)
+    // The soft edge: the destination alpha the terrain wrote (back buffer with alpha). psSurface
+    // has its edge from the depth of the water.
+    if (water.soft_edge && !WaterSurfaceDraw)
     {
         DrawDevice.srcBlend = rhi::BlendFactor::DestAlpha;
         if (!water.additive)
@@ -4547,6 +4696,10 @@ static void Draw_Area(const RenderWaterDesc & water, const DynamicVBAccessClass 
     Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
 
     ActiveEffect = DrawEffect::Material;
+    if (WaterSurfaceDraw)
+    {
+        End_Water_Surface();
+    }
     // Blending back as the W3D shader set it.
     if (!water.additive)
     {
@@ -5865,7 +6018,6 @@ static const double ShadowDepthBias = 0.35;
 static std::unique_ptr<render::ShadowMap> ShadowMaps;
 static bool ShadowMapFailed = false;
 static bool ShadowMapActive = false;
-static std::unique_ptr<rhi::Texture> ShadowReceiverDepth;
 // Ambient occlusion (Grafik C3, Render/AmbientOcclusion.h): OcclusionPending from
 // Begin_Post_Effects until the first scene of the frame drew it.
 static std::unique_ptr<render::AmbientOcclusion> Occlusion;
@@ -5905,6 +6057,9 @@ static void Release_Shadow_Maps()
     SurfaceConstants[2].reset();
     OcclusionFailed = false;
     ShadowReceiverDepth.reset();
+    WaterSurfaceBuffer.reset();
+    WaterPictureSampler.reset();
+    WaterPictureFrame = ~0ul;
     ShadowCasters.clear();
     ShadowMapFailed = false;
     ShadowMapActive = false;

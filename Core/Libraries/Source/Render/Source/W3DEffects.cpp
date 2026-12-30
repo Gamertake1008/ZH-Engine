@@ -91,6 +91,10 @@ using BYTE = unsigned char;
 #include "g_Water_PS_River_AlphaTest.h"
 #include "g_Water_PS_Area.h"
 #include "g_Water_PS_Area_AlphaTest.h"
+#include "g_Water_VS_River_Surface.h"
+#include "g_Water_VS_Area_Surface.h"
+#include "g_Water_PS_River_Surface.h"
+#include "g_Water_PS_Area_Surface.h"
 
 namespace render
 {
@@ -170,12 +174,17 @@ bool createW3DEffectShaders(rhi::Device& device, W3DEffectShaders& out)
 	out.waterPixelShader[0][1] = pixelShader(device, g_Water_PS_River_AlphaTest, sizeof(g_Water_PS_River_AlphaTest), "Water_PS_River_AlphaTest");
 	out.waterPixelShader[1][0] = pixelShader(device, g_Water_PS_Area, sizeof(g_Water_PS_Area), "Water_PS_Area");
 	out.waterPixelShader[1][1] = pixelShader(device, g_Water_PS_Area_AlphaTest, sizeof(g_Water_PS_Area_AlphaTest), "Water_PS_Area_AlphaTest");
+	out.waterSurfaceVertexShader[0] = device.createShader({ rhi::ShaderStage::Vertex, { g_Water_VS_River_Surface, sizeof(g_Water_VS_River_Surface) }, "Water_VS_River_Surface" });
+	out.waterSurfaceVertexShader[1] = device.createShader({ rhi::ShaderStage::Vertex, { g_Water_VS_Area_Surface, sizeof(g_Water_VS_Area_Surface) }, "Water_VS_Area_Surface" });
+	out.waterSurfacePixelShader[0] = pixelShader(device, g_Water_PS_River_Surface, sizeof(g_Water_PS_River_Surface), "Water_PS_River_Surface");
+	out.waterSurfacePixelShader[1] = pixelShader(device, g_Water_PS_Area_Surface, sizeof(g_Water_PS_Area_Surface), "Water_PS_Area_Surface");
 
 	if (!out.layerVertexShader || !out.scorchVertexShader || !out.scorchPixelShader[0] || !out.scorchPixelShader[1]
 		|| !out.screenVertexShader || !out.grayscalePixelShader || !out.pointSpriteVertexShader || !out.smudgePixelShader[0] || !out.smudgePixelShader[1]
 		|| !out.treeVertexShader || !out.treePixelShader[0] || !out.treePixelShader[1] || !out.smudgeScreenPixelShader[0] || !out.smudgeScreenPixelShader[1] || !out.monochromePixelShader
 		|| !out.waterVertexShader[0] || !out.waterVertexShader[1] || !out.waterPixelShader[0][0] || !out.waterPixelShader[0][1]
-		|| !out.waterPixelShader[1][0] || !out.waterPixelShader[1][1])
+		|| !out.waterPixelShader[1][0] || !out.waterPixelShader[1][1]
+		|| !out.waterSurfaceVertexShader[0] || !out.waterSurfaceVertexShader[1] || !out.waterSurfacePixelShader[0] || !out.waterSurfacePixelShader[1])
 		return false;
 	for (int effect = 0; effect < W3DEffectShaders::ENERGY_EFFECTS; ++effect)
 		if (!out.energyVertexShader[effect] || !out.energyPixelShader[effect][0] || !out.energyPixelShader[effect][1])

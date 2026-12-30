@@ -1988,6 +1988,23 @@ void W3DDisplay::draw()
 				postEffects.surface_sky = TheGlobalData->m_useSurfaceDetail ? TheGlobalData->m_surfaceSky : 0.0f;
 				postEffects.night_windows = TheGlobalData->m_useNightWindows ? TheGlobalData->m_nightWindowStrength : 0.0f;
 				postEffects.ground_detail = TheGlobalData->m_useGroundDetail;
+				// TheSuperHackers @feature Judgement 30/12/2026 Water with depth, mirror and foam (Grafik C4). Its waves
+				// move with the frame pacer's update time, as the heat shimmer below.
+				static Real waterClock = 0.0f;
+				waterClock += TheFramePacer->getUpdateTime();
+				if (waterClock >= 36000.0f)
+					waterClock = 0.0f;
+				postEffects.water_surface = TheGlobalData->m_useWaterSurface ? 1.0f : 0.0f;
+				postEffects.water_seconds = waterClock;
+				{
+					Vector3 toSun(-TheGlobalData->m_terrainLightPos[0].x, -TheGlobalData->m_terrainLightPos[0].y, -TheGlobalData->m_terrainLightPos[0].z);
+					toSun.Normalize();
+					const RGBColor &sunColor = TheGlobalData->m_terrainDiffuse[0];
+					postEffects.water_sun[0] = toSun.X;
+					postEffects.water_sun[1] = toSun.Y;
+					postEffects.water_sun[2] = toSun.Z;
+					postEffects.water_sun[3] = max(sunColor.red, max(sunColor.green, sunColor.blue));
+				}
 				postEffects.shockwave_count = TheTacticalView != nullptr
 					? TheTacticalView->getShockwaves(postEffects.shockwaves, RenderPostEffectsDesc::MAX_SHOCKWAVES) : 0;
 				// TheSuperHackers @feature Judgement 16/12/2026 Heat shimmer above what glows; its waves move with the

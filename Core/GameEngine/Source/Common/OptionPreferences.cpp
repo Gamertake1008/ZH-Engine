@@ -1154,6 +1154,15 @@ Bool OptionPreferences::getNightWindowsEnabled() const
 	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
 }
 
+Bool OptionPreferences::getWaterSurfaceEnabled() const
+{
+	OptionPreferences::const_iterator it = find("WaterSurface");
+	if (it == end())
+		return TheGlobalData->m_useWaterSurface;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getSurfaceDetailEnabled() const
 {
 	OptionPreferences::const_iterator it = find("SurfaceDetail");
