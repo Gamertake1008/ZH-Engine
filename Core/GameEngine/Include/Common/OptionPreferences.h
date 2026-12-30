@@ -140,6 +140,7 @@ public:
 	Bool getGroundDetailEnabled() const; ///< GroundDetail = yes/no, default the GlobalData value
 	Bool getPixelLightsEnabled() const; ///< PixelLights = yes/no, default the GlobalData value
 	Int getAmbientOcclusion() const; ///< AmbientOcclusion = off/low/high (0..2), default the GlobalData value
+	Bool getWaterSurfaceEnabled() const; ///< WaterSurface = yes/no, default the GlobalData value
 	Bool getNightWindowsEnabled() const; ///< NightWindows = yes/no, default the GlobalData value
 	Bool getSurfaceDetailEnabled() const; ///< SurfaceDetail = yes/no, default the GlobalData value
 	Bool getSharpeningEnabled() const; ///< Sharpening = yes/no, default the GlobalData value
