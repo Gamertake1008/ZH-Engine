@@ -41,6 +41,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/GameLogic.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/ParticleSys.h"
@@ -652,6 +653,22 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 			  lightEnv.Add_Light(*(LightClass*)dynaLightIt.Peek_Obj());
 		  }
     }
+
+		// TheSuperHackers @feature Judgement 30/12/2026 Night windows (Grafik A3): drawing only, the object is only read.
+		if (draw && TheGlobalData->m_useNightWindows && TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT)
+		{
+			int nightLights = LightEnvironmentClass::NIGHT_LAMPS;
+			const Object *building = draw->getObject();
+			if (building && building->isKindOf(KINDOF_STRUCTURE)
+				&& !building->isEffectivelyDead()
+				&& !building->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION)
+				&& !building->testStatus(OBJECT_STATUS_SOLD)
+				&& !building->isDisabledByType(DISABLED_UNDERPOWERED)
+				&& !building->isDisabledByType(DISABLED_EMP)
+				&& building->getBodyModule() && building->getBodyModule()->getDamageState() != BODY_RUBBLE)
+				nightLights |= LightEnvironmentClass::NIGHT_PANES;
+			lightEnv.Set_Night_Lights(nightLights);
+		}
 
 		lightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform());
 		rinfo.light_environment = &lightEnv;

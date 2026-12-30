@@ -1984,8 +1984,9 @@ void W3DDisplay::draw()
 				postEffects.model_mip_bias = TheGlobalData->m_useSharpModels ? TheGlobalData->m_modelMipBias : 0.0f;
 				// TheSuperHackers @feature Judgement 30/12/2026 Relief and gloss of buildings and vehicles (Grafik A3).
 				postEffects.surface_bump = TheGlobalData->m_useSurfaceDetail ? TheGlobalData->m_surfaceBump : 0.0f;
-				postEffects.surface_gloss = TheGlobalData->m_surfaceGloss;
-				postEffects.surface_sky = TheGlobalData->m_surfaceSky;
+				postEffects.surface_gloss = TheGlobalData->m_useSurfaceDetail ? TheGlobalData->m_surfaceGloss : 0.0f;
+				postEffects.surface_sky = TheGlobalData->m_useSurfaceDetail ? TheGlobalData->m_surfaceSky : 0.0f;
+				postEffects.night_windows = TheGlobalData->m_useNightWindows ? TheGlobalData->m_nightWindowStrength : 0.0f;
 				postEffects.ground_detail = TheGlobalData->m_useGroundDetail;
 				postEffects.shockwave_count = TheTacticalView != nullptr
 					? TheTacticalView->getShockwaves(postEffects.shockwaves, RenderPostEffectsDesc::MAX_SHOCKWAVES) : 0;

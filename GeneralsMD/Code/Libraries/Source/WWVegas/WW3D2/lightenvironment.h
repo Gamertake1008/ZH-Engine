@@ -101,6 +101,12 @@ public:
 	// (Direct3D 11 backend, PixelLights.hlsli). Reset turns it off.
 	void					Set_Pixel_Lights(bool on)				{ PixelLights = on; }
 	bool					Get_Pixel_Lights() const				{ return PixelLights; }
+
+	// TheSuperHackers @feature Judgement 30/12/2026 Night windows (Grafik A3): the lamps of the object shine
+	// more, and the panes of its texture are lit (buildings). Reset turns it off.
+	enum { NIGHT_LAMPS = 1, NIGHT_PANES = 2 };
+	void					Set_Night_Lights(int lights)			{ NightLights = lights; }
+	int					Get_Night_Lights() const				{ return NightLights; }
 	const Vector3 &	Get_Light_Direction(int i)	const				{ return InputLights[i].Direction; }
 	const Vector3 &	Get_Light_Diffuse(int i) const				{ return InputLights[i].Diffuse; }
 
@@ -176,6 +182,7 @@ protected:
 	*/
 	int					LightCount;
 	bool					PixelLights;
+	int					NightLights;
 	Vector3				ObjectCenter;					// center of the object to be lit
 	InputLightStruct	InputLights[MAX_LIGHTS];	// Sorted list of input lights from the greatest contributor to the least
 

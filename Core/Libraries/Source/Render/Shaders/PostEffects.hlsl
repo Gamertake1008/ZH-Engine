@@ -76,22 +76,22 @@ float3 brightPart(float3 c)
 
 // The 13 taps around uv: a centre box, four inner boxes and four outer boxes (weights 0.5 for
 // the inner box, 0.125 for each of the four overlapping outer ones).
-void taps13(float2 uv, out float3 inner[4], out float3 outer[9])
+void taps13(float2 uv, out float4 inner[4], out float4 outer[9])
 {
 	const float2 t = g_sourceTexel;
-	outer[0] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2, -2), 0).rgb;
-	outer[1] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 0, -2), 0).rgb;
-	outer[2] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2, -2), 0).rgb;
-	outer[3] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2,  0), 0).rgb;
-	outer[4] = g_source.SampleLevel(g_linearClamp, uv,                         0).rgb;
-	outer[5] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2,  0), 0).rgb;
-	outer[6] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2,  2), 0).rgb;
-	outer[7] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 0,  2), 0).rgb;
-	outer[8] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2,  2), 0).rgb;
-	inner[0] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-1, -1), 0).rgb;
-	inner[1] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 1, -1), 0).rgb;
-	inner[2] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-1,  1), 0).rgb;
-	inner[3] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 1,  1), 0).rgb;
+	outer[0] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2, -2), 0);
+	outer[1] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 0, -2), 0);
+	outer[2] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2, -2), 0);
+	outer[3] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2,  0), 0);
+	outer[4] = g_source.SampleLevel(g_linearClamp, uv,                         0);
+	outer[5] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2,  0), 0);
+	outer[6] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-2,  2), 0);
+	outer[7] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 0,  2), 0);
+	outer[8] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 2,  2), 0);
+	inner[0] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-1, -1), 0);
+	inner[1] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 1, -1), 0);
+	inner[2] = g_source.SampleLevel(g_linearClamp, uv + t * float2(-1,  1), 0);
+	inner[3] = g_source.SampleLevel(g_linearClamp, uv + t * float2( 1,  1), 0);
 }
 
 float karisWeight(float3 c)
@@ -115,30 +115,39 @@ float3 glowToLinear(float3 c)
 	return pow(max(c, 0.0f), 2.2f);
 }
 
+// What glows, and in alpha the brightness of its part without heat: the lit windows (W3DMaterial.hlsl
+// GLOW_WINDOWS) mark their pixels with a large alpha, far above what additive draws add up to. The
+// heat shimmer leaves it out; without lit windows alpha is exactly 0.
+float4 glowPart(float4 source)
+{
+	const float3 c = brightPart(glowToLinear(source.rgb));
+	// Also where a window covers only a part of the pixel or of the filter: the rest there is dark.
+	return float4(c, brightness(c) * saturate((source.a - 512.0f) / 128.0f));
+}
+
 // First pass: what glows (full size) into the first glow texture (half size), in linear
 // light, above the threshold, each group weighed by its brightness.
 float4 psPrefilter(Interpolants i) : SV_Target
 {
 	const float2 uv = i.uv;
 	const float4 position = i.position;
-	float3 inner[4];
-	float3 outer[9];
+	float4 inner[4];
+	float4 outer[9];
 	taps13(uv, inner, outer);
-	[unroll] for (int k = 0; k < 4; ++k) inner[k] = brightPart(glowToLinear(inner[k]));
-	[unroll] for (int j = 0; j < 9; ++j) outer[j] = brightPart(glowToLinear(outer[j]));
+	[unroll] for (int k = 0; k < 4; ++k) inner[k] = glowPart(inner[k]);
+	[unroll] for (int j = 0; j < 9; ++j) outer[j] = glowPart(outer[j]);
 
-	const float3 g0 = (inner[0] + inner[1] + inner[2] + inner[3]) * 0.25f;
-	const float3 g1 = (outer[0] + outer[1] + outer[3] + outer[4]) * 0.25f;
-	const float3 g2 = (outer[1] + outer[2] + outer[4] + outer[5]) * 0.25f;
-	const float3 g3 = (outer[3] + outer[4] + outer[6] + outer[7]) * 0.25f;
-	const float3 g4 = (outer[4] + outer[5] + outer[7] + outer[8]) * 0.25f;
-	const float w0 = karisWeight(g0) * 0.5f;
-	const float w1 = karisWeight(g1) * 0.125f;
-	const float w2 = karisWeight(g2) * 0.125f;
-	const float w3 = karisWeight(g3) * 0.125f;
-	const float w4 = karisWeight(g4) * 0.125f;
-	const float3 c = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / (w0 + w1 + w2 + w3 + w4);
-	return float4(c, 1.0f);
+	const float4 g0 = (inner[0] + inner[1] + inner[2] + inner[3]) * 0.25f;
+	const float4 g1 = (outer[0] + outer[1] + outer[3] + outer[4]) * 0.25f;
+	const float4 g2 = (outer[1] + outer[2] + outer[4] + outer[5]) * 0.25f;
+	const float4 g3 = (outer[3] + outer[4] + outer[6] + outer[7]) * 0.25f;
+	const float4 g4 = (outer[4] + outer[5] + outer[7] + outer[8]) * 0.25f;
+	const float w0 = karisWeight(g0.rgb) * 0.5f;
+	const float w1 = karisWeight(g1.rgb) * 0.125f;
+	const float w2 = karisWeight(g2.rgb) * 0.125f;
+	const float w3 = karisWeight(g3.rgb) * 0.125f;
+	const float w4 = karisWeight(g4.rgb) * 0.125f;
+	return (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / (w0 + w1 + w2 + w3 + w4);
 }
 
 // Further passes down: a glow texture into the next one, half its size.
@@ -146,30 +155,30 @@ float4 psDownsample(Interpolants i) : SV_Target
 {
 	const float2 uv = i.uv;
 	const float4 position = i.position;
-	float3 inner[4];
-	float3 outer[9];
+	float4 inner[4];
+	float4 outer[9];
 	taps13(uv, inner, outer);
-	float3 c = (inner[0] + inner[1] + inner[2] + inner[3]) * (0.5f / 4.0f);
+	float4 c = (inner[0] + inner[1] + inner[2] + inner[3]) * (0.5f / 4.0f);
 	c += (outer[0] + outer[1] + outer[3] + outer[4]) * (0.125f / 4.0f);
 	c += (outer[1] + outer[2] + outer[4] + outer[5]) * (0.125f / 4.0f);
 	c += (outer[3] + outer[4] + outer[6] + outer[7]) * (0.125f / 4.0f);
 	c += (outer[4] + outer[5] + outer[7] + outer[8]) * (0.125f / 4.0f);
-	return float4(c, 1.0f);
+	return c;
 }
 
 // The 3x3 tent around uv in the texture read.
-float3 tent9(float2 uv)
+float4 tent9(float2 uv)
 {
 	const float2 t = g_sourceTexel * g_upsampleRadius;
-	float3 c = g_source.SampleLevel(g_linearClamp, uv, 0).rgb * 4.0f;
-	c += (g_source.SampleLevel(g_linearClamp, uv + float2(-t.x, 0), 0).rgb
-		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x, 0), 0).rgb
-		+ g_source.SampleLevel(g_linearClamp, uv + float2(0, -t.y), 0).rgb
-		+ g_source.SampleLevel(g_linearClamp, uv + float2(0,  t.y), 0).rgb) * 2.0f;
-	c += g_source.SampleLevel(g_linearClamp, uv + float2(-t.x, -t.y), 0).rgb
-		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x, -t.y), 0).rgb
-		+ g_source.SampleLevel(g_linearClamp, uv + float2(-t.x,  t.y), 0).rgb
-		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x,  t.y), 0).rgb;
+	float4 c = g_source.SampleLevel(g_linearClamp, uv, 0) * 4.0f;
+	c += (g_source.SampleLevel(g_linearClamp, uv + float2(-t.x, 0), 0)
+		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x, 0), 0)
+		+ g_source.SampleLevel(g_linearClamp, uv + float2(0, -t.y), 0)
+		+ g_source.SampleLevel(g_linearClamp, uv + float2(0,  t.y), 0)) * 2.0f;
+	c += g_source.SampleLevel(g_linearClamp, uv + float2(-t.x, -t.y), 0)
+		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x, -t.y), 0)
+		+ g_source.SampleLevel(g_linearClamp, uv + float2(-t.x,  t.y), 0)
+		+ g_source.SampleLevel(g_linearClamp, uv + float2( t.x,  t.y), 0);
 	return c * (1.0f / 16.0f);
 }
 
@@ -179,7 +188,7 @@ float4 psUpsample(Interpolants i) : SV_Target
 {
 	const float2 uv = i.uv;
 	const float4 position = i.position;
-	return float4(tent9(uv), 1.0f);
+	return tent9(uv);
 }
 
 // Last pass: picture + glow in linear light, back to sRGB. Reads the picture exactly (one
@@ -230,10 +239,15 @@ float valueNoise(float2 p)
 
 // How hot the air at uv is (0..1): the strongest glow a little below it. The faint far
 // halo of the glow (and of small lamps at night) stays still: heat starts at a clear glow.
+float hotPart(float4 glow)
+{
+	return max(brightness(glow.rgb) - glow.a, 0.0f); // alpha: lit windows, glowPart
+}
+
 float heatAt(float2 uv)
 {
-	const float a = brightness(g_glow.SampleLevel(g_linearClamp, uv + float2(0.0f, 0.010f), 0).rgb);
-	const float b = brightness(g_glow.SampleLevel(g_linearClamp, uv + float2(0.0f, 0.028f), 0).rgb);
+	const float a = hotPart(g_glow.SampleLevel(g_linearClamp, uv + float2(0.0f, 0.010f), 0));
+	const float b = hotPart(g_glow.SampleLevel(g_linearClamp, uv + float2(0.0f, 0.028f), 0));
 	return smoothstep(0.03f, 0.2f, max(a, b * 0.8f));
 }
 
