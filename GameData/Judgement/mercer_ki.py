@@ -69,6 +69,7 @@ TRUPPS = {
     'USA Air Defender 2': (('Zenit', 1), ('Abfangjaeger', 1)),
     'USA Stealth Defender 1': (('Ghost', 1),),
 }
+GARNISON = (('Titan', 1),)
 OHNE_TRUPP = 'USA H Fire Base Units', 'USA Hard Base Expander'        # in Mercers Türme geht keine Infanterie; dem Ausbau-Trupp fehlen schon im Original die Skripte
 # Skripte ohne Gegenstück: Mercer hat weder diese Fähigkeiten noch diese Forschungen
 OHNE_SKRIPT = ('USA Spectre ', 'USA A10 ', 'USA Spy Drone ', 'USA Build - Fill Fire Base', 'USA Upgrade to TOW', 'USA Upgrade Supply Lines', 'USA Upgrade Chemical Suit',
@@ -269,7 +270,7 @@ def neue_trupps(trupps):
         for k, (t, x) in list(w.items()):
             if x == 'USA Alert Tank':              # gibt es schon im Original nicht
                 w[k] = (t, '')
-        eigene = (('Titan', 1),) if name.startswith('USA Garrison P') else TRUPPS.get(name)
+        eigene = GARNISON if name.startswith('USA Garrison P') else TRUPPS.get(name)
         if eigene:
             for i in range(1, 8):
                 e, n = eigene[i - 1] if i <= len(eigene) else ('', 0)

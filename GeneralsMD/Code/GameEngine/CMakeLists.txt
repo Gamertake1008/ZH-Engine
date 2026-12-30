@@ -374,7 +374,9 @@ set(GAMEENGINE_SRC
     Include/GameLogic/Module/ObjectWeaponStatusHelper.h
     Include/GameLogic/Module/OCLSpecialPower.h
     Include/GameLogic/Module/DomeSpecialPower.h
+    Include/GameLogic/Module/BeastGrowthUpdate.h
     Include/GameLogic/Module/DevourUpdate.h
+    Include/GameLogic/Module/RampageUpdate.h
     Include/GameLogic/Module/SkyBeamUpdate.h
     Include/GameLogic/Module/SwarmLauncherUpdate.h
     Include/GameLogic/Module/SwarmRocketUpdate.h
@@ -1082,7 +1084,9 @@ set(GAMEENGINE_SRC
     Source/GameLogic/Object/Update/StickyBombUpdate.cpp
     Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
     Source/GameLogic/Object/Update/StructureToppleUpdate.cpp
+    Source/GameLogic/Object/Update/BeastGrowthUpdate.cpp
     Source/GameLogic/Object/Update/DevourUpdate.cpp
+    Source/GameLogic/Object/Update/RampageUpdate.cpp
     Source/GameLogic/Object/Update/SkyBeamUpdate.cpp
     Source/GameLogic/Object/Update/SwarmLauncherUpdate.cpp
     Source/GameLogic/Object/Update/SwarmRocketUpdate.cpp

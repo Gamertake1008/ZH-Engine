@@ -268,7 +268,7 @@ class General:
         return felder('SpecialPower', self.n + name, Enum=art, ReloadTime=laden, **{'PublicTimer': 'No', **w})
 
     # ------------------------------------------------------------ Auswahl
-    def spieler(self, ini, farbe, zentrale, arbeiter, kurzwahl, mehr=''):
+    def spieler(self, ini, farbe, zentrale, arbeiter, kurzwahl, mehr='', computer=False):
         mg.GERADE[0] = 'Auswahl'
         s = original(ini, 'PlayerTemplate', 'Faction' + self.vorbild)
         s = ersetze(s, r'^PlayerTemplate[ \t]+\S+', f'PlayerTemplate Faction{self.seite}')
@@ -278,7 +278,7 @@ class General:
             s = setze(s, f, w)
         if kurzwahl > int(re.search(r'SpecialPowerShortcutButtonCount\s*=\s*(\d+)', s)[1]):
             fehler('Kurzwahl zu lang')
-        return dran(s, '  ComputerCanPlay = No\n' + mehr)
+        return dran(s, ('' if computer else '  ComputerCanPlay = No\n') + mehr)
 
     def steuerleiste(self, ini):
         s = original(ini, 'ControlBarScheme', self.vorbild + '8x6')
