@@ -978,6 +978,10 @@ GlobalData::GlobalData()
 	m_useGpuSkins = TRUE;
 	m_useShadowMaps = TRUE;
 	m_useSharpening = TRUE;
+	m_useSurfaceDetail = TRUE;
+	m_surfaceBump = 0.5f;
+	m_surfaceGloss = 0.35f;
+	m_surfaceSky = 0.6f;
 	m_sharpness = 0.45f;
 	m_useColorGrading = TRUE;
 	m_colorGrading = 1.0f;
@@ -1286,6 +1290,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useGroundDetail = optionPref.getGroundDetailEnabled();
 	TheWritableGlobalData->m_usePixelLights = optionPref.getPixelLightsEnabled();
 	TheWritableGlobalData->m_useShadowMaps = optionPref.getShadowMapsEnabled();
+	TheWritableGlobalData->m_useSurfaceDetail = optionPref.getSurfaceDetailEnabled();
 	TheWritableGlobalData->m_useSharpening = optionPref.getSharpeningEnabled();
 	TheWritableGlobalData->m_useColorGrading = optionPref.getColorGradingEnabled();
 	TheWritableGlobalData->m_ambientOcclusion = optionPref.getAmbientOcclusion();

@@ -517,6 +517,49 @@ Int parseSsaoDebug(char *args[], int)
 	return 1;
 }
 
+// TheSuperHackers @feature Judgement 30/12/2026 Relief and gloss of buildings and vehicles (Grafik A3).
+Int parseSurfaceDetail(char *args[], int)
+{
+	TheWritableGlobalData->m_useSurfaceDetail = TRUE;
+	return 1;
+}
+
+Int parseNoSurfaceDetail(char *args[], int)
+{
+	TheWritableGlobalData->m_useSurfaceDetail = FALSE;
+	return 1;
+}
+
+Int parseSurfaceBump(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_surfaceBump = clamp(0.0f, (Real)atof(args[1]), 5.0f);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseSurfaceGloss(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_surfaceGloss = clamp(0.0f, (Real)atof(args[1]) / 100.0f, 4.0f);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseSurfaceSky(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_surfaceSky = clamp(0.0f, (Real)atof(args[1]) / 100.0f, 4.0f);
+		return 2;
+	}
+	return 1;
+}
+
 // TheSuperHackers @feature Judgement 30/12/2026 Sharpness and colour grading (Grafik C3).
 Int parseSharpening(char *args[], int)
 {
@@ -1840,6 +1883,11 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-pixelLights", parsePixelLights },
 	{ "-noPixelLights", parseNoPixelLights },
 	{ "-shadowMaps", parseShadowMaps },
+	{ "-surfaceDetail", parseSurfaceDetail },
+	{ "-noSurfaceDetail", parseNoSurfaceDetail },
+	{ "-surfaceBump", parseSurfaceBump },
+	{ "-surfaceGloss", parseSurfaceGloss },
+	{ "-surfaceSky", parseSurfaceSky },
 	{ "-sharpening", parseSharpening },
 	{ "-noSharpening", parseNoSharpening },
 	{ "-sharpness", parseSharpness },

@@ -252,6 +252,8 @@ static std::unique_ptr<rhi::Texture> ProfilerPicture;     // its copy of the swa
 // read, the back buffer's size.
 static std::unique_ptr<render::PostEffects> Post;
 static std::unique_ptr<rhi::Texture> PostPicture;
+static float SurfaceDetail[4] = {};    // relief, gloss of the sun, of the sky (Begin_Post_Effects); relief 0 = off
+static std::unique_ptr<rhi::Buffer> SurfaceConstants; // b9
 static bool OcclusionPending = false; // Draw_Ambient_Occlusion: not drawn yet this frame
 static bool PostFailed = false;
 // Selective glow: between Begin_Post_Effects and Apply_Post_Effects the additive draws into
@@ -1853,6 +1855,35 @@ static bool Object_Pixel_Lights_Active()
     return ObjectPixelLights && PixelLightFrame.info[0] > 0.0f && Device != nullptr && DrawDevice.material.lighting;
 }
 
+// A material draw takes relief and gloss: an opaque lit model with a texture of its own (not a
+// mapped environment) in the 3D view. Not the soldiers (skins): cloth neither shines nor has gaps.
+static bool Surface_Detail_Active()
+{
+    return SurfaceDetail[0] > 0.0f && RenderState.model_mesh && !SkinNow && !DrawDevice.blendEnable && Device != nullptr
+        && DrawDevice.material.lighting && DrawDevice.stages[0].texture != nullptr
+        && DrawDevice.stages[0].mapping.input == render::MappingInput::VertexUV && !DrawDevice.stages[0].mapping.projected
+        // The lit vertex part goes with the lights per pixel: not where the object has them in its vertex lights.
+        && (ObjectPixelLights || PixelLightFrame.info[0] == 0.0f);
+}
+
+static void Bind_Surface_Detail(rhi::CommandContext & context)
+{
+    if (!SurfaceConstants)
+    {
+        SurfaceConstants = Device->createBuffer(
+            { sizeof(SurfaceDetail), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "SurfaceDetail" });
+        if (!SurfaceConstants)
+        {
+            Backend_Log("surface detail buffer failed: %s", Device->lastError().c_str());
+            return;
+        }
+        std::memcpy(context.map(SurfaceConstants.get(), rhi::MapMode::WriteDiscard), SurfaceDetail, sizeof(SurfaceDetail));
+        context.unmap(SurfaceConstants.get());
+    }
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, 9, SurfaceConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, render::w3dslot::VertexConstants, VertexConstants.get()); // the scene's lights
+}
+
 // The lights (b5) and camera to world (b6) of a lit material draw, with the view of the draw.
 static void Bind_Object_Pixel_Lights(rhi::CommandContext & context)
 {
@@ -1907,6 +1938,9 @@ void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
     SoftDistance = effects.soft_particle_distance;
     ParticleMipBias = effects.particle_mip_bias;
     ModelMipBias = effects.model_mip_bias;
+    SurfaceDetail[0] = effects.surface_bump;
+    SurfaceDetail[1] = effects.surface_gloss;
+    SurfaceDetail[2] = effects.surface_sky;
     if (!effects.bloom || !(effects.bloom_strength > 0.0f) || !Device || PostFailed)
     {
         return;
@@ -1990,6 +2024,7 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
         settings.time = effects.time_seconds;
     }
     OcclusionPending = false;
+    SurfaceDetail[0] = 0.0f;
     const bool captured = GlowCapture;
     GlowCapture = false;
     SoftOn = false;
@@ -3291,6 +3326,14 @@ static DrawShaders Draw_Shaders(uint32_t bits)
         shaders.name = "Grayscale";
         break;
     default:
+        if (Surface_Detail_Active())
+        {
+            shaders.vertexShader = MaterialShaders.vertexShaderLit.get();
+            shaders.pixelShader = MaterialShaders.pixelShaderDetail[alpha_test].get();
+            shaders.id = 0x20 | alpha_test;
+            shaders.name = "W3DMaterialDetail";
+            break;
+        }
         if (Object_Pixel_Lights_Active())
         {
             // Dynamic lights per pixel: the lit vertex part with the lit pixel variant.
@@ -3776,6 +3819,10 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     else if (shaders.vertexShader == MaterialShaders.vertexShaderLit.get())
     {
         Bind_Object_Pixel_Lights(context);
+        if (shaders.pixelShader == MaterialShaders.pixelShaderDetail[0].get() || shaders.pixelShader == MaterialShaders.pixelShaderDetail[1].get())
+        {
+            Bind_Surface_Detail(context);
+        }
     }
 
     if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::FlatTerrain || ActiveEffect == DrawEffect::Road
@@ -5791,6 +5838,7 @@ static void Release_Shadow_Maps()
 {
     ShadowMaps.reset();
     Occlusion.reset();
+    SurfaceConstants.reset();
     OcclusionFailed = false;
     ShadowReceiverDepth.reset();
     ShadowCasters.clear();

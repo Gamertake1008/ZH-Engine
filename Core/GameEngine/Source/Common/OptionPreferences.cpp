@@ -1145,6 +1145,15 @@ Int OptionPreferences::getAmbientOcclusion() const
 	return stricmp(it->second.str(), "low") == 0 ? 1 : 0;
 }
 
+Bool OptionPreferences::getSurfaceDetailEnabled() const
+{
+	OptionPreferences::const_iterator it = find("SurfaceDetail");
+	if (it == end())
+		return TheGlobalData->m_useSurfaceDetail;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getSharpeningEnabled() const
 {
 	OptionPreferences::const_iterator it = find("Sharpening");

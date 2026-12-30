@@ -371,6 +371,8 @@ struct W3DMaterialShaders
 	// [alpha test] of the draws with lighting: plain, and the two glow variants lit draws take.
 	std::unique_ptr<rhi::Shader> vertexShaderLit;
 	std::unique_ptr<rhi::Shader> pixelShaderLit[2];
+	/// Relief and gloss of opaque models (SURFACE_DETAIL), with the lit vertex part [alpha test].
+	std::unique_ptr<rhi::Shader> pixelShaderDetail[2];
 	std::unique_ptr<rhi::Shader> pixelShaderGlowBlockLit[2];
 	std::unique_ptr<rhi::Shader> pixelShaderGlowEmissiveMapLit[2];
 

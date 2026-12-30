@@ -1982,6 +1982,10 @@ void W3DDisplay::draw()
 				// TheSuperHackers @feature Kollege 16/12/2026 Sharp particles (Aufgabe 44): billboard textures one mip level sharper.
 				postEffects.particle_mip_bias = TheGlobalData->m_useSharpParticles ? TheGlobalData->m_particleMipBias : 0.0f;
 				postEffects.model_mip_bias = TheGlobalData->m_useSharpModels ? TheGlobalData->m_modelMipBias : 0.0f;
+				// TheSuperHackers @feature Judgement 30/12/2026 Relief and gloss of buildings and vehicles (Grafik A3).
+				postEffects.surface_bump = TheGlobalData->m_useSurfaceDetail ? TheGlobalData->m_surfaceBump : 0.0f;
+				postEffects.surface_gloss = TheGlobalData->m_surfaceGloss;
+				postEffects.surface_sky = TheGlobalData->m_surfaceSky;
 				postEffects.ground_detail = TheGlobalData->m_useGroundDetail;
 				postEffects.shockwave_count = TheTacticalView != nullptr
 					? TheTacticalView->getShockwaves(postEffects.shockwaves, RenderPostEffectsDesc::MAX_SHOCKWAVES) : 0;
