@@ -1045,6 +1045,19 @@ static void initLabelVersion()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A page on top of the options menu wrote Options.ini. The menu keeps its own copy of the file and writes all
+	* of it on Accept, which would bring the old values back, so it reads the file again. */
+//-------------------------------------------------------------------------------------------------
+void OptionsMenuRereadPreferences()
+{
+	if (pref)
+	{
+		delete pref;
+		pref = NEW OptionPreferences;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Initialize the options menu */
 //-------------------------------------------------------------------------------------------------
 void OptionsMenuInit( WindowLayout *layout, void *userData )
@@ -1639,6 +1652,7 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 	static NameKeyType buttonReplayMenu = NAMEKEY_INVALID;
 	static NameKeyType buttonKeyboardOptionsMenu = NAMEKEY_INVALID;
 	static NameKeyType buttonJudgementTasten = NAMEKEY_INVALID;
+	static NameKeyType buttonJudgementGrafik = NAMEKEY_INVALID;
 
 	switch( msg )
 	{
@@ -1653,6 +1667,7 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			buttonAccept = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonAccept" );
 			buttonKeyboardOptionsMenu = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonKeyboardOptions" );
 			buttonJudgementTasten = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonJudgementTasten" );
+			buttonJudgementGrafik = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonJudgementGrafik" );
 
 			break;
 
@@ -1778,6 +1793,11 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				// Judgement: the second added button, "Tastenbelegung": own keys per button (JudgementTastenMenu.cpp).
 				JudgementTastenOpen( OptionsLayout );
+			}
+			else if ( controlID == buttonJudgementGrafik )
+			{
+				// Judgement: the third added button, "Grafik": a switch for every effect (JudgementGrafikMenu.cpp).
+				JudgementGrafikOpen( OptionsLayout );
 			}
 			else if(controlID == checkDrawAnchorID )
       {

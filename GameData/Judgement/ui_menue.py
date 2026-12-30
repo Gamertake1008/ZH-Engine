@@ -24,6 +24,10 @@ import numpy as np
 HIER = os.path.dirname(os.path.abspath(__file__))
 NAME = 'JudgementOberflaeche.wnd'
 TASTEN = 'JudgementTasten.wnd'
+GRAFIK = 'JudgementGrafik.wnd'
+# Seite „Grafik“ (JudgementGrafikMenu.cpp): Schalter von oben nach unten, None = Überschrift
+GRAFIK_LINKS = [None, 'V', 'Bloom', 'ColorGrading', 'Sharpening', 'HeatShimmer', 'Shockwaves', 'LensFlare', None, 'ShadowMaps', 'PixelLights', 'SurfaceDetail', 'WaterSurface', 'NightWindows', 'ExplosionLights', 'MuzzleLights', 'GroundGlow']
+GRAFIK_RECHTS = [None, 'SoftParticles', 'DamageMarks', 'DamageDebris', 'Smolder', 'Craters', 'CollapseFX', 'VehicleDust', 'ExplosionSparks', 'RicochetSparks', 'TracerGlow', None, 'HdTerrain', 'HdEffects', 'HdInterface', 'GroundDetail', 'SharpModels', 'SharpParticles']
 # Knopffeld der Tastenbelegung: Lage von Knopf n (1..27) wie in der Leiste der Bauarbeiter (bauleiste.py)
 RASTER_X, RASTER_Y = 340, 146       # linke obere Ecke
 RASTER_W, RASTER_H = 31, 27         # Knopf (Seitenverhältnis wie in der Leiste, 50x44)
@@ -244,11 +248,50 @@ def build_files(lies_aus_big, spielordner):
     tk[-4].setze('STATUS', 'ENABLED+WRAP_CENTERED')
     tasten_seite = _seite(opt, opt_kopf, TASTEN, tk)
 
+    # --- Grafik -----------------------------------------------------------------------------------
+    def gr(name, neu, rechteck, text=None):
+        f = opt.suche('OptionsMenu.wnd:' + name)
+        f = f.kopie(GRAFIK + ':' + neu, mit_kindern=f.hole('WINDOWTYPE') == 'COMBOBOX')
+        f.rechteck(*rechteck)
+        if text is not None:
+            f.setze('TEXT', f'"{text}"')
+        return f
+
+    gk = [
+        _umbenannt(titel, 'Titel', (152, 21, 450, 54), 'GUI:JudgementGrafik', GRAFIK),
+        gr('Line', 'Linie', (135, 55, 650, 56)),
+        gr('DetailLabel', 'LabelStufe', (156, 64, 270, 88), 'GUI:JudgementGrafikStufe'),
+        gr('GammaLabel', 'Hinweis', (402, 64, 634, 88), 'GUI:JudgementGrafikNeustart'),
+        gr('ButtonDefaults', 'ButtonStandard', (152, 528, 308, 560), 'GUI:JudgementUIStandard'),
+        gr('ButtonAccept', 'ButtonAccept', (312, 528, 471, 560)),
+        gr('ButtonBack', 'ButtonBack', (476, 528, 635, 560)),
+    ]
+    kopf_nr = 0
+    for x, spalte in ((156, GRAFIK_LINKS), (402, GRAFIK_RECHTS)):
+        for i, schalter in enumerate(spalte):
+            y = 100 + 23 * i
+            if schalter is None:
+                kopf_nr += 1
+                gk.append(gr('DetailLabel', f'Kopf{kopf_nr}', (x, y, x + 232, y + 22), f'GUI:JudgementGrafikKopf{kopf_nr}'))
+                farbe = gk[-1].hole('TEXTCOLOR')
+                gk[-1].setze('TEXTCOLOR', re.sub(r'(ENABLED:\s*)\d+ \d+ \d+ \d+', r'\g<1>110 190 255 255', farbe, count=1))
+            elif schalter == 'V':
+                gk.append(gr('GammaLabel', 'LabelVerdeckung', (x + 4, y, x + 144, y + 22), 'GUI:JudgementGrafikVerdeckung'))
+                gk.append(gr('ComboBoxDetail', 'ComboBoxVerdeckung', (x + 146, y, x + 232, y + 22)))
+            else:
+                gk.append(gr('CheckAlternateMouse', 'Check' + schalter, (x + 4, y, x + 232, y + 22), 'GUI:JudgementGrafik' + schalter))
+    # zuletzt, damit die aufgeklappte Liste über der zweiten Auswahl liegt
+    gk.append(gr('ComboBoxDetail', 'ComboBoxStufe', (272, 64, 388, 86)))
+    grafik_seite = _seite(opt, opt_kopf, GRAFIK, gk)
+
     # Optionsmenü: der ungenutzte Tastatur-Knopf (versteckt, außerhalb des Bildes) wird „Oberfläche“ oben rechts
     # neben dem Titel: an seiner Stelle eine Kopie von ButtonDefaults (gleiches Aussehen) mit seinem Namen.
     # Daneben „Tastenbelegung“ als weitere Kopie (OptionsMenu.cpp kennt beide Namen).
+    # Die Überschrift reicht im Original bis über die Knöpfe und nähme ihnen die Klicks weg.
+    titel.rechteck(152, 21, 278, 54)
     vorlage = opt.suche('OptionsMenu.wnd:ButtonDefaults')
     _ersetze_kind(opt, 'OptionsMenu.wnd:ButtonKeyboardOptions',
+                  _umbenannt_voll(vorlage, 'OptionsMenu.wnd:ButtonJudgementGrafik', (280, 22, 396, 50), 'GUI:JudgementGrafik'),
                   _umbenannt_voll(vorlage, 'OptionsMenu.wnd:ButtonKeyboardOptions', (400, 22, 516, 50), 'GUI:JudgementOberflaeche'),
                   _umbenannt_voll(vorlage, 'OptionsMenu.wnd:ButtonJudgementTasten', (520, 22, 635, 50), 'GUI:JudgementTasten'))
 
@@ -258,6 +301,7 @@ def build_files(lies_aus_big, spielordner):
     return {
         'Window\\Menus\\' + NAME: seite,
         'Window\\Menus\\' + TASTEN: tasten_seite,
+        'Window\\Menus\\' + GRAFIK: grafik_seite,
         'Window\\Menus\\OptionsMenu.wnd': schreibe_wnd(opt_kopf, opt),
         'Art\\Textures\\JGFarbrad.tga': tga32(farbrad()),
         'Data\\INI\\MappedImages\\HandCreated\\JudgementFarbrad.ini': ini,

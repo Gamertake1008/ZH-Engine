@@ -390,6 +390,7 @@ static WindowMsgHandledType JudgementOberflaecheSystem( GameWindow *window, Unsi
 			else if (id == TheNameKeyGenerator->nameToKey("JudgementOberflaeche.wnd:ButtonAccept"))
 			{
 				applySettings();
+				OptionsMenuRereadPreferences();
 				close();
 			}
 			else if (id == TheNameKeyGenerator->nameToKey("JudgementOberflaeche.wnd:ButtonBack"))

@@ -136,6 +136,8 @@ extern WindowMsgHandledType KeyboardOptionsMenuInput( GameWindow *window, Unsign
 // keys at startup, before the game data, and shift the keys the game logic depends on.
 extern void JudgementOberflaecheOpen( WindowLayout *optionsLayout );
 extern void JudgementTastenOpen( WindowLayout *optionsLayout );
+extern void JudgementGrafikOpen( WindowLayout *optionsLayout );
+extern void OptionsMenuRereadPreferences();	///< after a page wrote Options.ini: Accept in the options menu must not write the old values back
 
 // Lan Lobby Menu ----------------------------------------------------------------------------------
 extern void LanLobbyMenuInit( WindowLayout *layout, void *userData );
