@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bauten import *  # noqa: E402,F401,F403
-from bauten import (G, Matrix, Satz, Vector, abspann, an, ausgabe, auf, becken, block, boden, container, dach, dreher, drehluefter, drehteil, ei, faesser, farn, fassade, flutlicht, gitter, gittermast, gruen, halle, haus, hin, k,  # noqa: E402
+from bauten import (G, TREFFER, Matrix, Satz, Vector, abspann, an, ausgabe, auf, becken, block, boden, container, dach, dreher, drehluefter, drehteil, ei, faesser, farn, fassade, flutlicht, gitter, gittermast, gruen, halle, haus, hin, k,  # noqa: E402
                     kette, klima, knochen, krallen, kugel, lage, leuchte, pfosten, quader, ranke, rippen, rohrleitung, rollkaefig, schaedel, schiene, seite, walze, wand, zug)
 
 
@@ -628,6 +628,10 @@ BAU = dict(zentrale=('JGNBZEN', zentrale, lambda: (241, dreher(('RADAR',), 241))
            futterlager=('JGNBFUT', futterlager, None, dict(SICHT, abstand=520)), gehege=('JGNBGEH', gehege, None, dict(SICHT, abstand=700)), voliere=('JGNBVOL', voliere, None, dict(SICHT, abstand=560, hoehe=40)),
            umbau=('JGNBUMB', umbau, None, dict(SICHT, abstand=480)), turm=('JGNBTUR', turm, None, dict(SICHT, abstand=210, hoehe=34)), grube=('JGNBGRU', grube, None, dict(SICHT, abstand=220, hoehe=18)),
            zaun=('JGNBZAU', zaun, None, dict(SICHT, abstand=170, winkel=60, hoehe=16)), urschacht=('JGNBURS', urschacht, None, dict(SICHT, abstand=680)))
+
+TREFFER.update(JGNBZEN=[(80, -62, 44, 27, 0), (-6, 46, 74, 25, None), (62, -30, 74, 20, None)], JGNBKRW=[(-2, -16, 44, 16, None), (50, -8, 42, 14, -20), (2, 56, 46, 12, None)],
+               JGNBKAS=[(44, 6, 38, 20, -60), (-48, 48, 42, 19, None)], JGNBBRU=[(40, 18, 42, 22, -90), (-52, 62, 44, 21, None)],
+               JGNBFUT=[(-62, -2, 44, 22, -90), (-10, 50, 48, 21, None), (72, -8, 47, 20, -45), (-30, -48, 56, 15, None)], JGNBUMB=[(8, -48, 44, 24, 0), (-70, 40, 50, 25, None)])
 
 if __name__ == '__main__':
     ausgabe(*BAU[sys.argv[sys.argv.index('--') + 1]])

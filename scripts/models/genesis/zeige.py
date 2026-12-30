@@ -17,16 +17,16 @@ from mathutils import Matrix, Quaternion, Vector  # noqa: E402
 FARBE, LICHT = (0.20, 0.42, 0.07), (0.30, 1.0, 0.16)
 # Name: ([(Modell, Bewegung, Bild, x, y, Drehung)], Winkel, Neigung, Abstand, Hoehe)
 BILDER = {
-    'Reisser': ([('JGNREI', 'A', 9, 0, 0, 0), ('JGNREI', 'L', 6, -16, 7, 8)], 30, 9, 44, 8.5), 'Tyrann': ([('JGNTYR', 'B', 24, 0, 0, 0)], 34, 5, 112, 23), 'Rammhorn': ([('JGNRAM', 'A', 9, 0, 0, 0)], 38, 10, 74, 9.5),
+    'Reisser': ([('JGNREI', 'A', 9, 0, 0, 0), ('JGNREI', 'L', 6, -16, 7, 8)], 30, 9, 54, 8.5), 'Tyrann': ([('JGNTYR', 'B', 24, 0, 0, 0)], 34, 5, 132, 26), 'Rammhorn': ([('JGNRAM', 'A', 9, 0, 0, 0)], 38, 10, 74, 9.5),
     'Bollwerk': ([('JGNBOL', 'H', 0, 0, 0, 0)], 42, 15, 70, 7.5), 'Stachelwerfer': ([('JGNSTA', 'H', 0, 0, 0, 0)], 46, 10, 74, 11.5), 'Saeurespucker': ([('JGNSPU', 'B', 22, 0, 0, 0)], 40, 12, 66, 7),
-    'Hochwacht': ([('JGNLAN', 'H', 0, 0, 0, 0)], 44, 7, 165, 29), 'Sturmschwinge': ([('JGNFLU', 'L', 5, 0, 0, 0)], 36, 24, 78, 6), 'Waerter': ([('JGNWAE', 'STA', 0, 0, 0, 0)], 32, 5, 23, 13.6), 'Betaeuber': ([('JGNBET', 'STA', 0, 0, 0, 0)], 34, 5, 23, 13.6),
-    'Packtier': ([('JGNPAC', 'L', 6, 0, 0, 0)], 46, 10, 76, 13), 'Behemoth': ([('JGNBEH', 'B', 45, 0, 0, 0)], 34, 5, 195, 34),
+    'Hochwacht': ([('JGNLAN', 'H', 0, 0, 0, 0)], 44, 7, 165, 29), 'Sturmschwinge': ([('JGNFLU', 'L', 5, 0, 0, 0)], 36, 24, 88, 5), 'Waerter': ([('JGNWAE', 'STA', 0, 0, 0, 0)], 32, 5, 24, 10.6), 'Betaeuber': ([('JGNBET', 'STA', 0, 0, 0, 0)], 34, 5, 24, 10.6),
+    'Packtier': ([('JGNPAC', 'L', 6, 0, 0, 0)], 46, 10, 76, 13), 'Behemoth': ([('JGNBEH', 'B', 45, 0, 0, 0)], 34, 5, 218, 37),
     'Hauptlabor': ([('JGNBZEN', '', 0, 0, 0, 0)], 32, 22, 235, 14), 'Bioreaktor': ([('JGNBKRW', '', 0, 0, 0, 0)], 32, 17, 118, 11), 'Futterlager': ([('JGNBFUT', '', 0, 0, 0, 0)], 34, 20, 185, 10), 'Wachhaus': ([('JGNBKAS', '', 0, 0, 0, 0)], 26, 20, 158, 10),
     'Brutstation': ([('JGNBBRU', '', 0, 0, 0, 0)], -34, 26, 165, 6), 'Grossgehege': ([('JGNBGEH', '', 0, 0, 0, 0)], 28, 20, 240, 14), 'Voliere': ([('JGNBVOL', '', 0, 0, 0, 0)], 34, 14, 188, 21), 'Umbauhalle': ([('JGNBUMB', '', 0, 0, 0, 0)], 34, 22, 168, 8),
-    'Kettenbestie': ([('JGNBGRU', '', 0, 0, 0, 0)], 30, 14, 72, 9), 'Wachturm': ([('JGNBTUR', '', 0, 0, 0, 0)], 40, 8, 78, 16), 'Elektrozaun': ([('JGNBZAU', '', 0, x, 0, 0) for x in (-25, 0, 25)], 56, 9, 50, 7), 'Urschacht': ([('JGNBURS', '', 0, 0, 0, 0)], 40, 30, 232, 6),
+    'Kettenbestie': ([('JGNBGRU', '', 0, 0, 0, 0)], 30, 14, 72, 9), 'Wachturm': ([('JGNBTUR', '', 0, 0, 0, 0)], 40, 8, 86, 18), 'Elektrozaun': ([('JGNBZAU', '', 0, x, 0, 0) for x in (-25, 0, 25)], 56, 9, 50, 7), 'Urschacht': ([('JGNBURS', '', 0, 0, 0, 0)], 40, 30, 232, 6),
     'Rudelruf': ([('JGNREI', 'L', 3 * i, x, y, d) for i, (x, y, d) in enumerate(((10, 0, 0), (-2, 13, 8), (-4, -13, -8), (-18, 3, 4), (-24, 20, 6), (-26, -16, -6)))], 20, 11, 62, 7),
     'Abrichtung': ([('JGNRAM', 'H', 0, 0, 0, 0), ('JGNWAE', 'STA', 0, 21, -9, 150)], 34, 7, 96, 10), 'Wachstumsschub': ([('JGNBBRU', '', 0, 0, 0, 0)], 236, 34, 92, 4), 'Schwarm': ([('JGNFLU', 'L', 4 * i, x, y, 0, 60) for i, (x, y) in enumerate(((12, 0), (-16, 34), (-18, -34), (-46, 66), (-48, -62)))], 24, -9, 175, 60),
-    'Ausbruch': ([('JGNBEH', 'A', 14, 0, 0, 0)], 28, 3, 185, 44), 'Panzerplatten': ([('JGNBOL', 'H', 0, 0, 0, 0)], 72, 34, 46, 13), 'Stahlkrallen': ([('JGNREI', 'A', 9, -6, 0, 0)], 24, 4, 24, 6), 'Schnellwuchs': ([('JGNBKRW', '', 0, 0, 0, 0)], 12, 8, 64, 10),
+    'Ausbruch': ([('JGNBEH', 'A', 14, 0, 0, 0)], 28, 3, 200, 46), 'Panzerplatten': ([('JGNBOL', 'H', 0, 0, 0, 0)], 72, 34, 46, 13), 'Stahlkrallen': ([('JGNREI', 'A', 9, -6, 0, 0)], 24, 4, 24, 6), 'Schnellwuchs': ([('JGNBKRW', '', 0, 0, 0, 0)], 12, 8, 64, 10),
 }
 
 

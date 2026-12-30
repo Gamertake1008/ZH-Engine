@@ -290,6 +290,106 @@ def rollkaefig(M, l=22, b=15, h=15, voll=True):
         zug([((-l * .40, 0, 5.4), .8, .8), ((-l * .16, 0, 7.2), 2.8, 3.0), ((l * .12, .6, 7.6), 2.5, 2.8), ((l * .26, .8, 9.6), 1.4, 1.6), ((l * .40, .2, 9.4), 1.0, 1.0)], 'haut', seiten=10, wo=M, schicht='klein')
 
 
+def einschlag(stellen, saat=1):
+    """Fast zerstoert: Treffer reissen grosse Loecher in Mauern und Daecher (Bruchflaechen aus hellem Beton), davor liegen Truemmer.
+    stellen: (x, y, z, Radius, Richtung der Truemmer in Grad oder None)"""
+    import bpy
+    from mathutils import noise
+    from bestie import Stoff
+    s = Stoff('bruch')
+    grob = s.rampe(s.rausch(.16, 6), .35, .65)
+    farbe = s.misch(grob, (.300, .285, .255), (.120, .105, .090))
+    farbe = s.misch(s.rampe(s.rausch(.9, 6), .55, .75, 0, .7), farbe, (.045, .038, .033))
+    bruch = s.fertig(farbe, s.rausch(.7, 6), .8, schatten=9, oben=(.45, 1.15))
+    R = random.Random(saat)
+    feste = list(k.TEILE)
+    for nr, (x, y, z, r, weg) in enumerate(stellen):
+        m = Vector((x, y, z))
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1)
+        for v in bm.verts:
+            n = v.co.normalized()
+            v.co = m + n * r * (1 + .30 * noise.noise(n * 1.7 + Vector((nr * 7.1, saat, 0))) + .16 * noise.noise(n * 4.3 + Vector((saat, nr * 3.3, 5))))
+        me = bpy.data.meshes.new('treffer')
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(bruch)
+        kugel_ = bpy.data.objects.new('treffer', me)
+        k.sc.collection.objects.link(kugel_)
+        for teil in feste:
+            o, knochen_, schicht = teil
+            if teil not in k.TEILE or not len(o.data.vertices) or knochen_ != 'ROOTTRANSFORM':
+                continue
+            P = [o.matrix_world @ v.co for v in o.data.vertices]
+            lo, hi = (Vector(f_(p[i] for p in P) for i in range(3)) for f_ in (min, max))
+            if any(lo[i] > m[i] + r * 1.4 or hi[i] < m[i] - r * 1.4 for i in range(3)) or hi.z < 3:
+                continue
+            if ((lo + hi) / 2 - m).length < r * 1.05 and max(hi - lo) < r * 2.2:             # Kleinteile im Treffer sind weg
+                k.TEILE.remove(teil)
+                bpy.data.objects.remove(o)
+                continue
+            if max(hi - lo) < r * 1.2 or min(hi - lo) < .3:
+                continue
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            zu = all(len(e.link_faces) == 2 for e in bm.edges)
+            if zu:
+                if bm.calc_volume(signed=True) < 0:
+                    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+                    bm.to_mesh(o.data)
+                alt = o.data.copy()
+                b_ = o.modifiers.new('treffer', 'BOOLEAN')
+                b_.operation, b_.object, b_.solver, b_.material_mode = 'DIFFERENCE', kugel_, 'EXACT', 'TRANSFER'
+                bpy.context.view_layer.objects.active = o
+                bpy.ops.object.modifier_apply(modifier='treffer')
+                Q = [o.matrix_world @ v.co for v in o.data.vertices]
+                zu = len(o.data.polygons) > 3 and all(min(p[i] for p in Q) > lo[i] - .1 and max(p[i] for p in Q) < hi[i] + .1 for i in range(3))
+                if not zu:
+                    o.data = alt
+            if not zu:                                                                 # offenes Blech: feiner teilen, Flaechen im Treffer wegnehmen und die Innenseite sichtbar machen
+                nah = [e for e in bm.edges if min((o.matrix_world @ v.co - m).length for v in e.verts) < r * 2 and e.calc_length() > r * .25]
+                bmesh.ops.subdivide_edges(bm, edges=nah, cuts=2, use_grid_fill=True)
+                weg_ = [q for q in bm.faces if (o.matrix_world @ q.calc_center_median() - m).length < r * .98]
+                bmesh.ops.delete(bm, geom=weg_, context='FACES')
+                if weg_ and max(hi - lo) > r:
+                    bm.normal_update()
+                    innen = bmesh.ops.duplicate(bm, geom=list(bm.faces))['geom']
+                    for v in innen:
+                        if isinstance(v, bmesh.types.BMVert):
+                            v.co -= v.normal * .25
+                    bmesh.ops.reverse_faces(bm, faces=[q for q in innen if isinstance(q, bmesh.types.BMFace)])
+                bm.to_mesh(o.data)
+            bm.free()
+            o.data.set_sharp_from_angle(angle=math.radians(38))
+        bpy.data.objects.remove(kugel_)
+        if weg is None:
+            continue
+        for i in range(16):                                                            # Schutt am Fuss
+            a, q = math.radians(weg) + R.uniform(-.9, .9), r * R.uniform(.35, 1.35)
+            g = r * R.uniform(.05, .20) * (1.4 - q / r * .6)
+            bm = bmesh.new()
+            for _ in range(12):
+                bm.verts.new((R.uniform(-1, 1) * g, R.uniform(-1, 1) * g * .8, R.uniform(-.7, .7) * g))
+            bmesh.ops.convex_hull(bm, input=bm.verts)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+            bm.transform(Matrix.Translation((x + q * math.cos(a), y + q * math.sin(a), .8 + g * .35)) @ Matrix.Rotation(R.uniform(0, 6), 4, 'Z'))
+            o = k.teil(bm, 'beton', fase=.2) or k.TEILE[-1][0]
+            if i % 3:
+                o.data.materials.clear()
+                o.data.materials.append(bruch)
+        S = Satz(schicht='klein')
+        for i in range(7):                                                             # verbogene Bewehrung im Loch
+            a, h = R.uniform(0, math.tau), R.uniform(-.5, .3)
+            p = m + Vector((math.cos(a) * .95, math.sin(a) * .95, h)) * r
+            if p.z > 3:
+                d = Vector((-math.cos(a), -math.sin(a), R.uniform(-.2, .6))) * r * .30
+                S.rohr([p, p + d * .6, p + d + Vector((0, 0, R.uniform(-.15, .1) * r))], .35, 'stahl', 5)
+        S.fertig()
+
+
+TREFFER = {}            # Kuerzel -> Treffer der Stufe _E, gefuellt in gebaeude.py
+
+
 def ausgabe(kurz, baue, bewegung, sicht):
     """-- <was> <Ordner> <Schaden 0|1|2> <Schnee 0|1> [groesse] [proben] [schaubild.png]; mit ROH=<Bild> nur eine schnelle Ansicht"""
     arg = sys.argv[sys.argv.index('--') + 2:]
@@ -301,6 +401,8 @@ def ausgabe(kurz, baue, bewegung, sicht):
         k.sc = bpy.context.scene
         k.ZUSTAND['fahrzeug'] = True
         baue(schaden, schnee)
+        if schaden == 2 and kurz in TREFFER:
+            einschlag(TREFFER[kurz], len(kurz) + ord(kurz[-1]))
         print('DREIECKE', sum(len(p.vertices) - 2 for o, _, _ in k.TEILE for p in o.data.polygons), 'Teile', len(k.TEILE))
         feinheit.zeichne()
         k.schau(os.environ['ROH'], None, None, '', **{**sicht, **eval(os.environ.get('ROH_SICHT', '{}'))}, faerben=False, proben=12)
@@ -308,6 +410,8 @@ def ausgabe(kurz, baue, bewegung, sicht):
     os.makedirs(ordner, exist_ok=True)
     k.ZUSTAND['fahrzeug'] = True
     baue(schaden, schnee)
+    if schaden == 2 and kurz in TREFFER:
+        einschlag(TREFFER[kurz], len(kurz) + ord(kurz[-1]))
     z = ('', 'D', 'E')[schaden] + 'S' * schnee
     n = kurz + ('_' + z if z else '')
     k.schreibe(n, ordner, n, n + 'g', int(arg[3]) if len(arg) > 3 else 2048, int(arg[4]) if len(arg) > 4 else 24, bewegung() if bewegung and schaden < 2 else None, plasmatex=kurz + 'p', mass=1 / G)
