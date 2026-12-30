@@ -86,7 +86,7 @@ def objekte(ini):
     korb = modul('TransportContain', '09', PassengersAllowedToFire='Yes', Slots=6, HealthPercentToRestore=0, DamagePercentToUnits='30%', AllowInsideKindOf='INFANTRY', ForbidInsideKindOf='AIRCRAFT HUGE_VEHICLE', AllowAlliesInside='Yes', AllowNeutralInside='No', AllowEnemiesInside='No',
                  ExitDelay=250, NumberOfExitPaths=1, GoAggressiveOnExit='Yes', EnterSound='GarrisonEnter', ExitSound='GarrisonExit')
     aus += bestie('Hochwacht', 1400, 16, 1400, (25, 52), N + 'HochwachtLoco', s(f'Weapon = PRIMARY {N}Stampfen'), sicht=340, platz=8, module=heilt(6) + korb, voraus=umbauhalle, **{**gross, 'arten': 'VEHICLE TRANSPORT HUGE_VEHICLE', 'walze': 3})
-    aus += bestie('Sturmschwinge', 1000, 12, 240, (20, 12), N + 'SchwingeLoco', s(f'Weapon = PRIMARY {N}Bauchbombe'), sicht=260, platz=0, module=heilt(3), panzer=N + 'Fluegelhaut', erfahrung=80, sinken=2500, arten='VEHICLE AIRCRAFT', fliegt=True,
+    aus += bestie('Sturmschwinge', 1100, 12, 240, (20, 12), N + 'SchwingeLoco', s(f'Weapon = PRIMARY {N}Bauchbombe'), sicht=260, platz=0, module=heilt(3), panzer=N + 'Fluegelhaut', erfahrung=80, sinken=2500, arten='VEHICLE AIRCRAFT', fliegt=True,
                   bild=dict(kopf=('WeaponFireFXBone = PRIMARY MUZZLE', 'WeaponLaunchBone = PRIMARY MUZZLE')))
     ki = modul('AIUpdateInterface', '03', 'Turret', '  TurretTurnRate = 80', '  RecenterTime = 4000', '  ControlledWeaponSlots = PRIMARY', 'End', 'AutoAcquireEnemiesWhenIdle = Yes')
     aus += bestie('Tyrann', 4500, 45, 3600, (24, 46), N + 'TyrannLoco', s(f'Weapon = PRIMARY {N}Rueckenkanone', f'Weapon = SECONDARY {N}Tyrannenbiss'), sicht=260, panzer=N + 'Panzerhaut', walze=3, platz=10, erfahrung=400, sinken=9000, arten='HUGE_VEHICLE',

@@ -162,6 +162,14 @@ def gehege(liste, alle):
         s[2][0], s[2][6:9] = f'USA Great Pen - {kurz}', an
         gruppen[f'USA Base Building - {stufe}'][3].append(s)
         alle[s[2][0]] = s
+    # Die USA bekommen zu jedem Außenlager 4000 $ geschenkt. Lager und Turm von Genesis kosten zusammen nur 2500 $, der Rest ginge ins Heer.
+    for name, warten in (('USA Base Expand Start - N', 600), ('USA Base Expand Start - H', 240)):
+        for k in m.aktionen(alle[name]):
+            for i, p in enumerate(k[2][2]):
+                if k[2][1] == 'PLAYER_GIVE_MONEY' and p[1] == 4000:
+                    k[2][2][i] = (p[0], 2000, *p[2:])
+                if k[2][1] == 'SET_MILLISECOND_TIMER' and p[2]:
+                    k[2][2][i] = (*p[:2], float(warten), *p[3:])
     vorbild = alle.pop('USA Upgrade Composite Armor')
     gruppe = next(g for g in gruppen.values() if vorbild in g[3])
     gruppe[3].remove(vorbild)
