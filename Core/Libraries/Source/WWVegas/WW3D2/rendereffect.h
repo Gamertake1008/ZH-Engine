@@ -695,6 +695,7 @@ struct RenderPostEffectsDesc
 	float surface_bump;
 	float surface_gloss;
 	float surface_sky;
+	float night_windows; // lit windows and lamps at night (LightEnvironmentClass::Set_Night_Lights), 0 = off
 	// Ground detail: a large-scale variation of the brightness on the terrain (Terrain.hlsl).
 	bool ground_detail;
 	// Shockwaves: refraction rings drawn with the glow (only while bloom is on). Each: screen

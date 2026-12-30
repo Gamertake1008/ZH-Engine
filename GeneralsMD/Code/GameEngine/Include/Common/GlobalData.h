@@ -472,6 +472,8 @@ public:
 	Real m_ambientOcclusionRadius;   ///< world units (-ssaoRadius)
 	Real m_ambientOcclusionStrength; ///< 0..1 (-ssaoStrength <percent>)
 	Bool m_ambientOcclusionDebug;    ///< diagnosis: the occlusion alone (-ssaoDebug)
+	Bool m_useNightWindows;      ///< lit windows and lamps at night (Options.ini NightWindows, -nightWindows, -noNightWindows)
+	Real m_nightWindowStrength;  ///< -nightWindowStrength <percent>
 	Bool m_useSurfaceDetail;     ///< relief and gloss of buildings and vehicles (Options.ini SurfaceDetail, -surfaceDetail, -noSurfaceDetail)
 	Real m_surfaceBump;          ///< height of white over black in world units (-surfaceBump)
 	Real m_surfaceGloss;         ///< gloss of the sun (-surfaceGloss <percent>)

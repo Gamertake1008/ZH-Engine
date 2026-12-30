@@ -8,6 +8,8 @@
 // Only the alpha test is a compiled variant (ALPHA_TEST): a shader containing
 // `discard` loses early depth writes even if it never discards.
 // DEPTH_OUT (the trees, W3DEffects.h): the shader writes the depth the rasterizer gave it.
+// NIGHT_LAMPS (with GLOW_EMISSIVE_MAP): the windows and lamps of the night passes shine more.
+// GLOW_WINDOWS (with SURFACE_DETAIL): the panes of buildings are lit at night and glow.
 // SURFACE_DETAIL (with PIXEL_LIGHTS): opaque models get relief and gloss from their texture.
 // PIXEL_LIGHTS (vertex and pixel shader together, PixelLights.hlsli): the frame's dynamic point
 // lights (explosions, fires) light the pixel; the vertex part hands over what that needs.
@@ -310,17 +312,19 @@ float3 applyDamage(float3 color, float3 viewPos)
 	return color;
 }
 
+#if defined(SURFACE_DETAIL) || defined(NIGHT_LAMPS)
+cbuffer SurfaceDetail : register(b9)
+{
+	float4 surfaceInfo; // x: height of white over black in world units, y: gloss of the sun, z: of the sky, w: lit windows and lamps at night (0 = off, below 0 = only those painted lit)
+};
+#endif
+
 #ifdef SURFACE_DETAIL
 // Relief and gloss of opaque models (Grafik A3, vault Plan/Grafik-3b.md), without extra textures:
 // the brightness of the model's own texture is its height (panel gaps, bolts, joints of bricks are
 // painted dark), which bends the normal of the pixel; the scene's lights then light the bent
 // normal. Only the ratio to the light on the flat surface is taken, so the model keeps the colours
 // and the light the game gave it.
-cbuffer SurfaceDetail : register(b9)
-{
-	float4 surfaceInfo; // x: height of white over black in world units, y: gloss of the sun, z: of the sky
-};
-
 float surfaceHeight(float3 c)
 {
 	return dot(c, float3(0.299f, 0.587f, 0.114f));
@@ -350,6 +354,28 @@ float3 bentNormal(float3 N, float3 P, float2 uv, float h, float2 duvdx, float2 d
 	return len > 1e-8f ? bent / len : N;
 }
 
+// Dark blue panes in the texture: 1 = glass.
+float glassPane(float3 T, float h)
+{
+	return saturate((T.b - T.r * 1.1f) * 5.0f) * (1.0f - smoothstep(0.25f, 0.5f, h));
+}
+
+// The light behind the panes of a building at night (Grafik A3, night windows): warm, some rooms
+// brighter than others (soft patches in the world, so no pane is cut).
+float3 windowLight(float3 T, float3 viewPos)
+{
+	const float4 v = float4(viewPos, 1.0f);
+	const float3 P = float3(dot(pixelLightViewToWorld[0], v), dot(pixelLightViewToWorld[1], v), dot(pixelLightViewToWorld[2], v));
+	const float room = 0.5f + 0.5f * sin(P.x * 0.23f + 1.7f * sin(P.y * 0.17f)) * sin(P.y * 0.21f + P.z * 0.35f);
+	const float h = surfaceHeight(T);
+	// Panes are nearly black, so their hue counts (blue against red), not the difference.
+	const float hue = (T.b - T.r) / (T.b + 0.04f);
+	const float pane = smoothstep(0.25f, 0.48f, hue) * smoothstep(0.04f, 0.1f, T.b) * (1.0f - smoothstep(0.22f, 0.4f, h));
+	return float3(1.0f, 0.74f, 0.40f) * (pane * lerp(0.35f, 1.0f, room) * (0.85f + 1.5f * h) * surfaceInfo.w);
+}
+
+static float3 windowGlow = 0.0f; // what the panes of this pixel give to the glow
+
 float3 surfaceDetail(float3 colour, float3 T, float3 P, float3 flatNormal, float2 uv, float3 Ca, float3 Cd)
 {
 	const float2 duvdx = ddx(uv);
@@ -363,7 +389,7 @@ float3 surfaceDetail(float3 colour, float3 T, float3 P, float3 flatNormal, float
 	const float3 N = bentNormal(N0, P, uv, h, duvdx, duvdy);
 
 	// How smooth: bright worn metal more than dark dirt, and dark blue panes of glass most.
-	const float glass = saturate((T.b - T.r * 1.1f) * 5.0f) * (1.0f - smoothstep(0.25f, 0.5f, h));
+	const float glass = glassPane(T, h);
 	const float smoothness = saturate(0.25f + 0.6f * smoothstep(0.15f, 0.7f, h) + 0.6f * glass);
 	const float power = lerp(12.0f, 60.0f, smoothness);
 
@@ -441,7 +467,23 @@ float4 shade(VSOut pin)
 	[branch] if (coloring.x == 0 && shading.w != 0 && flags.x != 0 && (gradient == GRADIENT_MODULATE || gradient == GRADIENT_MODULATE2X))
 	{
 		const float2 uv = pin.uv0.xy / pin.uv0.z;
-		result.rgb = surfaceDetail(result.rgb, sampleStage(texture0, sampler0, uv, trilinear.x).rgb, pin.viewPos, pin.litNormal, uv, pin.litAmbient, pin.litDiffuse);
+		const float3 T = sampleStage(texture0, sampler0, uv, trilinear.x).rgb;
+		result.rgb = surfaceDetail(result.rgb, T, pin.viewPos, pin.litNormal, uv, pin.litAmbient, pin.litDiffuse);
+	}
+#endif
+
+#ifdef GLOW_WINDOWS
+	[branch] if (surfaceInfo.w != 0.0f && coloring.x == 0 && shading.w != 0 && flags.x != 0)
+	{
+		// Windows painted lit are bright and warm or white already, they only glow: civil buildings,
+		// whose night textures are drawn without light (GRADIENT_DISABLE), and some lit ones.
+		const float2 uv = pin.uv0.xy / pin.uv0.z;
+		const float painted = smoothstep(0.5f, 0.75f, result.r) * 0.55f;
+		// Dark panes to light: only where the game lights the texture. Below 0: no panes.
+		const float3 light = surfaceInfo.w > 0.0f && gradient != GRADIENT_DISABLE
+			? windowLight(sampleStage(texture0, sampler0, uv, trilinear.x).rgb, pin.viewPos) : 0.0f;
+		result.rgb = saturate(result.rgb + light);
+		windowGlow = light + result.rgb * (painted * abs(surfaceInfo.w));
 	}
 #endif
 
@@ -457,7 +499,7 @@ float4 shade(VSOut pin)
 	return applySoft(result, pin.position, pin.softInverse);
 }
 
-#if defined(GLOW_EMIT) || defined(GLOW_BLOCK) || defined(GLOW_PREMULTIPLIED) || defined(GLOW_EMISSIVE_MAP)
+#if defined(GLOW_WINDOWS) || defined(GLOW_EMIT) || defined(GLOW_BLOCK) || defined(GLOW_PREMULTIPLIED) || defined(GLOW_EMISSIVE_MAP)
 // Selective glow (Render/PostEffects.h): while the post effects collect what glows, the
 // draws into the back buffer write a second target too, with the same blend state.
 //   GLOW_EMIT  (additive draws: fire, flashes, lasers): the colour as it goes to the picture,
@@ -480,7 +522,11 @@ PSOutGlow psMain(VSOut pin)
 {
 	PSOutGlow o;
 	o.color = shade(pin);
-#if defined(GLOW_EMIT)
+#if defined(GLOW_WINDOWS)
+	// Opaque: what glowed behind the building is covered, only its lit panes glow.
+	// The large alpha marks light without heat (PostEffects.hlsl glowPart).
+	o.glow = float4(windowGlow, any(windowGlow > 0.0f) ? 8192.0f : 0.0f);
+#elif defined(GLOW_EMIT)
 	o.glow = o.color;
 #elif defined(GLOW_EMISSIVE_MAP)
 	{
@@ -490,6 +536,12 @@ PSOutGlow psMain(VSOut pin)
 		const float3 added = o.color.rgb * o.color.a;
 		const float bright = max(added.r, max(added.g, added.b));
 		o.glow = float4(o.color.rgb * smoothstep(0.5f, 0.85f, bright), o.color.a);
+#ifdef NIGHT_LAMPS
+		// The lit windows and lamps of these passes shine more. Told by their red: the night light is
+		// blue, so bright roofs (tournament-city 9900) have little of it, warm and white windows much.
+		const float window = smoothstep(0.55f, 0.8f, added.r);
+		o.color.rgb *= 1.0f + 0.25f * window * surfaceInfo.w;
+#endif
 	}
 #elif defined(GLOW_PREMULTIPLIED)
 	// Only the additive particles of the atlas (alpha exactly 0, W3DParticleSys.cpp) glow;

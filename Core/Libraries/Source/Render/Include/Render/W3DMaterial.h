@@ -373,6 +373,10 @@ struct W3DMaterialShaders
 	std::unique_ptr<rhi::Shader> pixelShaderLit[2];
 	/// Relief and gloss of opaque models (SURFACE_DETAIL), with the lit vertex part [alpha test].
 	std::unique_ptr<rhi::Shader> pixelShaderDetail[2];
+	/// The same with lit panes, writes the glow target too (GLOW_WINDOWS) [alpha test].
+	std::unique_ptr<rhi::Shader> pixelShaderWindows[2];
+	/// Night passes of buildings and lamps that shine more (NIGHT_LAMPS) [lit][alpha test].
+	std::unique_ptr<rhi::Shader> pixelShaderNightLamps[2][2];
 	std::unique_ptr<rhi::Shader> pixelShaderGlowBlockLit[2];
 	std::unique_ptr<rhi::Shader> pixelShaderGlowEmissiveMapLit[2];
 

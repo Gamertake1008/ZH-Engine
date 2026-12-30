@@ -42,6 +42,12 @@ using BYTE = unsigned char;
 #include "g_W3DMaterial_PS_Lit.h"
 #include "g_W3DMaterial_PS_AlphaTest_Lit.h"
 #include "g_W3DMaterial_PS_Detail.h"
+#include "g_W3DMaterial_PS_NightLamps.h"
+#include "g_W3DMaterial_PS_NightLamps_AlphaTest.h"
+#include "g_W3DMaterial_PS_NightLamps_Lit.h"
+#include "g_W3DMaterial_PS_NightLamps_AlphaTest_Lit.h"
+#include "g_W3DMaterial_PS_Windows.h"
+#include "g_W3DMaterial_PS_AlphaTest_Windows.h"
 #include "g_W3DMaterial_PS_AlphaTest_Detail.h"
 #include "g_W3DMaterial_PS_GlowBlock_Lit.h"
 #include "g_W3DMaterial_PS_GlowBlock_AlphaTest_Lit.h"
@@ -304,6 +310,12 @@ bool createW3DMaterialShaders(rhi::Device& device, W3DMaterialShaders& out)
 	out.vertexShaderLit = device.createShader({ rhi::ShaderStage::Vertex, { g_W3DMaterial_VS_Lit, sizeof(g_W3DMaterial_VS_Lit) }, "W3DMaterial_VS_Lit" });
 	out.pixelShaderLit[0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_Lit, sizeof(g_W3DMaterial_PS_Lit) }, "W3DMaterial_PS_Lit" });
 	out.pixelShaderLit[1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_AlphaTest_Lit, sizeof(g_W3DMaterial_PS_AlphaTest_Lit) }, "W3DMaterial_PS_AlphaTest_Lit" });
+	out.pixelShaderNightLamps[0][0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_NightLamps, sizeof(g_W3DMaterial_PS_NightLamps) }, "W3DMaterial_PS_NightLamps" });
+	out.pixelShaderNightLamps[0][1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_NightLamps_AlphaTest, sizeof(g_W3DMaterial_PS_NightLamps_AlphaTest) }, "W3DMaterial_PS_NightLamps_AlphaTest" });
+	out.pixelShaderNightLamps[1][0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_NightLamps_Lit, sizeof(g_W3DMaterial_PS_NightLamps_Lit) }, "W3DMaterial_PS_NightLamps_Lit" });
+	out.pixelShaderNightLamps[1][1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_NightLamps_AlphaTest_Lit, sizeof(g_W3DMaterial_PS_NightLamps_AlphaTest_Lit) }, "W3DMaterial_PS_NightLamps_AlphaTest_Lit" });
+	out.pixelShaderWindows[0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_Windows, sizeof(g_W3DMaterial_PS_Windows) }, "W3DMaterial_PS_Windows" });
+	out.pixelShaderWindows[1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_AlphaTest_Windows, sizeof(g_W3DMaterial_PS_AlphaTest_Windows) }, "W3DMaterial_PS_AlphaTest_Windows" });
 	out.pixelShaderDetail[0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_Detail, sizeof(g_W3DMaterial_PS_Detail) }, "W3DMaterial_PS_Detail" });
 	out.pixelShaderDetail[1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_AlphaTest_Detail, sizeof(g_W3DMaterial_PS_AlphaTest_Detail) }, "W3DMaterial_PS_AlphaTest_Detail" });
 	out.pixelShaderGlowBlockLit[0] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowBlock_Lit, sizeof(g_W3DMaterial_PS_GlowBlock_Lit) }, "W3DMaterial_PS_GlowBlock_Lit" });
@@ -312,7 +324,8 @@ bool createW3DMaterialShaders(rhi::Device& device, W3DMaterialShaders& out)
 	out.pixelShaderGlowEmissiveMapLit[1] = device.createShader({ rhi::ShaderStage::Pixel, { g_W3DMaterial_PS_GlowEmissiveMap_AlphaTest_Lit, sizeof(g_W3DMaterial_PS_GlowEmissiveMap_AlphaTest_Lit) }, "W3DMaterial_PS_GlowEmissiveMap_AlphaTest_Lit" });
 	return out.vertexShader && out.pixelShader && out.pixelShaderAlphaTest
 		&& out.vertexShaderLit && out.pixelShaderLit[0] && out.pixelShaderLit[1]
-		&& out.pixelShaderDetail[0] && out.pixelShaderDetail[1]
+		&& out.pixelShaderNightLamps[0][0] && out.pixelShaderNightLamps[0][1] && out.pixelShaderNightLamps[1][0] && out.pixelShaderNightLamps[1][1]
+		&& out.pixelShaderWindows[0] && out.pixelShaderWindows[1] && out.pixelShaderDetail[0] && out.pixelShaderDetail[1]
 		&& out.pixelShaderGlowBlockLit[0] && out.pixelShaderGlowBlockLit[1]
 		&& out.pixelShaderGlowEmissiveMapLit[0] && out.pixelShaderGlowEmissiveMapLit[1]
 		&& out.pixelShaderGlowPremultiplied[0] && out.pixelShaderGlowPremultiplied[1]

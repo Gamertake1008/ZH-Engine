@@ -800,6 +800,12 @@ ID3D11BlendState* D3D11Device::cachedBlendState(const BlendState& s)
 	rt.DestBlendAlpha = toD3DAlpha(s.dstAlpha);
 	rt.BlendOpAlpha = toD3D(s.alphaOp);
 	rt.RenderTargetWriteMask = static_cast<UINT8>(s.writeMask);
+	if (s.secondTargetWritesAll)
+	{
+		key.desc.IndependentBlendEnable = TRUE;
+		key.desc.RenderTarget[1] = rt;
+		key.desc.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+	}
 
 	auto it = m_blendCache.find(key);
 	if (it != m_blendCache.end())

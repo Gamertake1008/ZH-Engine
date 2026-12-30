@@ -517,6 +517,29 @@ Int parseSsaoDebug(char *args[], int)
 	return 1;
 }
 
+// TheSuperHackers @feature Judgement 30/12/2026 Lit windows and lamps at night (Grafik A3).
+Int parseNightWindows(char *args[], int)
+{
+	TheWritableGlobalData->m_useNightWindows = TRUE;
+	return 1;
+}
+
+Int parseNoNightWindows(char *args[], int)
+{
+	TheWritableGlobalData->m_useNightWindows = FALSE;
+	return 1;
+}
+
+Int parseNightWindowStrength(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_nightWindowStrength = clamp(0.0f, (Real)atof(args[1]) / 100.0f, 3.0f);
+		return 2;
+	}
+	return 1;
+}
+
 // TheSuperHackers @feature Judgement 30/12/2026 Relief and gloss of buildings and vehicles (Grafik A3).
 Int parseSurfaceDetail(char *args[], int)
 {
@@ -1883,6 +1906,9 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-pixelLights", parsePixelLights },
 	{ "-noPixelLights", parseNoPixelLights },
 	{ "-shadowMaps", parseShadowMaps },
+	{ "-nightWindows", parseNightWindows },
+	{ "-noNightWindows", parseNoNightWindows },
+	{ "-nightWindowStrength", parseNightWindowStrength },
 	{ "-surfaceDetail", parseSurfaceDetail },
 	{ "-noSurfaceDetail", parseNoSurfaceDetail },
 	{ "-surfaceBump", parseSurfaceBump },

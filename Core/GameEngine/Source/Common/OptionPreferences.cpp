@@ -1145,6 +1145,15 @@ Int OptionPreferences::getAmbientOcclusion() const
 	return stricmp(it->second.str(), "low") == 0 ? 1 : 0;
 }
 
+Bool OptionPreferences::getNightWindowsEnabled() const
+{
+	OptionPreferences::const_iterator it = find("NightWindows");
+	if (it == end())
+		return TheGlobalData->m_useNightWindows;
+
+	return stricmp(it->second.str(), "yes") == 0 ? TRUE : FALSE;
+}
+
 Bool OptionPreferences::getSurfaceDetailEnabled() const
 {
 	OptionPreferences::const_iterator it = find("SurfaceDetail");

@@ -979,6 +979,8 @@ GlobalData::GlobalData()
 	m_useShadowMaps = TRUE;
 	m_useSharpening = TRUE;
 	m_useSurfaceDetail = TRUE;
+	m_useNightWindows = TRUE;
+	m_nightWindowStrength = 1.0f;
 	m_surfaceBump = 0.9f;
 	m_surfaceGloss = 0.5f;
 	m_surfaceSky = 0.9f;
@@ -1290,6 +1292,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useGroundDetail = optionPref.getGroundDetailEnabled();
 	TheWritableGlobalData->m_usePixelLights = optionPref.getPixelLightsEnabled();
 	TheWritableGlobalData->m_useShadowMaps = optionPref.getShadowMapsEnabled();
+	TheWritableGlobalData->m_useNightWindows = optionPref.getNightWindowsEnabled();
 	TheWritableGlobalData->m_useSurfaceDetail = optionPref.getSurfaceDetailEnabled();
 	TheWritableGlobalData->m_useSharpening = optionPref.getSharpeningEnabled();
 	TheWritableGlobalData->m_useColorGrading = optionPref.getColorGradingEnabled();

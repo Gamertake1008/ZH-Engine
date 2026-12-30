@@ -195,6 +195,7 @@ struct BlendState
 	BlendFactor dstAlpha = BlendFactor::Zero;
 	BlendOp alphaOp = BlendOp::Add;
 	ColorWrite writeMask = ColorWrite::All;
+	bool secondTargetWritesAll = false; ///< the second target (setRenderTargets2) takes all channels, whatever writeMask says
 };
 
 enum class CompareFunc : uint8_t { Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always };

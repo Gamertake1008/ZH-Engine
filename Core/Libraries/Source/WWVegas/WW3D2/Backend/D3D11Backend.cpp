@@ -253,7 +253,10 @@ static std::unique_ptr<rhi::Texture> ProfilerPicture;     // its copy of the swa
 static std::unique_ptr<render::PostEffects> Post;
 static std::unique_ptr<rhi::Texture> PostPicture;
 static float SurfaceDetail[4] = {};    // relief, gloss of the sun, of the sky (Begin_Post_Effects); relief 0 = off
-static std::unique_ptr<rhi::Buffer> SurfaceConstants; // b9
+static float NightWindows = 0.0f;      // strength of lit windows and lamps at night, 0 = off
+static int ObjectNightLights = 0;      // of the object drawn (LightEnvironmentClass::Get_Night_Lights)
+static std::unique_ptr<rhi::Buffer> SurfaceConstants[3]; // b9 [NightLight]
+enum NightLight { NightNone, NightPanes, NightPainted }; // lit panes and painted windows, or only the painted ones
 static bool OcclusionPending = false; // Draw_Ambient_Occlusion: not drawn yet this frame
 static bool PostFailed = false;
 // Selective glow: between Begin_Post_Effects and Apply_Post_Effects the additive draws into
@@ -1857,30 +1860,54 @@ static bool Object_Pixel_Lights_Active()
 
 // A material draw takes relief and gloss: an opaque lit model with a texture of its own (not a
 // mapped environment) in the 3D view. Not the soldiers (skins): cloth neither shines nor has gaps.
-static bool Surface_Detail_Active()
+static bool Surface_Model_Draw()
 {
-    return SurfaceDetail[0] > 0.0f && RenderState.model_mesh && !SkinNow && !DrawDevice.blendEnable && Device != nullptr
+    return RenderState.model_mesh && !SkinNow && !DrawDevice.blendEnable && Device != nullptr
         && DrawDevice.material.lighting && DrawDevice.stages[0].texture != nullptr
         && DrawDevice.stages[0].mapping.input == render::MappingInput::VertexUV && !DrawDevice.stages[0].mapping.projected
         // The lit vertex part goes with the lights per pixel: not where the object has them in its vertex lights.
         && (ObjectPixelLights || PixelLightFrame.info[0] == 0.0f);
 }
 
-static void Bind_Surface_Detail(rhi::CommandContext & context)
+// Lit panes at night: buildings, but not the textures in the player's colour ("#colour#name",
+// W3DAssetManager.cpp Munge_Texture_Name): a blue player's plates are no glass.
+static NightLight Night_Light_Of_Draw()
 {
-    if (!SurfaceConstants)
+    const TextureBaseClass * texture = RenderState.Textures[0];
+    if (NightWindows <= 0.0f || ObjectNightLights == 0 || texture == nullptr || texture->Get_Texture_Name()[0] == '#')
     {
-        SurfaceConstants = Device->createBuffer(
-            { sizeof(SurfaceDetail), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "SurfaceDetail" });
-        if (!SurfaceConstants)
+        return NightNone;
+    }
+    return (ObjectNightLights & LightEnvironmentClass::NIGHT_PANES) ? NightPanes : NightPainted;
+}
+
+static bool Surface_Detail_Active()
+{
+    return (SurfaceDetail[0] > 0.0f || (NightWindows > 0.0f && ObjectNightLights != 0)) && Surface_Model_Draw();
+}
+
+static void Bind_Surface_Constants(rhi::CommandContext & context, NightLight night)
+{
+    std::unique_ptr<rhi::Buffer> & buffer = SurfaceConstants[night];
+    if (!buffer)
+    {
+        const float values[4] = { SurfaceDetail[0], SurfaceDetail[1], SurfaceDetail[2], night == NightPanes ? NightWindows : night == NightPainted ? -NightWindows : 0.0f };
+        buffer = Device->createBuffer(
+            { sizeof(values), rhi::BindFlags::ConstantBuffer, rhi::ResourceUsage::Dynamic, "SurfaceDetail" });
+        if (!buffer)
         {
             Backend_Log("surface detail buffer failed: %s", Device->lastError().c_str());
             return;
         }
-        std::memcpy(context.map(SurfaceConstants.get(), rhi::MapMode::WriteDiscard), SurfaceDetail, sizeof(SurfaceDetail));
-        context.unmap(SurfaceConstants.get());
+        std::memcpy(context.map(buffer.get(), rhi::MapMode::WriteDiscard), values, sizeof(values));
+        context.unmap(buffer.get());
     }
-    context.setConstantBuffer(rhi::ShaderStage::Pixel, 9, SurfaceConstants.get());
+    context.setConstantBuffer(rhi::ShaderStage::Pixel, 9, buffer.get());
+}
+
+static void Bind_Surface_Detail(rhi::CommandContext & context, NightLight night)
+{
+    Bind_Surface_Constants(context, night);
     context.setConstantBuffer(rhi::ShaderStage::Pixel, render::w3dslot::VertexConstants, VertexConstants.get()); // the scene's lights
 }
 
@@ -1941,6 +1968,7 @@ void Renderer::Begin_Post_Effects(const RenderPostEffectsDesc & effects)
     SurfaceDetail[0] = effects.surface_bump;
     SurfaceDetail[1] = effects.surface_gloss;
     SurfaceDetail[2] = effects.surface_sky;
+    NightWindows = effects.night_windows;
     if (!effects.bloom || !(effects.bloom_strength > 0.0f) || !Device || PostFailed)
     {
         return;
@@ -2025,6 +2053,7 @@ void Renderer::Apply_Post_Effects(const RenderPostEffectsDesc & effects)
     }
     OcclusionPending = false;
     SurfaceDetail[0] = 0.0f;
+    NightWindows = 0.0f;
     const bool captured = GlowCapture;
     GlowCapture = false;
     SoftOn = false;
@@ -3355,15 +3384,19 @@ static DrawShaders Draw_Shaders(uint32_t bits)
 // Which glow shader a material draw takes while the glow is collected: emit for additive
 // draws, block for the usual alpha blend; nullptr for every other draw (not into the back
 // buffer, other blends), which then leaves the glow target alone.
-static bool Glow_Collects()
+static bool Glow_Target_Fits()
 {
-    if (!GlowCapture || Bound.texture != nullptr || Bound.proxied != nullptr || !DrawDevice.blendEnable
-        || DrawDevice.blendOp != rhi::BlendOp::Add || !GlowSource)
+    if (!GlowCapture || Bound.texture != nullptr || Bound.proxied != nullptr || !GlowSource)
     {
         return false;
     }
     const uint32_t samples = Bound.color != nullptr ? Bound.color->desc().sampleCount : 1;
     return GlowSource->desc().sampleCount == samples;
+}
+
+static bool Glow_Collects()
+{
+    return DrawDevice.blendEnable && DrawDevice.blendOp == rhi::BlendOp::Add && Glow_Target_Fits();
 }
 
 static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, bool lit)
@@ -3388,6 +3421,11 @@ static const rhi::Shader * Glow_Pixel_Shader(uint32_t bits, uint32_t & id_flag, 
         }
         if (DrawDevice.material.lighting)
         {
+            if (NightWindows > 0.0f && ObjectNightLights != 0)
+            {
+                id_flag = 0x6000;
+                return MaterialShaders.pixelShaderNightLamps[lit ? 1 : 0][alpha_test].get();
+            }
             id_flag = 0x4000;
             return lit ? MaterialShaders.pixelShaderGlowEmissiveMapLit[alpha_test].get()
                        : MaterialShaders.pixelShaderGlowEmissiveMap[alpha_test].get();
@@ -3426,6 +3464,18 @@ static bool Use_Glow_Shader(DrawShaders & shaders, uint32_t bits)
         return true;
     }
     const unsigned alpha_test = (bits & render::w3d::MASK_ALPHATEST) ? 1 : 0;
+    if (shaders.pixelShader == MaterialShaders.pixelShaderDetail[alpha_test].get())
+    {
+        // An opaque model at night: the lit panes of buildings glow, every other model covers
+        // the panes behind it.
+        if (NightWindows <= 0.0f || ObjectNightLights == 0 || !Glow_Target_Fits())
+        {
+            return false;
+        }
+        shaders.pixelShader = MaterialShaders.pixelShaderWindows[alpha_test].get();
+        shaders.id |= 0x5000;
+        return true;
+    }
     const bool lit = shaders.pixelShader == MaterialShaders.pixelShaderLit[alpha_test].get();
     if (shaders.pixelShader != MaterialShaders.pixelShaderFor(bits) && !lit)
     {
@@ -3616,6 +3666,9 @@ static const rhi::Pipeline * Draw_Pipeline(uint32_t bits, const render::VertexFo
     render::MaterialPipelineState state = render::materialPipelineState(bits);
     state.blend = render::materialBlendState(DrawDevice.blendEnable, DrawDevice.srcBlend, DrawDevice.dstBlend);
     state.blend.writeMask = DrawDevice.colorWrite;
+    // The mark of light without heat goes into the glow target's alpha (GLOW_WINDOWS), which the
+    // game keeps from the picture (Write_Colour_Without_Alpha).
+    state.blend.secondTargetWritesAll = (shaders.id & 0xF000) == 0x5000;
     state.blend.colorOp = DrawDevice.blendOp;
     state.blend.alphaOp = DrawDevice.blendOp;
     state.depthStencil.depthFunc = DrawDevice.depthFunc;
@@ -3819,10 +3872,16 @@ static void Draw_Indexed(uint32_t applied_bits, rhi::Topology topology, unsigned
     else if (shaders.vertexShader == MaterialShaders.vertexShaderLit.get())
     {
         Bind_Object_Pixel_Lights(context);
-        if (shaders.pixelShader == MaterialShaders.pixelShaderDetail[0].get() || shaders.pixelShader == MaterialShaders.pixelShaderDetail[1].get())
+        const bool windows = shaders.pixelShader == MaterialShaders.pixelShaderWindows[0].get()
+            || shaders.pixelShader == MaterialShaders.pixelShaderWindows[1].get();
+        if (windows || shaders.pixelShader == MaterialShaders.pixelShaderDetail[0].get() || shaders.pixelShader == MaterialShaders.pixelShaderDetail[1].get())
         {
-            Bind_Surface_Detail(context);
+            Bind_Surface_Detail(context, windows ? Night_Light_Of_Draw() : NightNone);
         }
+    }
+    if (glow && (shaders.id & 0xF000) == 0x6000)
+    {
+        Bind_Surface_Constants(context, NightPanes); // how much more they shine
     }
 
     if (ActiveEffect == DrawEffect::Terrain || ActiveEffect == DrawEffect::FlatTerrain || ActiveEffect == DrawEffect::Road
@@ -5838,7 +5897,9 @@ static void Release_Shadow_Maps()
 {
     ShadowMaps.reset();
     Occlusion.reset();
-    SurfaceConstants.reset();
+    SurfaceConstants[0].reset();
+    SurfaceConstants[1].reset();
+    SurfaceConstants[2].reset();
     OcclusionFailed = false;
     ShadowReceiverDepth.reset();
     ShadowCasters.clear();
@@ -6716,6 +6777,7 @@ void Renderer::Set_Light_Environment(LightEnvironmentClass * light_env)
     if (light_env)
     {
         ObjectPixelLights = light_env->Get_Pixel_Lights();
+        ObjectNightLights = light_env->Get_Night_Lights();
         const int light_count = light_env->Get_Light_Count();
         const uint32_t color = Pack_Color(light_env->Get_Equivalent_Ambient(), 0.0f);
         if (Ambient != color)
